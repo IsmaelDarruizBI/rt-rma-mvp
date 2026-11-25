@@ -506,9 +506,9 @@ def acciones_disponibles(orden: OrdenReparacion) -> list[AccionDisponible]:
             acciones.append(
                 AccionDisponible(
                     codigo=ACCION_GENERAR_COMPROBANTE_INGRESO,
-                    etiqueta=(
-                        "Generar el comprobante de ingreso y autorizacion"
-                    ),
+                    # VAL-17 (DEC-AJ-26): en el ingreso inicial, finalizar
+                    # la definicion es generar el comprobante de ingreso.
+                    etiqueta="Finalizar la definicion",
                     roles=permisos.DETALLE_DEFINIR_RECEPCION,
                     bloqueo=(
                         "Para generarlo falta " + "; ".join(faltan)

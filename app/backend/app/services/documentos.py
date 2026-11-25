@@ -1081,40 +1081,61 @@ def emitir_comprobante_ingreso(
     usuario: Usuario,
     contenido: ContenidoComprobanteIngreso,
     fecha: datetime,
+    al_finalizar: bool = False,
 ) -> tuple[OrdenReparacion, DocumentoEmitido, bool]:
-    """Emite el comprobante de ingreso y autorizacion (una sola vez).
+    """Emite el comprobante de ingreso.
 
     Lo emite el ingreso inicial de CLIENTE_EXTERNO (Recepcion), ya con la
     recepcion confirmada y los trabajos autorizados. Si ya existe, lo
-    devuelve sin crear otro: un reintento no lo duplica. Las
-    autorizaciones posteriores usan el comprobante de autorizacion. Deja
-    ACC-REP-060 en el historial (emitir el comprobante de autorizacion; la
-    recepcion ya quedo en PROC-REP-060).
+    devuelve sin crear otro: un reintento no lo duplica. Deja ACC-REP-060
+    en el historial (la recepcion ya quedo en PROC-REP-060).
+
+    VAL-18 (DEC-AJ-27), ``al_finalizar``: lo emite «Finalizar la
+    definicion», parte de una operacion que ya valido su permiso. Con un
+    comprobante de ingreso anterior y otro contenido, emite la version
+    siguiente con el motivo (la anterior se conserva); con el mismo
+    contenido, devuelve el vigente.
     """
-    validar_alguno_de(usuario, ROLES_COMPROBANTE_AUTORIZACION)
+    if not al_finalizar:
+        validar_alguno_de(usuario, ROLES_COMPROBANTE_AUTORIZACION)
     existente = ultimo_documento(orden, TipoDocumento.COMPROBANTE_INGRESO)
-    if existente is not None:
+    if existente is not None and not al_finalizar:
         return orden, existente, False
     if not contenido.trabajos:
         raise PrecondicionInvalidaError(
             "El comprobante de ingreso necesita al menos un trabajo "
             "autorizado."
         )
+    motivo = None
+    if existente is not None and existente.contenido != contenido:
+        motivo = (
+            _motivo_autorizacion(existente.contenido, contenido)
+            if _firma_de(existente.contenido) != _firma_de(contenido)
+            else "Datos de la Orden actualizados al finalizar la definicion."
+        )
     nueva_orden, documento, creado = registrar_documento(
-        orden, contenido=contenido, fecha=fecha, usuario_id=usuario.id
+        orden,
+        contenido=contenido,
+        fecha=fecha,
+        usuario_id=usuario.id,
+        motivo=motivo,
     )
     if creado:
+        observacion = (
+            f"{documento.id} (comprobante de ingreso, version "
+            f"{documento.version}): "
+            f"{_lista([t.nombre for t in contenido.trabajos])}, total "
+            f"{contenido.total}"
+        )
+        if documento.motivo:
+            observacion += f". {documento.motivo}"
         nueva_orden = registrar_accion_funcional(
             nueva_orden,
             accion_id=ACCION_EMITIR_COMPROBANTE_AUTORIZACION,
             accion="EMITIR_DOCUMENTO",
             fecha=fecha,
             usuario_id=usuario.id,
-            observacion=(
-                f"{documento.id} (ingreso y autorizacion): "
-                f"{_lista([t.nombre for t in contenido.trabajos])}, total "
-                f"{contenido.total}"
-            ),
+            observacion=observacion,
         )
     return nueva_orden, documento, creado
 

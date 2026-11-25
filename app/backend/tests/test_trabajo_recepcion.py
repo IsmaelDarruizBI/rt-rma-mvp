@@ -111,7 +111,9 @@ def test_el_tecnico_cierra_la_carga_sin_otra_autorizacion(cliente):
     assert "REGISTRAR_DECISION_CLIENTE" not in [
         a["codigo"] for a in orden["acciones_autorizacion"]
     ]
-    assert orden["estado_workflow"] == "HABILITADA"
+    # VAL-18: finalizar emite el comprobante de ingreso y la Orden entra
+    # sola a la cola.
+    assert orden["estado_workflow"] == "EN_COLA"
     f.tomada(cliente, orden_id)
     # La evaluacion tecnica sigue siendo obligatoria antes de iniciar.
     f.iniciar(cliente, orden_id, "DET-001")

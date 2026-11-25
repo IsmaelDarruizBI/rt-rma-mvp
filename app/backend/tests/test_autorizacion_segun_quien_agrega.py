@@ -157,10 +157,11 @@ def test_recepcion_finaliza_en_revision_sin_el_tecnico(cliente):
 
     orden = f.ok(_finalizar(cliente, orden_id))
 
-    # Sin revision (065) y sin espera del cliente (129): queda habilitada.
+    # Sin revision (065) y sin espera del cliente (129). VAL-18: entra sola
+    # a la cola, con el comprobante de ingreso.
     assert "PROC-REP-065" not in f.ids(orden)
     assert "PROC-REP-129" not in f.ids(orden)
-    assert orden["estado_workflow"] == "HABILITADA"
+    assert orden["estado_workflow"] == "EN_COLA"
     # No se finaliza dos veces.
     f.conflicto(_finalizar(cliente, orden_id))
     # La confirmacion tecnica sigue: sin evaluar, no se inicia.

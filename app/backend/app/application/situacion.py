@@ -820,6 +820,19 @@ def _revision(datos: _Datos) -> _Principal | None:
                 redefinir,
             )
         )
+    # VAL-16/17: con trabajos cargados por Recepcion, Recepcion puede cerrar
+    # la carga sin esperar la revision (VAL-18: emite el comprobante de
+    # ingreso y la Orden entra a la cola).
+    finalizar = datos.flujo("FINALIZAR_DEFINICION")
+    if finalizar:
+        tareas.append(
+            _tarea(
+                "Finalizar la definición",
+                "Cierra la carga de trabajos, genera el comprobante de "
+                "ingreso y deja la Orden en la cola del taller.",
+                finalizar,
+            )
+        )
     posterior = datos.orden.current_process in _NODOS_REVISION_POSTERIOR
     return _Principal(
         codigo=CodigoSituacion.REQUIERE_REVISION_TECNICA,
@@ -983,7 +996,13 @@ def _definicion(datos: _Datos) -> _Principal | None:
         _tarea(
             "Finalizar la definición",
             "Revisar los trabajos cargados (se pueden agregar otros) y "
-            "cerrar la carga.",
+            "cerrar la carga."
+            + (
+                " En Cliente Externo genera el comprobante de ingreso y "
+                "deja la Orden en la cola del taller."
+                if politica_de(orden.origen).requiere_autorizacion_cliente
+                else ""
+            ),
             definir,
         )
         if con_trabajos
@@ -1034,14 +1053,16 @@ def _ingreso_inicial(
     orden = datos.orden
     faltan = faltantes_para_ingreso(orden)
     if con_trabajos:
+        # VAL-17 (DEC-AJ-26): en el ingreso es «Finalizar la definición».
         tarea = _tarea(
-            "Generar el comprobante de ingreso y autorización",
+            "Finalizar la definición",
             (
                 "Antes falta " + _unir(faltan, "y") + "."
                 if faltan
-                else "Confirma que el equipo quedó en el local y genera el "
-                "comprobante para compartirle (los trabajos que carga "
-                "Recepción quedan autorizados)."
+                else "Confirma que el equipo quedó en el local, genera el "
+                "comprobante de ingreso y deja la Orden en la cola del "
+                "taller (los trabajos que carga Recepción quedan "
+                "autorizados)."
             ),
             definir,
         )

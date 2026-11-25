@@ -158,9 +158,7 @@ def test_con_trabajos_cargados_genera_el_comprobante_de_ingreso(tmp_path):
         # 2 cargar los trabajos, 3 generar el comprobante de ingreso.
         assert situacion["codigo"] == "PENDIENTE_RECEPCION"
         (generar,) = situacion["tareas"]
-        assert generar["titulo"] == (
-            "Generar el comprobante de ingreso y autorización"
-        )
+        assert generar["titulo"] == ("Finalizar la definición")
         assert _codigos(generar) == [
             "AGREGAR_DETALLE",
             "GENERAR_COMPROBANTE_INGRESO",
@@ -194,9 +192,7 @@ def test_con_recepcion_confirmada_queda_pendiente_de_definicion(tmp_path):
 
         assert situacion["codigo"] == "PENDIENTE_DEFINICION"
         (tarea,) = situacion["tareas"]
-        assert tarea["titulo"] == (
-            "Generar el comprobante de ingreso y autorización"
-        )
+        assert tarea["titulo"] == ("Finalizar la definición")
         assert _codigos(tarea) == [
             "AGREGAR_DETALLE",
             "GENERAR_COMPROBANTE_INGRESO",

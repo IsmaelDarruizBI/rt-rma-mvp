@@ -221,9 +221,7 @@ def test_orden_recien_ingresada_en_definicion(tmp_path):
 
         agregar(cliente, orden_id)
         item = _item(_bandejas(cliente, RECEPCION)["DEFINICION"], orden_id)
-        assert item["tarea"] == (
-            "Generar el comprobante de ingreso y autorización"
-        )
+        assert item["tarea"] == ("Finalizar la definición")
 
         confirmar_recepcion(cliente, orden_id)
         bandejas = _bandejas(cliente, RECEPCION)

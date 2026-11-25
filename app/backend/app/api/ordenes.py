@@ -646,6 +646,7 @@ def post_agregar_trabajo_recepcion(
 
 
 @router.post("/{orden_id}/definition/finalize")
+@idempotente("FINALIZAR_DEFINICION")
 def post_finalizar_definicion(
     orden_id: str,
     cuerpo: FinalizarDefinicionIn,
@@ -656,7 +657,9 @@ def post_finalizar_definicion(
     Exige al menos un Detalle. Compone [050 -> 060, solo si el comprobante
     todavia no se evaluo] -> 080 -> 090 -> 140, o se detiene en 100 si
     ningun Detalle es trabajable. La factibilidad (080) consulta el stock
-    global y NO reserva.
+    global y NO reserva. VAL-18: en Cliente Externo emite ademas el
+    comprobante de ingreso y deja la Orden en la cola, en la misma
+    operacion. Un reintento con la misma clave devuelve lo ya hecho.
     """
     orden = finalizar_definicion(
         contexto, orden_id=orden_id, usuario_id=cuerpo.usuario_id

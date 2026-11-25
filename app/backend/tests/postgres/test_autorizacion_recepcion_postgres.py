@@ -79,7 +79,7 @@ def test_el_trabajo_de_recepcion_se_guarda_autorizado_sin_canal(api, base):
     ) == [("EV-REP-011",)]
 
 
-def test_recepcion_finaliza_y_la_orden_se_habilita(api, base):
+def test_recepcion_finaliza_y_la_orden_entra_a_la_cola(api, base):
     _, cliente = api
     orden_id = _en_revision_con_trabajo_de_recepcion(cliente)
 
@@ -90,9 +90,10 @@ def test_recepcion_finaliza_y_la_orden_se_habilita(api, base):
         )
     )
 
-    assert orden["estado_workflow"] == "HABILITADA"
+    # VAL-18: con el comprobante de ingreso, entra sola a la cola.
+    assert orden["estado_workflow"] == "EN_COLA"
     leida = f.ok(cliente.get(f"/api/orders/{orden_id}"))
-    assert leida["estado_workflow"] == "HABILITADA"
+    assert leida["estado_workflow"] == "EN_COLA"
     assert "PROC-REP-129" not in f.ids(leida)
 
 

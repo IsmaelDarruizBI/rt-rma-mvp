@@ -46,12 +46,14 @@ from app.services import (
     cargar_reservas_externas,
     cliente_para_orden,
     confirmar_recepcion_fisica,
+    contenido_comprobante_ingreso,
     crear_orden_cliente_externo,
     crear_orden_garantia_rma,
     crear_orden_rt_interno,
     definir_reparacion_detail,
     definir_reparacion_detail_luego_revision,
     detalles_pendientes_de_autorizacion,
+    emitir_comprobante_ingreso,
     evaluar_situacion_orden,
     exigir_definicion_finalizable,
     exigir_fuera_del_ingreso_inicial,
@@ -65,6 +67,7 @@ from app.services import (
     permisos,
     recepcion_con_el_comprobante,
     registrar_finalizacion_sin_reparacion,
+    requiere_autorizacion_cliente,
     tipo_reparacion_otros,
     validar_actor,
     validar_factibilidad_detalles,
@@ -85,7 +88,10 @@ from .autorizacion_cliente import continuar_si_autorizo_trabajos_de_recepcion
 from .catalogo_equipos import equipo_desde_catalogo
 from .cola import encolar_si_ingreso_automatico
 from .contexto import ApplicationContext
-from .documentos import emitir_comprobante_recepcion_inicial
+from .documentos import (
+    contexto_documentos,
+    emitir_comprobante_recepcion_inicial,
+)
 from .identidad import validar_equipo_del_ingreso
 from .identificadores import siguiente_detalle_id, siguiente_orden_id
 from .modificacion import orden_para_modificar
@@ -443,17 +449,28 @@ def finalizar_definicion(
     flag. Si ningun Detalle es trabajable, la Orden queda en PROC-REP-100
     (EXC-REP-001/002), sin error. Persiste una sola vez.
 
-    En CLIENTE_EXTERNO los Detalles recien definidos esperan la decision
-    del cliente (BR-REP-028): no hay factibilidad todavia y la Orden queda
-    en PROC-REP-129 hasta que Recepcion la registre
-    (``application.autorizacion_cliente``). Eso vale para el camino de
-    revision: el ingreso inicial se cierra con el comprobante de ingreso
-    y autorizacion (``application.ingreso_inicial``), nunca aca.
+    En CLIENTE_EXTERNO los Detalles que definio el Taller esperan la
+    autorizacion de Recepcion (BR-REP-028, DEC-AJ-23): no hay factibilidad
+    todavia y la Orden queda en PROC-REP-129 hasta que Recepcion la
+    registre (``application.autorizacion_cliente``); los de Recepcion ya
+    estan autorizados. Eso vale para el camino de revision: el ingreso
+    inicial se cierra con el comprobante de ingreso
+    (``application.ingreso_inicial``), nunca aca.
+
+    VAL-18 (DEC-AJ-27): en CLIENTE_EXTERNO, finalizar completa el ingreso
+    en la misma operacion: con trabajos autorizados emite una version nueva
+    del comprobante de ingreso (``completar_ingreso``) y, si la Orden quedo
+    habilitada, la ingresa a la cola con la prioridad predeterminada. Todo
+    en memoria y en la seccion critica del inventario: se guarda una sola
+    vez y, si algo falla, no queda nada a medias.
     """
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
 
-    with orden_para_modificar(contexto, orden_id) as orden:
+    with (
+        contexto.transaccion(),
+        orden_para_modificar(contexto, orden_id) as orden,
+    ):
         exigir_fuera_del_ingreso_inicial(orden, "finalizar la definicion")
         exigir_definicion_finalizable(orden, usuario=usuario)
 
@@ -481,9 +498,53 @@ def finalizar_definicion(
                 contexto, orden, usuario_id=usuario.id, fecha=fecha
             )
         orden = _validar_y_habilitar(contexto, orden, fecha=fecha)
+        orden = completar_ingreso(
+            contexto, orden, usuario=usuario, fecha=fecha
+        )
 
         contexto.ordenes.guardar(orden)
     return orden
+
+
+def completar_ingreso(
+    contexto: ApplicationContext,
+    orden: OrdenReparacion,
+    *,
+    usuario,
+    fecha: datetime,
+) -> OrdenReparacion:
+    """VAL-18 (DEC-AJ-27): lo que completa el ingreso de CLIENTE_EXTERNO al
+    finalizar la definicion, en memoria.
+
+    1. Con algun trabajo autorizado, emite el comprobante de ingreso con
+       los datos vigentes y los trabajos autorizados con sus importes: la
+       primera version o, si cambio, la siguiente (la anterior se
+       conserva). Sin trabajos autorizados (solo del Taller, pendientes de
+       Recepcion) no hay nada que comprobar todavia.
+    2. Si la Orden quedo habilitada y nunca se priorizo, entra a la cola con
+       la prioridad predeterminada (``encolar_si_ingreso_automatico``). Sin
+       recursos queda esperando y entra sola al revalidarlos.
+
+    Entrar a la cola no habilita la ejecucion: la evaluacion tecnica, el
+    precio, la pieza y la reserva se controlan al iniciar cada trabajo.
+    Los demas Origenes no cambian.
+    """
+    if not requiere_autorizacion_cliente(orden):
+        return orden
+    contenido = contenido_comprobante_ingreso(
+        orden, contexto_documentos(contexto, orden)
+    )
+    if contenido.trabajos:
+        orden, _, _ = emitir_comprobante_ingreso(
+            orden,
+            usuario=usuario,
+            contenido=contenido,
+            fecha=fecha,
+            al_finalizar=True,
+        )
+    return encolar_si_ingreso_automatico(
+        orden, fecha=fecha, usuario_id=usuario.id
+    )
 
 
 def _validar_y_habilitar(
