@@ -3,11 +3,13 @@
  *
  * - Alta y edición en una ventana, sin campo de código: la API lo genera
  *   (MOD-NNNN, después del mayor existente) y la confirmación lo informa.
- * - Un modelo no se borra: se desactiva y deja de ofrecerse en el ingreso.
+ * - Un modelo con relaciones o historial no se elimina: se desactiva y deja
+ *   de ofrecerse en el ingreso (VAL-11: eliminar solo sin relaciones).
  * - No se admite otra marca + modelo + variante igual (la API lo valida;
  *   la pantalla avisa antes).
- * - Con permiso MODELO_EQUIPO_GESTIONAR (Administración por defecto); en el
- *   modo JSON es de solo lectura.
+ * - VAL-11: cada operación con su permiso (MODELO_EQUIPO_*: consultar,
+ *   crear, editar, desactivar y eliminar; Administración por defecto); en
+ *   el modo JSON es de solo lectura.
  * El catálogo de productos de Ventas es otra cosa y sigue siendo de solo
  * lectura.
  */
@@ -23,13 +25,15 @@ import {
   mensajeDe,
   useComando,
 } from "../../components/FormularioModal";
-import { Boton, Campo, colores, estiloInput } from "../../components/ui";
+import { Campo, colores, estiloInput } from "../../components/ui";
 import type { Usuario } from "../../types/api";
 import {
   modeloRepetido,
   nombreModelo,
   numerosDeModelo,
 } from "../ordenes-reparacion/precioModelo";
+import { AccionesCatalogo, TextoVigente } from "./EliminarCatalogo";
+import { operacionesPermitidas } from "./catalogos";
 import { conElemento } from "./listados";
 
 interface Edicion {
@@ -68,6 +72,7 @@ export function ModelosEquipoAdmin({ actor }: { actor: Usuario }) {
   const [filtro, setFiltro] = useState("");
   const [resaltado, setResaltado] = useState<string | null>(null);
   const { error, setError, aviso, setAviso, ocupado, ejecutar } = useComando();
+  const permitidas = operacionesPermitidas(actor, "MODELO_EQUIPO");
 
   const cargar = useCallback(() => {
     api
@@ -85,6 +90,11 @@ export function ModelosEquipoAdmin({ actor }: { actor: Usuario }) {
     setResaltado(modelo.id);
     setError(null);
     setAviso(texto);
+  };
+  const eliminado = (codigo: string) => {
+    setLista((actual) => actual && { ...actual, modelos: actual.modelos.filter((m) => m.id !== codigo) });
+    setError(null);
+    setAviso(`Se eliminó ${codigo}.`);
   };
 
   const repetido =
@@ -107,12 +117,13 @@ export function ModelosEquipoAdmin({ actor }: { actor: Usuario }) {
     <section>
       <EncabezadoListado
         titulo="Modelos de equipo"
-        nuevo={editable ? "Nuevo modelo" : undefined}
+        nuevo={editable && permitidas.crear ? "Nuevo modelo" : undefined}
         onNuevo={() => setVentana(edicionDe(null))}
       />
       <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
         El catálogo técnico que se ofrece al ingresar un equipo y con el que se definen los
-        precios por modelo. Un modelo no se borra: se desactiva. Las Órdenes guardan su copia.
+        precios por modelo. Un modelo con relaciones o historial no se elimina: se desactiva. Las
+        Órdenes guardan su copia.
         {!editable && " En este entorno (modo JSON) es de solo lectura."}
       </p>
       <Mensajes error={error} aviso={aviso} />
@@ -142,33 +153,25 @@ export function ModelosEquipoAdmin({ actor }: { actor: Usuario }) {
                   {modelo.numeros_modelo.join(", ") || "—"}
                 </td>
                 <td style={{ padding: "0.25rem 0.5rem", textAlign: "center" }}>
-                  <input
-                    type="checkbox"
-                    aria-label={`${modelo.nombre}: vigente`}
-                    checked={modelo.activo}
-                    disabled={!editable || ocupado}
-                    onChange={(e) =>
-                      void ejecutar(
-                        () =>
-                          api.editarModelo(actor.id, modelo.id, {
-                            ...datosDe(edicionDe(modelo)),
-                            activo: e.target.checked,
-                          }),
-                        `Se guardó ${modelo.id}.`,
-                      ).then((m) => m && guardado(m, `Se guardó ${m.id}.`))
-                    }
-                  />
+                  <TextoVigente activo={modelo.activo} />
                 </td>
                 <td style={{ padding: "0.25rem 0.5rem" }}>
-                  {editable && (
-                    <Boton
-                      variante="secundario"
-                      disabled={ocupado}
-                      onClick={() => setVentana(edicionDe(modelo))}
-                    >
-                      Editar
-                    </Boton>
-                  )}
+                  <AccionesCatalogo
+                    actorId={actor.id}
+                    fila={{ segmento: "device-models", codigo: modelo.id, nombre: modelo.nombre, activo: modelo.activo }}
+                    permitidas={permitidas}
+                    editable={editable}
+                    ocupado={ocupado}
+                    onEditar={() => setVentana(edicionDe(modelo))}
+                    onVigencia={async (activo) =>
+                      guardado(
+                        await api.editarModelo(actor.id, modelo.id, { ...datosDe(edicionDe(modelo)), activo }),
+                        `Se guardó ${modelo.id}.`,
+                      )
+                    }
+                    onEliminado={eliminado}
+                    ejecutar={ejecutar}
+                  />
                 </td>
               </tr>
             ))}

@@ -3,7 +3,9 @@
  *
  * Cada subsección se ve con SU permiso, no con un rol: Recepción o
  * Coordinación RMA pueden administrar insumos, motivos o tipos si
- * Administración se los delega desde Permisos (CFG-03). Lo sensible
+ * Administración se los delega desde Permisos (CFG-03). VAL-11: los
+ * catálogos tienen un permiso por operación (consultar, crear, editar,
+ * desactivar, eliminar) y su subsección se ve con cualquiera. Lo sensible
  * (usuarios, permisos, recargos, comprobantes y la auditoría completa)
  * sigue siendo de Administración. La API valida todo de nuevo: esto solo
  * decide qué ofrecer.
@@ -47,33 +49,85 @@ export interface DefinicionSeccion {
 const SOLO_ADMINISTRACION = ["ADMINISTRADOR"] as const;
 
 export const SECCIONES_CONFIGURACION: readonly DefinicionSeccion[] = [
-  { id: "tipos-reparacion", grupo: "Taller", titulo: "Tipos de reparación", permisos: ["TIPO_REPARACION_GESTIONAR"] },
+  {
+    id: "tipos-reparacion",
+    grupo: "Taller",
+    titulo: "Tipos de reparación",
+    permisos: [
+      "TIPO_REPARACION_CONSULTAR",
+      "TIPO_REPARACION_CREAR",
+      "TIPO_REPARACION_EDITAR",
+      "TIPO_REPARACION_DESACTIVAR",
+      "TIPO_REPARACION_ELIMINAR",
+    ],
+  },
   // DEC-AJ-12: el catálogo técnico de modelos (alta, edición y baja).
-  { id: "modelos-equipo", grupo: "Taller", titulo: "Modelos de equipo", permisos: ["MODELO_EQUIPO_GESTIONAR"] },
+  {
+    id: "modelos-equipo",
+    grupo: "Taller",
+    titulo: "Modelos de equipo",
+    permisos: [
+      "MODELO_EQUIPO_CONSULTAR",
+      "MODELO_EQUIPO_CREAR",
+      "MODELO_EQUIPO_EDITAR",
+      "MODELO_EQUIPO_DESACTIVAR",
+      "MODELO_EQUIPO_ELIMINAR",
+    ],
+  },
   // DEC-AJ-13: importación masiva de precios por modelo.
   { id: "importar-precios", grupo: "Taller", titulo: "Importar precios", permisos: ["PRECIOS_GESTIONAR"] },
-  { id: "mesas", grupo: "Taller", titulo: "Mesas de trabajo", permisos: ["MESA_TIPOS_GESTIONAR"] },
+  {
+    id: "mesas",
+    grupo: "Taller",
+    titulo: "Mesas de trabajo",
+    permisos: ["MESA_CONSULTAR", "MESA_CREAR", "MESA_EDITAR", "MESA_DESACTIVAR", "MESA_ELIMINAR"],
+  },
   { id: "motivos", grupo: "Taller", titulo: "Motivos", permisos: ["MOTIVO_GESTIONAR"] },
   { id: "checklist", grupo: "Taller", titulo: "Checklist", permisos: ["CHECKLIST_GESTIONAR"] },
-  { id: "insumos", grupo: "Inventario y compras", titulo: "Insumos", permisos: ["INSUMO_GESTIONAR"] },
-  // DEC-AJ-14: la clasificación de los insumos, con el mismo permiso.
+  {
+    id: "insumos",
+    grupo: "Inventario y compras",
+    titulo: "Insumos",
+    permisos: ["INSUMO_CONSULTAR", "INSUMO_CREAR", "INSUMO_EDITAR", "INSUMO_DESACTIVAR", "INSUMO_ELIMINAR"],
+  },
+  // DEC-AJ-14: la clasificación de los insumos; VAL-11: con sus permisos.
   {
     id: "categorias-insumo",
     grupo: "Inventario y compras",
     titulo: "Categorías de insumos",
-    permisos: ["INSUMO_GESTIONAR"],
+    permisos: [
+      "CATEGORIA_INSUMO_CONSULTAR",
+      "CATEGORIA_INSUMO_CREAR",
+      "CATEGORIA_INSUMO_EDITAR",
+      "CATEGORIA_INSUMO_DESACTIVAR",
+      "CATEGORIA_INSUMO_ELIMINAR",
+    ],
   },
+  // VAL-11: antes «Fabricantes de repuestos» (la ruta no cambia).
   {
     id: "fabricantes-repuesto",
     grupo: "Inventario y compras",
-    titulo: "Fabricantes de repuestos",
-    permisos: ["INSUMO_GESTIONAR"],
+    titulo: "Marcas",
+    permisos: ["MARCA_CONSULTAR", "MARCA_CREAR", "MARCA_EDITAR", "MARCA_DESACTIVAR", "MARCA_ELIMINAR"],
   },
-  { id: "proveedores", grupo: "Inventario y compras", titulo: "Proveedores", permisos: ["PROVEEDOR_GESTIONAR"] },
+  {
+    id: "proveedores",
+    grupo: "Inventario y compras",
+    titulo: "Proveedores",
+    permisos: [
+      "PROVEEDOR_CONSULTAR",
+      "PROVEEDOR_CREAR",
+      "PROVEEDOR_EDITAR",
+      "PROVEEDOR_DESACTIVAR",
+      "PROVEEDOR_ELIMINAR",
+    ],
+  },
   { id: "plantillas", grupo: "Comunicación", titulo: "Plantillas de WhatsApp", permisos: ["PLANTILLA_GESTIONAR"] },
   // DEC-AJ-09: Administración, con el permiso no configurable del sistema.
   { id: "empresa", grupo: "Comprobantes", titulo: "Datos de la empresa", permisos: ["CONFIGURACION_ADMINISTRAR"] },
   { id: "terminos", grupo: "Comprobantes", titulo: "Términos y condiciones", permisos: ["CONFIGURACION_ADMINISTRAR"] },
+  // VAL-11: los permisos por rol también se configuran desde «Usuarios y
+  // roles» (pestaña «Permisos por rol»); esta ruta abre esa pestaña.
   { id: "usuarios", grupo: "Sistema", titulo: "Usuarios y roles", permisos: ["ROLES_ADMINISTRAR"] },
   { id: "permisos", grupo: "Sistema", titulo: "Permisos", permisos: ["ROLES_ADMINISTRAR"] },
   { id: "recargos", grupo: "Sistema", titulo: "Recargos por medio de pago", permisos: ["CONFIGURACION_ADMINISTRAR"] },

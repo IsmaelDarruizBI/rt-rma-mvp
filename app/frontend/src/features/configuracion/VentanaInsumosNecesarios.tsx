@@ -1,7 +1,8 @@
 /**
  * «Insumos necesarios» de un Tipo de reparación (DEC-AJ-14, D-14.4): los
  * insumos previstos concretos y los requisitos por categoría, en una
- * ventana. Con TIPO_REPARACION_GESTIONAR; de solo lectura en el modo JSON.
+ * ventana. Se editan con TIPO_REPARACION_EDITAR (VAL-11); sin él, o en el
+ * modo JSON, de solo lectura.
  *
  * Se guarda el conjunto completo (lo que se quita deja de preverse; un
  * requisito quitado queda inactivo). Las Órdenes ya cargadas no cambian:

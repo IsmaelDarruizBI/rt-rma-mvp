@@ -280,3 +280,32 @@ export function nombreRepetido<T extends { id: string; nombre: string }>(
   if (!buscado) return null;
   return pares.find((p) => p.id !== propio && clave(p.nombre) === buscado) ?? null;
 }
+
+/** Una categoría de primer nivel con sus subcategorías (VAL-11). */
+export interface NodoCategoria {
+  categoria: CategoriaInsumo;
+  subcategorias: CategoriaInsumo[];
+}
+
+/**
+ * El árbol de dos niveles para la vista jerárquica de Configuración: cada
+ * categoría con sus subcategorías, en el orden en que llegan. Una
+ * subcategoría cuyo padre no está en la lista no se pierde: queda como
+ * otra categoría. Los códigos y los ids no cambian.
+ */
+export function arbolCategorias(categorias: readonly CategoriaInsumo[]): NodoCategoria[] {
+  const ids = new Set(categorias.map((c) => c.id));
+  const raices = categorias.filter((c) => c.padre_id === null || !ids.has(c.padre_id));
+  return raices.map((categoria) => ({
+    categoria,
+    subcategorias: categorias.filter((c) => c.padre_id === categoria.id),
+  }));
+}
+
+/** Abre o cierra una categoría del árbol (el estado es de la pantalla). */
+export function alternarAbierta(abiertas: ReadonlySet<string>, id: string): Set<string> {
+  const resultado = new Set(abiertas);
+  if (resultado.has(id)) resultado.delete(id);
+  else resultado.add(id);
+  return resultado;
+}

@@ -49,12 +49,15 @@ const usuario = (roles: RolUsuario[], permisos?: string[]) => ({
 describe("Configuración por permisos (CFG-05)", () => {
   it("Administración ve todas las subsecciones, agrupadas", () => {
     const admin = usuario(["ADMINISTRADOR"], [
-      "TIPO_REPARACION_GESTIONAR",
-      "MESA_TIPOS_GESTIONAR",
+      // VAL-11: un permiso por operación; la subsección se ve con alguno.
+      "TIPO_REPARACION_CONSULTAR",
+      "MESA_CONSULTAR",
       "MOTIVO_GESTIONAR",
       "CHECKLIST_GESTIONAR",
-      "INSUMO_GESTIONAR",
-      "PROVEEDOR_GESTIONAR",
+      "INSUMO_CONSULTAR",
+      "CATEGORIA_INSUMO_CONSULTAR",
+      "MARCA_CONSULTAR",
+      "PROVEEDOR_CONSULTAR",
       "PLANTILLA_GESTIONAR",
       "ROLES_ADMINISTRAR",
       "CONFIGURACION_ADMINISTRAR",
@@ -70,12 +73,10 @@ describe("Configuración por permisos (CFG-05)", () => {
   });
 
   it("Recepción con insumos delegados ve solo Insumos, sin lo sensible", () => {
-    const recepcion = usuario(["RECEPCION"], ["INSUMO_GESTIONAR", "ORDENES_CONSULTAR"]);
-    // DEC-AJ-14: la clasificación de los insumos va con el mismo permiso.
-    assert.deepEqual(
-      seccionesPermitidas(recepcion).map((s) => s.id),
-      ["insumos", "categorias-insumo", "fabricantes-repuesto"],
-    );
+    const recepcion = usuario(["RECEPCION"], ["INSUMO_CONSULTAR", "INSUMO_CREAR", "ORDENES_CONSULTAR"]);
+    // VAL-11: la clasificación (categorías y marcas) tiene sus propios
+    // permisos: con los de insumos se ven solo los Insumos.
+    assert.deepEqual(seccionesPermitidas(recepcion).map((s) => s.id), ["insumos"]);
     assert.equal(puedeConfigurar(recepcion), true);
     assert.equal(seccionAMostrar(recepcion, undefined), "insumos");
     assert.equal(puedeVerSeccion(recepcion, "permisos"), false);

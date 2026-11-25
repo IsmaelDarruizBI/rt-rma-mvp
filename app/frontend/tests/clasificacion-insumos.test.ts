@@ -211,11 +211,11 @@ describe("selector de modelos", () => {
 });
 
 describe("Configuración", () => {
-  test("categorías y fabricantes con el permiso de insumos, con su auditoría", () => {
+  test("categorías y marcas con sus propios permisos (VAL-11), con su auditoría", () => {
     const usuario = {
       rol: "RECEPCION" as const,
       roles: ["RECEPCION" as const],
-      permisos: ["INSUMO_GESTIONAR"],
+      permisos: ["INSUMO_CONSULTAR", "CATEGORIA_INSUMO_CONSULTAR", "MARCA_EDITAR"],
       activo: true,
     };
     assert.deepEqual(

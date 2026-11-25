@@ -4,14 +4,20 @@
  *
  * - Alta y edición en una ventana, sin campo de código: la API lo genera
  *   (TR-NNN) y la confirmación lo informa.
- * - El precio exige PRECIOS_GESTIONAR (D3): sin él se ve pero no se edita,
- *   y el alta (que fija precio) no se ofrece.
+ * - El precio exige PRECIOS_GESTIONAR (D3): sin él se ve pero no se edita.
+ *   VAL-11: el alta sin ese permiso va con precio por modelo y sin precios
+ *   (el precio queda pendiente hasta que lo defina quien gestiona precios).
+ * - VAL-11 (DEC-AJ-22): cada operación con su permiso (TIPO_REPARACION_* y
+ *   MESA_*): crear, editar, desactivar o reactivar y eliminar (solo sin
+ *   relaciones ni historial; si no, se ofrece desactivar).
  * - Garantías (CFG-06): solo los plazos con y sin check-in. El plazo
  *   genérico y la política RMA no se muestran ni se envían: la API los
  *   conserva.
  * - El listado se actualiza con lo que devuelve la API, sin recargar.
  * - DEC-AJ-14: «Insumos necesarios» de cada Tipo (previstos concretos y
  *   requisitos por categoría), en su ventana.
+ * - Mesas (VAL-11): alta, nombre, vigencia y eliminación, además de sus
+ *   Tipos habilitados (editar la Mesa).
  * Lo ya registrado en las Órdenes no cambia: cada trabajo guardó su copia.
  */
 
@@ -22,6 +28,7 @@ import type {
   CatalogoConfigurable,
   DatosTipo,
   InsumosNecesariosAdmin,
+  MesaConfigurable,
   ModeloAdmin,
 } from "../../api/configuracion";
 import { TIPO_REPARACION_OTROS } from "../../api/ordenes";
@@ -36,7 +43,9 @@ import { Boton, Campo, colores, estiloInput, importe } from "../../components/ui
 import { puede } from "../../lib/roles";
 import type { TipoReparacion, Usuario } from "../../types/api";
 import { cambiosDePrecios } from "../ordenes-reparacion/precioModelo";
+import { AccionesCatalogo, TextoVigente } from "./EliminarCatalogo";
 import { VentanaInsumosNecesarios } from "./VentanaInsumosNecesarios";
+import { operacionesPermitidas } from "./catalogos";
 import { conInsumosDelTipo, resumenInsumosNecesarios } from "./insumosNecesarios";
 import { conElemento, precioValido, textoGarantias } from "./listados";
 
@@ -75,10 +84,13 @@ function CamposTipo({
   datos,
   onCambio,
   editaPrecio,
+  precioPendiente,
 }: {
   datos: DatosTipo;
   onCambio: (datos: DatosTipo) => void;
   editaPrecio: boolean;
+  /** VAL-11: alta sin PRECIOS_GESTIONAR (sin campos de precio). */
+  precioPendiente: boolean;
 }) {
   const numero = (campo: keyof DatosTipo, etiqueta: string) => (
     <Campo etiqueta={etiqueta}>
@@ -100,32 +112,41 @@ function CamposTipo({
           style={estiloInput}
         />
       </Campo>
-      <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", margin: "0 0 0.6rem" }}>
-        <input
-          type="checkbox"
-          checked={datos.precio_por_modelo}
-          disabled={!editaPrecio}
-          onChange={(e) => onCambio({ ...datos, precio_por_modelo: e.target.checked })}
-        />
-        Precio por modelo
-      </label>
-      {datos.precio_por_modelo ? (
-        <p style={{ margin: "0 0 0.6rem", fontSize: "0.8rem", color: colores.suave }}>
-          El precio sale de la grilla de precios por modelo. Un modelo sin precio no usa
-          ningún precio de respaldo: el trabajo lleva un precio manual autorizado o queda
-          pendiente.
+      {precioPendiente ? (
+        <p role="note" style={{ margin: "0 0 0.6rem", fontSize: "0.8rem", color: colores.suave }}>
+          El precio lo define quien tenga el permiso de precios; mientras tanto los trabajos de
+          este tipo quedan con el precio pendiente.
         </p>
       ) : (
-        <Campo etiqueta={editaPrecio ? "Precio" : "Precio (lo cambia quien gestiona precios)"}>
-          <input
-            inputMode="decimal"
-            value={datos.precio}
-            readOnly={!editaPrecio}
-            aria-readonly={!editaPrecio}
-            onChange={(e) => onCambio({ ...datos, precio: e.target.value })}
-            style={{ ...estiloInput, background: editaPrecio ? "#fff" : colores.fondo }}
-          />
-        </Campo>
+        <>
+          <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", margin: "0 0 0.6rem" }}>
+            <input
+              type="checkbox"
+              checked={datos.precio_por_modelo}
+              disabled={!editaPrecio}
+              onChange={(e) => onCambio({ ...datos, precio_por_modelo: e.target.checked })}
+            />
+            Precio por modelo
+          </label>
+          {datos.precio_por_modelo ? (
+            <p style={{ margin: "0 0 0.6rem", fontSize: "0.8rem", color: colores.suave }}>
+              El precio sale de la grilla de precios por modelo. Un modelo sin precio no usa
+              ningún precio de respaldo: el trabajo lleva un precio manual autorizado o queda
+              pendiente.
+            </p>
+          ) : (
+            <Campo etiqueta={editaPrecio ? "Precio" : "Precio (lo cambia quien gestiona precios)"}>
+              <input
+                inputMode="decimal"
+                value={datos.precio}
+                readOnly={!editaPrecio}
+                aria-readonly={!editaPrecio}
+                onChange={(e) => onCambio({ ...datos, precio: e.target.value })}
+                style={{ ...estiloInput, background: editaPrecio ? "#fff" : colores.fondo }}
+              />
+            </Campo>
+          )}
+        </>
       )}
       {numero("puntaje", "Puntaje")}
       {numero("garantia_con_checkin", "Garantía con check-in (días)")}
@@ -153,6 +174,7 @@ export function TiposReparacion({
   const [insumosDe, setInsumosDe] = useState<TipoReparacion | null>(null);
   const { error, setError, aviso, setAviso, ocupado, ejecutar } = useComando();
   const editaPrecio = puede(actor, "PRECIOS_GESTIONAR", SOLO_ADMINISTRACION);
+  const permitidas = operacionesPermitidas(actor, "TIPO_REPARACION");
 
   const cargar = useCallback(() => {
     api.obtenerCatalogo().then(setCatalogo).catch((causa: unknown) => setError(mensajeDe(causa)));
@@ -174,18 +196,27 @@ export function TiposReparacion({
     onCambio?.();
   };
 
+  const eliminado = (codigo: string) => {
+    setCatalogo((actual) => actual && { ...actual, tipos: actual.tipos.filter((t) => t.id !== codigo) });
+    setError(null);
+    setAviso(`Se eliminó ${codigo}.`);
+    onCambio?.();
+  };
+
+  // VAL-11: el alta sin permiso de precios va sin precio (pendiente).
+  const precioPendiente = ventana !== null && ventana.tipo === null && !editaPrecio;
   // Con precio por modelo, el precio único no se pide (se envía el que
   // tenía o 0 en un alta: no se usa).
   const listo =
     ventana !== null &&
     ventana.datos.nombre.trim() !== "" &&
-    (ventana.datos.precio_por_modelo || precioValido(ventana.datos.precio));
+    (precioPendiente || ventana.datos.precio_por_modelo || precioValido(ventana.datos.precio));
 
   return (
     <section>
       <EncabezadoListado
         titulo="Tipos de reparación"
-        nuevo={editable && editaPrecio ? "Nuevo tipo" : undefined}
+        nuevo={editable && permitidas.crear ? "Nuevo tipo" : undefined}
         onNuevo={() => setVentana({ tipo: null, datos: NUEVO })}
       />
       <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
@@ -247,40 +278,39 @@ export function TiposReparacion({
                           disabled={ocupado}
                           onClick={() => setInsumosDe(tipo)}
                         >
-                          {necesarios.editable ? "Editar insumos" : "Ver insumos"}
+                          {necesarios.editable && permitidas.editar ? "Editar insumos" : "Ver insumos"}
                         </Boton>
                       </>
                     )}
                   </td>
                 )}
                 <td style={{ padding: "0.25rem 0.5rem", textAlign: "center" }}>
-                  <input
-                    type="checkbox"
-                    aria-label={`${tipo.nombre}: vigente`}
-                    checked={tipo.activo !== false}
-                    disabled={!editable || ocupado}
-                    onChange={(e) =>
-                      void ejecutar(
-                        () =>
-                          api.editarTipo(actor.id, tipo.id, {
-                            ...datosDe(tipo),
-                            activo: e.target.checked,
-                          }),
-                        `Se guardó ${tipo.id}.`,
-                      ).then((t) => t && guardado(t, `Se guardó ${t.id}.`))
-                    }
-                  />
+                  <TextoVigente activo={tipo.activo !== false} />
                 </td>
                 <td style={{ padding: "0.25rem 0.5rem" }}>
-                  {editable && (
-                    <Boton
-                      variante="secundario"
-                      disabled={ocupado}
-                      onClick={() => setVentana({ tipo, datos: datosDe(tipo) })}
-                    >
-                      Editar
-                    </Boton>
-                  )}
+                  <AccionesCatalogo
+                    actorId={actor.id}
+                    fila={{
+                      segmento: "repair-types",
+                      codigo: tipo.id,
+                      nombre: tipo.nombre,
+                      activo: tipo.activo !== false,
+                    }}
+                    permitidas={permitidas}
+                    editable={editable}
+                    ocupado={ocupado}
+                    // TR-OTROS está reservado: no se elimina.
+                    eliminable={tipo.id !== TIPO_REPARACION_OTROS}
+                    onEditar={() => setVentana({ tipo, datos: datosDe(tipo) })}
+                    onVigencia={async (activo) =>
+                      guardado(
+                        await api.editarTipo(actor.id, tipo.id, { ...datosDe(tipo), activo }),
+                        `Se guardó ${tipo.id}.`,
+                      )
+                    }
+                    onEliminado={eliminado}
+                    ejecutar={ejecutar}
+                  />
                 </td>
               </tr>
             ))}
@@ -296,11 +326,14 @@ export function TiposReparacion({
           onConfirmar={async () => {
             const { tipo, datos } = ventana;
             const precio = datos.precio.trim();
-            const limpio = {
-              ...datos,
-              nombre: datos.nombre.trim(),
-              precio: datos.precio_por_modelo && !precioValido(precio) ? "0" : precio,
-            };
+            const limpio = precioPendiente
+              ? // VAL-11: sin permiso de precios, precio por modelo y sin precios.
+                { ...datos, nombre: datos.nombre.trim(), precio: "0", precio_por_modelo: true }
+              : {
+                  ...datos,
+                  nombre: datos.nombre.trim(),
+                  precio: datos.precio_por_modelo && !precioValido(precio) ? "0" : precio,
+                };
             const resultado = tipo
               ? await api.editarTipo(actor.id, tipo.id, limpio)
               : await api.crearTipo(actor.id, limpio);
@@ -313,6 +346,7 @@ export function TiposReparacion({
           <CamposTipo
             datos={ventana.datos}
             editaPrecio={editaPrecio}
+            precioPendiente={precioPendiente}
             onCambio={(datos) => setVentana({ ...ventana, datos })}
           />
           {!ventana.tipo && (
@@ -327,7 +361,7 @@ export function TiposReparacion({
           actor={actor}
           tipo={insumosDe}
           datos={necesarios}
-          editable={necesarios.editable}
+          editable={necesarios.editable && permitidas.editar}
           onCerrar={() => setInsumosDe(null)}
           onGuardado={(previstos, requisitos, cambios) => {
             setNecesarios(conInsumosDelTipo(necesarios, insumosDe.id, previstos, requisitos));
@@ -450,11 +484,21 @@ function PreciosPorModelo({
   );
 }
 
-/** Tipos de reparación habilitados en cada Mesa de trabajo (BR-REP-011). */
+/**
+ * Mesas de trabajo (BR-REP-011; VAL-11): alta, nombre, vigencia,
+ * eliminación y los Tipos de reparación habilitados en cada una. Cada
+ * operación con su permiso (MESA_*); cambiar los Tipos habilitados es
+ * editar la Mesa. El código lo genera la API (EST-NNN).
+ */
 export function MesasTrabajo({ actor }: { actor: Usuario }) {
   const [catalogo, setCatalogo] = useState<CatalogoConfigurable | null>(null);
   const [mesas, setMesas] = useState<Record<string, string[]>>({});
-  const { error, setError, aviso, ocupado, ejecutar } = useComando();
+  const [ventana, setVentana] = useState<{ mesa: MesaConfigurable | null; nombre: string } | null>(
+    null,
+  );
+  const [resaltada, setResaltada] = useState<string | null>(null);
+  const { error, setError, aviso, setAviso, ocupado, ejecutar } = useComando();
+  const permitidas = operacionesPermitidas(actor, "MESA");
 
   const cargar = useCallback(() => {
     api
@@ -468,20 +512,85 @@ export function MesasTrabajo({ actor }: { actor: Usuario }) {
   useEffect(cargar, [cargar]);
 
   if (!catalogo) return <Mensajes error={error} aviso={aviso} />;
-  const bloqueado = ocupado || !catalogo.editable;
+  const editable = catalogo.editable;
+  const bloqueado = ocupado || !editable || !permitidas.editar;
+
+  /** La Mesa devuelta por la API, con los Tipos que ya tenía. */
+  const guardada = (mesa: { id: string; nombre: string; activa: boolean }, texto: string) => {
+    setCatalogo((actual) => {
+      if (!actual) return actual;
+      const tipos = actual.mesas.find((m) => m.id === mesa.id)?.tipos ?? [];
+      return { ...actual, mesas: conElemento(actual.mesas, { ...mesa, tipos }, (m) => m.id) };
+    });
+    setMesas((actuales) => ({ ...actuales, [mesa.id]: actuales[mesa.id] ?? [] }));
+    setResaltada(mesa.id);
+    setError(null);
+    setAviso(texto);
+  };
+  const eliminada = (codigo: string) => {
+    setCatalogo((actual) => actual && { ...actual, mesas: actual.mesas.filter((m) => m.id !== codigo) });
+    setError(null);
+    setAviso(`Se eliminó ${codigo}.`);
+  };
+  const listo = ventana !== null && ventana.nombre.trim() !== "";
 
   return (
     <section>
-      <h3 style={{ margin: "0 0 0.5rem" }}>Mesas de trabajo</h3>
+      <EncabezadoListado
+        titulo="Mesas de trabajo"
+        nuevo={editable && permitidas.crear ? "Nueva mesa" : undefined}
+        onNuevo={() => setVentana({ mesa: null, nombre: "" })}
+      />
       <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
-        Los tipos de reparación que cada Mesa puede trabajar.
+        Los tipos de reparación que cada Mesa puede trabajar. Una Mesa con relaciones o historial
+        no se elimina: se desactiva y deja de usarse para tomar Órdenes.
+        {!editable && " En este entorno (modo JSON) son de solo lectura."}
       </p>
       <Mensajes error={error} aviso={aviso} />
+      {catalogo.mesas.length === 0 && (
+        <p style={{ fontSize: "0.85rem", color: colores.suave }}>Todavía no hay mesas.</p>
+      )}
       {catalogo.mesas.map((mesa) => (
-        <div key={mesa.id} style={{ marginBottom: "0.8rem" }}>
-          <strong>
-            {mesa.nombre} ({mesa.id})
-          </strong>
+        <div
+          key={mesa.id}
+          style={{
+            marginBottom: "0.8rem",
+            padding: "0.5rem 0.6rem",
+            border: `1px solid ${colores.borde}`,
+            borderRadius: 6,
+            background: resaltada === mesa.id ? "#eff6ff" : undefined,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              gap: "0.5rem",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+            }}
+          >
+            <strong>
+              {mesa.nombre} ({mesa.id})
+              {!mesa.activa && <span style={{ color: colores.alerta, fontWeight: 400 }}> · no vigente</span>}
+            </strong>
+            <AccionesCatalogo
+              actorId={actor.id}
+              fila={{ segmento: "stations", codigo: mesa.id, nombre: mesa.nombre, activo: mesa.activa }}
+              permitidas={permitidas}
+              editable={editable}
+              ocupado={ocupado}
+              onEditar={() => setVentana({ mesa, nombre: mesa.nombre })}
+              onVigencia={async (activa) =>
+                guardada(
+                  await api.editarMesa(actor.id, mesa.id, { nombre: mesa.nombre, activa }),
+                  `Se guardó ${mesa.id}.`,
+                )
+              }
+              onEliminado={eliminada}
+              ejecutar={ejecutar}
+            />
+          </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", margin: "0.3rem 0" }}>
             {catalogo.tipos.map((tipo) => (
               <label key={tipo.id} style={{ fontSize: "0.85rem" }}>
@@ -502,19 +611,53 @@ export function MesasTrabajo({ actor }: { actor: Usuario }) {
               </label>
             ))}
           </div>
-          <Boton
-            disabled={bloqueado}
-            onClick={() =>
-              void ejecutar(
-                () => api.guardarTiposDeMesa(actor.id, mesa.id, mesas[mesa.id] ?? []),
-                `Se guardaron los tipos de ${mesa.nombre}.`,
-              )
-            }
-          >
-            Guardar tipos de la Mesa
-          </Boton>
+          {editable && permitidas.editar && (
+            <Boton
+              disabled={bloqueado}
+              onClick={() =>
+                void ejecutar(
+                  () => api.guardarTiposDeMesa(actor.id, mesa.id, mesas[mesa.id] ?? []),
+                  `Se guardaron los tipos de ${mesa.nombre}.`,
+                )
+              }
+            >
+              Guardar tipos de la Mesa
+            </Boton>
+          )}
         </div>
       ))}
+      {ventana && (
+        <FormularioModal
+          titulo={ventana.mesa ? `Editar ${ventana.mesa.id}` : "Nueva mesa de trabajo"}
+          textoConfirmar={ventana.mesa ? "Guardar" : "Crear mesa"}
+          listo={listo}
+          onCerrar={() => setVentana(null)}
+          onConfirmar={async () => {
+            const nombre = ventana.nombre.trim();
+            const resultado = ventana.mesa
+              ? await api.editarMesa(actor.id, ventana.mesa.id, { nombre, activa: ventana.mesa.activa })
+              : await api.crearMesa(actor.id, { nombre });
+            guardada(
+              resultado,
+              ventana.mesa ? `Se guardó ${resultado.id}.` : `Se creó ${resultado.id} ${resultado.nombre}.`,
+            );
+          }}
+        >
+          <Campo etiqueta="Nombre">
+            <input
+              value={ventana.nombre}
+              onChange={(e) => setVentana({ ...ventana, nombre: e.target.value })}
+              placeholder="Mesa 3"
+              style={estiloInput}
+            />
+          </Campo>
+          <p style={{ margin: "0 0 0.6rem", fontSize: "0.8rem", color: colores.suave }}>
+            {ventana.mesa
+                ? "El código no cambia. Los Tipos habilitados se eligen en la Mesa."
+                : "El código se asigna al guardar. Los Tipos habilitados se eligen después, en la Mesa."}
+          </p>
+        </FormularioModal>
+      )}
     </section>
   );
 }

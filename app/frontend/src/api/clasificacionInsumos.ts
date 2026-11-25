@@ -1,10 +1,12 @@
 /**
  * Clasificación de insumos (DEC-AJ-14): categorías de dos niveles,
- * fabricantes de repuestos y los modelos de equipo para la compatibilidad.
+ * marcas de repuestos (la entidad «fabricante» de la API) y los modelos de
+ * equipo para la compatibilidad.
  *
  * La lectura (`/api/catalogs/supply-classification`) la usan Inventario,
  * Compras y la elección de piezas; la administración, Configuración con
- * INSUMO_GESTIONAR y solo sobre PostgreSQL.
+ * los permisos de cada catálogo (CATEGORIA_INSUMO_* y MARCA_*, VAL-11) y
+ * solo sobre PostgreSQL.
  */
 
 import type {

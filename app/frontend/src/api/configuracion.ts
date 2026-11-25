@@ -1,9 +1,10 @@
 /**
  * Administración de catálogos con auditoría (DC23, DC23AUD, BR-REP-040).
- * Solo Administración; las escrituras exigen la base PostgreSQL.
+ * Cada catálogo con sus permisos por operación (VAL-11); las escrituras
+ * exigen la base PostgreSQL.
  */
 
-import { get, getArchivo, post, postArchivo, put } from "./client";
+import { eliminar, get, getArchivo, post, postArchivo, put } from "./client";
 import type {
   ContenidoTextoLegal,
   EmpresaEnDocumento,
@@ -13,6 +14,10 @@ import type {
   Usuario,
 } from "../types/api";
 import type { CategoriaInsumo } from "../features/inventario/clasificacion";
+import type {
+  RelacionCatalogo,
+  SegmentoCatalogo,
+} from "../features/configuracion/catalogos";
 import type {
   InsumoParaTipo,
   PedidoInsumosNecesarios,
@@ -52,7 +57,8 @@ export type EntidadConfiguracion =
   // DEC-AJ-12: modelos de equipo y precios por modelo («TR-001/MOD-0012»).
   | "MODELO_EQUIPO"
   | "PRECIO_MODELO"
-  // DEC-AJ-14: categorías de insumos y fabricantes de repuestos.
+  // DEC-AJ-14: categorías de insumos y fabricantes de repuestos (en la
+  // pantalla, «Marcas» desde VAL-11).
   | "CATEGORIA_INSUMO"
   | "FABRICANTE_REPUESTO";
 
@@ -300,6 +306,57 @@ export function guardarTiposDeMesa(
   return put<CambioConfiguracion>(
     `/api/admin/stations/${encodeURIComponent(mesaId)}/repair-types`,
     { usuario_id: usuarioId, tipos },
+  );
+}
+
+// --- Mesas de trabajo y eliminación segura (VAL-11) ----------------------
+
+/** Lo que la API devuelve de una Mesa (sin sus Tipos habilitados). */
+export interface MesaGuardada {
+  id: string;
+  nombre: string;
+  activa: boolean;
+}
+
+/** El código lo genera la API (EST-NNN). */
+export function crearMesa(usuarioId: string, datos: { nombre: string }): Promise<MesaGuardada> {
+  return post<MesaGuardada>("/api/admin/stations", {
+    usuario_id: usuarioId,
+    nombre: datos.nombre,
+    activa: true,
+  });
+}
+
+/** El nombre pide editar; la vigencia, desactivar. */
+export function editarMesa(
+  usuarioId: string,
+  codigo: string,
+  datos: { nombre: string; activa: boolean },
+): Promise<MesaGuardada> {
+  return put<MesaGuardada>(`/api/admin/stations/${encodeURIComponent(codigo)}`, {
+    usuario_id: usuarioId,
+    ...datos,
+  });
+}
+
+/** Lo que impide eliminar la fila; vacío: se puede eliminar. */
+export function relacionesDeCatalogo(
+  segmento: SegmentoCatalogo,
+  codigo: string,
+): Promise<RelacionCatalogo[]> {
+  return get<RelacionCatalogo[]>(
+    `/api/admin/catalog-items/${segmento}/${encodeURIComponent(codigo)}/relations`,
+  );
+}
+
+/** Eliminación física; 409 CATALOGO_CON_RELACIONES si tiene relaciones. */
+export function eliminarDeCatalogo(
+  usuarioId: string,
+  segmento: SegmentoCatalogo,
+  codigo: string,
+): Promise<{ eliminado: string }> {
+  return eliminar<{ eliminado: string }>(
+    `/api/admin/catalog-items/${segmento}/${encodeURIComponent(codigo)}?usuario_id=${encodeURIComponent(usuarioId)}`,
   );
 }
 

@@ -17,6 +17,10 @@
  *   fabricante) y los modelos compatibles (ninguno: universal) son
  *   opcionales y se cargan de a poco, con filtros para encontrar lo que
  *   falta clasificar. No cambian el stock.
+ * - VAL-11 (DEC-AJ-22): cada operación con su permiso (INSUMO_*): crear,
+ *   editar (también el control en la fila), desactivar o reactivar y
+ *   eliminar (solo sin relaciones ni historial; si no, se desactiva). El
+ *   «fabricante» del insumo se llama Marca en la pantalla.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -48,6 +52,8 @@ import {
 } from "../inventario/clasificacion";
 import { type ControlInsumo, NOMBRE_CONTROL } from "../inventario/lotes";
 import { leerStockMinimo } from "../inventario/stockMinimo";
+import { AccionesCatalogo, TextoVigente } from "./EliminarCatalogo";
+import { operacionesPermitidas } from "./catalogos";
 import { conElemento, precioValido } from "./listados";
 
 interface InsumoAdmin {
@@ -122,6 +128,7 @@ export function InsumosAdmin({ actor }: { actor: Usuario }) {
   const [filtro, setFiltro] = useState<FiltroInsumos>({});
   const { error, setError, aviso, setAviso, ocupado, ejecutar } = useComando();
   const editaPrecio = puede(actor, "PRECIOS_GESTIONAR", ["ADMINISTRADOR"]);
+  const permitidas = operacionesPermitidas(actor, "INSUMO");
   const clasificacion = useClasificacionInsumos();
 
   const cargar = useCallback(() => {
@@ -169,6 +176,11 @@ export function InsumosAdmin({ actor }: { actor: Usuario }) {
       () => put<InsumoAdmin>(`/api/admin/supplies/${encodeURIComponent(insumo.id)}`, cuerpo(insumo, cambios)),
       `Se guardó el insumo ${insumo.id}.`,
     ).then((i) => i && guardado(i, `Se guardó el insumo ${i.id}.`));
+  const eliminado = (codigo: string) => {
+    setDatos((actual) => actual && { ...actual, insumos: actual.insumos.filter((i) => i.id !== codigo) });
+    setError(null);
+    setAviso(`Se eliminó el insumo ${codigo}.`);
+  };
 
   const precio = ventana?.datos.precio.trim() ?? "";
   const minimo = leerStockMinimo(ventana?.datos.stock_minimo ?? "");
@@ -184,7 +196,7 @@ export function InsumosAdmin({ actor }: { actor: Usuario }) {
     <section>
       <EncabezadoListado
         titulo="Insumos"
-        nuevo={datos.editable ? "Nuevo insumo" : undefined}
+        nuevo={datos.editable && permitidas.crear ? "Nuevo insumo" : undefined}
         onNuevo={() => setVentana({ insumo: null, datos: NUEVO })}
       />
       <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
@@ -209,7 +221,7 @@ export function InsumosAdmin({ actor }: { actor: Usuario }) {
                 "Código",
                 "Nombre",
                 "Categoría",
-                "Fabricante",
+                "Marca",
                 "Variante",
                 "Compatibilidad",
                 "Unidad",
@@ -260,7 +272,7 @@ export function InsumosAdmin({ actor }: { actor: Usuario }) {
                   <select
                     value={insumo.control}
                     aria-label={`Control de ${insumo.id}`}
-                    disabled={bloqueado}
+                    disabled={bloqueado || !permitidas.editar}
                     onChange={(e) => editarEnFila(insumo, { control: e.target.value as ControlInsumo })}
                     style={estiloInput}
                   >
@@ -273,24 +285,28 @@ export function InsumosAdmin({ actor }: { actor: Usuario }) {
                 </td>
                 <td style={celda}>{insumo.precio ? importe(insumo.precio) : "—"}</td>
                 <td style={{ textAlign: "center", ...celda }}>
-                  <input
-                    type="checkbox"
-                    aria-label={`${insumo.id}: vigente`}
-                    checked={insumo.activo}
-                    disabled={bloqueado}
-                    onChange={(e) => editarEnFila(insumo, { activo: e.target.checked })}
-                  />
+                  <TextoVigente activo={insumo.activo} />
                 </td>
                 <td>
-                  {datos.editable && (
-                    <Boton
-                      variante="secundario"
-                      disabled={bloqueado}
-                      onClick={() => setVentana({ insumo, datos: datosDe(insumo) })}
-                    >
-                      Editar
-                    </Boton>
-                  )}
+                  <AccionesCatalogo
+                    actorId={actor.id}
+                    fila={{ segmento: "supplies", codigo: insumo.id, nombre: insumo.nombre, activo: insumo.activo }}
+                    permitidas={permitidas}
+                    editable={datos.editable}
+                    ocupado={ocupado}
+                    onEditar={() => setVentana({ insumo, datos: datosDe(insumo) })}
+                    onVigencia={async (activo) =>
+                      guardado(
+                        await put<InsumoAdmin>(
+                          `/api/admin/supplies/${encodeURIComponent(insumo.id)}`,
+                          cuerpo(insumo, { activo }),
+                        ),
+                        `Se guardó el insumo ${insumo.id}.`,
+                      )
+                    }
+                    onEliminado={eliminado}
+                    ejecutar={ejecutar}
+                  />
                 </td>
               </tr>
             ))}
@@ -404,7 +420,7 @@ export function InsumosAdmin({ actor }: { actor: Usuario }) {
   );
 }
 
-/** DEC-AJ-14: categoría, fabricante, variante, código y compatibilidad. */
+/** DEC-AJ-14: categoría, marca, variante, código y compatibilidad. */
 function ClasificacionDelInsumo({
   datos,
   anterior,
@@ -439,9 +455,9 @@ function ClasificacionDelInsumo({
             ))}
           </select>
         </Campo>
-        <Campo etiqueta="Fabricante o marca">
+        <Campo etiqueta="Marca">
           <select value={datos.fabricante_id} onChange={(e) => onCambiar({ fabricante_id: e.target.value })} style={estiloInput}>
-            <option value="">Sin fabricante</option>
+            <option value="">Sin marca</option>
             {fabricantes.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.nombre}
@@ -469,7 +485,7 @@ function ClasificacionDelInsumo({
       </div>
       {clasificacion.categorias.length === 0 && clasificacion.fabricantes.length === 0 && (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
-          Las categorías y los fabricantes se dan de alta en sus secciones de Configuración.
+          Las categorías y las marcas se dan de alta en sus secciones de Configuración.
         </p>
       )}
       <SelectorModelos

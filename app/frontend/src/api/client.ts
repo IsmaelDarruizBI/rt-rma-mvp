@@ -187,3 +187,11 @@ export function put<T>(ruta: string, cuerpo: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" },
   });
 }
+
+/**
+ * VAL-11: DELETE (eliminar una fila de un catálogo). Los errores llegan
+ * como `ApiError` con su `codigo`, igual que en los demás pedidos.
+ */
+export function eliminar<T>(ruta: string): Promise<T> {
+  return pedir<T>(ruta, { method: "DELETE" });
+}

@@ -1,11 +1,11 @@
 /**
  * Selección de insumos con búsqueda y filtros de clasificación (DEC-AJ-14).
  *
- * - `useClasificacionInsumos`: categorías, fabricantes y modelos, leídos una
+ * - `useClasificacionInsumos`: categorías, marcas y modelos, leídos una
  *   vez por sesión de la pantalla. Si la API no los da (backend anterior),
  *   queda vacía y todo se nombra como antes.
  * - `FiltrosClasificacion`: texto, categoría (o «Sin clasificar»),
- *   fabricante y modelo compatible.
+ *   marca y modelo compatible.
  * - `SelectorInsumo`: los filtros más la lista resultante, con la
  *   clasificación en cada opción («INS-012 · Batería iPhone 14 · Acme ·
  *   alta capacidad»). Reutilizable para elegir la pieza de un trabajo:
@@ -59,7 +59,7 @@ export function FiltrosClasificacion({
   conTexto = true,
   conModelo = true,
   conSinClasificar = true,
-  textoAyuda = "Código, nombre, fabricante o variante",
+  textoAyuda = "Código, nombre, marca o variante",
 }: {
   filtro: FiltroInsumos;
   onCambiar: (filtro: FiltroInsumos) => void;
@@ -105,7 +105,7 @@ export function FiltrosClasificacion({
       )}
       {clasificacion.fabricantes.length > 0 && (
         <label style={{ flex: "1 1 130px" }}>
-          <span style={etiquetaFiltro}>Fabricante</span>
+          <span style={etiquetaFiltro}>Marca</span>
           <select
             value={filtro.fabricante ?? ""}
             onChange={(e) => onCambiar({ ...filtro, fabricante: e.target.value || undefined })}

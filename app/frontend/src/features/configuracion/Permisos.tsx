@@ -10,6 +10,11 @@
  * habilita su consulta; quitar una consulta que otra acción del rol
  * necesita se impide, con el motivo. Después de guardar, la app vuelve a
  * leer los permisos del usuario (rigen desde el pedido siguiente).
+ *
+ * VAL-11: los permisos de cada catálogo administrable se ven en una matriz
+ * compacta (roles × Consultar, Crear, Editar, Desactivar, Eliminar); cada
+ * celda se guarda al marcarla y habilita antes lo que la acción requiere.
+ * Los demás permisos siguen en la lista agrupada.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -19,6 +24,17 @@ import type { PermisoConfigurable } from "../../api/configuracion";
 import { Boton, colores } from "../../components/ui";
 import type { RolUsuario, Usuario } from "../../types/api";
 import { ROL } from "../ordenes-reparacion/etiquetas";
+import { NOMBRE_OPERACION, OPERACIONES } from "./catalogos";
+import {
+  type CatalogoEnMatriz,
+  type GuardadoPermiso,
+  ROLES_MATRIZ,
+  catalogoCambiado,
+  planAlMarcar,
+  planRestablecer,
+  separarPermisos,
+  textoDelPlan,
+} from "./matrizPermisos";
 import {
   ROLES,
   accionesQueLoRequieren,
@@ -86,7 +102,39 @@ export function Permisos({
       .finally(() => setOcupado(false));
   };
 
-  const grupos = [...new Set(permisos.map((p) => p.grupo))];
+  /** VAL-11: los guardados de la matriz, en orden (lo requerido primero). */
+  const guardarPlan = (plan: GuardadoPermiso[], texto: string) => {
+    if (plan.length === 0) return;
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    (async () => {
+      for (const paso of plan) {
+        await api.guardarPermiso(actor.id, paso.codigo, paso.roles);
+      }
+    })()
+      .then(() => setAviso(texto))
+      .catch((causa: unknown) => setError(causa instanceof Error ? causa.message : String(causa)))
+      .finally(() => {
+        // Un paso pudo guardarse antes de un fallo: se vuelve a leer igual.
+        cargar();
+        onCambio();
+        setOcupado(false);
+      });
+  };
+
+  const marcarCelda = (codigo: string, rol: RolUsuario, marcado: boolean) => {
+    const plan = planAlMarcar(permisos, codigo, rol, marcado);
+    if ("impedido" in plan) {
+      setAviso(null);
+      setError(plan.impedido);
+      return;
+    }
+    guardarPlan(plan.guardar, textoDelPlan(plan.guardar, rol, marcado));
+  };
+
+  const { catalogos, otros } = separarPermisos(permisos);
+  const grupos = [...new Set(otros.map((p) => p.grupo))];
 
   return (
     <section>
@@ -97,6 +145,39 @@ export function Permisos({
       </p>
       {error && <p role="alert">{error}</p>}
       {aviso && <p role="status">{aviso}</p>}
+      {catalogos.length > 0 && (
+        <div style={{ marginBottom: "1rem" }}>
+          <h4 style={{ margin: "0 0 0.3rem" }}>Catálogos</h4>
+          <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
+            Qué puede hacer cada rol en cada catálogo. Cada casilla se guarda al marcarla; habilitar
+            una acción habilita también Consultar. Eliminar solo borra lo que no tiene relaciones ni
+            historial (si no, se desactiva).
+          </p>
+          <div
+            style={{
+              display: "grid",
+              gap: "0.8rem",
+              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 360px), 1fr))",
+            }}
+          >
+            {catalogos.map((entrada) => (
+              <MatrizCatalogo
+                key={entrada.catalogo.prefijo}
+                entrada={entrada}
+                todos={permisos}
+                bloqueado={!editable || ocupado}
+                onMarcar={marcarCelda}
+                onRestablecer={() =>
+                  guardarPlan(
+                    planRestablecer(Object.values(entrada.permisos)),
+                    `Se restablecieron los permisos de «${entrada.catalogo.titulo}».`,
+                  )
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
       {grupos.map((grupo) => (
         <div key={grupo} style={{ marginBottom: "0.8rem" }}>
           <h4 style={{ margin: "0 0 0.3rem" }}>{grupo}</h4>
@@ -114,7 +195,7 @@ export function Permisos({
               </tr>
             </thead>
             <tbody>
-              {permisos
+              {otros
                 .filter((p) => p.grupo === grupo)
                 .map((permiso) => {
                   const propios = elegidos[permiso.codigo] ?? permiso.vigentes;
@@ -198,5 +279,116 @@ export function Permisos({
         </div>
       ))}
     </section>
+  );
+}
+
+/**
+ * VAL-11: la matriz de un catálogo. Filas: los cuatro roles; columnas:
+ * Consultar, Crear, Editar, Desactivar y Eliminar.
+ */
+function MatrizCatalogo({
+  entrada,
+  todos,
+  bloqueado,
+  onMarcar,
+  onRestablecer,
+}: {
+  entrada: CatalogoEnMatriz<PermisoConfigurable>;
+  todos: PermisoConfigurable[];
+  bloqueado: boolean;
+  onMarcar: (codigo: string, rol: RolUsuario, marcado: boolean) => void;
+  onRestablecer: () => void;
+}) {
+  const { catalogo, permisos } = entrada;
+  const lista = Object.values(permisos);
+  const cambiado = catalogoCambiado(lista);
+  const consultar = permisos.CONSULTAR;
+  // Lo que Consultar requiere fuera del catálogo (ver el inventario...).
+  const requeridas = (consultar?.requiere ?? []).map(
+    (codigo) => todos.find((p) => p.codigo === codigo)?.descripcion ?? codigo,
+  );
+  const celda = { padding: "0.2rem 0.35rem", textAlign: "center" } as const;
+  return (
+    <div
+      style={{
+        border: `1px solid ${colores.borde}`,
+        borderRadius: 6,
+        padding: "0.5rem 0.6rem",
+        minWidth: 0,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "0.4rem",
+          flexWrap: "wrap",
+        }}
+      >
+        <strong style={{ fontSize: "0.9rem" }}>
+          {catalogo.titulo}
+          {cambiado && <span style={{ color: colores.suave, fontWeight: 400 }}> · cambiado</span>}
+        </strong>
+        {cambiado && (
+          <button type="button" disabled={bloqueado} onClick={onRestablecer}>
+            Restablecer
+          </button>
+        )}
+      </div>
+      <div style={{ overflowX: "auto" }}>
+        <table
+          aria-label={`Permisos de ${catalogo.titulo} por rol`}
+          style={{ borderCollapse: "collapse", fontSize: "0.8rem", width: "100%" }}
+        >
+          <thead>
+            <tr>
+              <th style={{ ...celda, textAlign: "left" }}>Rol</th>
+              {OPERACIONES.map((operacion) => (
+                <th key={operacion} scope="col" style={celda}>
+                  {NOMBRE_OPERACION[operacion]}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {ROLES_MATRIZ.map((rol) => (
+              <tr key={rol}>
+                <th scope="row" style={{ ...celda, textAlign: "left", fontWeight: 400 }}>
+                  {ROL[rol]}
+                </th>
+                {OPERACIONES.map((operacion) => {
+                  const permiso = permisos[operacion];
+                  if (!permiso) {
+                    return (
+                      <td key={operacion} style={{ ...celda, color: colores.suave }}>
+                        —
+                      </td>
+                    );
+                  }
+                  return (
+                    <td key={operacion} style={celda}>
+                      <input
+                        type="checkbox"
+                        aria-label={`${catalogo.titulo}: ${NOMBRE_OPERACION[operacion]} — ${ROL[rol]}`}
+                        title={permiso.descripcion}
+                        disabled={bloqueado || !permiso.configurable}
+                        checked={permiso.vigentes.includes(rol)}
+                        onChange={(e) => onMarcar(permiso.codigo, rol, e.target.checked)}
+                      />
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {requeridas.length > 0 && (
+        <p style={{ margin: "0.3rem 0 0", fontSize: "0.75rem", color: colores.suave }}>
+          Consultar requiere: {requeridas.join(", ")}.
+        </p>
+      )}
+    </div>
   );
 }

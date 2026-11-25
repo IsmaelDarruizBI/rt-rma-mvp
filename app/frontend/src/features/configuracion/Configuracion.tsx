@@ -6,7 +6,8 @@
  * Comprobantes, Sistema)
  * con una ruta por subsección (`#/configuracion/insumos`). Cada subsección
  * se ve con su permiso, no con un rol: Administración puede delegar los
- * catálogos operativos a Recepción o Coordinación RMA desde Permisos. Lo
+ * catálogos operativos a Recepción o Coordinación RMA desde Permisos (en
+ * «Usuarios y roles», VAL-11; un permiso por operación de cada catálogo). Lo
  * sensible (usuarios, permisos, recargos y la auditoría completa) sigue
  * siendo de Administración. Cada catálogo muestra su propio historial.
  * La API valida todo de nuevo.
@@ -25,7 +26,6 @@ import { DatosEmpresaAdmin, TerminosCondicionesAdmin } from "./Comprobantes";
 import { CategoriasInsumoAdmin, FabricantesRepuestoAdmin } from "./ClasificacionInsumos";
 import { InsumosAdmin } from "./Insumos";
 import { MotivosOperativos, RecargosMedioPago } from "./Operativa";
-import { Permisos } from "./Permisos";
 import { PlantillasMensaje } from "./Plantillas";
 import { ProveedoresAdmin } from "./Proveedores";
 import {
@@ -40,7 +40,7 @@ import {
 import { ImportarPrecios } from "./ImportarPrecios";
 import { ModelosEquipoAdmin } from "./ModelosEquipo";
 import { MesasTrabajo, TiposReparacion } from "./TiposReparacion";
-import { UsuariosRoles } from "./UsuariosRoles";
+import { UsuariosYPermisos } from "./UsuariosRoles";
 
 const CAMPOS: Record<string, string> = {
   codigo: "Código",
@@ -78,6 +78,8 @@ const CAMPOS: Record<string, string> = {
   // DEC-AJ-14: insumos necesarios de un Tipo.
   insumos_previstos: "Insumos previstos",
   requisitos: "Requisitos por categoría",
+  // VAL-11: la eliminación de una fila sin relaciones.
+  registro: "Registro",
 };
 
 /** Los booleanos se guardan como true/false: en pantalla, Sí o No. */
@@ -251,11 +253,15 @@ export function ConfiguracionPanel({
           {actual === "plantillas" && <PlantillasMensaje actor={actor} />}
           {actual === "empresa" && <DatosEmpresaAdmin actor={actor} />}
           {actual === "terminos" && <TerminosCondicionesAdmin actor={actor} />}
-          {actual === "usuarios" && (
-            <UsuariosRoles actor={actor} editable={editableSistema} onCambio={alCambiar} />
-          )}
-          {actual === "permisos" && (
-            <Permisos actor={actor} editable={editableSistema} onCambio={alCambiar} />
+          {/* VAL-11: los permisos por rol, en una pestaña de «Usuarios y roles». */}
+          {sistema && (
+            <UsuariosYPermisos
+              actor={actor}
+              editable={editableSistema}
+              onCambio={alCambiar}
+              pestana={actual}
+              onPestana={onNavegar}
+            />
           )}
           {actual === "recargos" && <RecargosMedioPago actor={actor} />}
           {actual === "auditoria" && <AuditoriaCompleta />}

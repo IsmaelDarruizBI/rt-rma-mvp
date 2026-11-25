@@ -1,8 +1,10 @@
 /**
  * Proveedores (DEC-MI-09; Configuración v2, CFG-03 y CFG-04): datos
- * básicos con auditoría, con el permiso PROVEEDOR_GESTIONAR. Alta y edición
- * en una ventana; el código lo genera la API (PRV-NNNN). No se borran: se
- * desactivan. Solo sobre PostgreSQL.
+ * básicos con auditoría. Alta y edición en una ventana; el código lo
+ * genera la API (PRV-NNNN). VAL-11: cada operación con su permiso
+ * (PROVEEDOR_*: crear, editar, desactivar o reactivar y eliminar). Uno con
+ * órdenes de compra o historial no se elimina: se desactiva. Solo sobre
+ * PostgreSQL.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -16,8 +18,10 @@ import {
   mensajeDe,
   useComando,
 } from "../../components/FormularioModal";
-import { Boton, Campo, colores, estiloInput } from "../../components/ui";
+import { Campo, colores, estiloInput } from "../../components/ui";
 import type { Usuario } from "../../types/api";
+import { AccionesCatalogo } from "./EliminarCatalogo";
+import { operacionesPermitidas } from "./catalogos";
 import { conElemento } from "./listados";
 
 type Editable = Omit<Proveedor, "id"> & { id?: string };
@@ -43,7 +47,8 @@ export function ProveedoresAdmin({ actor }: { actor: Usuario }) {
   const [datos, setDatos] = useState<{ editable: boolean; proveedores: Proveedor[] } | null>(null);
   const [editado, setEditado] = useState<Editable | null>(null);
   const [resaltado, setResaltado] = useState<string | null>(null);
-  const { error, setError, aviso, setAviso } = useComando();
+  const { error, setError, aviso, setAviso, ocupado, ejecutar } = useComando();
+  const permitidas = operacionesPermitidas(actor, "PROVEEDOR");
 
   const cargar = useCallback(() => {
     api
@@ -62,11 +67,25 @@ export function ProveedoresAdmin({ actor }: { actor: Usuario }) {
     );
   }
 
+  const guardado = (proveedor: Proveedor, texto: string) => {
+    setDatos((actual) =>
+      actual && { ...actual, proveedores: conElemento(actual.proveedores, proveedor, (x) => x.id) },
+    );
+    setResaltado(proveedor.id);
+    setError(null);
+    setAviso(texto);
+  };
+  const eliminado = (codigo: string) => {
+    setDatos((actual) => actual && { ...actual, proveedores: actual.proveedores.filter((x) => x.id !== codigo) });
+    setError(null);
+    setAviso(`Se eliminó el proveedor ${codigo}.`);
+  };
+
   return (
     <section>
       <EncabezadoListado
         titulo="Proveedores"
-        nuevo="Nuevo proveedor"
+        nuevo={permitidas.crear ? "Nuevo proveedor" : undefined}
         onNuevo={() => setEditado({ ...VACIO })}
       />
       <Mensajes error={error} aviso={aviso} />
@@ -81,9 +100,19 @@ export function ProveedoresAdmin({ actor }: { actor: Usuario }) {
             {p.telefono ? ` · ${p.telefono}` : ""}
             {p.email ? ` · ${p.email}` : ""}
             {p.contacto ? ` · ${p.contacto}` : ""}{" "}
-            <Boton variante="secundario" onClick={() => setEditado({ ...p })}>
-              Editar
-            </Boton>
+            <AccionesCatalogo
+              actorId={actor.id}
+              fila={{ segmento: "suppliers", codigo: p.id, nombre: p.nombre, activo: p.activo }}
+              permitidas={permitidas}
+              editable={datos.editable}
+              ocupado={ocupado}
+              onEditar={() => setEditado({ ...p })}
+              onVigencia={async (activo) =>
+                guardado(await api.guardarProveedor(actor.id, { ...p, activo }), `Se guardó el proveedor ${p.id}.`)
+              }
+              onEliminado={eliminado}
+              ejecutar={ejecutar}
+            />
           </li>
         ))}
         {datos.proveedores.length === 0 && <li style={{ color: colores.suave }}>Sin proveedores.</li>}
@@ -96,13 +125,8 @@ export function ProveedoresAdmin({ actor }: { actor: Usuario }) {
           onCerrar={() => setEditado(null)}
           onConfirmar={async () => {
             const proveedor = await api.guardarProveedor(actor.id, editado);
-            setDatos({
-              ...datos,
-              proveedores: conElemento(datos.proveedores, proveedor, (x) => x.id),
-            });
-            setResaltado(proveedor.id);
-            setError(null);
-            setAviso(
+            guardado(
+              proveedor,
               editado.id
                 ? `Se guardó el proveedor ${proveedor.nombre} (${proveedor.id}).`
                 : `Se creó el proveedor ${proveedor.id} ${proveedor.nombre}.`,
@@ -122,6 +146,8 @@ export function ProveedoresAdmin({ actor }: { actor: Usuario }) {
             <input
               type="checkbox"
               checked={editado.activo}
+              // VAL-11: cambiar la vigencia pide el permiso de desactivar.
+              disabled={Boolean(editado.id) && !permitidas.desactivar}
               onChange={(e) => setEditado({ ...editado, activo: e.target.checked })}
             />
             Vigente
