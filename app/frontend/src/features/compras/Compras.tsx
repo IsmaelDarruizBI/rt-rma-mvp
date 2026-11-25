@@ -36,6 +36,11 @@ import {
   ultimosCostos,
 } from "./recepcion";
 import type { LineaEditable } from "./recepcion";
+import {
+  PESTANAS_COMPRAS,
+  PESTANA_INICIAL_COMPRAS,
+  type PestanaCompras,
+} from "./pestanas";
 import type { SituacionInsumo, Usuario } from "../../types/api";
 import {
   NOMBRE_ORIGEN,
@@ -54,11 +59,11 @@ import { textoCantidad } from "../ordenes-reparacion/piezas";
 const mensajeDe = (causa: unknown) =>
   causa instanceof Error ? causa.message : String(causa);
 
-type Pestana = "solicitudes" | "ordenes" | "costos";
+type Pestana = PestanaCompras;
 
 export function ComprasPanel({ actor }: { actor: Usuario | null }) {
   const [disponible, setDisponible] = useState<boolean | null>(null);
-  const [pestana, setPestana] = useState<Pestana>("solicitudes");
+  const [pestana, setPestana] = useState<Pestana>(PESTANA_INICIAL_COMPRAS);
   const [insumos, setInsumos] = useState<SituacionInsumo[]>([]);
   // DEC-AJ-14: la clasificación para nombrar, buscar y filtrar insumos.
   const clasificacion = useClasificacionInsumos();
@@ -139,13 +144,7 @@ export function ComprasPanel({ actor }: { actor: Usuario | null }) {
   return (
     <div>
       <nav role="tablist" style={{ display: "flex", gap: "0.4rem", marginBottom: "0.8rem" }}>
-        {(
-          [
-            ["solicitudes", "Solicitudes"],
-            ["ordenes", "Órdenes de compra"],
-            ["costos", "Costos"],
-          ] as const
-        ).map(([valor, texto]) => (
+        {PESTANAS_COMPRAS.map(([valor, texto]) => (
           <button
             key={valor}
             type="button"
