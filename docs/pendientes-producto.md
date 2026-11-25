@@ -26,6 +26,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-18 | Identificador provisional en la continuación de un reclamo de garantía | Ingreso | Sin decidir |
 | P-19 | Autorización de un trabajo de Recepción cuyo precio define otro rol | Autorización | Confirmar con el negocio |
 | P-20 | Canal de la aceptación de un trabajo que Recepción agrega después de crear la Orden | Autorización | Sin decidir |
+| P-21 | Cambios posteriores a la finalización: comprobante de autorización o versión nueva del comprobante de ingreso, y cola tras autorizar trabajos del Taller | Documentos | Sin decidir |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -153,6 +154,10 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 
 - **P-19. Precio definido por otro rol:** un trabajo de Recepción sin precio queda autorizado cuando se define su precio (DEC-AJ-23), aunque lo defina Coordinación o Administración con un precio manual. Confirmar si el negocio quiere que, en ese caso, Recepción confirme el precio con el cliente antes de autorizar.
 - **P-20. Canal de la aceptación:** la autorización automática de un trabajo de Recepción no guarda canal (no hubo una respuesta aparte). Si se quiere saber por dónde aceptó el cliente un trabajo agregado después de crear la Orden (por ejemplo, por WhatsApp), habría que pedirlo al agregarlo.
+
+## P-21. Seguimiento del flujo de ingreso (VAL-17 y VAL-18)
+
+- **P-21. Después de finalizar:** finalizar la definición emite el comprobante de ingreso y encola (DEC-AJ-27). Los cambios posteriores (un trabajo que Recepción agrega con la carga cerrada, o uno del Taller que Recepción autoriza) siguen con el comprobante de autorización como paso recomendado, y una Orden cuyos trabajos definió solo el Taller queda habilitada sin entrar sola a la cola al autorizarlos. Decidir si esos cambios también emiten una versión nueva del comprobante de ingreso y si esa autorización encola.
 
 ## Nota técnica: `capacidad` como texto
 

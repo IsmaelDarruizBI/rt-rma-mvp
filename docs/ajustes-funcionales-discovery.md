@@ -2709,3 +2709,57 @@ Sobre `rma_validacion` (ya tiene la migración). Estos pasos reemplazan V6 y V7 
 | W9 | tecnico | Agregar una reparación adicional detectada | Queda pendiente de Recepción; no se puede iniciar |
 | W10 | recepcion | Bandeja «Autorizar trabajos del taller» → «Autorizar o rechazar trabajos» | La Orden figura; al autorizar, el trabajo puede iniciarse sin otra autorización |
 | W11 | recepcion | Orden RT Interno y garantía RMA | Sin autorizaciones; se comportan como antes |
+
+## 15. Flujo de ingreso: VAL-17 y VAL-18 (25/11/2026)
+
+Rama `feat/ajustes-funcionales-uat`, commits locales; sin push, integración ni despliegue. Decisiones DEC-AJ-26 y 27 en `rt-rma-app` `spec/ajustes-funcionales` (`403666a`). Sin migración. Commits: `a6cd847` (backend), `cf58540` (frontend) y `dc4191b` (`business/` de `403666a`).
+
+### 15.1 Qué cambia
+
+| Ajuste | Qué quedó |
+|---|---|
+| VAL-17 | «Finalizar la definición» es el botón principal de la barra mientras la carga está abierta, antes de «+ Trabajo», «+ Observación» y «···». En el ingreso inicial es la operación que antes se llamaba «Generar el comprobante de ingreso y autorización»; en revisión, la finalización de VAL-16. Con la carga cerrada no se ofrece y el backend la rechaza |
+| VAL-18 | En Cliente Externo, finalizar es una sola operación: cierra la carga, los trabajos de Recepción ya están autorizados (VAL-15), valida la factibilidad y habilita como siempre, emite el comprobante de ingreso (versión nueva si ya había uno; las anteriores se conservan) y deja la Orden en la cola con prioridad 4 - Normal. Sin autorización adicional del cliente ni «Ingresar a la cola» manual. El comprobante queda en Documentos; no se abre solo |
+
+Antes, en el camino de revisión, la Orden quedaba HABILITADA sin comprobante de ingreso, pedía «Priorizar la Orden» y recomendaba «Generar el comprobante de autorización».
+
+### 15.2 Implementación
+
+- **Una operación** (`application/ingreso.finalizar_definicion`): dentro de la sección crítica del inventario y en memoria, el cierre (068 si corresponde), `_validar_y_habilitar` y `completar_ingreso`; se guarda una sola vez. Si algo falla, la Orden queda como estaba.
+- **`completar_ingreso`** (solo Cliente Externo):
+  - con trabajos autorizados, `emitir_comprobante_ingreso(..., al_finalizar=True)`: primera versión o la siguiente con motivo; mismo contenido, ninguna. El comprobante de recepción de la revisión se conserva;
+  - `encolar_si_ingreso_automatico`: si la Orden quedó habilitada y nunca se priorizó, 150 → 170 con prioridad 4; sin recursos espera y entra sola al revalidarlos.
+- **Repeticiones:** la ruta `POST /api/orders/{id}/definition/finalize` es idempotente (`FINALIZAR_DEFINICION`; en PostgreSQL, la misma clave devuelve lo ya hecho) y el frontend envía la clave. Sin clave, una segunda finalización se rechaza (definición cerrada) sin cambiar nada.
+- **Controles que siguen:** entrar a la cola no habilita la ejecución. La evaluación técnica de los trabajos de Recepción, el precio, la pieza, la factibilidad y la reserva se controlan al iniciar. Sin trabajos autorizados (solo del Taller, pendientes de Recepción) no se emite el comprobante ni se encola: la Orden espera a Recepción (129).
+- **Situación:** en revisión, junto a «Revisar el equipo» (Taller), la tarea «Finalizar la definición» para Recepción; en el ingreso inicial la tarea se llama igual.
+- **Frontend:** botón principal en la barra (`organizarBarra`, slot `finalizar`), formulario del ingreso titulado «Finalizar la definición» (el canal solo si queda un trabajo pendiente de una Orden anterior) y explicación en el de revisión.
+- **Otros orígenes:** RT Interno y Garantía RMA no cambian (la finalización los deja HABILITADA, como antes).
+
+### 15.3 Pruebas
+
+- **Backend, modo JSON (suite completa):** 2307 pasan y 29 se saltean, ninguna falla.
+- **Nuevas:** `tests/test_finalizar_completa_ingreso.py` (8: Orden sin trabajos que luego se cargan y finaliza en cola con el comprobante; el ingreso inicial como «Finalizar la definición»; segunda finalización sin duplicados; falla simulada al emitir sin nada a medias; ejecución bloqueada hasta la evaluación; trabajos del Taller esperando a Recepción; RT Interno sin cambios; versión nueva que conserva la anterior) y `tests/postgres/test_finalizar_completa_ingreso_postgres.py` (misma clave de idempotencia: un comprobante y un solo ingreso a la cola).
+- **Adaptadas** (fijaban HABILITADA tras finalizar o el título anterior de la tarea): `test_trabajo_recepcion.py`, `test_autorizacion_segun_quien_agrega.py`, `test_situacion_operativa.py`, `test_bandejas.py` y `tests/postgres/test_autorizacion_recepcion_postgres.py`.
+- **PostgreSQL local:** las suites afectadas (finalización, autorización y trabajo de Recepción, documentos de recepción, ingreso, UX de Recepción, cierre, idempotencia y permisos): 126 de 126.
+- **Frontend:** `npm test` 353 de 353 (nueva `finalizar-definicion.test.ts`), `tsc --noEmit` limpio y `npm run build` correcto.
+- **`ruff check .`:** limpio. **`npm run validate:all`:** en verde contra `403666a`; en `rt-rma-app`, `validate:v1.4` en verde.
+- **No ejecutados:** `tests/postgres` completo, los E2E y la validación manual.
+
+### 15.4 Riesgos y decisiones pendientes
+
+- **P-21. Comprobante de autorización:** sigue existiendo para los cambios posteriores a la finalización (un trabajo que Recepción agrega con la carga cerrada o uno del Taller que Recepción autoriza). En el camino normal ya no aparece. Decidir si esos cambios también se reflejan como una versión nueva del comprobante de ingreso.
+- **Trabajos del Taller autorizados después:** cuando Recepción autoriza los trabajos que definió el Taller (revisión sin trabajos de Recepción), la Orden queda HABILITADA y sigue pidiendo el ingreso a la cola, como antes. VAL-18 cubre la finalización; extenderlo a esa autorización es una decisión aparte (P-21).
+- **El técnico finaliza con trabajos de Recepción:** también emite el comprobante y encola (es la misma operación, ya autorizada por su permiso).
+
+### 15.5 Validación manual
+
+Sobre `rma_validacion` (no hace falta migrar ni recrear).
+
+| Paso | Usuario | Qué hacer | Esperado |
+|---|---|---|---|
+| X1 | recepcion | Nueva orden sin trabajo (se envía a revisión); en la Orden, «+ Trabajo» una o dos veces | La barra muestra primero «Finalizar la definición» (botón principal), después «+ Trabajo» y «+ Observación» |
+| X2 | recepcion | «Finalizar la definición» | La Orden queda «En cola» con prioridad Normal; en Documentos, el comprobante de recepción y un comprobante de ingreso nuevo con los trabajos y sus importes; no se abre solo; no aparecen «Priorizar», «Autorizar o rechazar trabajos» ni «Generar el comprobante de autorización» |
+| X3 | recepcion | Volver a la Orden | Ya no se ofrece «Finalizar la definición» |
+| X4 | tecnico | Tomar la Orden e iniciar el trabajo | Pide la evaluación técnica antes de iniciar |
+| X5 | recepcion | Orden en revisión donde el técnico definió los trabajos y finalizó | Queda esperando la autorización de Recepción; sin comprobante de ingreso ni cola hasta autorizar |
+| X6 | recepcion | Orden RT Interno: finalizar | Queda habilitada y se prioriza a mano, como antes |
