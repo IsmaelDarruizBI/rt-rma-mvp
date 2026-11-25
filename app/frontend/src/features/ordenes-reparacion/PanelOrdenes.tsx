@@ -477,6 +477,16 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
       void ejecutarComando(() =>
         api.definirReparacion(idOrden, idActor, tipoId, otros, manual ?? null),
       ),
+    agregarTrabajoRecepcion: (tipoId, otros, manual) =>
+      void ejecutarComando(() =>
+        api.agregarTrabajoRecepcion(
+          idOrden,
+          idActor,
+          tipoId,
+          otros,
+          manual ?? null,
+        ),
+      ),
     definirPrecio: (detalleId, manual) =>
       void ejecutarComando(() =>
         api.definirPrecio(idOrden, detalleId, idActor, manual),

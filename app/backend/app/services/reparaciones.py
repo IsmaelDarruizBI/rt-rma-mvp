@@ -70,8 +70,12 @@ from .recursos import (
     detalles_bloqueados_por_recursos,
     tiene_override_factibilidad,
 )
-from .revisiones import finalizada_sin_reparacion, revision_tecnica_realizada
-from .workflow import registrar_paso
+from .revisiones import (
+    ACCION_TRABAJO_RECEPCION,
+    finalizada_sin_reparacion,
+    revision_tecnica_realizada,
+)
+from .workflow import registrar_accion_funcional, registrar_paso
 
 
 def definicion_finalizada(orden: OrdenReparacion) -> bool:
@@ -517,7 +521,9 @@ def definir_reparacion_detail_luego_revision(
     )
 
     nueva_orden = orden
-    if not orden.reparaciones_detail:
+    # PROC-REP-068 una sola vez. VAL-07: puede haber trabajos que agrego
+    # Recepcion antes; el 068 lo sigue registrando el primero del tecnico.
+    if not definicion_tecnica_iniciada(orden):
         nueva_orden = registrar_paso(
             nueva_orden,
             process_id="PROC-REP-068",
@@ -638,6 +644,149 @@ def agregar_detalle_adicional(
             detalle_origen_id=origen_del_detalle,
             checkin=checkin_de(orden),
             origen_diagnostico=OrigenDiagnostico.REVISION_TECNICA,
+        )
+    )
+    return nueva_orden
+
+
+def definicion_tecnica_iniciada(orden: OrdenReparacion) -> bool:
+    """El tecnico ya decidio en PROC-REP-068 que la Orden se repara."""
+    return any(paso.process_id == "PROC-REP-068" for paso in orden.historial)
+
+
+#: Hitos en los que Recepcion agrega un trabajo con la definicion ya
+#: cerrada (VAL-07): antes de que la reparacion quede lista.
+ESTADOS_TRABAJO_RECEPCION_POSTERIOR = (
+    EstadoWorkflow.REQUERIMIENTO,
+    EstadoWorkflow.EN_REVISION,
+    EstadoWorkflow.HABILITADA,
+    EstadoWorkflow.EN_COLA,
+    EstadoWorkflow.EN_REPARACION,
+)
+
+
+def motivo_sin_trabajo_recepcion(orden: OrdenReparacion) -> str | None:
+    """Por que Recepcion no puede agregar un trabajo a la Orden ahora
+    (VAL-07), o ``None`` si puede. No mira permisos: los valida el comando.
+
+    - Definicion abierta en REQUERIMIENTO: se usa «Agregar un trabajo» del
+      ingreso (PROC-REP-070), no este comando.
+    - Definicion abierta EN_REVISION (antes o despues de la revision
+      tecnica): el trabajo se suma a la definicion; el tecnico sigue
+      revisando y cierra la carga.
+    - Definicion cerrada: solo en Cliente Externo y antes de que la
+      reparacion este lista. El trabajo queda pendiente de la decision del
+      cliente; los ya autorizados o en ejecucion no cambian.
+    """
+    if orden.esta_cerrada or orden.estado_workflow in (
+        EstadoWorkflow.CANCELADA,
+        EstadoWorkflow.ENTREGADA,
+    ):
+        return "La Orden esta cerrada o cancelada."
+    if orden.origen is OrigenOrden.RMA_GARANTIA_REPARACION:
+        return (
+            "Una garantia RMA define sus trabajos en la revision tecnica "
+            "obligatoria (BR-REP-019)."
+        )
+    if finalizada_sin_reparacion(orden):
+        return "La Orden ya finalizo sin reparacion (PROC-REP-069)."
+    if not definicion_finalizada(orden):
+        if orden.estado_workflow is EstadoWorkflow.REQUERIMIENTO:
+            return (
+                "En el ingreso los trabajos se agregan con «Agregar un "
+                "trabajo» (PROC-REP-070)."
+            )
+        if orden.estado_workflow is EstadoWorkflow.EN_REVISION:
+            return None
+        return f"La Orden esta en {orden.estado_workflow.value}."
+    if not politica_de(orden.origen).requiere_autorizacion_cliente:
+        return (
+            "Con la definicion cerrada, en este origen el trabajo adicional "
+            "lo registra el tecnico (PROC-REP-128)."
+        )
+    if orden.estado_workflow not in ESTADOS_TRABAJO_RECEPCION_POSTERIOR:
+        return (
+            f"La reparacion ya no admite trabajos nuevos "
+            f"({orden.estado_workflow.value})."
+        )
+    return None
+
+
+def agregar_trabajo_recepcion(
+    orden: OrdenReparacion,
+    *,
+    detalle_id: str,
+    tipo_reparacion: TipoReparacion,
+    usuario: Usuario,
+    fecha: datetime,
+    observaciones: str | None = None,
+    descripcion: str | None = None,
+    precio_manual: PrecioManual | None = None,
+) -> OrdenReparacion:
+    """VAL-07 (DEC-AJ-19): Recepcion agrega un trabajo estandarizado a una
+    Orden ya creada, tambien si ingreso «sin trabajo» y espera la revision.
+
+    Agregar no es autorizar ni ejecutar:
+
+    - el Detalle nace DEFINIDO con origen del diagnostico RECEPCION, asi que
+      exige la evaluacion tecnica antes de su primera Ejecucion (BR-REP-035);
+    - en Cliente Externo nace pendiente de la decision del cliente; no se
+      reserva nada hasta iniciarlo (PROC-REP-185);
+    - EN_REVISION con la definicion abierta, el tecnico sigue revisando
+      (PROC-REP-065) y cierra la carga; con la definicion cerrada, Recepcion
+      registra la decision del cliente por su carril (046/047);
+    - no toca los demas Detalles, su autorizacion ni la Ejecucion activa.
+
+    El precio sigue ``resolver_precio`` (DEC-AJ-12). Queda en el historial
+    como la accion transversal ACC-REP-085, sin mover la posicion del
+    proceso.
+    """
+    validar_actor(usuario, permisos.DETALLE_DEFINIR_RECEPCION)
+    motivo = motivo_sin_trabajo_recepcion(orden)
+    if motivo is not None:
+        raise PrecondicionInvalidaError(
+            f"Recepcion no puede agregar un trabajo: {motivo}"
+        )
+    if not tipo_reparacion.activo:
+        raise PrecondicionInvalidaError(
+            f"El Tipo de Reparacion {tipo_reparacion.id} no esta activo."
+        )
+    if any(detalle.id == detalle_id for detalle in orden.reparaciones_detail):
+        raise PrecondicionInvalidaError(
+            f"La Orden ya tiene un Detalle con id {detalle_id}."
+        )
+    descripcion = _descripcion_para(tipo_reparacion, descripcion)
+    precio = resolver_precio(
+        tipo_reparacion,
+        modelo_equipo_id=modelo_de(orden),
+        usuario=usuario,
+        fecha=fecha,
+        manual=precio_manual,
+    )
+    nueva_orden = registrar_accion_funcional(
+        orden,
+        accion_id=ACCION_TRABAJO_RECEPCION,
+        accion="AGREGAR_TRABAJO_RECEPCION",
+        fecha=fecha,
+        usuario_id=usuario.id,
+        reparacion_detail_id=detalle_id,
+        observacion=(
+            "Trabajo agregado por Recepcion, pendiente de la decision del "
+            "cliente"
+            if definicion_finalizada(orden)
+            else "Trabajo agregado por Recepcion durante la revision"
+        ),
+    )
+    nueva_orden.reparaciones_detail.append(
+        _detalle_con_snapshot(
+            detalle_id=detalle_id,
+            tipo_reparacion=tipo_reparacion,
+            precio=precio,
+            observaciones=observaciones,
+            detalle_origen_id=None,
+            checkin=checkin_de(orden),
+            descripcion=descripcion,
+            origen_diagnostico=OrigenDiagnostico.RECEPCION,
         )
     )
     return nueva_orden

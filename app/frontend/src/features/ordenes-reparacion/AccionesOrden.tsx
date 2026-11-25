@@ -76,6 +76,7 @@ import {
 } from "./presentacion";
 import { opcionDePrioridad, prioridadPropuesta } from "./prioridad";
 import { requisitosPendientes, textoCantidad } from "./piezas";
+import { explicacionTrabajoRecepcion } from "./trabajoRecepcion";
 
 export interface EjecutorAcciones {
   /**
@@ -84,6 +85,12 @@ export interface EjecutorAcciones {
    * catálogo para el modelo (solo con PRECIO_MANUAL).
    */
   agregarDetalle: (
+    tipoReparacionId: string,
+    otros: TrabajoOtros | null,
+    manual?: PedidoPrecioManual | null,
+  ) => void;
+  /** VAL-07: Recepción agrega un trabajo a la Orden ya creada. */
+  agregarTrabajoRecepcion: (
     tipoReparacionId: string,
     otros: TrabajoOtros | null,
     manual?: PedidoPrecioManual | null,
@@ -413,6 +420,28 @@ function FormularioAccion({
             ejecutar.agregarDetalle(tipoId, otros, manual)
           }
         />
+      );
+
+    // VAL-07: el mismo formulario; el trabajo espera la definición del
+    // técnico o la decisión del cliente (agregar no es autorizar).
+    case "AGREGAR_TRABAJO_RECEPCION":
+      return (
+        <>
+          <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", color: colores.suave }}>
+            {explicacionTrabajoRecepcion(orden)}
+          </p>
+          <FormularioAgregarDetalle
+            tipos={tipos}
+            modeloId={modeloId}
+            actor={actor}
+            cantidadDetallesActual={orden.reparaciones_detail.length}
+            detallesOrigen={[]}
+            deshabilitado={deshabilitado}
+            onConfirmar={(tipoId, _origen, otros, manual) =>
+              ejecutar.agregarTrabajoRecepcion(tipoId, otros, manual)
+            }
+          />
+        </>
       );
 
     case "DEFINIR_PRECIO": {

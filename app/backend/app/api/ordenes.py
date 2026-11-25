@@ -104,6 +104,7 @@ from app.application.evaluacion import (
     agregar_trabajo_adicional,
     evaluar_detalle,
 )
+from app.application.ingreso import agregar_trabajo_por_recepcion
 from app.application.lotes import registrar_devolucion_insumo
 from app.application.operativa import (
     plazo_retiro_dias,
@@ -605,6 +606,33 @@ def post_definir_reparacion(
     REQUERIMIENTO lista para otro Detalle o para finalizar la definicion.
     """
     orden = definir_reparacion(
+        contexto,
+        orden_id=orden_id,
+        usuario_id=cuerpo.usuario_id,
+        tipo_reparacion_id=cuerpo.tipo_reparacion_id,
+        observaciones=cuerpo.observaciones,
+        descripcion=cuerpo.descripcion,
+        precio=cuerpo.precio,
+        precio_motivo=cuerpo.precio_motivo,
+    )
+    return _salida(orden, contexto)
+
+
+@router.post("/{orden_id}/details/reception")
+@idempotente("AGREGAR_TRABAJO_RECEPCION")
+def post_agregar_trabajo_recepcion(
+    orden_id: str,
+    cuerpo: DefinirReparacionIn,
+    contexto: ContextoDep,
+) -> OrdenOut:
+    """VAL-07: Recepcion agrega un trabajo a una Orden ya creada (ACC-REP-085).
+
+    EN_REVISION con la definicion abierta, o en Cliente Externo con la
+    definicion cerrada y antes de que la reparacion este lista. No autoriza,
+    no reserva ni habilita: el trabajo espera la definicion del tecnico o la
+    decision del cliente, y la evaluacion tecnica antes de ejecutarse.
+    """
+    orden = agregar_trabajo_por_recepcion(
         contexto,
         orden_id=orden_id,
         usuario_id=cuerpo.usuario_id,

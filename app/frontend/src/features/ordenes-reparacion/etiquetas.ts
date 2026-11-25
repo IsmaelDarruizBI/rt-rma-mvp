@@ -140,6 +140,8 @@ export const NOMBRE_ACCION: Record<string, string> = {
   REDEFINIR_DETALLE: "Redefinir el trabajo",
   EVALUAR_DETALLE: "Evaluar el trabajo",
   AGREGAR_TRABAJO_ADICIONAL: "Agregar una reparación adicional",
+  // VAL-07: Recepción, con la Orden ya creada.
+  AGREGAR_TRABAJO_RECEPCION: "Agregar un trabajo",
   APROBAR_CONTROL: "Aprobar el control",
   RECHAZAR_CONTROL: "Rechazar el control (retrabajo)",
   LIBERAR_ORDEN: "Liberar la Orden",

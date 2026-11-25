@@ -31,6 +31,28 @@ from .workflow import registrar_paso
 
 RESULTADO_SIN_REPARACION = "SIN_REPARACION"
 
+#: VAL-07 (DEC-AJ-19): Recepcion agrega un trabajo estandarizado a una Orden
+#: ya creada. Es una accion transversal: no mueve la posicion del proceso.
+ACCION_TRABAJO_RECEPCION = "ACC-REP-085"
+
+
+def trabajos_agregados_por_recepcion(orden: OrdenReparacion) -> set[str]:
+    """Los Detalles que Recepcion agrego con ACC-REP-085 (VAL-07)."""
+    return {
+        paso.reparacion_detail_id
+        for paso in orden.historial
+        if paso.referencia_id == ACCION_TRABAJO_RECEPCION
+        and paso.reparacion_detail_id
+    }
+
+
+def solo_trabajos_de_recepcion(orden: OrdenReparacion) -> bool:
+    """Todos los Detalles de la Orden los agrego Recepcion despues de
+    enviarla a revision (VAL-07): la revision tecnica sigue correspondiendo.
+    Sin Detalles tambien es verdadero."""
+    agregados = trabajos_agregados_por_recepcion(orden)
+    return all(d.id in agregados for d in orden.reparaciones_detail)
+
 
 def revision_tecnica_realizada(orden: OrdenReparacion) -> bool:
     """True si la Orden ya paso por PROC-REP-065."""
@@ -77,7 +99,9 @@ def registrar_revision_tecnica(
             f"Solo se revisa una Orden EN_REVISION; esta en "
             f"{orden.estado_workflow.value}."
         )
-    if orden.reparaciones_detail:
+    # VAL-07 (DEC-AJ-19): los trabajos que Recepcion agrego mientras la
+    # Orden esperaba la revision no la reemplazan: el tecnico revisa igual.
+    if not solo_trabajos_de_recepcion(orden):
         raise PrecondicionInvalidaError(
             "La Orden ya tiene Detalles definidos: la revision inicial "
             "ya no corresponde."

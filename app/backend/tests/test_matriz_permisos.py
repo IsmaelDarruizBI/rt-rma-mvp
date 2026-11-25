@@ -93,6 +93,10 @@ MATRIZ = {
     ("POST", "/api/orders/{orden_id}/details"): SERVICIO(
         "DETALLE_DEFINIR_RECEPCION", "DETALLE_DEFINIR_TECNICO"
     ),
+    # VAL-07: Recepcion agrega un trabajo a una Orden ya creada.
+    ("POST", "/api/orders/{orden_id}/details/reception"): SERVICIO(
+        "DETALLE_DEFINIR_RECEPCION"
+    ),
     ("POST", "/api/orders/{orden_id}/definition/finalize"): SERVICIO(
         "DETALLE_DEFINIR_RECEPCION", "DETALLE_DEFINIR_TECNICO"
     ),

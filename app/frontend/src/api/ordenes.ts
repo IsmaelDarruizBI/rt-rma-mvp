@@ -155,6 +155,26 @@ export function definirReparacion(
 }
 
 /**
+ * VAL-07 (DEC-AJ-19): Recepción agrega un trabajo a una Orden ya creada:
+ * en revisión técnica o, en Cliente Externo, pendiente de la decisión del
+ * cliente. No autoriza, no reserva ni habilita.
+ */
+export function agregarTrabajoRecepcion(
+  ordenId: string,
+  usuarioId: string,
+  tipoReparacionId: string,
+  otros: TrabajoOtros | null = null,
+  manual: PedidoPrecioManual | null = null,
+): Promise<Orden> {
+  return post<Orden>(`/api/orders/${ordenId}/details/reception`, {
+    usuario_id: usuarioId,
+    tipo_reparacion_id: tipoReparacionId,
+    ...(otros ?? {}),
+    ...(manual ?? {}),
+  });
+}
+
+/**
  * DEC-AJ-12: precio manual con motivo de un Tipo sin precio de catálogo
  * para el modelo (solo con PRECIO_MANUAL). Sin él, el trabajo queda con el
  * precio pendiente de definir.

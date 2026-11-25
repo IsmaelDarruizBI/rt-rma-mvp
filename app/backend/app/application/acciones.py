@@ -93,7 +93,10 @@ from app.services.precio_trabajo import (
     detalles_con_precio_pendiente,
     roles_para_tomar_precio_de_catalogo,
 )
-from app.services.reparaciones import definicion_finalizada
+from app.services.reparaciones import (
+    definicion_finalizada,
+    motivo_sin_trabajo_recepcion,
+)
 from app.services.revisiones import (
     finalizada_sin_reparacion,
     lista_para_cierre,
@@ -116,6 +119,8 @@ ACCION_TOMAR = "TOMAR"
 ACCION_INICIAR_DETALLE = "INICIAR_DETALLE"
 ACCION_EVALUAR_DETALLE = "EVALUAR_DETALLE"
 ACCION_AGREGAR_TRABAJO_ADICIONAL = "AGREGAR_TRABAJO_ADICIONAL"
+# VAL-07 (DEC-AJ-19): Recepcion agrega un trabajo a una Orden ya creada.
+ACCION_AGREGAR_TRABAJO_RECEPCION = "AGREGAR_TRABAJO_RECEPCION"
 ACCION_COMPLETAR_EJECUCION = "COMPLETAR_EJECUCION"
 ACCION_INTERRUMPIR_EJECUCION = "INTERRUMPIR_EJECUCION"
 ACCION_APROBAR_CONTROL = "APROBAR_CONTROL"
@@ -1034,10 +1039,20 @@ def acciones_complementarias(
     - Ajustar el plazo de garantia de cada Detalle no cancelado, antes de
       la entrega: Recepcion o Coordinacion.
     - Definir el precio pendiente de un trabajo (DEC-AJ-12).
+    - VAL-07: Recepcion agrega un trabajo a la Orden ya creada (en revision
+      o, en Cliente Externo, pendiente de la decision del cliente).
     """
     if orden.esta_cerrada:
         return []
     acciones: list[AccionDisponible] = acciones_de_precio(orden)
+    if motivo_sin_trabajo_recepcion(orden) is None:
+        acciones.append(
+            AccionDisponible(
+                codigo=ACCION_AGREGAR_TRABAJO_RECEPCION,
+                etiqueta="Agregar un trabajo",
+                roles=permisos.DETALLE_DEFINIR_RECEPCION,
+            )
+        )
     if fue_priorizada(orden) and orden.estado_workflow in (
         EstadoWorkflow.EN_COLA,
         EstadoWorkflow.EN_REPARACION,

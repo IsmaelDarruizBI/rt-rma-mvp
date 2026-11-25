@@ -71,7 +71,15 @@ from app.services import (
 )
 from app.services.exceptions import GarantiaVencidaError
 from app.services.precio_trabajo import PrecioManual
-from app.services.revisiones import revision_tecnica_realizada
+from app.services.reparaciones import (
+    agregar_trabajo_recepcion,
+    definicion_tecnica_iniciada,
+)
+from app.services.revisiones import (
+    revision_tecnica_realizada,
+    solo_trabajos_de_recepcion,
+)
+from app.services.workflow import registrar_paso
 
 from .catalogo_equipos import equipo_desde_catalogo
 from .cola import encolar_si_ingreso_automatico
@@ -324,6 +332,50 @@ def definir_reparacion(
     return orden
 
 
+def agregar_trabajo_por_recepcion(
+    contexto: ApplicationContext,
+    *,
+    orden_id: str,
+    usuario_id: str,
+    tipo_reparacion_id: str,
+    observaciones: str | None = None,
+    descripcion: str | None = None,
+    precio: Decimal | None = None,
+    precio_motivo: str | None = None,
+) -> OrdenReparacion:
+    """VAL-07 (DEC-AJ-19): Recepcion agrega un trabajo a una Orden creada.
+
+    EN_REVISION con la definicion abierta (tambien sin trabajos, «lo define
+    el tecnico») o, en Cliente Externo, con la definicion cerrada y antes de
+    que la reparacion este lista. Agregar no autoriza, no valida la
+    factibilidad, no reserva y no habilita: el trabajo espera la revision y
+    la definicion del tecnico o la decision del cliente.
+    """
+    usuario = contexto.catalogos.obtener_usuario(usuario_id)
+    tipo, manual = tipo_para_detalle(
+        contexto, tipo_reparacion_id, precio, precio_motivo
+    )
+    fecha = contexto.ahora()
+
+    with (
+        contexto.transaccion(),
+        orden_para_modificar(contexto, orden_id) as orden,
+    ):
+        orden = agregar_trabajo_recepcion(
+            orden,
+            detalle_id=siguiente_detalle_id(orden),
+            tipo_reparacion=tipo,
+            usuario=usuario,
+            fecha=fecha,
+            observaciones=observaciones,
+            descripcion=descripcion,
+            precio_manual=manual,
+        )
+        orden = conciliar(contexto, orden, usuario_id=usuario.id, fecha=fecha)
+        contexto.ordenes.guardar(orden)
+    return orden
+
+
 def finalizar_definicion(
     contexto: ApplicationContext,
     *,
@@ -358,6 +410,22 @@ def finalizar_definicion(
     with orden_para_modificar(contexto, orden_id) as orden:
         exigir_fuera_del_ingreso_inicial(orden, "finalizar la definicion")
         exigir_definicion_finalizable(orden, usuario=usuario)
+
+        # VAL-07: si todos los trabajos los agrego Recepcion durante la
+        # revision, el tecnico decide en PROC-REP-068 al cerrar la carga.
+        if (
+            orden.estado_workflow is EstadoWorkflow.EN_REVISION
+            and revision_tecnica_realizada(orden)
+            and not definicion_tecnica_iniciada(orden)
+        ):
+            orden = registrar_paso(
+                orden,
+                process_id="PROC-REP-068",
+                accion="SE_PUDO_DEFINIR_REPARACION",
+                fecha=fecha,
+                usuario_id=usuario.id,
+                observacion="Si",
+            )
 
         if not any(
             paso.process_id == "PROC-REP-050" for paso in orden.historial
@@ -484,7 +552,8 @@ def _ya_enviada_a_revision(orden: OrdenReparacion) -> bool:
     return (
         orden.estado_workflow is EstadoWorkflow.EN_REVISION
         and orden.orden_origen_id is None
-        and not orden.reparaciones_detail
+        # VAL-07: los trabajos que agrego Recepcion no la sacan de la espera.
+        and solo_trabajos_de_recepcion(orden)
         and not revision_tecnica_realizada(orden)
         and any(paso.process_id == "PROC-REP-055" for paso in orden.historial)
     )
