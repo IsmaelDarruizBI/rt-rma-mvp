@@ -2,7 +2,8 @@
 
 La lectura vale en los dos modos (en JSON, catalogos vacios: los insumos
 quedan sin clasificar y universales). El alta y la edicion son con
-``INSUMO_GESTIONAR`` (punto 10 de la resolucion de 11.1), sobre
+los permisos de categorias y de Marcas (VAL-11; antes
+``INSUMO_GESTIONAR``, punto 10 de la resolucion de 11.1), sobre
 PostgreSQL y con auditoria, como el resto de la configuracion. Ninguno se
 borra: se desactiva.
 """
@@ -100,7 +101,17 @@ def guardar_categoria_insumo(
     repositorio = _editable(contexto)
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
-    validar_alguno_de(usuario, permisos.INSUMO_GESTIONAR)
+    # VAL-11: crear en un alta; editar o desactivar en una edicion (el
+    # servicio despues exige el de cada campo que cambia).
+    validar_alguno_de(
+        usuario,
+        permisos.CATEGORIAS_INSUMO.crear
+        if nuevo
+        else permisos.alguno(
+            permisos.CATEGORIAS_INSUMO.editar,
+            permisos.CATEGORIAS_INSUMO.desactivar,
+        ),
+    )
     codigo = (codigo or "").strip().upper() or None
     padre_id = (padre_id or "").strip().upper() or None
     if not nuevo and codigo is None:
@@ -168,7 +179,16 @@ def guardar_fabricante_repuesto(
     repositorio = _editable(contexto)
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
-    validar_alguno_de(usuario, permisos.INSUMO_GESTIONAR)
+    # VAL-11: crear en un alta; editar o desactivar en una edicion (el
+    # servicio despues exige el de cada campo que cambia).
+    validar_alguno_de(
+        usuario,
+        permisos.MARCAS.crear
+        if nuevo
+        else permisos.alguno(
+            permisos.MARCAS.editar, permisos.MARCAS.desactivar
+        ),
+    )
     codigo = (codigo or "").strip().upper() or None
     if not nuevo and codigo is None:
         raise PrecondicionInvalidaError("Falta el codigo del fabricante.")

@@ -132,7 +132,8 @@ def compras(c, ctx):
             tiene = rol in GESTION
             anotar("2", f"{rol}: las cinco acciones de Compras", all((p in permisos) is tiene for p in COMPRAS), str(sorted(permisos & set(COMPRAS))))
             anotar("2", f"{rol}: alias COMPRAS_GESTIONAR para el frontend anterior", ("COMPRAS_GESTIONAR" in permisos) is tiene, "")
-            anotar("2", f"{rol}: proveedores solo Administración", ("PROVEEDOR_GESTIONAR" in permisos) is (rol == "ADMINISTRADOR"), "")
+            # VAL-11: proveedores por operación (antes PROVEEDOR_GESTIONAR).
+            anotar("2", f"{rol}: proveedores solo Administración", ("PROVEEDOR_CREAR" in permisos) is (rol == "ADMINISTRADOR"), "")
         if not ctx["autenticado"]:
             continue
         for ruta, permiso in ACCIONES_COMPRAS.items():

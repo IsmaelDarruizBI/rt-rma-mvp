@@ -15,7 +15,8 @@ Funciones puras para la eleccion de piezas (parte B del bloque 8):
 - ``compatible(insumo, modelo_equipo_id)``;
 - ``insumos_compatibles(insumos, modelo_equipo_id, categoria_id, ...)``.
 
-Y la validacion y la auditoria de la administracion (``INSUMO_GESTIONAR``,
+Y la validacion y la auditoria de la administracion (permisos de
+categorias y de Marcas, VAL-11;
 punto 10 de la resolucion de 11.1).
 """
 
@@ -33,7 +34,7 @@ from app.domain.models import (
 )
 
 from . import permisos
-from .autorizacion import validar_alguno_de
+from .autorizacion import validar_cambio_de_catalogo
 from .configuracion import texto
 from .exceptions import PrecondicionInvalidaError
 
@@ -188,8 +189,19 @@ def cambios_de_categoria(
       subcategorias de una misma categoria (sin distinguir mayusculas).
     - Dar de baja una categoria no toca los insumos que la tienen: la
       conservan, pero no se asigna a otros (tampoco sus subcategorias).
+    - VAL-11: permisos de categorias por operacion.
     """
-    validar_alguno_de(usuario, permisos.INSUMO_GESTIONAR)
+    validar_cambio_de_catalogo(
+        usuario,
+        permisos.CATEGORIAS_INSUMO,
+        alta=anterior is None,
+        cambiados=(
+            campo
+            for campo in ("nombre", "activo")
+            if anterior is not None
+            and getattr(anterior, campo) != getattr(nueva, campo)
+        ),
+    )
     por_id = categorias_por_id(existentes)
     if anterior is not None and anterior.padre_id != nueva.padre_id:
         raise PrecondicionInvalidaError(
@@ -255,8 +267,19 @@ def cambios_de_fabricante(
     fecha: datetime,
 ) -> list[CambioConfiguracion]:
     """Alta o edicion de un fabricante, con su auditoria. El nombre es
-    unico sin distinguir mayusculas. Darlo de baja no toca los insumos."""
-    validar_alguno_de(usuario, permisos.INSUMO_GESTIONAR)
+    unico sin distinguir mayusculas. Darlo de baja no toca los insumos.
+    VAL-11: permisos de Marcas por operacion."""
+    validar_cambio_de_catalogo(
+        usuario,
+        permisos.MARCAS,
+        alta=anterior is None,
+        cambiados=(
+            campo
+            for campo in ("nombre", "activo")
+            if anterior is not None
+            and getattr(anterior, campo) != getattr(nuevo, campo)
+        ),
+    )
     repetido = next(
         (
             f

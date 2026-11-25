@@ -75,3 +75,13 @@ class ImportacionPrecios(BaseModel):
     nuevos: int = Field(ge=0)
     actualizados: int = Field(ge=0)
     sin_cambio: int = Field(ge=0)
+
+
+class RelacionCatalogo(BaseModel):
+    """VAL-11 (DEC-AJ-22): lo que referencia una fila de un catalogo y por
+    eso impide eliminarla (se desactiva). ``tabla`` es la de la base;
+    ``etiqueta``, como se dice en la pantalla."""
+
+    tabla: str
+    etiqueta: str
+    cantidad: int

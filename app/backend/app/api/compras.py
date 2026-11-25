@@ -72,7 +72,12 @@ _confirmar_oc = [exigir_rol(permisos.OC_CONFIRMAR)]
 # decide segun el estado y quien la creo).
 _cancelar_oc = [exigir_rol(permisos.OC_CANCELAR, permisos.OC_CREAR)]
 _recibir = [exigir_rol(permisos.COMPRA_RECIBIR)]
-_admin = [exigir_rol(permisos.PROVEEDOR_GESTIONAR)]
+# VAL-11: proveedores por operacion.
+_proveedores_ver = [exigir_rol(permisos.PROVEEDORES.consultar)]
+_proveedores_alta = [exigir_rol(permisos.PROVEEDORES.crear)]
+_proveedores_edicion = [
+    exigir_rol(permisos.PROVEEDORES.editar, permisos.PROVEEDORES.desactivar)
+]
 
 
 class ProveedorIn(BaseModel):
@@ -275,7 +280,7 @@ def get_costos(
     return costos_de_compra(contexto, insumo_id)
 
 
-@router.get("/api/admin/suppliers", dependencies=_admin)
+@router.get("/api/admin/suppliers", dependencies=_proveedores_ver)
 def get_proveedores_admin(contexto: ContextoDep) -> dict:
     return {
         "editable": disponible(contexto),
@@ -283,7 +288,7 @@ def get_proveedores_admin(contexto: ContextoDep) -> dict:
     }
 
 
-@router.post("/api/admin/suppliers", dependencies=_admin)
+@router.post("/api/admin/suppliers", dependencies=_proveedores_alta)
 def post_proveedor(cuerpo: ProveedorIn, contexto: ContextoDep) -> Proveedor:
     return guardar_proveedor(
         contexto,
@@ -293,7 +298,7 @@ def post_proveedor(cuerpo: ProveedorIn, contexto: ContextoDep) -> Proveedor:
     )
 
 
-@router.put("/api/admin/suppliers/{codigo}", dependencies=_admin)
+@router.put("/api/admin/suppliers/{codigo}", dependencies=_proveedores_edicion)
 def put_proveedor(
     codigo: str, cuerpo: ProveedorIn, contexto: ContextoDep
 ) -> Proveedor:

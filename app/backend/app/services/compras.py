@@ -33,7 +33,7 @@ from app.domain.models.compras import (
 from app.domain.models.lotes import ControlInsumo
 
 from . import permisos
-from .autorizacion import validar_alguno_de
+from .autorizacion import validar_alguno_de, validar_cambio_de_catalogo
 from .configuracion import texto
 from .exceptions import PrecondicionInvalidaError
 from .stock_minimo import cantidad_a_reponer
@@ -64,7 +64,17 @@ def cambios_de_proveedor(
     usuario: Usuario,
     fecha: datetime,
 ) -> list[CambioConfiguracion]:
-    validar_alguno_de(usuario, permisos.PROVEEDOR_GESTIONAR)
+    validar_cambio_de_catalogo(
+        usuario,
+        permisos.PROVEEDORES,
+        alta=anterior is None,
+        cambiados=(
+            campo
+            for campo in CAMPOS_PROVEEDOR
+            if anterior is not None
+            and texto(getattr(anterior, campo)) != texto(getattr(nuevo, campo))
+        ),
+    )
     cambios = [
         CambioConfiguracion(
             entidad=EntidadConfiguracion.PROVEEDOR,

@@ -50,9 +50,10 @@ def test_alta_y_edicion_de_un_insumo_auditadas(cliente_insumos, base):
         "nombre": "Flex de carga A54",
         "unidad": "unidad",
     }
+    # VAL-11: el Tecnico no crea insumos (Recepcion si, por defecto).
     f.conflicto(
         cliente.post(
-            "/api/admin/supplies", json={**alta, "usuario_id": f.RECEPCION}
+            "/api/admin/supplies", json={**alta, "usuario_id": f.TECNICO}
         )
     )
     insumo = f.ok(cliente.post("/api/admin/supplies", json=alta))

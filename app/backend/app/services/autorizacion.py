@@ -30,7 +30,7 @@ from collections.abc import Iterable
 from app.domain.models import RolUsuario, Usuario
 
 from .exceptions import PrecondicionInvalidaError
-from .permisos import Permiso, anotar_rol_habilitante
+from .permisos import Permiso, PermisosCatalogo, anotar_rol_habilitante
 
 
 def _roles(
@@ -102,3 +102,28 @@ def validar_usuario_activo(usuario: Usuario) -> None:
         raise PrecondicionInvalidaError(
             f"El usuario {usuario.id} no esta activo."
         )
+
+
+def validar_cambio_de_catalogo(
+    usuario: Usuario,
+    catalogo: PermisosCatalogo,
+    *,
+    alta: bool,
+    cambiados: Iterable[str] = (),
+    vigencia: str = "activo",
+) -> None:
+    """VAL-11 (DEC-AJ-22): el permiso de la operacion que hace el cambio.
+
+    Un alta exige crear. Una edicion exige editar si cambia algun dato y
+    desactivar si cambia la vigencia (``vigencia``: el campo ``activo`` o
+    ``activa``); las dos, si cambian los dos. Sin cambios exige editar (el
+    servicio despues informa que no hay nada que cambiar).
+    """
+    if alta:
+        validar_alguno_de(usuario, catalogo.crear)
+        return
+    cambiados = set(cambiados)
+    if vigencia in cambiados:
+        validar_alguno_de(usuario, catalogo.desactivar)
+    if cambiados - {vigencia} or not cambiados:
+        validar_alguno_de(usuario, catalogo.editar)

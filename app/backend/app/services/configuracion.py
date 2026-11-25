@@ -4,9 +4,10 @@ Reglas puras: quien administra, que se valida y que cambios se auditan. La
 persistencia (el catalogo y su auditoria en la misma transaccion) es del
 repository.
 
-- Permisos configurables (CFG-03): ``TIPO_REPARACION_GESTIONAR`` para el
+- Permisos configurables (CFG-03; VAL-11, por operacion):
+  ``TIPOS_REPARACION`` para el
   Tipo y ``PRECIOS_GESTIONAR`` para su precio (D3: un alta fija el precio,
-  asi que exige los dos); ``MESA_TIPOS_GESTIONAR`` para las Mesas.
+  asi que exige los dos); ``MESAS`` para las Mesas.
 - Un Tipo de Reparacion no se borra: se desactiva. Su codigo no cambia y
   ``TR-OTROS`` esta reservado.
 - Cada campo que cambia deja un ``CambioConfiguracion`` con el valor
@@ -15,7 +16,7 @@ repository.
 - DEC-AJ-12: ``precio_por_modelo`` de un Tipo y sus precios por modelo
   (entidad ``PRECIO_MODELO``, clave «TR-001/MOD-0012», campo «precio») son
   precios: ``PRECIOS_GESTIONAR``. Los modelos de equipo (entidad
-  ``MODELO_EQUIPO``): ``MODELO_EQUIPO_GESTIONAR``.
+  ``MODELO_EQUIPO``): ``MODELOS_EQUIPO``.
 """
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -38,14 +39,11 @@ from app.domain.models import (
 )
 
 from . import permisos
-from .autorizacion import validar_alguno_de
+from .autorizacion import validar_alguno_de, validar_cambio_de_catalogo
 from .exceptions import PrecondicionInvalidaError
 
 ROLES_ADMINISTRACION_CONFIGURACION = permisos.CONFIGURACION_ADMINISTRAR
-ROLES_TIPO_REPARACION = permisos.TIPO_REPARACION_GESTIONAR
 ROLES_PRECIOS = permisos.PRECIOS_GESTIONAR
-ROLES_MESA_TIPOS = permisos.MESA_TIPOS_GESTIONAR
-ROLES_MODELOS = permisos.MODELO_EQUIPO_GESTIONAR
 CAMPOS_TIPO = (
     "nombre",
     "precio",
@@ -108,22 +106,46 @@ def cambios_de_tipo(
     usuario: Usuario,
     fecha: datetime,
 ) -> list[CambioConfiguracion]:
-    """Los cambios auditables de un alta (``anterior`` None) o una edicion."""
-    validar_alguno_de(usuario, ROLES_TIPO_REPARACION)
+    """Los cambios auditables de un alta (``anterior`` None) o una edicion.
+
+    VAL-11 (DEC-AJ-22): el permiso es el de la operacion (crear, editar o
+    desactivar). Quien crea sin el permiso de precios lo hace con el precio
+    pendiente (por modelo y sin precios cargados, DEC-AJ-12): los trabajos
+    de ese tipo quedan con el precio por definir hasta que alguien con
+    ``PRECIOS_GESTIONAR`` lo cargue.
+    """
+    validar_cambio_de_catalogo(
+        usuario,
+        permisos.TIPOS_REPARACION,
+        alta=anterior is None,
+        cambiados=(
+            campo
+            for campo in CAMPOS_TIPO
+            if anterior is not None
+            and texto(getattr(anterior, campo)) != texto(getattr(nuevo, campo))
+        ),
+    )
     if nuevo.precio != nuevo.precio.quantize(Decimal("0.01")):
         # QA B, M1: la base guarda dos decimales; uno mas cambiaria el
         # precio por redondeo sin pasar por PRECIOS_GESTIONAR.
         raise PrecondicionInvalidaError(
             "El precio admite hasta dos decimales."
         )
-    if any(
-        (anterior is None and campo == "precio")
-        or (
-            anterior is not None
-            and texto(getattr(anterior, campo)) != texto(getattr(nuevo, campo))
+    precio_pendiente = (
+        anterior is None and nuevo.precio_por_modelo and nuevo.precio == 0
+    )
+    if not precio_pendiente and (
+        any(
+            (anterior is None and campo == "precio")
+            or (
+                anterior is not None
+                and texto(getattr(anterior, campo))
+                != texto(getattr(nuevo, campo))
+            )
+            for campo in CAMPOS_DE_PRECIO
         )
-        for campo in CAMPOS_DE_PRECIO
-    ) or (anterior is None and nuevo.precio_por_modelo):
+        or (anterior is None and nuevo.precio_por_modelo)
+    ):
         # D3: fijar o cambiar el precio es aparte. DEC-AJ-12: pasar a
         # precio por modelo (o volver al unico) tambien es un precio.
         validar_alguno_de(usuario, ROLES_PRECIOS)
@@ -170,8 +192,9 @@ def cambio_de_tipos_habilitados(
     usuario: Usuario,
     fecha: datetime,
 ) -> CambioConfiguracion:
-    """Los Tipos que una Mesa de trabajo puede trabajar (BR-REP-011)."""
-    validar_alguno_de(usuario, ROLES_MESA_TIPOS)
+    """Los Tipos que una Mesa de trabajo puede trabajar (BR-REP-011).
+    VAL-11: es editar la Mesa."""
+    validar_alguno_de(usuario, permisos.MESAS.editar)
     conocidos = {tipo.id for tipo in tipos_existentes}
     desconocidos = sorted(set(nuevos) - conocidos)
     if desconocidos:
@@ -221,7 +244,17 @@ def cambios_de_modelo(
     variante (sin distinguir mayusculas): evita duplicados, tambien con una
     futura regeneracion desde Ventas, que empareja por esa clave.
     """
-    validar_alguno_de(usuario, ROLES_MODELOS)
+    validar_cambio_de_catalogo(
+        usuario,
+        permisos.MODELOS_EQUIPO,
+        alta=anterior is None,
+        cambiados=(
+            campo
+            for campo in CAMPOS_MODELO
+            if anterior is not None
+            and texto(getattr(anterior, campo)) != texto(getattr(nuevo, campo))
+        ),
+    )
     if anterior is not None and anterior.id != nuevo.id:
         raise PrecondicionInvalidaError("El codigo de un modelo no cambia.")
     clave = _clave_modelo(nuevo)
@@ -417,7 +450,7 @@ def insumos_necesarios(
     Devuelve los previstos efectivos, todos los requisitos del Tipo
     (activos o no, con su estado nuevo) y los cambios.
     """
-    validar_alguno_de(usuario, ROLES_TIPO_REPARACION)
+    validar_alguno_de(usuario, permisos.TIPOS_REPARACION.editar)
     if tipo.id == TIPO_REPARACION_OTROS:
         raise PrecondicionInvalidaError(
             "«Otros» no tiene insumos previstos ni requisitos."

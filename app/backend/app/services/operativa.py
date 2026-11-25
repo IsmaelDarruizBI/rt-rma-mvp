@@ -31,7 +31,7 @@ from app.domain.models.operativa import (
 from app.domain.retiro import fecha_lista_para_retirar
 
 from . import permisos
-from .autorizacion import validar_alguno_de
+from .autorizacion import validar_alguno_de, validar_cambio_de_catalogo
 from .configuracion import texto
 from .exceptions import PrecondicionInvalidaError
 
@@ -262,9 +262,19 @@ def cambios_de_insumo(
     """Alta o edicion de un insumo (DEC-MI-13). El stock no se edita aca:
     solo cambia con movimientos del inventario. El precio exige ademas
     ``PRECIOS_GESTIONAR`` (D3) cuando se fija o cambia. El stock minimo
-    (DEC-AJ-11) va con ``INSUMO_GESTIONAR`` y queda auditado como un campo
-    mas."""
-    validar_alguno_de(usuario, permisos.INSUMO_GESTIONAR)
+    (DEC-AJ-11) va con el permiso de editar insumos y queda auditado como
+    un campo mas. VAL-11: crear, editar o desactivar segun el cambio."""
+    validar_cambio_de_catalogo(
+        usuario,
+        permisos.INSUMOS,
+        alta=anterior is None,
+        cambiados=(
+            campo
+            for campo in CAMPOS_INSUMO
+            if anterior is not None
+            and _texto_insumo(anterior, campo) != _texto_insumo(nuevo, campo)
+        ),
+    )
     if nuevo.precio is not None and nuevo.precio != nuevo.precio.quantize(
         Decimal("0.01")
     ):

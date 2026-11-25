@@ -50,16 +50,16 @@ def _politica(**roles):
 # --- Catalogo de permisos ---------------------------------------------------
 
 
+# VAL-11 (DEC-AJ-22): los catalogos administrables tienen un permiso por
+# operacion; los que siguen con uno solo empiezan en Administracion.
 NUEVOS_DE_CATALOGO = (
-    "TIPO_REPARACION_GESTIONAR",
     "PRECIOS_GESTIONAR",
-    "MESA_TIPOS_GESTIONAR",
     "MOTIVO_GESTIONAR",
-    "INSUMO_GESTIONAR",
     "PLANTILLA_GESTIONAR",
     "CHECKLIST_GESTIONAR",
-    "PROVEEDOR_GESTIONAR",
 )
+#: VAL-11: Recepcion y Coordinacion RMA crean (y consultan) estos.
+CREAN_RECEPCION_Y_COORDINACION = ("TIPO_REPARACION", "INSUMO", "MESA")
 DE_COMPRAS = (
     "COMPRA_SOLICITAR",
     "OC_CREAR",
@@ -75,6 +75,34 @@ def test_los_permisos_de_catalogos_empiezan_solo_con_administracion():
         permiso = permisos.REGISTRO[codigo]
         assert permiso.predeterminados == (RolUsuario.ADMINISTRADOR,), codigo
         assert permiso.configurable, codigo
+
+
+def test_val11_cada_catalogo_tiene_un_permiso_por_operacion():
+    """VAL-11: consultar, crear, editar, desactivar y eliminar, todos
+    configurables; las acciones requieren consultar. Por defecto,
+    Administracion todo; Recepcion y Coordinacion RMA, crear tipos,
+    insumos y mesas (y consultarlos); el Tecnico, nada nuevo."""
+    for catalogo in permisos.CATALOGOS.values():
+        assert catalogo.consultar.codigo == f"{catalogo.prefijo}_CONSULTAR"
+        for permiso in catalogo.todos:
+            assert permiso.configurable, permiso.codigo
+            assert RolUsuario.ADMINISTRADOR in permiso.predeterminados
+            assert RolUsuario.TECNICO not in permiso.predeterminados
+        for permiso in catalogo.escritura:
+            assert permiso.requiere == (catalogo.consultar.codigo,)
+        crean = catalogo.prefijo in CREAN_RECEPCION_Y_COORDINACION
+        for permiso in (catalogo.consultar, catalogo.crear):
+            assert (RolUsuario.RECEPCION in permiso.predeterminados) is crean
+            assert (
+                RolUsuario.COORDINADOR_RMA in permiso.predeterminados
+            ) is crean
+        for permiso in (
+            catalogo.editar,
+            catalogo.desactivar,
+            catalogo.eliminar,
+        ):
+            assert permiso.predeterminados == (RolUsuario.ADMINISTRADOR,)
+    assert "TIPO_REPARACION_GESTIONAR" not in permisos.REGISTRO
 
 
 def test_compras_hereda_los_roles_de_compras_gestionar():
@@ -123,8 +151,8 @@ def _tipo(**cambios) -> TipoReparacion:
 
 def test_el_tipo_y_su_precio_tienen_permisos_separados():
     anterior = _tipo()
-    with _politica(TIPO_REPARACION_GESTIONAR=[RolUsuario.COORDINADOR_RMA]):
-        # Sin PRECIOS_GESTIONAR: edita el nombre, no el precio ni el alta.
+    with _politica(TIPO_REPARACION_EDITAR=[RolUsuario.COORDINADOR_RMA]):
+        # Sin PRECIOS_GESTIONAR: edita el nombre, no el precio.
         assert cambios_de_tipo(
             anterior, _tipo(nombre="Pantalla OLED"), usuario=COORD, fecha=FECHA
         )
@@ -135,12 +163,17 @@ def test_el_tipo_y_su_precio_tienen_permisos_separados():
                 usuario=COORD,
                 fecha=FECHA,
             )
-        with pytest.raises(PrecondicionInvalidaError):
-            cambios_de_tipo(None, _tipo(), usuario=COORD, fecha=FECHA)
-    with _politica(
-        TIPO_REPARACION_GESTIONAR=[RolUsuario.COORDINADOR_RMA],
-        PRECIOS_GESTIONAR=[RolUsuario.COORDINADOR_RMA],
-    ):
+    # VAL-11: Coordinacion crea por defecto; con precio exige el de precios,
+    # sin el, el alta queda con el precio pendiente (por modelo).
+    with pytest.raises(PrecondicionInvalidaError):
+        cambios_de_tipo(None, _tipo(), usuario=COORD, fecha=FECHA)
+    assert cambios_de_tipo(
+        None,
+        _tipo(precio=Decimal("0"), precio_por_modelo=True),
+        usuario=COORD,
+        fecha=FECHA,
+    )
+    with _politica(PRECIOS_GESTIONAR=[RolUsuario.COORDINADOR_RMA]):
         assert cambios_de_tipo(None, _tipo(), usuario=COORD, fecha=FECHA)
     # Solo el precio no alcanza para el Tipo.
     with (
@@ -150,10 +183,22 @@ def test_el_tipo_y_su_precio_tienen_permisos_separados():
         cambios_de_tipo(
             anterior, _tipo(precio=Decimal("900")), usuario=COORD, fecha=FECHA
         )
-    # Por defecto, Recepcion no administra Tipos (D2).
+    # Por defecto, Recepcion crea Tipos pero no los edita (VAL-11).
     with pytest.raises(PrecondicionInvalidaError):
         cambios_de_tipo(
             anterior, _tipo(nombre="x"), usuario=RECEP, fecha=FECHA
+        )
+    # Desactivar es su propio permiso.
+    with (
+        _politica(TIPO_REPARACION_EDITAR=[RolUsuario.COORDINADOR_RMA]),
+        pytest.raises(PrecondicionInvalidaError),
+    ):
+        cambios_de_tipo(
+            anterior, _tipo(activo=False), usuario=COORD, fecha=FECHA
+        )
+    with _politica(TIPO_REPARACION_DESACTIVAR=[RolUsuario.COORDINADOR_RMA]):
+        assert cambios_de_tipo(
+            anterior, _tipo(activo=False), usuario=COORD, fecha=FECHA
         )
 
 
@@ -170,7 +215,8 @@ def _insumo(**cambios) -> Insumo:
 
 
 def test_un_insumo_sin_precio_no_exige_el_permiso_de_precios():
-    with _politica(INSUMO_GESTIONAR=[RolUsuario.RECEPCION]):
+    # VAL-11: Recepcion crea insumos por defecto; editarlos es aparte.
+    with _politica(INSUMO_EDITAR=[RolUsuario.RECEPCION]):
         assert cambios_de_insumo(None, _insumo(), usuario=RECEP, fecha=FECHA)
         with pytest.raises(PrecondicionInvalidaError):
             cambios_de_insumo(
@@ -180,7 +226,7 @@ def test_un_insumo_sin_precio_no_exige_el_permiso_de_precios():
                 fecha=FECHA,
             )
         anterior = _insumo(precio=Decimal("10"))
-        # Editar sin tocar el precio: alcanza INSUMO_GESTIONAR.
+        # Editar sin tocar el precio: alcanza INSUMO_EDITAR.
         assert cambios_de_insumo(
             anterior,
             _insumo(precio=Decimal("10"), nombre="Bateria A54"),
@@ -199,7 +245,7 @@ def test_un_insumo_sin_precio_no_exige_el_permiso_de_precios():
 def test_un_precio_con_mas_de_dos_decimales_se_rechaza():
     # QA B, M1: la base redondearia el precio sin pasar por
     # PRECIOS_GESTIONAR ni dejar auditoria.
-    with _politica(INSUMO_GESTIONAR=[RolUsuario.RECEPCION]):
+    with _politica(INSUMO_EDITAR=[RolUsuario.RECEPCION]):
         with pytest.raises(PrecondicionInvalidaError, match="dos decimales"):
             cambios_de_insumo(
                 _insumo(precio=Decimal("10.50")),
@@ -215,7 +261,7 @@ def test_un_precio_con_mas_de_dos_decimales_se_rechaza():
             fecha=FECHA,
         )
     # Mismo valor con otra escritura: no es un cambio de precio.
-    with _politica(INSUMO_GESTIONAR=[RolUsuario.RECEPCION]):
+    with _politica(INSUMO_EDITAR=[RolUsuario.RECEPCION]):
         assert cambios_de_insumo(
             _insumo(precio=Decimal("10.5")),
             _insumo(precio=Decimal("10.500"), nombre="Otro"),
@@ -314,7 +360,11 @@ def test_una_accion_no_queda_sin_su_consulta():
         OC_CONFIRMAR=[RolUsuario.ADMINISTRADOR],
         OC_CANCELAR=[RolUsuario.ADMINISTRADOR],
         COMPRA_RECIBIR=[RolUsuario.ADMINISTRADOR],
-        PROVEEDOR_GESTIONAR=[RolUsuario.ADMINISTRADOR],
+        PROVEEDOR_CONSULTAR=[RolUsuario.ADMINISTRADOR],
+        PROVEEDOR_CREAR=[RolUsuario.ADMINISTRADOR],
+        PROVEEDOR_EDITAR=[RolUsuario.ADMINISTRADOR],
+        PROVEEDOR_DESACTIVAR=[RolUsuario.ADMINISTRADOR],
+        PROVEEDOR_ELIMINAR=[RolUsuario.ADMINISTRADOR],
     ):
         nuevos, _ = cambio_de_permiso(
             permisos.COMPRAS_CONSULTAR,
@@ -323,14 +373,22 @@ def test_una_accion_no_queda_sin_su_consulta():
             fecha=FECHA,
         )
         assert nuevos == (RolUsuario.ADMINISTRADOR,)
-    # Insumos: Recepcion ya consulta el inventario.
+    # Insumos: Recepcion ya consulta los insumos (y el inventario).
     nuevos, _ = cambio_de_permiso(
-        permisos.INSUMO_GESTIONAR,
+        permisos.INSUMOS.editar,
         [RolUsuario.ADMINISTRADOR, RolUsuario.RECEPCION],
         usuario=ADMIN,
         fecha=FECHA,
     )
     assert RolUsuario.RECEPCION in nuevos
+    # VAL-11: el Tecnico no consulta Marcas: no puede crearlas.
+    with pytest.raises(PrecondicionInvalidaError, match="MARCA_CONSULTAR"):
+        cambio_de_permiso(
+            permisos.MARCAS.crear,
+            [RolUsuario.ADMINISTRADOR, RolUsuario.TECNICO],
+            usuario=ADMIN,
+            fecha=FECHA,
+        )
 
 
 # --- Roles fijos reemplazados por permisos (brechas 1 y 2) ------------------

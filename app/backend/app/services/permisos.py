@@ -38,6 +38,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 
 from app.domain.models import RolUsuario
 
@@ -489,12 +490,88 @@ COMPRA_RECIBIR = _definir(
     COMPRAS,
     requiere=("COMPRAS_CONSULTAR",),
 )
-PROVEEDOR_GESTIONAR = _definir(
-    "PROVEEDOR_GESTIONAR",
-    "Dar de alta y editar proveedores",
-    (ADMIN,),
+
+
+@dataclass(frozen=True)
+class PermisosCatalogo:
+    """VAL-11 (DEC-AJ-22): los permisos de UN catalogo administrable, por
+    operacion. Reemplazan al ``*_GESTIONAR`` unico (alta, edicion y baja
+    juntas). Crear, editar, desactivar (o reactivar) y eliminar requieren
+    consultar."""
+
+    prefijo: str
+    consultar: Permiso
+    crear: Permiso
+    editar: Permiso
+    desactivar: Permiso
+    eliminar: Permiso
+
+    @property
+    def escritura(self) -> tuple["Permiso", ...]:
+        return (self.crear, self.editar, self.desactivar, self.eliminar)
+
+    @property
+    def gestion(self) -> tuple["Permiso", ...]:
+        """Lo que administra lo existente (ve su auditoria): editar,
+        desactivar y eliminar. Crear sola no alcanza."""
+        return (self.editar, self.desactivar, self.eliminar)
+
+    @property
+    def todos(self) -> tuple["Permiso", ...]:
+        return (self.consultar, *self.escritura)
+
+
+def _catalogo(
+    prefijo: str,
+    nombre: str,
+    grupo: str,
+    *,
+    crean: tuple[RolUsuario, ...] = (ADMIN,),
+    requiere_consulta: tuple[str, ...] = (),
+) -> PermisosCatalogo:
+    """Los cinco permisos de un catalogo. Quien crea, tambien consulta."""
+    consultar = _definir(
+        f"{prefijo}_CONSULTAR",
+        f"{nombre}: consultar",
+        tuple(dict.fromkeys((*crean, ADMIN))),
+        grupo,
+        consulta=True,
+        requiere=requiere_consulta,
+    )
+    requiere = (consultar.codigo,)
+
+    def accion(sufijo: str, texto: str, roles=(ADMIN,)) -> Permiso:
+        return _definir(
+            f"{prefijo}_{sufijo}",
+            f"{nombre}: {texto}",
+            roles,
+            grupo,
+            requiere=requiere,
+        )
+
+    return PermisosCatalogo(
+        prefijo=prefijo,
+        consultar=consultar,
+        crear=accion("CREAR", "crear", tuple(dict.fromkeys((*crean, ADMIN)))),
+        editar=accion("EDITAR", "editar"),
+        desactivar=accion("DESACTIVAR", "desactivar y reactivar"),
+        eliminar=accion(
+            "ELIMINAR", "eliminar (solo sin relaciones ni historial)"
+        ),
+    )
+
+
+def alguno(*lista: "Permiso") -> tuple[RolUsuario, ...]:
+    """Los roles con ALGUNO de los permisos (con la politica vigente)."""
+    return tuple(dict.fromkeys(rol for p in lista for rol in p.roles))
+
+
+# VAL-11: proveedores por operacion (antes PROVEEDOR_GESTIONAR).
+PROVEEDORES = _catalogo(
+    "PROVEEDOR",
+    "Proveedores",
     COMPRAS,
-    requiere=("COMPRAS_CONSULTAR",),
+    requiere_consulta=("COMPRAS_CONSULTAR",),
 )
 
 # Alias de lectura para el frontend publicado antes de CFG-03: lo informa
@@ -506,11 +583,13 @@ ALIAS_COMPRAS_GESTIONAR = "COMPRAS_GESTIONAR"
 # Antes, CONFIGURACION_ADMINISTRAR (fijo). Configurables y, al inicio, solo
 # de Administracion: nadie gana acceso sin que Administracion lo decida.
 OPERATIVA = "Configuración operativa"
-TIPO_REPARACION_GESTIONAR = _definir(
-    "TIPO_REPARACION_GESTIONAR",
-    "Tipos de reparación: alta, nombre, puntaje, garantías y vigencia",
-    (ADMIN,),
+# VAL-11 (DEC-AJ-22): por operacion. Recepcion y Coordinacion RMA crean
+# tipos, insumos y mesas; el resto, Administracion (configurable).
+TIPOS_REPARACION = _catalogo(
+    "TIPO_REPARACION",
+    "Tipos de reparación",
     OPERATIVA,
+    crean=(RECEP, COORD),
 )
 PRECIOS_GESTIONAR = _definir(
     "PRECIOS_GESTIONAR",
@@ -518,11 +597,12 @@ PRECIOS_GESTIONAR = _definir(
     (ADMIN,),
     OPERATIVA,
 )
-MESA_TIPOS_GESTIONAR = _definir(
-    "MESA_TIPOS_GESTIONAR",
-    "Tipos de reparación habilitados en cada Mesa de trabajo",
-    (ADMIN,),
+# Editar una Mesa incluye los Tipos que tiene habilitados (BR-REP-011).
+MESAS = _catalogo(
+    "MESA",
+    "Mesas de trabajo (y sus tipos habilitados)",
     OPERATIVA,
+    crean=(RECEP, COORD),
 )
 MOTIVO_GESTIONAR = _definir(
     "MOTIVO_GESTIONAR",
@@ -530,13 +610,20 @@ MOTIVO_GESTIONAR = _definir(
     (ADMIN,),
     OPERATIVA,
 )
-INSUMO_GESTIONAR = _definir(
-    "INSUMO_GESTIONAR",
-    "Insumos: alta, nombre, unidad, control por lote, vigencia y stock mínimo",
-    (ADMIN,),
+INSUMOS = _catalogo(
+    "INSUMO",
+    "Insumos (nombre, unidad, lote, clasificación y stock mínimo)",
     OPERATIVA,
-    requiere=("INVENTARIO_CONSULTAR",),
+    crean=(RECEP, COORD),
+    requiere_consulta=("INVENTARIO_CONSULTAR",),
 )
+CATEGORIAS_INSUMO = _catalogo(
+    "CATEGORIA_INSUMO",
+    "Categorías y subcategorías de insumos",
+    OPERATIVA,
+)
+# Antes «fabricantes de repuestos»: en la pantalla, «Marcas».
+MARCAS = _catalogo("MARCA", "Marcas de repuestos", OPERATIVA)
 PLANTILLA_GESTIONAR = _definir(
     "PLANTILLA_GESTIONAR",
     "Plantillas de WhatsApp",
@@ -549,13 +636,19 @@ CHECKLIST_GESTIONAR = _definir(
     (ADMIN,),
     OPERATIVA,
 )
-# DEC-AJ-12 (D-12.5): alta y edicion del catalogo tecnico de modelos.
-MODELO_EQUIPO_GESTIONAR = _definir(
-    "MODELO_EQUIPO_GESTIONAR",
-    "Gestionar modelos de equipo",
-    (ADMIN,),
-    OPERATIVA,
-)
+# DEC-AJ-12 (D-12.5): el catalogo tecnico de modelos.
+MODELOS_EQUIPO = _catalogo("MODELO_EQUIPO", "Modelos de equipo", OPERATIVA)
+
+#: VAL-11: los catalogos administrables, por la tabla de la base.
+CATALOGOS = {
+    "tipo_reparacion": TIPOS_REPARACION,
+    "mesa_trabajo": MESAS,
+    "insumo": INSUMOS,
+    "categoria_insumo": CATEGORIAS_INSUMO,
+    "fabricante_repuesto": MARCAS,
+    "modelo_equipo": MODELOS_EQUIPO,
+    "proveedor": PROVEEDORES,
+}
 
 # --- Consultas (DC27B) ---
 CONSULTAS = "Consultas"

@@ -27,6 +27,7 @@ PREFIJOS = frozenset(
         "MOD",
         "CAT",
         "FAB",
+        "EST",
     }
 )
 

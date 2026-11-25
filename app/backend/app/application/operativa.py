@@ -317,7 +317,16 @@ def guardar_insumo(
     repositorio = _editable(contexto)
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
-    validar_alguno_de(usuario, permisos.INSUMO_GESTIONAR)
+    # VAL-11: crear en un alta; editar o desactivar en una edicion (el
+    # servicio despues exige el de cada campo que cambia).
+    validar_alguno_de(
+        usuario,
+        permisos.INSUMOS.crear
+        if nuevo
+        else permisos.alguno(
+            permisos.INSUMOS.editar, permisos.INSUMOS.desactivar
+        ),
+    )
     if nuevo and precio is not None:
         # D3, antes de reservar el codigo: un rechazo no consume numeros.
         validar_alguno_de(usuario, permisos.PRECIOS_GESTIONAR)

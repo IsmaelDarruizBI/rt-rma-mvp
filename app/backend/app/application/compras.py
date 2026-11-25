@@ -96,7 +96,16 @@ def guardar_proveedor(
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
     # El permiso antes de reservar un codigo: un rechazo no consume numeros.
-    validar_alguno_de(usuario, permisos.PROVEEDOR_GESTIONAR)
+    # VAL-11: crear en un alta; editar o desactivar en una edicion (el
+    # servicio despues exige el de cada campo que cambia).
+    validar_alguno_de(
+        usuario,
+        permisos.PROVEEDORES.crear
+        if codigo is None
+        else permisos.alguno(
+            permisos.PROVEEDORES.editar, permisos.PROVEEDORES.desactivar
+        ),
+    )
     codigo_informado = codigo
 
     def intento():

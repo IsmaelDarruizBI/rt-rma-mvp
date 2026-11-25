@@ -42,6 +42,14 @@ from decimal import Decimal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
+from app.application.catalogos_administrables import (
+    catalogo as catalogo_administrable,
+)
+from app.application.catalogos_administrables import (
+    eliminar_de_catalogo,
+    guardar_mesa,
+    relaciones_de_catalogo,
+)
 from app.application.checklist import catalogo as catalogo_checklist
 from app.application.checklist import (
     guardar_pregunta,
@@ -95,6 +103,7 @@ from app.domain.models import (
     RolUsuario,
     TextoLegal,
 )
+from app.domain.models.configuracion import RelacionCatalogo
 from app.domain.models.lotes import ControlInsumo
 from app.domain.models.operativa import MotivoOperativo, TipoMotivo
 from app.services import permisos
@@ -106,43 +115,57 @@ from .seguridad import exigir_rol, verificar_permiso
 router = APIRouter(prefix="/api/admin", tags=["administracion"])
 
 # CFG-03: cada catalogo con su permiso (configurable); lo sensible sigue
-# siendo de Administracion (no configurable).
-_tipos = [exigir_rol(permisos.TIPO_REPARACION_GESTIONAR)]
-_catalogo = [
-    exigir_rol(
-        permisos.TIPO_REPARACION_GESTIONAR, permisos.MESA_TIPOS_GESTIONAR
-    )
-]
-_mesas = [exigir_rol(permisos.MESA_TIPOS_GESTIONAR)]
+# siendo de Administracion (no configurable). VAL-11 (DEC-AJ-22): por
+# operacion; la ruta exige la de la operacion y el servicio, la de cada
+# campo que cambia (editar los datos, desactivar la vigencia).
+_T = permisos.TIPOS_REPARACION
+_M = permisos.MESAS
+_MOD = permisos.MODELOS_EQUIPO
+_I = permisos.INSUMOS
+_CAT = permisos.CATEGORIAS_INSUMO
+_MAR = permisos.MARCAS
+_tipos_ver = [exigir_rol(_T.consultar)]
+_tipos_alta = [exigir_rol(_T.crear)]
+_tipos_edicion = [exigir_rol(_T.editar, _T.desactivar)]
+_tipos_insumos = [exigir_rol(_T.editar)]
+_catalogo = [exigir_rol(_T.consultar, _M.consultar)]
+_mesas_alta = [exigir_rol(_M.crear)]
+_mesas_edicion = [exigir_rol(_M.editar, _M.desactivar)]
+_mesas_tipos = [exigir_rol(_M.editar)]
 # DEC-AJ-12: precios por modelo y modelos de equipo. La lista de modelos la
 # necesitan los dos (la grilla de precios muestra todos los modelos).
 _precios = [exigir_rol(permisos.PRECIOS_GESTIONAR)]
-_modelos = [exigir_rol(permisos.MODELO_EQUIPO_GESTIONAR)]
-_lista_modelos = [
-    exigir_rol(permisos.MODELO_EQUIPO_GESTIONAR, permisos.PRECIOS_GESTIONAR)
-]
+_modelos_alta = [exigir_rol(_MOD.crear)]
+_modelos_edicion = [exigir_rol(_MOD.editar, _MOD.desactivar)]
+_lista_modelos = [exigir_rol(_MOD.consultar, permisos.PRECIOS_GESTIONAR)]
 _motivos = [exigir_rol(permisos.MOTIVO_GESTIONAR)]
-_insumos = [exigir_rol(permisos.INSUMO_GESTIONAR)]
+_insumos_ver = [exigir_rol(_I.consultar)]
+_insumos_alta = [exigir_rol(_I.crear)]
+_insumos_edicion = [exigir_rol(_I.editar, _I.desactivar)]
+# El formulario de insumos usa las categorias y las Marcas.
+_clasificacion_ver = [exigir_rol(_I.consultar, _CAT.consultar, _MAR.consultar)]
+_categorias_alta = [exigir_rol(_CAT.crear)]
+_categorias_edicion = [exigir_rol(_CAT.editar, _CAT.desactivar)]
+_marcas_alta = [exigir_rol(_MAR.crear)]
+_marcas_edicion = [exigir_rol(_MAR.editar, _MAR.desactivar)]
 _checklist = [exigir_rol(permisos.CHECKLIST_GESTIONAR)]
 _roles = [exigir_rol(permisos.ROLES_ADMINISTRAR)]
 _sistema = [exigir_rol(permisos.CONFIGURACION_ADMINISTRAR)]
 
-# La auditoria de una entidad la ve quien la administra; la completa,
-# Administracion.
+# La auditoria de una entidad la ve quien la administra (VAL-11: edita,
+# desactiva o elimina; crear sola no alcanza); la completa, Administracion.
 PERMISO_DE_ENTIDAD = {
-    EntidadConfiguracion.TIPO_REPARACION: (
-        permisos.TIPO_REPARACION_GESTIONAR,
-    ),
-    EntidadConfiguracion.MESA_TRABAJO: (permisos.MESA_TIPOS_GESTIONAR,),
-    EntidadConfiguracion.MODELO_EQUIPO: (permisos.MODELO_EQUIPO_GESTIONAR,),
+    EntidadConfiguracion.TIPO_REPARACION: _T.gestion,
+    EntidadConfiguracion.MESA_TRABAJO: _M.gestion,
+    EntidadConfiguracion.MODELO_EQUIPO: _MOD.gestion,
     EntidadConfiguracion.PRECIO_MODELO: (permisos.PRECIOS_GESTIONAR,),
     EntidadConfiguracion.MOTIVO: (permisos.MOTIVO_GESTIONAR,),
-    EntidadConfiguracion.INSUMO: (permisos.INSUMO_GESTIONAR,),
-    EntidadConfiguracion.CATEGORIA_INSUMO: (permisos.INSUMO_GESTIONAR,),
-    EntidadConfiguracion.FABRICANTE_REPUESTO: (permisos.INSUMO_GESTIONAR,),
+    EntidadConfiguracion.INSUMO: _I.gestion,
+    EntidadConfiguracion.CATEGORIA_INSUMO: _CAT.gestion,
+    EntidadConfiguracion.FABRICANTE_REPUESTO: _MAR.gestion,
     EntidadConfiguracion.PLANTILLA: (permisos.PLANTILLA_GESTIONAR,),
     EntidadConfiguracion.CHECKLIST: (permisos.CHECKLIST_GESTIONAR,),
-    EntidadConfiguracion.PROVEEDOR: (permisos.PROVEEDOR_GESTIONAR,),
+    EntidadConfiguracion.PROVEEDOR: permisos.PROVEEDORES.gestion,
     EntidadConfiguracion.USUARIO: (permisos.ROLES_ADMINISTRAR,),
     EntidadConfiguracion.PERMISO: (permisos.ROLES_ADMINISTRAR,),
 }
@@ -229,7 +252,7 @@ def get_catalogo(contexto: ContextoDep) -> dict:
     }
 
 
-@router.post("/repair-types", dependencies=_tipos)
+@router.post("/repair-types", dependencies=_tipos_alta)
 def post_tipo(cuerpo: AltaTipoReparacionIn, contexto: ContextoDep) -> dict:
     tipo = guardar_tipo_reparacion(
         contexto, **_datos_de_tipo(cuerpo), nuevo=True
@@ -237,7 +260,7 @@ def post_tipo(cuerpo: AltaTipoReparacionIn, contexto: ContextoDep) -> dict:
     return tipo.model_dump(mode="json")
 
 
-@router.put("/repair-types/{codigo}", dependencies=_tipos)
+@router.put("/repair-types/{codigo}", dependencies=_tipos_edicion)
 def put_tipo(
     codigo: str, cuerpo: TipoReparacionIn, contexto: ContextoDep
 ) -> dict:
@@ -316,7 +339,7 @@ def _insumos_necesarios(contexto: ContextoDep) -> dict:
     }
 
 
-@router.get("/repair-types/supplies", dependencies=_tipos)
+@router.get("/repair-types/supplies", dependencies=_tipos_ver)
 def get_insumos_necesarios(contexto: ContextoDep) -> dict:
     """DEC-AJ-14: los insumos previstos concretos y los requisitos por
     categoria de todos los Tipos, con los insumos y las categorias para
@@ -347,7 +370,7 @@ def get_insumos_necesarios(contexto: ContextoDep) -> dict:
     }
 
 
-@router.put("/repair-types/{codigo}/supplies", dependencies=_tipos)
+@router.put("/repair-types/{codigo}/supplies", dependencies=_tipos_insumos)
 def put_insumos_necesarios(
     codigo: str, cuerpo: InsumosNecesariosIn, contexto: ContextoDep
 ) -> dict:
@@ -408,14 +431,14 @@ def get_modelos_admin(contexto: ContextoDep) -> dict:
     }
 
 
-@router.post("/device-models", dependencies=_modelos)
+@router.post("/device-models", dependencies=_modelos_alta)
 def post_modelo(cuerpo: AltaModeloEquipoIn, contexto: ContextoDep) -> dict:
     return _modelo_out(
         guardar_modelo_equipo(contexto, **cuerpo.model_dump(), nuevo=True)
     )
 
 
-@router.put("/device-models/{codigo}", dependencies=_modelos)
+@router.put("/device-models/{codigo}", dependencies=_modelos_edicion)
 def put_modelo(
     codigo: str, cuerpo: ModeloEquipoIn, contexto: ContextoDep
 ) -> dict:
@@ -426,7 +449,81 @@ def put_modelo(
     )
 
 
-@router.put("/stations/{codigo}/repair-types", dependencies=_mesas)
+class MesaIn(BaseModel):
+    """VAL-11: alta (sin codigo: el siguiente EST) o edicion de una Mesa."""
+
+    usuario_id: str = Field(min_length=1)
+    codigo: str | None = None
+    nombre: str = Field(min_length=1)
+    activa: bool = True
+
+
+@router.post("/stations", dependencies=_mesas_alta)
+def post_mesa(cuerpo: MesaIn, contexto: ContextoDep) -> dict:
+    mesa = guardar_mesa(
+        contexto,
+        usuario_id=cuerpo.usuario_id,
+        codigo=cuerpo.codigo,
+        nombre=cuerpo.nombre,
+        activa=cuerpo.activa,
+        nuevo=True,
+    )
+    return mesa.model_dump(mode="json")
+
+
+@router.put("/stations/{codigo}", dependencies=_mesas_edicion)
+def put_mesa(codigo: str, cuerpo: MesaIn, contexto: ContextoDep) -> dict:
+    mesa = guardar_mesa(
+        contexto,
+        usuario_id=cuerpo.usuario_id,
+        codigo=codigo,
+        nombre=cuerpo.nombre,
+        activa=cuerpo.activa,
+        nuevo=False,
+    )
+    return mesa.model_dump(mode="json")
+
+
+class EliminacionIn(BaseModel):
+    usuario_id: str = Field(min_length=1)
+
+
+@router.get("/catalog-items/{segmento}/{codigo}/relations")
+def get_relaciones_catalogo(
+    segmento: str, codigo: str, request: Request, contexto: ContextoDep
+) -> list[RelacionCatalogo]:
+    """VAL-11: lo que impide eliminar la fila (vacio: se puede). Lo ve
+    quien la consulta o la puede eliminar."""
+    propio = catalogo_administrable(segmento)
+    verificar_permiso(
+        request,
+        contexto,
+        propio.permisos.consultar,
+        propio.permisos.eliminar,
+    )
+    return relaciones_de_catalogo(contexto, segmento=segmento, codigo=codigo)
+
+
+@router.delete("/catalog-items/{segmento}/{codigo}")
+def delete_de_catalogo(
+    segmento: str,
+    codigo: str,
+    usuario_id: str,
+    request: Request,
+    contexto: ContextoDep,
+) -> dict:
+    """VAL-11: elimina la fila solo sin relaciones ni historial (409
+    CATALOGO_CON_RELACIONES si tiene: se desactiva). Exige eliminar del
+    catalogo."""
+    propio = catalogo_administrable(segmento)
+    verificar_permiso(request, contexto, propio.permisos.eliminar)
+    eliminar_de_catalogo(
+        contexto, segmento=segmento, codigo=codigo, usuario_id=usuario_id
+    )
+    return {"eliminado": codigo}
+
+
+@router.put("/stations/{codigo}/repair-types", dependencies=_mesas_tipos)
 def put_tipos_de_mesa(
     codigo: str, cuerpo: TiposDeMesaIn, contexto: ContextoDep
 ) -> CambioConfiguracion:
@@ -704,7 +801,7 @@ class AltaInsumoIn(InsumoIn):
     clave: str | None = None
 
 
-@router.get("/supplies", dependencies=_insumos)
+@router.get("/supplies", dependencies=_insumos_ver)
 def get_insumos_admin(contexto: ContextoDep) -> dict:
     return {
         "editable": contexto.operativa.editable,
@@ -715,7 +812,7 @@ def get_insumos_admin(contexto: ContextoDep) -> dict:
     }
 
 
-@router.post("/supplies", dependencies=_insumos)
+@router.post("/supplies", dependencies=_insumos_alta)
 def post_insumo(cuerpo: AltaInsumoIn, contexto: ContextoDep) -> dict:
     return guardar_insumo(
         contexto,
@@ -733,7 +830,7 @@ def post_insumo(cuerpo: AltaInsumoIn, contexto: ContextoDep) -> dict:
     ).model_dump(mode="json")
 
 
-@router.put("/supplies/{clave}", dependencies=_insumos)
+@router.put("/supplies/{clave}", dependencies=_insumos_edicion)
 def put_insumo(clave: str, cuerpo: InsumoIn, contexto: ContextoDep) -> dict:
     return guardar_insumo(
         contexto,
@@ -790,7 +887,7 @@ def clasificacion_out(contexto) -> dict:
     }
 
 
-@router.get("/supply-classification", dependencies=_insumos)
+@router.get("/supply-classification", dependencies=_clasificacion_ver)
 def get_clasificacion_admin(contexto: ContextoDep) -> dict:
     """Categorias, fabricantes y modelos, activos o no, y si se pueden
     editar (solo PostgreSQL)."""
@@ -800,7 +897,7 @@ def get_clasificacion_admin(contexto: ContextoDep) -> dict:
     }
 
 
-@router.post("/supply-categories", dependencies=_insumos)
+@router.post("/supply-categories", dependencies=_categorias_alta)
 def post_categoria_insumo(
     cuerpo: CategoriaInsumoIn, contexto: ContextoDep
 ) -> dict:
@@ -809,7 +906,7 @@ def post_categoria_insumo(
     ).model_dump(mode="json")
 
 
-@router.put("/supply-categories/{codigo}", dependencies=_insumos)
+@router.put("/supply-categories/{codigo}", dependencies=_categorias_edicion)
 def put_categoria_insumo(
     codigo: str, cuerpo: CategoriaInsumoIn, contexto: ContextoDep
 ) -> dict:
@@ -818,7 +915,7 @@ def put_categoria_insumo(
     ).model_dump(mode="json")
 
 
-@router.post("/supply-manufacturers", dependencies=_insumos)
+@router.post("/supply-manufacturers", dependencies=_marcas_alta)
 def post_fabricante_repuesto(
     cuerpo: FabricanteRepuestoIn, contexto: ContextoDep
 ) -> dict:
@@ -827,7 +924,7 @@ def post_fabricante_repuesto(
     ).model_dump(mode="json")
 
 
-@router.put("/supply-manufacturers/{codigo}", dependencies=_insumos)
+@router.put("/supply-manufacturers/{codigo}", dependencies=_marcas_edicion)
 def put_fabricante_repuesto(
     codigo: str, cuerpo: FabricanteRepuestoIn, contexto: ContextoDep
 ) -> dict:

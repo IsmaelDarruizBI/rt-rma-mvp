@@ -222,22 +222,8 @@ def test_administracion_delega_insumos_y_el_precio_queda_aparte(api):
         "nombre": "Flex de carga",
         "unidad": "unidad",
     }
-    # D2: por defecto Recepcion no administra insumos.
-    assert (
-        cliente.get("/api/admin/supplies", headers=recepcion).status_code
-        == 403
-    )
-    assert (
-        cliente.post(
-            "/api/admin/supplies", json=alta, headers=recepcion
-        ).status_code
-        == 403
-    )
-    configurado = _configurar(
-        cliente, sesion, "INSUMO_GESTIONAR", ["ADMINISTRADOR", "RECEPCION"]
-    )
-    assert configurado.status_code == 200, configurado.text
-    # Rige desde el pedido siguiente.
+    # VAL-11: por defecto Recepcion consulta y crea insumos, pero no los
+    # edita (antes, D2: no los administraba).
     assert (
         cliente.get("/api/admin/supplies", headers=recepcion).status_code
         == 200
@@ -245,6 +231,18 @@ def test_administracion_delega_insumos_y_el_precio_queda_aparte(api):
     creado = cliente.post("/api/admin/supplies", json=alta, headers=recepcion)
     assert creado.status_code == 200, creado.text
     clave = creado.json()["id"]
+    assert (
+        cliente.put(
+            f"/api/admin/supplies/{clave}",
+            json={**alta, "nombre": "Flex de carga A54"},
+            headers=recepcion,
+        ).status_code
+        == 403
+    )
+    configurado = _configurar(
+        cliente, sesion, "INSUMO_EDITAR", ["ADMINISTRADOR", "RECEPCION"]
+    )
+    assert configurado.status_code == 200, configurado.text
     # D3: el precio exige PRECIOS_GESTIONAR (el servicio lo controla).
     con_precio = cliente.put(
         f"/api/admin/supplies/{clave}",

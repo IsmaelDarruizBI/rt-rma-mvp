@@ -10,6 +10,7 @@ from datetime import timezone
 from app.domain.models import (
     CambioConfiguracion,
     EntidadConfiguracion,
+    EstacionTrabajo,
     ImportacionPrecios,
     ModeloEquipo,
     PrecioTipoModelo,
@@ -116,6 +117,71 @@ _MESA = consulta(
     "SELECT id FROM rma.mesa_trabajo WHERE codigo = %(codigo)s FOR UPDATE",
     modo=ESCRITURA,
 )
+# VAL-11: alta y edicion de Mesas.
+_INSERTAR_MESA = consulta(
+    "configuracion.insertar_mesa",
+    "INSERT INTO rma.mesa_trabajo (codigo, nombre, activa) "
+    "VALUES (%(codigo)s, %(nombre)s, %(activa)s)",
+    modo=ESCRITURA,
+)
+_ACTUALIZAR_MESA = consulta(
+    "configuracion.actualizar_mesa",
+    "UPDATE rma.mesa_trabajo SET nombre = %(nombre)s, activa = %(activa)s "
+    "WHERE codigo = %(codigo)s",
+    modo=ESCRITURA,
+)
+# VAL-11: eliminar un catalogo sin relaciones. La columna del codigo
+# publico de cada tabla (el insumo se identifica por su clave).
+_COLUMNA_CODIGO = {
+    "tipo_reparacion": "codigo",
+    "mesa_trabajo": "codigo",
+    "insumo": "clave",
+    "categoria_insumo": "codigo",
+    "fabricante_repuesto": "codigo",
+    "modelo_equipo": "codigo",
+    "proveedor": "codigo",
+}
+_ID_DE_CATALOGO = {
+    tabla: consulta(
+        f"configuracion.id_{tabla}",
+        f"SELECT id FROM rma.{tabla} "
+        f"WHERE upper({columna}) = upper(%(codigo)s) FOR UPDATE",
+        modo=ESCRITURA,
+    )
+    for tabla, columna in _COLUMNA_CODIGO.items()
+}
+# Solo con la funcion de la base: el backend no tiene DELETE en estas tablas.
+_ELIMINAR_DE_CATALOGO = consulta(
+    "configuracion.eliminar_de_catalogo",
+    "SELECT rma.eliminar_de_catalogo(%(tabla)s, %(id)s)",
+    modo=ESCRITURA,
+)
+# La configuracion propia que se borra con la fila (no es historial).
+_BORRAR_CONFIGURACION = {
+    ("mesa_trabajo", "mesa_tipo_reparacion"): consulta(
+        "configuracion.borrar_tipos_de_la_mesa",
+        "DELETE FROM rma.mesa_tipo_reparacion WHERE mesa_trabajo_id = %(id)s",
+        modo=ESCRITURA,
+    ),
+    ("tipo_reparacion", "mesa_tipo_reparacion"): consulta(
+        "configuracion.borrar_mesas_del_tipo",
+        "DELETE FROM rma.mesa_tipo_reparacion "
+        "WHERE tipo_reparacion_id = %(id)s",
+        modo=ESCRITURA,
+    ),
+    ("insumo", "insumo_compatibilidad"): consulta(
+        "configuracion.borrar_compatibilidad_del_insumo",
+        "DELETE FROM rma.insumo_compatibilidad WHERE insumo_id = %(id)s",
+        modo=ESCRITURA,
+    ),
+}
+_REFERENCIAS = consulta(
+    "configuracion.referencias_a",
+    "SELECT tabla, cantidad FROM rma.referencias_a(%(tabla)s, %(id)s) "
+    "ORDER BY tabla",
+    modo=ESCRITURA,
+)
+
 # DEC-AJ-14: insumos necesarios de un Tipo. Los previstos concretos son un
 # conjunto (se quitan los que no siguen); los requisitos no se borran.
 _TIPO_ID = consulta(
@@ -488,6 +554,65 @@ class PostgresConfiguracionRepository:
         ejecutor.ejecutar(
             _AGREGAR_TIPOS_A_MESA, {"mesa": mesa.id, "tipos": tipos}
         )
+        self._auditar(ejecutor, [cambio])
+
+    def guardar_mesa(
+        self,
+        mesa: EstacionTrabajo,
+        *,
+        nuevo: bool,
+        cambios: Sequence[CambioConfiguracion],
+    ) -> None:
+        self._exigir_transaccion()
+        ejecutor = self._unidad.ejecutor()
+        parametros = {
+            "codigo": mesa.id,
+            "nombre": mesa.nombre,
+            "activa": mesa.activa,
+        }
+        if nuevo:
+            ejecutor.ejecutar(_INSERTAR_MESA, parametros)
+        elif ejecutor.ejecutar(_ACTUALIZAR_MESA, parametros) != 1:
+            raise EntidadPersistidaNoEncontradaError(
+                f"No existe la Mesa de trabajo {mesa.id}"
+            )
+        self._auditar(ejecutor, cambios)
+
+    def relaciones_de_catalogo(
+        self, tabla: str, codigo: str
+    ) -> list[tuple[str, int]] | None:
+        self._exigir_transaccion()
+        ejecutor = self._unidad.ejecutor()
+        fila = ejecutor.fila(_ID_DE_CATALOGO[tabla], {"codigo": codigo})
+        if fila is None:
+            return None
+        return [
+            (f.tabla, int(f.cantidad))
+            for f in ejecutor.filas(
+                _REFERENCIAS, {"tabla": tabla, "id": fila.id}
+            )
+        ]
+
+    def eliminar_de_catalogo(
+        self,
+        tabla: str,
+        codigo: str,
+        *,
+        con_configuracion: Sequence[str],
+        cambio: CambioConfiguracion,
+    ) -> None:
+        self._exigir_transaccion()
+        ejecutor = self._unidad.ejecutor()
+        fila = ejecutor.fila(_ID_DE_CATALOGO[tabla], {"codigo": codigo})
+        if fila is None:
+            raise EntidadPersistidaNoEncontradaError(
+                f"No existe {codigo} en {tabla}"
+            )
+        for hija in con_configuracion:
+            ejecutor.ejecutar(
+                _BORRAR_CONFIGURACION[(tabla, hija)], {"id": fila.id}
+            )
+        ejecutor.fila(_ELIMINAR_DE_CATALOGO, {"tabla": tabla, "id": fila.id})
         self._auditar(ejecutor, [cambio])
 
     def guardar_roles_de_usuario(

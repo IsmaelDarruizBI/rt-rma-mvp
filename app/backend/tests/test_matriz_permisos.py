@@ -271,35 +271,45 @@ MATRIZ = {
     ("POST", "/api/maintenance/photos/cleanup"): API("FOTOS_ADMINISTRAR"),
     ("GET", "/api/equipment/history"): API("ANTECEDENTES_CONSULTAR"),
     ("GET", "/api/reports/operational"): API("REPORTES_CONSULTAR"),
+    # VAL-11 (DEC-AJ-22): cada catalogo por operacion; la ruta exige la de
+    # la operacion (editar o desactivar en una edicion) y el servicio, la
+    # de cada campo que cambia.
     ("GET", "/api/admin/catalog"): API(
-        "TIPO_REPARACION_GESTIONAR",
-        "MESA_TIPOS_GESTIONAR",
+        "TIPO_REPARACION_CONSULTAR",
+        "MESA_CONSULTAR",
     ),
-    ("POST", "/api/admin/repair-types"): API("TIPO_REPARACION_GESTIONAR"),
+    ("POST", "/api/admin/repair-types"): API("TIPO_REPARACION_CREAR"),
     ("PUT", "/api/admin/repair-types/{codigo}"): API(
-        "TIPO_REPARACION_GESTIONAR"
+        "TIPO_REPARACION_EDITAR", "TIPO_REPARACION_DESACTIVAR"
     ),
-    ("PUT", "/api/admin/stations/{codigo}/repair-types"): API(
-        "MESA_TIPOS_GESTIONAR"
+    ("PUT", "/api/admin/stations/{codigo}/repair-types"): API("MESA_EDITAR"),
+    ("POST", "/api/admin/stations"): API("MESA_CREAR"),
+    ("PUT", "/api/admin/stations/{codigo}"): API(
+        "MESA_EDITAR", "MESA_DESACTIVAR"
     ),
+    # Eliminar (y ver sus relaciones): el permiso del catalogo de la ruta.
+    ("GET", "/api/admin/catalog-items/{segmento}/{codigo}/relations"): (
+        EN_LA_RUTA
+    ),
+    ("DELETE", "/api/admin/catalog-items/{segmento}/{codigo}"): EN_LA_RUTA,
     # DEC-AJ-12: precios por modelo y modelos de equipo.
     # DEC-AJ-14: insumos necesarios (previstos concretos y requisitos).
     ("GET", "/api/admin/repair-types/supplies"): API(
-        "TIPO_REPARACION_GESTIONAR"
+        "TIPO_REPARACION_CONSULTAR"
     ),
     ("PUT", "/api/admin/repair-types/{codigo}/supplies"): API(
-        "TIPO_REPARACION_GESTIONAR"
+        "TIPO_REPARACION_EDITAR"
     ),
     ("PUT", "/api/admin/repair-types/{codigo}/model-prices"): API(
         "PRECIOS_GESTIONAR"
     ),
     ("GET", "/api/admin/device-models"): API(
-        "MODELO_EQUIPO_GESTIONAR",
+        "MODELO_EQUIPO_CONSULTAR",
         "PRECIOS_GESTIONAR",
     ),
-    ("POST", "/api/admin/device-models"): API("MODELO_EQUIPO_GESTIONAR"),
+    ("POST", "/api/admin/device-models"): API("MODELO_EQUIPO_CREAR"),
     ("PUT", "/api/admin/device-models/{codigo}"): API(
-        "MODELO_EQUIPO_GESTIONAR"
+        "MODELO_EQUIPO_EDITAR", "MODELO_EQUIPO_DESACTIVAR"
     ),
     # DEC-AJ-13: importacion masiva de precios por modelo.
     ("GET", "/api/admin/model-prices/template"): API("PRECIOS_GESTIONAR"),
@@ -326,16 +336,22 @@ MATRIZ = {
     ("PUT", "/api/admin/company"): API("CONFIGURACION_ADMINISTRAR"),
     ("GET", "/api/admin/terms"): API("CONFIGURACION_ADMINISTRAR"),
     ("POST", "/api/admin/terms"): API("CONFIGURACION_ADMINISTRAR"),
-    ("GET", "/api/admin/supplies"): API("INSUMO_GESTIONAR"),
-    ("POST", "/api/admin/supplies"): API("INSUMO_GESTIONAR"),
-    ("PUT", "/api/admin/supplies/{clave}"): API("INSUMO_GESTIONAR"),
-    # DEC-AJ-14: categorias y fabricantes (punto 10 de la resolucion).
-    ("GET", "/api/admin/supply-classification"): API("INSUMO_GESTIONAR"),
-    ("POST", "/api/admin/supply-categories"): API("INSUMO_GESTIONAR"),
-    ("PUT", "/api/admin/supply-categories/{codigo}"): API("INSUMO_GESTIONAR"),
-    ("POST", "/api/admin/supply-manufacturers"): API("INSUMO_GESTIONAR"),
+    ("GET", "/api/admin/supplies"): API("INSUMO_CONSULTAR"),
+    ("POST", "/api/admin/supplies"): API("INSUMO_CREAR"),
+    ("PUT", "/api/admin/supplies/{clave}"): API(
+        "INSUMO_EDITAR", "INSUMO_DESACTIVAR"
+    ),
+    # DEC-AJ-14: categorias y fabricantes (VAL-11: «Marcas»).
+    ("GET", "/api/admin/supply-classification"): API(
+        "INSUMO_CONSULTAR", "CATEGORIA_INSUMO_CONSULTAR", "MARCA_CONSULTAR"
+    ),
+    ("POST", "/api/admin/supply-categories"): API("CATEGORIA_INSUMO_CREAR"),
+    ("PUT", "/api/admin/supply-categories/{codigo}"): API(
+        "CATEGORIA_INSUMO_EDITAR", "CATEGORIA_INSUMO_DESACTIVAR"
+    ),
+    ("POST", "/api/admin/supply-manufacturers"): API("MARCA_CREAR"),
     ("PUT", "/api/admin/supply-manufacturers/{codigo}"): API(
-        "INSUMO_GESTIONAR"
+        "MARCA_EDITAR", "MARCA_DESACTIVAR"
     ),
     ("GET", "/api/admin/checklist"): API("CHECKLIST_GESTIONAR"),
     ("POST", "/api/admin/equipment-types/sync"): API("CHECKLIST_GESTIONAR"),
@@ -406,9 +422,11 @@ MATRIZ = {
         "COMPRA_RECIBIR"
     ),
     ("GET", "/api/purchases/costs"): API("COMPRAS_CONSULTAR"),
-    ("GET", "/api/admin/suppliers"): API("PROVEEDOR_GESTIONAR"),
-    ("POST", "/api/admin/suppliers"): API("PROVEEDOR_GESTIONAR"),
-    ("PUT", "/api/admin/suppliers/{codigo}"): API("PROVEEDOR_GESTIONAR"),
+    ("GET", "/api/admin/suppliers"): API("PROVEEDOR_CONSULTAR"),
+    ("POST", "/api/admin/suppliers"): API("PROVEEDOR_CREAR"),
+    ("PUT", "/api/admin/suppliers/{codigo}"): API(
+        "PROVEEDOR_EDITAR", "PROVEEDOR_DESACTIVAR"
+    ),
     ("GET", "/api/rt-products"): API("PRODUCTOS_RT_CONSULTAR"),
     ("GET", "/api/rt-products/syncs"): API("PRODUCTOS_RT_SINCRONIZAR"),
     ("POST", "/api/rt-products/sync"): API("PRODUCTOS_RT_SINCRONIZAR"),
@@ -505,12 +523,21 @@ def test_ningun_permiso_queda_sin_uso():
         for archivo in raiz.rglob("*.py")
         if archivo.name != "permisos.py"
     )
+    # VAL-11: los permisos de un catalogo se generan por prefijo (no
+    # aparecen literales); se usan por el catalogo (``permisos.MESAS``...).
+    de_catalogo = {
+        p.codigo for c in permisos.CATALOGOS.values() for p in c.todos
+    }
     sin_uso = [
         codigo
         for codigo in permisos.REGISTRO
-        if not re.search(rf"\b{codigo}\b", fuentes)
+        if codigo not in de_catalogo
+        and not re.search(rf"\b{codigo}\b", fuentes)
     ]
     assert sorted(sin_uso) == sorted(permisos.SOLO_PRESENTACION)
+    for nombre, valor in vars(permisos).items():
+        if isinstance(valor, permisos.PermisosCatalogo):
+            assert re.search(rf"\bpermisos\.{nombre}\b", fuentes), nombre
 
     frontend = Path(__file__).resolve().parents[2] / "frontend" / "src"
     pantalla = "\n".join(
@@ -576,6 +603,11 @@ def test_el_frontend_usa_solo_permisos_que_existen():
                     (
                         "_GESTIONAR",
                         "_ADMINISTRAR",
+                        # VAL-11: permisos por operacion de los catalogos.
+                        "_CONSULTAR",
+                        "_EDITAR",
+                        "_DESACTIVAR",
+                        "_ELIMINAR",
                         "_CREAR",
                         "_CONFIRMAR",
                         "_CANCELAR",

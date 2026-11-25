@@ -26,11 +26,10 @@ from app.domain.models import (
     TipoReparacion,
 )
 from app.repositories.configuracion import ConfiguracionRepository
+from app.services import permisos
 from app.services.autorizacion import validar_alguno_de
 from app.services.configuracion import (
-    ROLES_MODELOS,
     ROLES_PRECIOS,
-    ROLES_TIPO_REPARACION,
     cambio_de_tipos_habilitados,
     cambios_de_modelo,
     cambios_de_precios_modelo,
@@ -106,9 +105,20 @@ def guardar_tipo_reparacion(
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
     # El permiso antes de reservar un codigo: un rechazo no consume numeros.
-    validar_alguno_de(usuario, ROLES_TIPO_REPARACION)
-    if nuevo:
-        validar_alguno_de(usuario, ROLES_PRECIOS)  # D3: el alta fija precio
+    # VAL-11: crear en el alta; editar o desactivar en una edicion.
+    validar_alguno_de(
+        usuario,
+        permisos.TIPOS_REPARACION.crear
+        if nuevo
+        else permisos.alguno(
+            permisos.TIPOS_REPARACION.editar,
+            permisos.TIPOS_REPARACION.desactivar,
+        ),
+    )
+    if nuevo and not (precio == 0 and precio_por_modelo is True):
+        # D3: el alta fija precio. VAL-11: sin el permiso de precios se crea
+        # con el precio pendiente (por modelo, sin precios cargados).
+        validar_alguno_de(usuario, ROLES_PRECIOS)
     codigo = (codigo or "").strip() or None
     if not nuevo and codigo is None:
         raise PrecondicionInvalidaError("Falta el codigo del Tipo a editar.")
@@ -251,7 +261,15 @@ def guardar_modelo_equipo(
     repositorio = _repositorio(contexto)
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
-    validar_alguno_de(usuario, ROLES_MODELOS)
+    validar_alguno_de(
+        usuario,
+        permisos.MODELOS_EQUIPO.crear
+        if nuevo
+        else permisos.alguno(
+            permisos.MODELOS_EQUIPO.editar,
+            permisos.MODELOS_EQUIPO.desactivar,
+        ),
+    )
     codigo = (codigo or "").strip().upper() or None
     if not nuevo and codigo is None:
         raise PrecondicionInvalidaError("Falta el codigo del modelo a editar.")
@@ -383,14 +401,14 @@ def guardar_insumos_necesarios(
 ) -> list[CambioConfiguracion]:
     """«Insumos necesarios» de un Tipo: sus insumos previstos concretos y
     sus requisitos por categoria, en bloque y con auditoria
-    (``TIPO_REPARACION_GESTIONAR``). Las Ordenes no cambian: lo ya
+    (editar el Tipo, VAL-11). Las Ordenes no cambian: lo ya
     reservado o consumido sigue igual, y un Detalle con la pieza elegida
     trabaja con su eleccion; los Detalles pendientes leen los requisitos
     vigentes. Devuelve los cambios registrados."""
     repositorio = _repositorio(contexto)
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
-    validar_alguno_de(usuario, ROLES_TIPO_REPARACION)
+    validar_alguno_de(usuario, permisos.TIPOS_REPARACION.editar)
     with contexto.transaccion():
         tipo = contexto.catalogos.obtener_tipo_reparacion(tipo_reparacion_id)
         actuales = [

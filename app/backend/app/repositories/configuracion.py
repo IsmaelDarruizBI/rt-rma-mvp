@@ -11,6 +11,7 @@ from typing import Protocol
 from app.domain.models import (
     CambioConfiguracion,
     EntidadConfiguracion,
+    EstacionTrabajo,
     ImportacionPrecios,
     ModeloEquipo,
     PrecioTipoModelo,
@@ -87,6 +88,36 @@ class ConfiguracionRepository(Protocol):
         cambio: CambioConfiguracion,
     ) -> None:
         """Reemplaza los Tipos habilitados de la Mesa, con su auditoria."""
+        ...
+
+    def guardar_mesa(
+        self,
+        mesa: "EstacionTrabajo",
+        *,
+        nuevo: bool,
+        cambios: Sequence[CambioConfiguracion],
+    ) -> None:
+        """VAL-11: alta (codigo ya reservado) o edicion de una Mesa."""
+        ...
+
+    def relaciones_de_catalogo(
+        self, tabla: str, codigo: str
+    ) -> list[tuple[str, int]] | None:
+        """VAL-11: por tabla, cuantas filas referencian la fila del catalogo
+        (``None`` si no existe)."""
+        ...
+
+    def eliminar_de_catalogo(
+        self,
+        tabla: str,
+        codigo: str,
+        *,
+        con_configuracion: Sequence[str],
+        cambio: CambioConfiguracion,
+    ) -> None:
+        """VAL-11: borra la fila (y antes su configuracion propia de
+        ``con_configuracion``, p. ej. los tipos habilitados de una Mesa), con
+        su auditoria. La base rechaza el borrado si algo mas la referencia."""
         ...
 
     def guardar_roles_de_usuario(
