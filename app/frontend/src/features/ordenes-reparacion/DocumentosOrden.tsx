@@ -76,6 +76,7 @@ import { descripcionQuienRetira, tituloComprobanteEntrega } from "./entrega";
 import { pieDeComprobante, renglonesDeEmpresa } from "./empresaEnComprobante";
 import { llevaTerminos, terminosParaImprimir } from "./terminosCondiciones";
 import { textoPrecioDelDetalle } from "./precioModelo";
+import { autorizacionEnComprobante } from "./trabajoRecepcion";
 
 const NOMBRE_TIPO: Record<TipoDocumento, string> = {
   COMPROBANTE_RECEPCION: "Comprobante de recepción",
@@ -1326,7 +1327,7 @@ function TablaAutorizados({
       }
       filas={contenido.trabajos.map((trabajo) => [
         trabajo.nombre,
-        `${fechaHora(trabajo.autorizado_en)} · ${etiqueta(CANAL, trabajo.canal)}`,
+        `${fechaHora(trabajo.autorizado_en)} · ${autorizacionEnComprobante(trabajo.canal, (canal) => etiqueta(CANAL, canal))}`,
         importe(trabajo.precio),
         ...(conAjuste
           ? [

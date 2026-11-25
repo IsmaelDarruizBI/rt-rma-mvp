@@ -132,7 +132,7 @@ export function AutorizacionClienteOrden({
           <p style={{ margin: "0.6rem 0 0", fontSize: "0.85rem", color: colores.suave }}>
             {orden.ingreso_inicial
               ? "La autorización inicial se registra al generar el comprobante de ingreso y autorización."
-              : "La decisión del cliente se registra al finalizar la definición de los trabajos."}
+              : "Recepción autoriza los trabajos del taller al finalizar la definición."}
           </p>
         )
       )}
@@ -462,7 +462,10 @@ function TablaAutorizaciones({
                   {vigente && (
                     <div style={{ fontSize: "0.75rem", color: colores.suave }}>
                       {nombreDeUsuario(usuarios, vigente.usuario_id)} ·{" "}
-                      {fechaCorta(vigente.fecha)} · {vigente.canal}
+                      {fechaCorta(vigente.fecha)} ·{" "}
+                      {vigente.origen === "TRABAJO_DE_RECEPCION"
+                        ? "lo agregó Recepción"
+                        : vigente.canal}
                       {vigente.observaciones && ` · ${vigente.observaciones}`}
                     </div>
                   )}
@@ -572,7 +575,7 @@ function FormularioDecision({
 
   return (
     <div style={{ marginTop: "0.9rem" }}>
-      <TituloAccion>Registrar la decisión del cliente</TituloAccion>
+      <TituloAccion>Autorizar o rechazar trabajos</TituloAccion>
       {!rolHabilitado && (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>
           Requiere el rol {rolesPermitidos.join(" o ")}. Cambiá el actor demo

@@ -22,6 +22,7 @@ import { MarcaPrecio } from "./PrecioTrabajo";
 import { RequisitosTrabajo } from "./PiezasTrabajo";
 import { type PedidoPieza, previstosConcretos } from "./piezas";
 import { textoPrecioDelDetalle } from "./precioModelo";
+import { textoDeLaDecision } from "./trabajoRecepcion";
 import {
   TEXTO_RESULTADO,
   resultadoDeTrabajo,
@@ -537,9 +538,11 @@ function Trabajo({
       )}
       {decision && (
         <Linea>
-          {detalle.autorizado_en_ingreso
-            ? `Autorizado con el comprobante de ingreso (${etiqueta(CANAL, decision.canal)})`
-            : `${decision.resultado === "AUTORIZADO" ? "Autorizado" : "Rechazado"} por el cliente ${etiqueta(CANAL, decision.canal)}`}{" "}
+          {textoDeLaDecision(
+            decision,
+            (canal) => etiqueta(CANAL, canal),
+            detalle.autorizado_en_ingreso,
+          )}{" "}
           · lo registró {nombreDeUsuario(usuarios, decision.usuario_id)} el{" "}
           {fechaCorta(decision.fecha)}
         </Linea>

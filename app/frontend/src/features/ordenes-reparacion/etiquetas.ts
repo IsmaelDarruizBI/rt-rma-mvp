@@ -158,7 +158,8 @@ export const NOMBRE_ACCION: Record<string, string> = {
   REGISTRAR_DEVOLUCION: "Registrar la devolución del equipo",
   CANCELAR_DETALLE: "Cancelar el trabajo",
   CANCELAR_ORDEN: "Cancelar la Orden",
-  REGISTRAR_DECISION_CLIENTE: "Registrar la decisión del cliente",
+  // VAL-15: Recepción autoriza o rechaza los trabajos del taller.
+  REGISTRAR_DECISION_CLIENTE: "Autorizar o rechazar trabajos",
   DESISTIR_DETALLE: "El cliente desiste de un trabajo",
   DESISTIR_TODO: "El cliente desiste de todo",
   ANULAR_PAGO: "Anular un pago",

@@ -144,13 +144,23 @@ export type SituacionAutorizacion =
   | "CANCELADO";
 
 /** Una decisión del cliente registrada (PROC-REP-046). Nunca se reemplaza. */
+/**
+ * VAL-15 (DEC-AJ-23): cómo se registró una autorización. Recepción registra
+ * la decisión (con canal) o el trabajo lo agregó Recepción y quedó
+ * autorizado al agregarlo (sin canal).
+ */
+export type OrigenAutorizacion = "DECISION_REGISTRADA" | "TRABAJO_DE_RECEPCION";
+
 export interface AutorizacionCliente {
   version_definicion: number;
   resultado: ResultadoAutorizacion;
   usuario_id: string;
   fecha: string;
-  canal: CanalComunicacion;
+  /** Vacío en la autorización de un trabajo que agregó Recepción. */
+  canal: CanalComunicacion | null;
   observaciones: string | null;
+  /** Ausente en una respuesta anterior: DECISION_REGISTRADA. */
+  origen?: OrigenAutorizacion;
 }
 
 /**
@@ -532,7 +542,9 @@ export interface TrabajoAutorizadoEnDocumento extends TrabajoEnDocumento {
   precio: string;
   version_definicion: number;
   autorizado_en: string;
-  canal: CanalComunicacion;
+  /** VAL-15: vacío si el trabajo lo agregó Recepción. */
+  canal: CanalComunicacion | null;
+  agregado_por_recepcion?: boolean;
   registrado_por: UsuarioEnDocumento | null;
 }
 

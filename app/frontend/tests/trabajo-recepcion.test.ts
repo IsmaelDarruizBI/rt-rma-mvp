@@ -16,6 +16,7 @@ import type { Orden } from "../src/types/api.ts";
 
 function orden(estado: string, pasos: string[]): Orden {
   return {
+    origen: "CLIENTE_EXTERNO",
     estado_workflow: estado,
     historial: pasos.map((referencia_id) => ({ referencia_id })),
   } as unknown as Orden;
@@ -27,14 +28,24 @@ test("en revisión con la carga abierta, el técnico revisa y cierra", () => {
   assert.match(explicacionTrabajoRecepcion(enRevision), /revisión técnica/);
 });
 
-test("con la carga cerrada, el trabajo espera la decisión del cliente", () => {
+test("VAL-15: con la carga cerrada, el trabajo de Recepción queda autorizado", () => {
   for (const cerrada of [
     orden("EN_REVISION", ["PROC-REP-065", "PROC-REP-129"]),
     orden("HABILITADA", ["PROC-REP-080", "PROC-REP-140"]),
   ]) {
     assert.equal(definicionCerrada(cerrada), true);
-    assert.match(explicacionTrabajoRecepcion(cerrada), /decisión del cliente/);
+    const texto = explicacionTrabajoRecepcion(cerrada);
+    assert.match(texto, /Queda autorizado al agregarlo/);
+    assert.doesNotMatch(texto, /decisión del cliente/);
   }
+});
+
+test("VAL-16: en revisión la carga la cierra Recepción o el técnico", () => {
+  const texto = explicacionTrabajoRecepcion(
+    orden("EN_REVISION", ["PROC-REP-055"]),
+  );
+  assert.match(texto, /Recepción o el técnico/);
+  assert.match(texto, /Finalizar la definición/);
 });
 
 test("siempre aclara que agregar no reserva ni saltea la evaluación", () => {
