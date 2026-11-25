@@ -2,7 +2,7 @@
 
 La baseline funcional vigente es PROC-REP V1.4, aprobada en DC01 y sincronizada desde `rt-rma-app` (DC02):
 
-- Commit de origen: `0a9630d20688495958c5b53bca66c55d977f9fd7` (rama `spec/ajustes-funcionales`, local, sin publicar: DEC-AJ-01 a 22, ajustes funcionales del feedback de UAT, las veintidós implementadas en las iteraciones 1, 2 y 3, sobre `spec/configuracion-v2` `7fb75cd`, publicada, con DEC-CFG-01 a 08 y ABI-53, Configuración v2, y el estado de implementación de la etapa 1 de Reparación RT, sobre `spec/reparacion-rt` `168618a`, con DEC-RT-01 a 07 y BR-REP-050, sobre `spec/ux-recepcion` `ebd0840`, con DEC-UX-01 a 14, DEC-MI-01 a 16, DC31, DEC-IT1-01 a 05 y la etiqueta `v1.4-baseline`).
+- Commit de origen: `677a2dbbad1c3acedf09c42de6c613d8cc6d1631` (rama `spec/ajustes-funcionales`, local, sin publicar: DEC-AJ-01 a 25, ajustes funcionales del feedback de UAT, las veinticinco implementadas en las iteraciones 1, 2 y 3 y en las correcciones VAL-12 a VAL-16, sobre `spec/configuracion-v2` `7fb75cd`, publicada, con DEC-CFG-01 a 08 y ABI-53, Configuración v2, y el estado de implementación de la etapa 1 de Reparación RT, sobre `spec/reparacion-rt` `168618a`, con DEC-RT-01 a 07 y BR-REP-050, sobre `spec/ux-recepcion` `ebd0840`, con DEC-UX-01 a 14, DEC-MI-01 a 16, DC31, DEC-IT1-01 a 05 y la etiqueta `v1.4-baseline`).
 - Contenido funcional aprobado en `b6cc3a5`.
 - Manifiesto de procedencia: `business/FUNCTIONAL_SOURCE.json`.
 
@@ -83,7 +83,7 @@ El backend no interpreta los YAML: registra en el historial los nodos que recorr
 - **`traceability/iteracion-1-v14.yaml`:** primer grafo construido directamente sobre Scenarios V1.4 (VAR-REP-038, 039, 041 y 042, y DC06).
 - **`traceability/macro-v14.yaml`:** grafo de la macroiteración (VAR-REP-019 y VAR-REP-043, evaluación técnica, reparaciones adicionales, configuración auditada y antecedentes del equipo), con la misma convención. El reporte operativo v1 no tiene Scenario ni regla propios (DC29, ABI-15).
 - **`specs/001` a `019`:** son el registro histórico de slices especificados sobre V1.3. No se reescriben.
-- **System actions de los ajustes funcionales sin grafo:** el backend registra en el historial `ACC-REP-083` (definir o volver a determinar el precio de un trabajo, DEC-AJ-12; en PostgreSQL EV-REP-026) `ACC-REP-084` (elegir, sustituir o revisar la pieza de un trabajo, DEC-AJ-14; EV-REP-010 y, la sustitución de una pieza reservada, EV-REP-024) y `ACC-REP-085` (Recepción agrega un trabajo a una Orden creada, DEC-AJ-19; EV-REP-010). Constan en la evidencia del registro de origen (`0a9630d`) y en las equivalencias de las migraciones, pero ningún grafo de `traceability/` las define (`macro-integral.yaml` llega a `ACC-REP-082`), y `npm run validate:traceability` no lo exige ([`docs/DEUDA_TECNICA.md`](../docs/DEUDA_TECNICA.md), P2-23). DEC-AJ-10 reutiliza `ACC-REP-072`.
+- **System actions de los ajustes funcionales sin grafo:** el backend registra en el historial `ACC-REP-083` (definir o volver a determinar el precio de un trabajo, DEC-AJ-12; en PostgreSQL EV-REP-026) `ACC-REP-084` (elegir, sustituir o revisar la pieza de un trabajo, DEC-AJ-14; EV-REP-010 y, la sustitución de una pieza reservada, EV-REP-024) `ACC-REP-085` (Recepción agrega un trabajo a una Orden creada, DEC-AJ-19; EV-REP-010) y `ACC-REP-086` (el trabajo de Recepción queda autorizado al agregarlo, DEC-AJ-23; EV-REP-011). Constan en la evidencia del registro de origen (`677a2db`) y en las equivalencias de las migraciones, pero ningún grafo de `traceability/` las define (`macro-integral.yaml` llega a `ACC-REP-082`), y `npm run validate:traceability` no lo exige ([`docs/DEUDA_TECNICA.md`](../docs/DEUDA_TECNICA.md), P2-23). DEC-AJ-10 reutiliza `ACC-REP-072`.
 - **`traceability/IMPLEMENTATION.md`:** sus secciones anteriores al 24/10/2026 describen divergencias respecto de V1.3. Las que V1.4 formalizó figuran en las incorporaciones de UAT del registro (DC16).
 
 ## G. Alineadas en la iteración 1 (rama `feat/iteracion-1-alineacion-v14`)
@@ -135,7 +135,7 @@ Implementación de DEC-MI-01 a 15 (13/11/2026), sin decisiones nuevas. El regist
 
 ## J. Alineadas en los ajustes funcionales del feedback de UAT (rama `feat/ajustes-funcionales-uat`)
 
-Iteración 1 (bloques 1 a 4) e iteración 2 (bloques 5 a 8), 23/11/2026, e iteración 3 (VAL-01 a VAL-11), 24 y 25/11/2026, commits locales sin publicar ni desplegar. El registro de origen refleja este estado (`713a9b9` para la iteración 1, `2e93e9b` para la 2 y `0a9630d` para la 3). Detalle de pruebas y limitaciones: [`docs/ajustes-funcionales-discovery.md`](../docs/ajustes-funcionales-discovery.md), secciones 8, 10 y 11.2 a 11.7.
+Iteración 1 (bloques 1 a 4) e iteración 2 (bloques 5 a 8), 23/11/2026, iteración 3 (VAL-01 a VAL-11), 24 y 25/11/2026, y correcciones VAL-12 a VAL-16, 25/11/2026, commits locales sin publicar ni desplegar. El registro de origen refleja este estado (`713a9b9` para la iteración 1, `2e93e9b` para la 2, `0a9630d` para la 3 y `677a2db` para las correcciones). Detalle de pruebas y limitaciones: [`docs/ajustes-funcionales-discovery.md`](../docs/ajustes-funcionales-discovery.md), secciones 8, 10, 11.2 a 11.7, 13 y 14.
 
 | Decisión | Qué hace el producto ahora | Commit | Qué sigue pendiente |
 |---|---|---|---|
@@ -157,7 +157,10 @@ Iteración 1 (bloques 1 a 4) e iteración 2 (bloques 5 a 8), 23/11/2026, e itera
 | DEC-AJ-16 | Crear la Orden abre su detalle; el comprobante no se abre solo | `ffff22c` | - |
 | DEC-AJ-17 | Barra con las tareas, «+ Trabajo», «+ Observación», WhatsApp, cancelar y «···»; pago, IMEI real y otra versión del comprobante en su sección | `ffff22c` | - |
 | DEC-AJ-18 | Sin el formulario de consentimiento en la Orden; reglas y registros sin cambios | `be2cc63` | - |
-| DEC-AJ-19 | Recepción agrega trabajos en revisión técnica o, en Cliente Externo, con la definición cerrada; origen RECEPCIÓN, pendientes del cliente; ACC-REP-085 | `d9c90bf` | ACC-REP-085 sin grafo (P2-23) |
+| DEC-AJ-19 | Recepción agrega trabajos en revisión técnica o, en Cliente Externo, con la definición cerrada; origen RECEPCIÓN; ACC-REP-085. Desde DEC-AJ-23 ya no quedan pendientes del cliente | `d9c90bf` | ACC-REP-085 sin grafo (P2-23) |
 | DEC-AJ-20 | Equipos RT con IMEI, modelo y clasificación; «+ Crear Orden de Reparación» vinculada al producto (`orden.producto_rt_id`), una activa por producto; sin «Equipo RT interno» en Nueva orden | `7adf266` | Confirmar con el negocio que Gestión RT informa Simple, Intermedia o Compleja; el resto de la etapa 2 de Reparación RT |
 | DEC-AJ-21 | Compras abre en Órdenes de compra (Órdenes de compra, Costos, Solicitudes) | `d8ed9d8` | - |
 | DEC-AJ-22 | Permisos por catálogo y operación, Mesas administrables, eliminación solo sin relaciones, categorías jerárquicas y Marcas | `fbaee4c`, `aed15c5` | Precios, motivos, plantillas y checklist siguen con un permiso de gestión único |
+| DEC-AJ-23 | En Cliente Externo el trabajo de Recepción queda autorizado al agregarlo (`decision_cliente.origen` TRABAJO_DE_RECEPCION, sin canal, ACC-REP-086); el del Taller espera a Recepción. Diverge de HP-REP-001 de la baseline (`070 → 046 → 047`): para esos trabajos el comprobante de ingreso ya no registra 046/047 | `3e373bd`, `b541a9f` | ACC-REP-086 sin grafo (P2-23); el grafo de la baseline no tiene una arista 070 → 050 sin la decisión del cliente |
+| DEC-AJ-24 | En Cliente Externo Recepción finaliza la definición en revisión técnica, también sin la revisión del técnico (065) | `3e373bd`, `b541a9f` | El grafo de la baseline no tiene un camino 055 → 080 sin 065 |
+| DEC-AJ-25 | Nueva Orden no se cierra por accidente, la garantía una vez en el menú y «+ Descuento» en Cobros | `245f342` | - |

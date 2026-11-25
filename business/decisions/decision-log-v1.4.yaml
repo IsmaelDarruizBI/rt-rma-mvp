@@ -2367,7 +2367,9 @@ decisions:
       «Agregar un trabajo» (070); en RT_INTERNO y garantia RMA con la
       definicion cerrada, el trabajo adicional lo registra el tecnico (128).
       (5) Historial: accion transversal ACC-REP-085, sin mover la posicion
-      del proceso.
+      del proceso. El 25/11/2026 DEC-AJ-23 reemplaza el punto 2 en Cliente
+      Externo (el trabajo de Recepcion queda autorizado al agregarlo) y
+      DEC-AJ-24 suma a Recepcion al cierre de la carga del punto 1.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat d9c90bf (POST /api/orders/{id}/details/reception con DETALLE_DEFINIR_RECEPCION; services/reparaciones.py agregar_trabajo_recepcion y motivo_sin_trabajo_recepcion; la revision admite los trabajos de Recepcion; migracion 20261124000700_trabajo_recepcion: ACC-REP-085 en EV-REP-010; tests/test_trabajo_recepcion.py y tests/postgres/test_trabajo_recepcion_postgres.py), local"
@@ -2449,6 +2451,103 @@ decisions:
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat fbaee4c (migracion 20261124001000_catalogos_administrables: codigo EST, rma.eliminar_de_catalogo y rma.referencias_a, triggers de borrado solo por esa via y copia de los permisos configurados; services/permisos.py PermisosCatalogo con _CONSULTAR, _CREAR, _EDITAR, _DESACTIVAR y _ELIMINAR; application/catalogos_administrables.py; rutas /api/admin/stations y /api/admin/catalog-items; tests/postgres/test_catalogos_administrables_postgres.py, test_permisos_operativos.py y test_matriz_permisos.py) y aed15c5 (acciones por permiso, Mesas, eliminacion con sus relaciones, categorias jerarquicas, Marcas y matriz de permisos por rol en Usuarios y roles; catalogos-administrables.test.ts), local"
+
+  - id: DEC-AJ-23
+    block: AJ
+    title: En Cliente Externo el trabajo que agrega Recepcion queda autorizado al agregarlo; el que agrega el Taller espera la autorizacion de Recepcion
+    status: CONFIRMADA
+    rules: [BR-REP-028, BR-REP-035, BR-REP-046, BR-REP-012]
+    nodes: [PROC-REP-046, PROC-REP-047, PROC-REP-070, PROC-REP-075, PROC-REP-128, PROC-REP-129]
+    features: [FEAT-REP-002]
+    scenarios: [HP-REP-001, VAR-REP-001, VAR-REP-010]
+    notes: >
+      Aprobada el 25/11/2026 (VAL-15, correcciones prioritarias). Reemplaza,
+      solo en Cliente Externo, la regla de que todo Detalle nace pendiente de
+      la decision del cliente (BR-REP-028), la autorizacion inicial que
+      registraba el comprobante de ingreso (UAT-008, BR-REP-046: 070 -> 046
+      -> 047 en HP-REP-001) y la espera del cliente de VAL-07 (DEC-AJ-19,
+      punto 2). (1) Trabajo agregado por Recepcion (al crear la Orden, despues
+      de crearla, en una Orden creada «sin trabajo» o durante la revision
+      tecnica, cuando esta permitido): queda autorizado al definirse. La
+      autorizacion se registra sobre la definicion vigente con origen
+      TRABAJO_DE_RECEPCION, el usuario y la fecha, sin canal, y en el historial
+      como la accion transversal ACC-REP-086 (sin mover la posicion). (2) Sin
+      precio (DEC-AJ-12) no se autoriza: queda autorizado cuando se define su
+      precio; un cambio de modelo con la carga abierta vuelve a determinar el
+      precio y conserva la autorizacion. (3) Trabajo agregado por el Taller
+      (075, 128 o una redefinicion 127): queda pendiente de la autorizacion de
+      Recepcion, que lo autoriza o rechaza en su bandeja (PROC-REP-046/047);
+      esa autorizacion es la confirmacion operativa de la aceptacion del
+      cliente y no se exige otra. Mientras siga pendiente no se inicia. (4)
+      Con la definicion cerrada, el trabajo autorizado sigue a su factibilidad
+      (080) y a la habilitacion o la reevaluacion (211), como tras una
+      decision registrada. (5) Se conservan la evaluacion tecnica obligatoria
+      de los trabajos de Recepcion antes de ejecutarlos (BR-REP-035), la
+      factibilidad, los precios, la eleccion de piezas y la reserva al
+      iniciar (PROC-REP-185). (6) No se crea un circuito paralelo: es la misma
+      historia de decisiones del Detalle. Las decisiones ya registradas no
+      cambian (quedan como DECISION_REGISTRADA) y los Detalles pendientes de
+      Ordenes anteriores siguen pendientes hasta que Recepcion decida o se
+      defina su precio. RT Interno y Garantia RMA no cambian (no exigen la
+      autorizacion).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 3e373bd (services/autorizacion_cliente.py autorizar_trabajos_de_recepcion y se_autoriza_al_definirse: 070 y 085 autorizan el trabajo de Recepcion con origen TRABAJO_DE_RECEPCION, la definicion del precio lo autoriza y el cambio de modelo con la carga abierta lo conserva; application/autorizacion_cliente.py continuar_tras_autorizar; el comprobante de ingreso ya no registra 046/047 para esos trabajos; bandeja Autorizar trabajos del taller; migracion 20261125000100_autorizacion_trabajo_recepcion: decision_cliente.origen, canal opcional con constraint y ACC-REP-086 en EV-REP-011; tests/test_autorizacion_segun_quien_agrega.py y tests/postgres/test_autorizacion_recepcion_postgres.py) y b541a9f (el origen de la autorizacion en el trabajo, la tabla de autorizaciones y los comprobantes), local"
+
+  - id: DEC-AJ-24
+    block: AJ
+    title: En Cliente Externo Recepcion finaliza la definicion mientras esta abierta, tambien en revision tecnica y sin intervencion del Taller
+    status: CONFIRMADA
+    rules: [BR-REP-028, BR-REP-035, BR-REP-039]
+    nodes: [PROC-REP-065, PROC-REP-068, PROC-REP-075, PROC-REP-080]
+    features: [FEAT-REP-002]
+    scenarios: [VAR-REP-001]
+    notes: >
+      Aprobada el 25/11/2026 (VAL-16, correcciones prioritarias). Reemplaza,
+      solo en Cliente Externo, la parte de DC06 y DEC-AJ-19 que reservaba al
+      Tecnico el cierre de la carga en revision tecnica. (1) Recepcion ejecuta
+      «Finalizar la definicion» mientras la definicion esta abierta: en una
+      Orden creada sin trabajos, con trabajos que agrego despues o que ingreso
+      en revision tecnica, aunque el tecnico no haya revisado (PROC-REP-065).
+      (2) El Taller sigue pudiendo finalizar despues de su revision. (3) Una
+      definicion cerrada no se finaliza dos veces. (4) Cerrar la carga,
+      confirmar tecnicamente un trabajo (evaluacion, BR-REP-035) y autorizarlo
+      comercialmente (DEC-AJ-23) son operaciones distintas y no se bloquean
+      entre si: finalizar no omite la evaluacion tecnica de los trabajos de
+      Recepcion, los controles de precio ni la factibilidad. (5) Permiso: el
+      de Recepcion para cargar y finalizar los trabajos
+      (DETALLE_DEFINIR_RECEPCION) o el del Taller (DETALLE_DEFINIR_TECNICO);
+      se valida en el backend. RT Interno y Garantia RMA siguen cerrando la
+      carga de la revision con el Taller.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 3e373bd (services/reparaciones.py roles_para_finalizar_definicion: DETALLE_DEFINIR_TECNICO o, en Cliente Externo, DETALLE_DEFINIR_RECEPCION; FINALIZAR_DEFINICION publicado a Recepcion en revision aunque no haya revision; tests/test_autorizacion_segun_quien_agrega.py, test_definicion_y_sin_reparacion.py, test_api_var_rep_001_002.py y tests/postgres/test_autorizacion_recepcion_postgres.py) y b541a9f, local"
+
+  - id: DEC-AJ-25
+    block: AJ
+    title: Nueva Orden no se cierra por accidente, la garantia no se repite en el menu y el descuento se registra desde Cobros
+    status: CONFIRMADA
+    rules: [BR-REP-041, BR-REP-016]
+    nodes: [PROC-REP-010]
+    features: [FEAT-REP-001, FEAT-REP-007]
+    notes: >
+      Aprobada el 25/11/2026 (VAL-12, VAL-13 y VAL-14, correcciones
+      prioritarias). Solo presentacion: no cambia validaciones, permisos ni
+      reglas financieras. (1) VAL-12: un clic fuera de la ventana de Nueva
+      Orden no la cierra; se cierra con la cruz, Escape o «Cancelar», y si hay
+      datos cargados sin guardar pide confirmacion antes de descartarlos. La
+      creacion y sus validaciones no cambian. (2) VAL-13: «Ajustar el plazo de
+      garantia» aparece una sola vez en el menu «···»; su formulario elige el
+      trabajo cuando hay varios (la accion sigue siendo por trabajo, con sus
+      permisos y validaciones). (3) VAL-14: «Aplicar un descuento» y «Otorgar
+      una cortesia» salen del menu superior; en Cobros, «+ Descuento» abre el
+      formulario unificado de DEC-AJ-10, que registra descuento o cortesia
+      segun el permiso de cada clase. En la interfaz operativa la accion se
+      llama Descuento. Se conservan correcciones, reversiones, auditoria,
+      importes historicos y reglas de calculo.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 245f342 (components/Modal.tsx con cerrarConFondo y cambiosSinGuardar, components/cierreModal.ts; organizarBarra con CODIGOS_UNA_VEZ_EN_MENU y el formulario de garantia que elige el trabajo; «+ Descuento» en PagosOrden con el formulario unificado; tests/correcciones-val12-16.test.ts), local"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01

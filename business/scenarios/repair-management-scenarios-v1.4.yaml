@@ -176,6 +176,12 @@ scenarios:
       Recepcion lo registra (funciones basicas verificadas), la garantia de
       cada Detalle queda en 90 dias desde la entrega y recien entonces se
       aprueba la condicion de entrega.
+      DEC-AJ-23 (25/11/2026, VAL-15): cada Detalle que carga Recepcion queda
+      autorizado al agregarlo (accion transversal ACC-REP-086, origen
+      TRABAJO_DE_RECEPCION, sin canal); el comprobante de ingreso ya no
+      registra PROC-REP-046/047 para esos Detalles y la Orden sigue a la
+      factibilidad (080). La decision AUTORIZA_TODOS de este camino es esa
+      autorizacion.
 
     facts:
       - key: origin
@@ -1203,6 +1209,13 @@ scenarios:
       custodia en el mismo acto en que lo genera y lo entrega (BR-REP-033);
       los trabajos y sus precios los define despues el tecnico (PROC-REP-075)
       y el cliente los autoriza (PROC-REP-046/047).
+      DEC-AJ-23 y DEC-AJ-24 (25/11/2026, VAL-15 y VAL-16): los trabajos que
+      define el tecnico (075) esperan la autorizacion de Recepcion, que es la
+      confirmacion operativa del cliente (046/047, una sola vez); los que
+      agrega Recepcion durante la revision quedan autorizados al agregarlos.
+      Recepcion tambien puede finalizar la definicion mientras esta abierta,
+      sin la revision del tecnico; la evaluacion tecnica de sus trabajos sigue
+      antes de ejecutarlos (BR-REP-035).
 
     trigger:
       node: PROC-REP-045
@@ -2640,6 +2653,9 @@ scenarios:
       de DET-001 continua sin interrumpirse ("Ejecucion activa vigente") y no se
       inicia una segunda ejecucion simultanea (maximo una por Orden). La toma y
       la prioridad se conservan. No se genera un comprobante de recepcion nuevo.
+      DEC-AJ-23 (25/11/2026, VAL-15): la autorizacion que registra Recepcion
+      sobre el trabajo del Taller es la confirmacion operativa de la
+      aceptacion del cliente; no se exige otra autorizacion.
 
     trigger:
       node: EVT-REP-003

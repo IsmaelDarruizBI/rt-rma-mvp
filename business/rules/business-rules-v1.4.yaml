@@ -1131,6 +1131,16 @@ rules:
       DEC-AJ-08 (23/11/2026): al crear la Orden y generar el comprobante en una
       sola accion, el canal de la autorizacion llega preseleccionado como
       presencial, editable, y se sigue registrando.
+      DEC-AJ-23 (25/11/2026, VAL-15): en CLIENTE_EXTERNO el Detalle que agrega
+      Recepcion (al crear la Orden o despues, tambien durante la revision
+      tecnica) queda AUTORIZADO al definirse: se registra sobre la definicion
+      vigente con origen TRABAJO_DE_RECEPCION, el usuario y la fecha, sin
+      canal; sin precio, al definirse el precio. El Detalle que agrega el
+      Taller (075, 128 o 127) queda PENDIENTE_AUTORIZACION hasta que Recepcion
+      lo autoriza o rechaza (046/047), y esa autorizacion es la confirmacion
+      operativa de la aceptacion del cliente. Reemplaza, para los Detalles de
+      Recepcion, la autorizacion inicial del comprobante de ingreso; las
+      decisiones ya registradas no cambian.
     status: approved
 
   - id: BR-REP-029
@@ -1812,7 +1822,9 @@ rules:
       Recepcion (DC03); anular pagos Administracion, delegable (DC10,
       BR-REP-017); registrar devoluciones de dinero Administracion o Recepcion
       (DC12C, BR-REP-038); definir y redefinir Detalles el Tecnico y gestionar
-      las autorizaciones del cliente Recepcion (DC06); registrar el check-in
+      las autorizaciones del cliente Recepcion (DC06; DEC-AJ-24, 25/11/2026: en
+      CLIENTE_EXTERNO Recepcion tambien finaliza la definicion en revision
+      tecnica); registrar el check-in
       Recepcion o Administracion (UAT-009, BR-REP-045); registrar pagos todo
       usuario activo salvo Tecnico (BR-REP-017); override de recursos y de
       estacion Coordinacion (BR-REP-003, PROC-REP-179). Predeterminados
