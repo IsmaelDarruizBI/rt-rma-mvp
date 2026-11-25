@@ -8,23 +8,24 @@
  * 3. El usuario confirma a mano si lo envió o no. Nunca hay «entregado» ni
  *    «leído»: ningún proveedor lo prueba.
  *
- * También muestra y registra el consentimiento del cliente: lo comercial
- * exige un consentimiento expreso; la preferencia del cliente se respeta.
+ * VAL-06: el formulario de consentimiento (otorgar, rechazar o revocar,
+ * por finalidad y origen) ya no está en la pantalla de la Orden. El backend
+ * conserva los registros y las reglas: un aviso operativo se prepara salvo
+ * que el cliente lo haya rechazado o revocado; uno comercial sigue exigiendo
+ * el consentimiento expreso (y no hay plantillas comerciales visibles).
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import * as api from "../../api/comunicaciones";
 import type {
-  Consentimientos,
-  Finalidad,
   MensajePreparado,
   PlantillaMensaje,
 } from "../../api/comunicaciones";
 import { Boton, Campo, colores, estiloInput, fechaCorta } from "../../components/ui";
 import { puede } from "../../lib/roles";
 import type { Orden, Usuario } from "../../types/api";
-import { estadoDeComunicacion, textoConsentimiento } from "./comunicaciones";
+import { estadoDeComunicacion } from "./comunicaciones";
 import { nombreDeUsuario } from "./DetalleOrden";
 import { enlaceWhatsapp, telefonoParaWhatsapp } from "./whatsapp";
 import { esPlantillaVisible } from "../configuracion/listados";
@@ -226,129 +227,7 @@ export function ComunicacionesOrden({
         </div>
       )}
 
-      {orden.cliente && (
-        <ConsentimientoCliente
-          clienteId={orden.cliente.id}
-          actor={actor}
-          usuarios={usuarios}
-        />
-      )}
     </div>
   );
 }
 
-const FINALIDADES: { valor: Finalidad; texto: string }[] = [
-  { valor: "OPERATIVA", texto: "Avisos de la Orden (operativos)" },
-  { valor: "COMERCIAL", texto: "Mensajes comerciales (marketing)" },
-];
-
-export function ConsentimientoCliente({
-  clienteId,
-  actor,
-  usuarios,
-}: {
-  clienteId: string;
-  actor: Usuario | null;
-  usuarios: Usuario[];
-}) {
-  const [estado, setEstado] = useState<Consentimientos | null>(null);
-  const [finalidad, setFinalidad] = useState<Finalidad>("COMERCIAL");
-  const [origen, setOrigen] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [ocupado, setOcupado] = useState(false);
-  const habilitado = puede(actor, "CONSENTIMIENTO_REGISTRAR", POR_DEFECTO);
-
-  const cargar = useCallback(() => {
-    api
-      .leerConsentimientos(clienteId)
-      .then(setEstado)
-      .catch((causa: unknown) => setError(mensajeDe(causa)));
-  }, [clienteId]);
-  useEffect(cargar, [cargar]);
-
-  const registrar = (otorgado: boolean) => {
-    if (!actor) return;
-    setOcupado(true);
-    setError(null);
-    api
-      .registrarConsentimiento(clienteId, actor.id, finalidad, otorgado, origen.trim())
-      .then((nuevo) => {
-        setEstado(nuevo);
-        setOrigen("");
-      })
-      .catch((causa: unknown) => setError(mensajeDe(causa)))
-      .finally(() => setOcupado(false));
-  };
-
-  return (
-    <section aria-label="Consentimiento del cliente" style={{ marginTop: "1rem" }}>
-      <h4 style={{ margin: "0 0 0.4rem" }}>Consentimiento por WhatsApp</h4>
-      {error && (
-        <p role="alert" style={{ color: colores.error, fontSize: "0.85rem" }}>
-          {error}
-        </p>
-      )}
-      {estado && (
-        <ul style={{ margin: "0 0 0.5rem", paddingLeft: "1.1rem", fontSize: "0.85rem" }}>
-          {FINALIDADES.map((f) => (
-            <li key={f.valor}>
-              {f.texto}: <strong>{textoConsentimiento(estado.vigentes[f.valor])}</strong>
-            </li>
-          ))}
-        </ul>
-      )}
-      {estado && estado.historial.length > 0 && (
-        <details style={{ fontSize: "0.8rem", marginBottom: "0.5rem" }}>
-          <summary>Historial</summary>
-          <ul style={{ paddingLeft: "1.1rem" }}>
-            {estado.historial.map((registro, indice) => (
-              <li key={`${registro.fecha}-${indice}`}>
-                {fechaCorta(registro.fecha)} · {registro.finalidad} ·{" "}
-                {registro.otorgado ? "otorgó" : "rechazó o revocó"} · {registro.origen} ·{" "}
-                {nombreDeUsuario(usuarios, registro.usuario_id)}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {habilitado && (
-        <div style={{ maxWidth: 420 }}>
-          <Campo etiqueta="Finalidad">
-            <select
-              value={finalidad}
-              onChange={(evento) => setFinalidad(evento.target.value as Finalidad)}
-              disabled={ocupado}
-              style={estiloInput}
-            >
-              {FINALIDADES.map((f) => (
-                <option key={f.valor} value={f.valor}>
-                  {f.texto}
-                </option>
-              ))}
-            </select>
-          </Campo>
-          <Campo etiqueta="Origen (cómo se obtuvo, obligatorio)">
-            <input
-              value={origen}
-              onChange={(evento) => setOrigen(evento.target.value)}
-              disabled={ocupado}
-              style={estiloInput}
-            />
-          </Campo>
-          <div style={{ display: "flex", gap: "0.4rem" }}>
-            <Boton disabled={ocupado || origen.trim() === ""} onClick={() => registrar(true)}>
-              Registrar que lo otorga
-            </Boton>
-            <Boton
-              variante="secundario"
-              disabled={ocupado || origen.trim() === ""}
-              onClick={() => registrar(false)}
-            >
-              Registrar que lo rechaza o revoca
-            </Boton>
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
