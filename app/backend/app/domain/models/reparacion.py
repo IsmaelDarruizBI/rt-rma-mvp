@@ -8,7 +8,7 @@ Relacion conceptual:
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .catalogos import TIPO_REPARACION_OTROS
 from .enums import (
@@ -19,6 +19,7 @@ from .enums import (
     EstadoEjecucion,
     EstadoReparacionDetail,
     EstadoTomaOrden,
+    OrigenAutorizacion,
     OrigenCancelacion,
     OrigenDiagnostico,
     OrigenPrecio,
@@ -99,14 +100,34 @@ class RegistroAutorizacionCliente(BaseModel):
     redefinicion (PROC-REP-127) abre una version nueva y la decision
     anterior deja de estar vigente, sin borrarse. "Sin respuesta" no se
     registra.
+
+    VAL-15 (DEC-AJ-23): ``origen`` dice como se registro. Una decision
+    registrada por Recepcion lleva el canal; la autorizacion de un trabajo
+    que agrego Recepcion no tiene canal (no hubo una respuesta aparte).
     """
 
     version_definicion: int = Field(ge=1)
     resultado: ResultadoAutorizacion
     usuario_id: str
     fecha: datetime
-    canal: CanalComunicacion
+    canal: CanalComunicacion | None = None
     observaciones: str | None = None
+    origen: OrigenAutorizacion = OrigenAutorizacion.DECISION_REGISTRADA
+
+    @model_validator(mode="after")
+    def _canal_segun_origen(self) -> "RegistroAutorizacionCliente":
+        registrada = self.origen is OrigenAutorizacion.DECISION_REGISTRADA
+        if registrada and self.canal is None:
+            raise ValueError("Una decision registrada lleva el canal.")
+        if not registrada and (
+            self.canal is not None
+            or self.resultado is not ResultadoAutorizacion.AUTORIZADO
+        ):
+            raise ValueError(
+                "La autorizacion de un trabajo de Recepcion es AUTORIZADO y "
+                "no tiene canal."
+            )
+        return self
 
 
 class DefinicionAnteriorDetalle(BaseModel):

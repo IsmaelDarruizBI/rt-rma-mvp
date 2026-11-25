@@ -946,14 +946,16 @@ def _autorizacion(datos: _Datos) -> _Principal | None:
     pendientes = sorted(detalles_pendientes_de_autorizacion(datos.orden))
     return _Principal(
         codigo=CodigoSituacion.ESPERANDO_AUTORIZACION,
-        titulo="Esperando autorización del cliente",
-        descripcion="El cliente tiene que aceptar o rechazar "
+        # VAL-15 (DEC-AJ-23): son trabajos del Taller; Recepcion los
+        # autoriza o rechaza (confirma la aceptacion del cliente).
+        titulo="Trabajos por autorizar",
+        descripcion="Recepción tiene que autorizar o rechazar "
         f"{datos.nombres_de(pendientes)}.",
         desde=_ultimo_paso(datos.orden, "PROC-REP-129"),
         tareas=(
             _tarea(
-                "Registrar la decisión del cliente",
-                "Sin su respuesta esos trabajos no avanzan.",
+                "Autorizar o rechazar los trabajos",
+                "Sin la autorización de Recepción esos trabajos no avanzan.",
                 decision,
             ),
         ),
@@ -979,7 +981,7 @@ def _definicion(datos: _Datos) -> _Principal | None:
         _tarea(
             "Finalizar la definición",
             "Revisar los trabajos cargados (se pueden agregar otros) y "
-            "finalizar para presentárselos al cliente.",
+            "cerrar la carga.",
             definir,
         )
         if con_trabajos
@@ -1035,9 +1037,9 @@ def _ingreso_inicial(
             (
                 "Antes falta " + _unir(faltan, "y") + "."
                 if faltan
-                else "Confirma que el equipo quedó en el local, registra que "
-                "el cliente autorizó los trabajos cargados y genera el "
-                "comprobante para compartirle."
+                else "Confirma que el equipo quedó en el local y genera el "
+                "comprobante para compartirle (los trabajos que carga "
+                "Recepción quedan autorizados)."
             ),
             definir,
         )
@@ -1157,7 +1159,7 @@ def _avisos(datos: _Datos, principal: str) -> tuple[AvisoOperativo, ...]:
         avisos.append(
             _aviso(
                 "AUTORIZACION_PENDIENTE",
-                "Esperando la decisión del cliente sobre "
+                "Trabajos por autorizar en Recepción: "
                 f"{datos.nombres_de(pendientes)}.",
                 datos.cliente("REGISTRAR_DECISION_CLIENTE"),
             )
@@ -1184,7 +1186,7 @@ def _avisos(datos: _Datos, principal: str) -> tuple[AvisoOperativo, ...]:
                 f"Precio pendiente de definir: {datos.nombres_de(sin_precio)}"
                 + (
                     ". Sin precio no se genera el comprobante de ingreso ni "
-                    "se registra la autorización del cliente."
+                    "se autoriza el trabajo."
                     if precio_pendiente_bloquea(orden)
                     else "."
                 ),
@@ -1341,8 +1343,7 @@ def _etapa_autorizacion(datos: _Datos) -> EtapaOperativa:
             "AUTORIZACION",
             titulo,
             EstadoEtapa.EN_CURSO,
-            f"{cantidad} trabajo{'s' if cantidad > 1 else ''} esperando "
-            "al cliente",
+            f"{cantidad} trabajo{'s' if cantidad > 1 else ''} por autorizar",
         )
     decididos = [
         detalle

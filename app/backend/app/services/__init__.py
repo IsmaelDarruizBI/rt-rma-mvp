@@ -23,6 +23,7 @@ from .autorizacion import (
 )
 from .autorizacion_cliente import (
     EstadoAutorizacion,
+    autorizado_por_ser_de_recepcion,
     decision_vigente,
     detalles_pendientes_de_autorizacion,
     es_trabajable,
@@ -478,6 +479,7 @@ __all__ = [
     "DecisionDetalle",
     "EstadoAutorizacion",
     "ResultadoComercial",
+    "autorizado_por_ser_de_recepcion",
     "decision_vigente",
     "detalles_pendientes_de_autorizacion",
     "es_trabajable",

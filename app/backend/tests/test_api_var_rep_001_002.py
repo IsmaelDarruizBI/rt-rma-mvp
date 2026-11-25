@@ -314,15 +314,22 @@ def test_definir_desde_revision_solo_tecnico(cliente, usuario):
     assert "TECNICO" in respuesta.json()["error"]["mensaje"]
 
 
-def test_finalizar_luego_de_revision_solo_tecnico(cliente):
-    """V1.4 (DC06): cerrar la carga de 075 tambien es del Tecnico."""
+def test_finalizar_luego_de_revision_tecnico_o_recepcion(cliente):
+    """V1.4 (DC06): cerrar la carga de 075 es del Tecnico. VAL-16
+    (DEC-AJ-24): en Cliente Externo tambien de Recepcion, una sola vez."""
     orden_id = _crear_orden(cliente)
     _enviar(cliente, orden_id)
     _revisar(cliente, orden_id)
     assert _agregar(cliente, orden_id).status_code == 200
-    respuesta = finalizar_definicion(cliente, orden_id, RECEPCION)
-    assert respuesta.status_code == 409
-    assert finalizar_definicion(cliente, orden_id, TECNICO).status_code == 200
+    recepcion = finalizar_definicion(cliente, orden_id, RECEPCION)
+    assert recepcion.status_code == 200
+    assert finalizar_definicion(cliente, orden_id, TECNICO).status_code == 409
+
+    otra = _crear_orden(cliente)
+    _enviar(cliente, otra)
+    _revisar(cliente, otra)
+    assert _agregar(cliente, otra).status_code == 200
+    assert finalizar_definicion(cliente, otra, TECNICO).status_code == 200
 
 
 # --- Negativos --------------------------------------------------------------

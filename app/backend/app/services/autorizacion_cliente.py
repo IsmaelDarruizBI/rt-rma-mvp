@@ -28,6 +28,7 @@ toma, ejecucion, recursos y resolucion puedan usarlo sin ciclos. Registrar
 la decision es ``services.decision_cliente``.
 """
 
+from collections.abc import Collection
 from datetime import datetime
 from enum import Enum
 
@@ -35,16 +36,22 @@ from app.domain.models import (
     CondicionReparacionDetail,
     EstadoReparacionDetail,
     OrdenReparacion,
+    OrigenAutorizacion,
+    OrigenDiagnostico,
     RegistroAutorizacionCliente,
     ReparacionDetail,
+    ResultadoAutorizacion,
 )
 from app.domain.politicas import politica_de
 
 from .exceptions import PrecondicionInvalidaError
 from .resolucion import ResultadoEvaluacionOrden, resolver_situacion_orden
-from .workflow import registrar_paso
+from .workflow import registrar_accion_funcional, registrar_paso
 
 NODO_ESPERA_AUTORIZACION = "PROC-REP-129"
+#: VAL-15 (DEC-AJ-23): la autorizacion de un trabajo que agrego Recepcion,
+#: registrada al definirse. Accion transversal: no mueve la posicion.
+ACCION_AUTORIZACION_TRABAJO_RECEPCION = "ACC-REP-086"
 
 
 class EstadoAutorizacion(str, Enum):
@@ -220,3 +227,99 @@ def marcar_pendiente_autorizacion(
         fecha=fecha,
         observacion=f"Pendientes: {', '.join(pendientes)}",
     )
+
+
+# --- VAL-15 (DEC-AJ-23): trabajos que agrega Recepcion -----------------------
+
+
+def definicion_cerrada(orden: OrdenReparacion) -> bool:
+    """La carga de trabajos ya se cerro (080 o 129 en el historial). Misma
+    regla que ``reparaciones.definicion_finalizada``, sin importarla."""
+    return any(
+        paso.process_id in ("PROC-REP-080", NODO_ESPERA_AUTORIZACION)
+        for paso in orden.historial
+    )
+
+
+def es_trabajo_de_recepcion(detalle: ReparacionDetail) -> bool:
+    """La definicion vigente del trabajo la cargo Recepcion (PROC-REP-070 o
+    ACC-REP-085). Una redefinicion del tecnico (127) la pasa al Taller."""
+    return detalle.origen_diagnostico is OrigenDiagnostico.RECEPCION
+
+
+def autorizado_por_ser_de_recepcion(detalle: ReparacionDetail) -> bool:
+    """La autorizacion vigente es la de un trabajo que agrego Recepcion."""
+    vigente = decision_vigente(detalle)
+    return (
+        vigente is not None
+        and vigente.origen is OrigenAutorizacion.TRABAJO_DE_RECEPCION
+    )
+
+
+def se_autoriza_al_definirse(
+    orden: OrdenReparacion, detalle: ReparacionDetail
+) -> bool:
+    """VAL-15: el trabajo de Recepcion queda autorizado al definirse.
+
+    Solo donde se exige la autorizacion (Cliente Externo), en un trabajo
+    que agrego Recepcion, con precio (el cliente no acepta un precio que
+    todavia no existe, DEC-AJ-12) y que espera la decision sobre su
+    definicion vigente. Una decision ya registrada nunca se reemplaza.
+    """
+    return (
+        requiere_autorizacion_cliente(orden)
+        and es_trabajo_de_recepcion(detalle)
+        and not detalle.precio_pendiente
+        and estado_autorizacion(orden, detalle) is EstadoAutorizacion.PENDIENTE
+    )
+
+
+def autorizar_trabajos_de_recepcion(
+    orden: OrdenReparacion,
+    *,
+    detalle_ids: Collection[str],
+    usuario_id: str,
+    fecha: datetime,
+) -> OrdenReparacion:
+    """VAL-15 (DEC-AJ-23): registra la autorizacion de los trabajos de
+    Recepcion de ``detalle_ids`` que la esperan (``se_autoriza_al_definirse``).
+
+    La llaman quienes crean una definicion: Recepcion al agregar el trabajo
+    (070, 085) y la definicion del precio de un trabajo suyo (version
+    ``solo_precio``). Cada autorizacion queda en el Detalle (origen
+    ``TRABAJO_DE_RECEPCION``, sin canal, con usuario y fecha) y en el
+    historial (ACC-REP-086). No valida factibilidad ni reserva: lo que sigue
+    lo decide el flujo de siempre. Sin nada que autorizar, la Orden vuelve
+    igual.
+    """
+    nueva = orden
+    for detalle in orden.reparaciones_detail:
+        if detalle.id not in detalle_ids:
+            continue
+        if not se_autoriza_al_definirse(orden, detalle):
+            continue
+        version = detalle.version_definicion
+        nueva = registrar_accion_funcional(
+            nueva,
+            accion_id=ACCION_AUTORIZACION_TRABAJO_RECEPCION,
+            accion="AUTORIZAR_TRABAJO_DE_RECEPCION",
+            fecha=fecha,
+            usuario_id=usuario_id,
+            reparacion_detail_id=detalle.id,
+            observacion=(
+                f"Autorizado: lo agrego Recepcion (definicion v{version})"
+            ),
+        )
+        copia = next(
+            d for d in nueva.reparaciones_detail if d.id == detalle.id
+        )
+        copia.autorizaciones.append(
+            RegistroAutorizacionCliente(
+                version_definicion=version,
+                resultado=ResultadoAutorizacion.AUTORIZADO,
+                usuario_id=usuario_id,
+                fecha=fecha,
+                origen=OrigenAutorizacion.TRABAJO_DE_RECEPCION,
+            )
+        )
+    return nueva

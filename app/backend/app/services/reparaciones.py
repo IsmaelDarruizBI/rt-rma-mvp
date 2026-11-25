@@ -51,6 +51,7 @@ from . import permisos
 from .autorizacion import validar_actor
 from .autorizacion_cliente import (
     NODO_ESPERA_AUTORIZACION,
+    autorizar_trabajos_de_recepcion,
     es_trabajable,
     pendiente_de_autorizacion,
 )
@@ -101,6 +102,19 @@ def _exigir_definicion_abierta(orden: OrdenReparacion) -> None:
         )
 
 
+def roles_para_finalizar_definicion(orden: OrdenReparacion) -> tuple:
+    """Quien cierra la carga de trabajos: Recepcion en REQUERIMIENTO; el
+    Taller EN_REVISION y, VAL-16, tambien Recepcion en Cliente Externo."""
+    if orden.estado_workflow is not EstadoWorkflow.EN_REVISION:
+        return permisos.DETALLE_DEFINIR_RECEPCION
+    if politica_de(orden.origen).requiere_autorizacion_cliente:
+        return permisos.alguno(
+            permisos.DETALLE_DEFINIR_TECNICO,
+            permisos.DETALLE_DEFINIR_RECEPCION,
+        )
+    return permisos.DETALLE_DEFINIR_TECNICO
+
+
 def exigir_definicion_finalizable(
     orden: OrdenReparacion,
     *,
@@ -114,13 +128,14 @@ def exigir_definicion_finalizable(
     que sigue (comprobante si corresponde, factibilidad, habilitacion o
     espera de recursos) lo compone la capa de aplicacion reutilizando los
     services existentes.
+
+    VAL-16 (DEC-AJ-24): en Cliente Externo Recepcion tambien finaliza la
+    definicion EN_REVISION, con o sin la revision del tecnico. Cerrar la
+    carga no confirma ni autoriza nada: los trabajos de Recepcion siguen
+    exigiendo la evaluacion tecnica antes de ejecutarse (BR-REP-035) y los
+    del Taller, la autorizacion de Recepcion.
     """
-    validar_actor(
-        usuario,
-        permisos.DETALLE_DEFINIR_TECNICO
-        if orden.estado_workflow is EstadoWorkflow.EN_REVISION
-        else permisos.DETALLE_DEFINIR_RECEPCION,
-    )
+    validar_actor(usuario, roles_para_finalizar_definicion(orden))
 
     if orden.estado_workflow not in (
         EstadoWorkflow.REQUERIMIENTO,
@@ -378,7 +393,14 @@ def definir_reparacion_detail(
             descripcion=descripcion,
         )
     )
-    return nueva_orden
+    # VAL-15 (DEC-AJ-23): en Cliente Externo, el trabajo que carga Recepcion
+    # queda autorizado al agregarlo (si tiene precio).
+    return autorizar_trabajos_de_recepcion(
+        nueva_orden,
+        detalle_ids={detalle_id},
+        usuario_id=usuario.id,
+        fecha=fecha,
+    )
 
 
 def _detalle_con_snapshot(
@@ -771,8 +793,7 @@ def agregar_trabajo_recepcion(
         usuario_id=usuario.id,
         reparacion_detail_id=detalle_id,
         observacion=(
-            "Trabajo agregado por Recepcion, pendiente de la decision del "
-            "cliente"
+            "Trabajo agregado por Recepcion con la definicion cerrada"
             if definicion_finalizada(orden)
             else "Trabajo agregado por Recepcion durante la revision"
         ),
@@ -789,7 +810,13 @@ def agregar_trabajo_recepcion(
             origen_diagnostico=OrigenDiagnostico.RECEPCION,
         )
     )
-    return nueva_orden
+    # VAL-15 (DEC-AJ-23): lo agrego Recepcion, asi que queda autorizado.
+    return autorizar_trabajos_de_recepcion(
+        nueva_orden,
+        detalle_ids={detalle_id},
+        usuario_id=usuario.id,
+        fecha=fecha,
+    )
 
 
 def _detalle_origen_para(

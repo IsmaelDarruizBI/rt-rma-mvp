@@ -64,7 +64,7 @@ Set-Location "$env:USERPROFILE\RepositoriosRT\rt-rma-mvp"
 powershell -ExecutionPolicy Bypass -File supabase\scripts\validacion_local\crear_base_validacion.ps1
 ```
 
-**Esperado:** `60 archivos SQL; 80 tablas en rma` (desde la iteración 3 de ajustes funcionales; antes, 56).
+**Esperado:** `61 archivos SQL; 80 tablas en rma` (desde las correcciones VAL-12 a VAL-16; en la iteración 3, 60; antes, 56).
 
 ### 2.4 Ventana 1: backend
 

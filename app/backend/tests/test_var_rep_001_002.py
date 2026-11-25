@@ -296,8 +296,9 @@ def test_acciones_a_lo_largo_de_la_revision():
         (ADMINISTRADOR.rol, RECEPCION.rol),
     ]
 
-    # Con al menos un Detalle: agregar otro o finalizar la definicion, ambas
-    # del Tecnico.
+    # Con al menos un Detalle: agregar otro es del Tecnico; finalizar la
+    # definicion, del Tecnico y, VAL-16 (DEC-AJ-24), tambien de Recepcion en
+    # Cliente Externo.
     orden = _definir(orden)
     assert _codigos(orden) == [
         "AGREGAR_DETALLE_DESDE_REVISION",
@@ -306,7 +307,7 @@ def test_acciones_a_lo_largo_de_la_revision():
     ]
     assert [a.roles for a in acciones_disponibles(orden)][:2] == [
         (TECNICO.rol,),
-        (TECNICO.rol,),
+        (TECNICO.rol, RECEPCION.rol),
     ]
 
 

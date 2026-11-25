@@ -19,6 +19,7 @@ from app.services.precio_trabajo import (
     redeterminar_por_cambio_de_modelo,
 )
 
+from .autorizacion_cliente import continuar_si_autorizo_trabajos_de_recepcion
 from .contexto import ApplicationContext
 from .ingreso import precio_manual_de
 from .modificacion import orden_para_modificar
@@ -39,7 +40,11 @@ def definir_precio_trabajo(
     manual = precio_manual_de(precio, motivo)
     fecha = contexto.ahora()
 
-    with orden_para_modificar(contexto, orden_id) as orden:
+    with (
+        contexto.transaccion(),
+        orden_para_modificar(contexto, orden_id) as anterior,
+    ):
+        orden = anterior
         detalle = next(
             (d for d in orden.reparaciones_detail if d.id == detalle_id), None
         )
@@ -57,6 +62,11 @@ def definir_precio_trabajo(
             usuario=usuario,
             fecha=fecha,
             manual=manual,
+        )
+        # VAL-15: el trabajo de Recepcion queda autorizado con su precio; con
+        # la carga cerrada sigue a su factibilidad.
+        orden = continuar_si_autorizo_trabajos_de_recepcion(
+            contexto, anterior, orden, usuario_id=usuario.id, fecha=fecha
         )
         contexto.ordenes.guardar(orden)
     return orden

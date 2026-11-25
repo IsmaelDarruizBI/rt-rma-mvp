@@ -402,6 +402,14 @@ def _totales(
         )
 
 
+def _como_se_autorizo(trabajo) -> str:
+    """El canal de la decision o, VAL-15, «Agregado por Recepcion»."""
+    canal = getattr(trabajo, "canal", None)
+    if canal is None:
+        return "Agregado por Recepción"
+    return NOMBRE_CANAL.get(canal, canal.value)
+
+
 def _trabajos(hoja: _Hoja, contenido, zona: tzinfo) -> None:
     hoja.titulo("Trabajos autorizados por el cliente")
     _encabezado_tabla(hoja)
@@ -411,7 +419,7 @@ def _trabajos(hoja: _Hoja, contenido, zona: tzinfo) -> None:
         nombre = cortar(f"{numero}. {trabajo.nombre}", ANCHO_TRABAJO, 9.5)
         autorizacion = cortar(
             f"{fecha_hora(trabajo.autorizado_en, zona)} · "
-            f"{NOMBRE_CANAL.get(trabajo.canal, trabajo.canal.value)}",
+            f"{_como_se_autorizo(trabajo)}",
             ANCHO_AUTORIZACION,
             9,
         )

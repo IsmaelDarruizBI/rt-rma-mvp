@@ -67,6 +67,7 @@ from app.services import (
     pendiente_de_autorizacion,
     permisos,
     recepcion_con_el_comprobante,
+    requiere_autorizacion_cliente,
     requiere_definicion,
     revision_vigente,
     toma_activa,
@@ -96,6 +97,7 @@ from app.services.precio_trabajo import (
 from app.services.reparaciones import (
     definicion_finalizada,
     motivo_sin_trabajo_recepcion,
+    roles_para_finalizar_definicion,
 )
 from app.services.revisiones import (
     finalizada_sin_reparacion,
@@ -537,6 +539,19 @@ def acciones_disponibles(orden: OrdenReparacion) -> list[AccionDisponible]:
                     roles=permisos.REVISION_TECNICA,
                 )
             )
+            # VAL-16 (DEC-AJ-24): en Cliente Externo, con trabajos cargados
+            # por Recepcion, Recepcion cierra la carga sin esperar al tecnico
+            # (la evaluacion tecnica sigue antes de ejecutar).
+            if orden.reparaciones_detail and requiere_autorizacion_cliente(
+                orden
+            ):
+                acciones.append(
+                    AccionDisponible(
+                        codigo=ACCION_FINALIZAR_DEFINICION,
+                        etiqueta="Finalizar la definicion",
+                        roles=permisos.DETALLE_DEFINIR_RECEPCION,
+                    )
+                )
         else:
             acciones.append(
                 AccionDisponible(
@@ -559,10 +574,11 @@ def acciones_disponibles(orden: OrdenReparacion) -> list[AccionDisponible]:
                         if orden.reparaciones_detail
                         else "Finalizar sin reparacion"
                     ),
-                    # 075 (definir y cerrar la carga) es del Tecnico; 069
+                    # 075 (definir y cerrar la carga) es del Tecnico y,
+                    # VAL-16, tambien de Recepcion en Cliente Externo; 069
                     # (finalizar sin reparacion) sigue en Recepcion.
                     roles=(
-                        permisos.DETALLE_DEFINIR_TECNICO
+                        roles_para_finalizar_definicion(orden)
                         if orden.reparaciones_detail
                         else permisos.ENVIAR_A_REVISION
                     ),
@@ -891,7 +907,9 @@ def acciones_de_autorizacion(
         acciones.append(
             AccionDisponible(
                 codigo=ACCION_REGISTRAR_DECISION_CLIENTE,
-                etiqueta="Registrar la decision del cliente",
+                # VAL-15: Recepcion autoriza o rechaza los trabajos que
+                # agrego el Taller (confirma la aceptacion del cliente).
+                etiqueta="Autorizar o rechazar trabajos",
                 roles=permisos.DECISION_CLIENTE,
             )
         )

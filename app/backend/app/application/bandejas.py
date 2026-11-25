@@ -664,8 +664,9 @@ def _recepcion(lectura: _Lectura) -> list[Bandeja]:
         ),
         _bandeja(
             "AUTORIZACION",
-            "Registrar la autorización del cliente",
-            "Trabajos presentados al cliente que esperan su respuesta.",
+            "Autorizar trabajos del taller",
+            "Trabajos que agregó el Taller y esperan que Recepción los "
+            "autorice o rechace.",
             tareas,
             lectura.por_acciones("REGISTRAR_DECISION_CLIENTE"),
         ),

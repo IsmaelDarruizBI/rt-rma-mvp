@@ -52,7 +52,13 @@ from app.domain.politicas import politica_de
 
 from . import permisos
 from .autorizacion import actor_valido, validar_alguno_de
-from .autorizacion_cliente import EstadoAutorizacion, estado_autorizacion
+from .autorizacion_cliente import (
+    EstadoAutorizacion,
+    autorizado_por_ser_de_recepcion,
+    autorizar_trabajos_de_recepcion,
+    definicion_cerrada,
+    estado_autorizacion,
+)
 from .exceptions import EntidadNoEncontradaError, PrecondicionInvalidaError
 from .workflow import registrar_accion_funcional
 
@@ -418,12 +424,17 @@ def definir_precio(
         usuario_id=usuario.id,
         fecha=fecha,
     )
-    return registrar_recalculos(
+    nueva = registrar_recalculos(
         orden,
         nueva,
         causa=CausaRecalculo.REDEFINICION,
         usuario_id=usuario.id,
         fecha=fecha,
+    )
+    # VAL-15 (DEC-AJ-23): un trabajo de Recepcion queda autorizado cuando
+    # tiene precio; uno del Taller sigue esperando a Recepcion.
+    return autorizar_trabajos_de_recepcion(
+        nueva, detalle_ids={detalle_id}, usuario_id=usuario.id, fecha=fecha
     )
 
 
@@ -464,9 +475,7 @@ def redeterminar_por_cambio_de_modelo(
             continue
         if detalle.modelo_equipo_id == modelo:
             continue
-        if estado_autorizacion(orden, detalle) is not (
-            EstadoAutorizacion.PENDIENTE
-        ):
+        if not _precio_redeterminable(orden, detalle):
             continue
         tipo = tipos.get(detalle.tipo_reparacion_id)
         if tipo is None:
@@ -493,12 +502,39 @@ def redeterminar_por_cambio_de_modelo(
         )
     if nueva is orden:
         return orden
-    return registrar_recalculos(
+    nueva = registrar_recalculos(
         orden,
         nueva,
         causa=CausaRecalculo.REDEFINICION,
         usuario_id=usuario.id,
         fecha=fecha,
+    )
+    # VAL-15: el trabajo de Recepcion con su precio nuevo sigue autorizado
+    # (si el modelo nuevo no tiene precio, queda pendiente del precio).
+    return autorizar_trabajos_de_recepcion(
+        nueva,
+        detalle_ids={d.id for d in orden.reparaciones_detail},
+        usuario_id=usuario.id,
+        fecha=fecha,
+    )
+
+
+def _precio_redeterminable(
+    orden: OrdenReparacion, detalle: ReparacionDetail
+) -> bool:
+    """Espera la decision del cliente o, VAL-15, quedo autorizado por ser de
+    Recepcion, con la carga de trabajos todavia abierta y sin ejecuciones:
+    el precio todavia no se le presento al cliente como definitivo."""
+    if estado_autorizacion(orden, detalle) is EstadoAutorizacion.PENDIENTE:
+        return True
+    return (
+        autorizado_por_ser_de_recepcion(detalle)
+        and detalle.estado is EstadoReparacionDetail.DEFINIDO
+        and not definicion_cerrada(orden)
+        and not any(
+            ejecucion.reparacion_detail_id == detalle.id
+            for ejecucion in orden.ejecuciones
+        )
     )
 
 

@@ -147,6 +147,21 @@ class ResultadoAutorizacion(str, Enum):
     RECHAZADO = "RECHAZADO"
 
 
+class OrigenAutorizacion(str, Enum):
+    """Como se registro una autorizacion de un Detalle (VAL-15, DEC-AJ-23).
+
+    ``DECISION_REGISTRADA``: Recepcion registro la respuesta (PROC-REP-046),
+    con el canal; tambien es la confirmacion operativa de Recepcion sobre un
+    trabajo que agrego el Taller. ``TRABAJO_DE_RECEPCION``: el trabajo lo
+    agrego Recepcion, asi que queda autorizado al definirse, sin canal
+    (ACC-REP-086). Default ``DECISION_REGISTRADA``: toda decision anterior
+    se registro asi.
+    """
+
+    DECISION_REGISTRADA = "DECISION_REGISTRADA"
+    TRABAJO_DE_RECEPCION = "TRABAJO_DE_RECEPCION"
+
+
 class CanalComunicacion(str, Enum):
     """Por donde respondio el cliente (evidencia de consentimiento).
 

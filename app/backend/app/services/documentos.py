@@ -49,6 +49,7 @@ from app.domain.models import (
     EstadoReparacionDetail,
     EstadoWorkflow,
     OrdenReparacion,
+    OrigenAutorizacion,
     OrigenOrden,
     PagoEnDocumento,
     PoliticaGarantiaRma,
@@ -780,6 +781,9 @@ def _trabajos_autorizados(
             version_definicion=decision.version_definicion,
             autorizado_en=decision.fecha,
             canal=decision.canal,
+            agregado_por_recepcion=(
+                decision.origen is OrigenAutorizacion.TRABAJO_DE_RECEPCION
+            ),
             registrado_por=_usuario(contexto, decision.usuario_id),
         )
         for detalle, decision in _autorizados(orden)

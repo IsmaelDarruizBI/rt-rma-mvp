@@ -369,7 +369,7 @@ _DECISIONES = consulta(
     "ordenes.decisiones",
     """
     SELECT v.detalle_id, v.numero, c.resultado, c.canal,
-           u.codigo AS usuario, c.registrada_en, c.observaciones
+           u.codigo AS usuario, c.registrada_en, c.observaciones, c.origen
     FROM rma.decision_cliente c
     JOIN rma.detalle_version v ON v.id = c.detalle_version_id
     JOIN rma.detalle d ON d.id = v.detalle_id
@@ -1460,6 +1460,7 @@ def _detalles(
                         fecha=utc(decision.registrada_en),
                         canal=decision.canal,
                         observaciones=decision.observaciones,
+                        origen=decision.origen,
                     )
                     for decision in hijas["decisiones"].get(fila.id, [])
                 ],

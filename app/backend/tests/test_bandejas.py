@@ -238,7 +238,8 @@ def test_autorizacion_pendiente_del_cliente(tmp_path):
 
         item = _item(_bandejas(cliente, RECEPCION)["AUTORIZACION"], orden_id)
 
-        assert item["tarea"] == "Registrar la decisión del cliente"
+        # VAL-15: los trabajos del Taller los autoriza Recepcion.
+        assert item["tarea"] == "Autorizar o rechazar los trabajos"
         assert item["orden"]["situacion"]["codigo"] == "ESPERANDO_AUTORIZACION"
         assert item["trabajos"][0]["pendiente_autorizacion"] is True
         # Lo resuelve Recepcion: el tecnico no lo ve en su inicio.
@@ -417,7 +418,7 @@ def test_un_trabajo_pendiente_de_autorizacion_no_frena_al_otro(tmp_path):
         assert orden_id in _ids(_bandejas(cliente, TECNICO)["COLA"])
         autorizacion = _bandejas(cliente, RECEPCION)["AUTORIZACION"]
         item = _item(autorizacion, orden_id)
-        assert item["tarea"].startswith("Esperando la decisión del cliente")
+        assert item["tarea"].startswith("Trabajos por autorizar en Recepción")
 
         # Con la ejecucion en curso la decision sigue pendiente aparte.
         tomar(cliente, orden_id)

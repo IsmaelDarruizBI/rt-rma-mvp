@@ -74,6 +74,7 @@ from app.domain.models import (
     InsumoUtilizado,
     MedioPago,
     OrdenReparacion,
+    OrigenAutorizacion,
     OrigenCancelacion,
     OrigenDiagnostico,
     OrigenOrden,
@@ -1436,8 +1437,10 @@ class AutorizacionClienteOut(BaseModel):
     resultado: ResultadoAutorizacion
     usuario_id: str
     fecha: datetime
-    canal: CanalComunicacion
+    # VAL-15: sin canal en la autorizacion de un trabajo de Recepcion.
+    canal: CanalComunicacion | None = None
     observaciones: str | None = None
+    origen: OrigenAutorizacion = OrigenAutorizacion.DECISION_REGISTRADA
 
     @classmethod
     def desde_dominio(

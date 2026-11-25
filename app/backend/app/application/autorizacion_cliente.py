@@ -43,6 +43,7 @@ from app.services import (
     DecisionDetalle,
     EstadoAutorizacion,
     analizar_desistimiento,
+    autorizado_por_ser_de_recepcion,
     cargar_reservas_externas,
     decision_vigente,
     definicion_finalizada,
@@ -377,7 +378,6 @@ def aplicar_decision_cliente(
     persiste: lo usan el registro explicito de la decision y el ingreso
     inicial, que la compone con la recepcion y la definicion.
     """
-    ya_habilitada = fue_habilitada(orden)
     orden, autorizados = registrar_decision_cliente_servicio(
         orden,
         decisiones=decisiones,
@@ -386,6 +386,31 @@ def aplicar_decision_cliente(
         fecha=fecha,
         observaciones=observaciones,
     )
+    return continuar_tras_autorizar(
+        contexto,
+        orden,
+        autorizados=autorizados,
+        usuario_id=usuario.id,
+        fecha=fecha,
+    )
+
+
+def continuar_tras_autorizar(
+    contexto: ApplicationContext,
+    orden: OrdenReparacion,
+    *,
+    autorizados: Sequence[str],
+    usuario_id: str,
+    fecha: datetime,
+) -> OrdenReparacion:
+    """Lo que sigue a autorizar trabajos con la definicion cerrada: su
+    factibilidad (080) y la habilitacion (140) o la reevaluacion (211).
+
+    Lo comparten la decision que registra Recepcion y, VAL-15, la
+    autorizacion de un trabajo que agrega Recepcion despues de cerrar la
+    carga. En memoria: el caller persiste.
+    """
+    ya_habilitada = fue_habilitada(orden)
     if not autorizados:
         orden, _ = evaluar_situacion_orden(orden, fecha=fecha)
         return orden
@@ -404,9 +429,50 @@ def aplicar_decision_cliente(
     elif factible:
         orden = habilitar_orden(orden, fecha=fecha)
         orden = encolar_si_ingreso_automatico(
-            orden, fecha=fecha, usuario_id=usuario.id
+            orden, fecha=fecha, usuario_id=usuario_id
         )
     return orden
+
+
+def autorizados_por_ser_de_recepcion(
+    antes: OrdenReparacion, despues: OrdenReparacion
+) -> list[str]:
+    """VAL-15: los trabajos que quedaron autorizados por ser de Recepcion
+    entre ``antes`` y ``despues`` (agregados o con su precio definido)."""
+    previos = {
+        detalle.id: len(detalle.autorizaciones)
+        for detalle in antes.reparaciones_detail
+    }
+    return [
+        detalle.id
+        for detalle in despues.reparaciones_detail
+        if len(detalle.autorizaciones) > previos.get(detalle.id, 0)
+        and autorizado_por_ser_de_recepcion(detalle)
+    ]
+
+
+def continuar_si_autorizo_trabajos_de_recepcion(
+    contexto: ApplicationContext,
+    antes: OrdenReparacion,
+    despues: OrdenReparacion,
+    *,
+    usuario_id: str,
+    fecha: datetime,
+) -> OrdenReparacion:
+    """VAL-15 (DEC-AJ-23): con la definicion ya cerrada, un trabajo de
+    Recepcion que quedo autorizado sigue el mismo camino que una decision
+    registrada (factibilidad y habilitacion). Con la carga abierta no hace
+    nada: eso llega al finalizar la definicion."""
+    autorizados = autorizados_por_ser_de_recepcion(antes, despues)
+    if not autorizados or not definicion_finalizada(despues):
+        return despues
+    return continuar_tras_autorizar(
+        contexto,
+        despues,
+        autorizados=autorizados,
+        usuario_id=usuario_id,
+        fecha=fecha,
+    )
 
 
 def registrar_desistimiento(

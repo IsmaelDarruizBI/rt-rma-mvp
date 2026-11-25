@@ -81,6 +81,7 @@ from app.services.revisiones import (
 )
 from app.services.workflow import registrar_paso
 
+from .autorizacion_cliente import continuar_si_autorizo_trabajos_de_recepcion
 from .catalogo_equipos import equipo_desde_catalogo
 from .cola import encolar_si_ingreso_automatico
 from .contexto import ApplicationContext
@@ -385,9 +386,11 @@ def agregar_trabajo_por_recepcion(
 
     EN_REVISION con la definicion abierta (tambien sin trabajos, «lo define
     el tecnico») o, en Cliente Externo, con la definicion cerrada y antes de
-    que la reparacion este lista. Agregar no autoriza, no valida la
-    factibilidad, no reserva y no habilita: el trabajo espera la revision y
-    la definicion del tecnico o la decision del cliente.
+    que la reparacion este lista. VAL-15 (DEC-AJ-23): en Cliente Externo el
+    trabajo queda autorizado al agregarlo (si tiene precio); con la carga
+    cerrada sigue a su factibilidad y a la habilitacion como tras una
+    decision registrada. No reserva: eso ocurre al iniciar (PROC-REP-185),
+    despues de la evaluacion tecnica (BR-REP-035).
     """
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     tipo, manual = tipo_para_detalle(
@@ -397,11 +400,11 @@ def agregar_trabajo_por_recepcion(
 
     with (
         contexto.transaccion(),
-        orden_para_modificar(contexto, orden_id) as orden,
+        orden_para_modificar(contexto, orden_id) as anterior,
     ):
         orden = agregar_trabajo_recepcion(
-            orden,
-            detalle_id=siguiente_detalle_id(orden),
+            anterior,
+            detalle_id=siguiente_detalle_id(anterior),
             tipo_reparacion=tipo,
             usuario=usuario,
             fecha=fecha,
@@ -410,6 +413,11 @@ def agregar_trabajo_por_recepcion(
             precio_manual=manual,
         )
         orden = conciliar(contexto, orden, usuario_id=usuario.id, fecha=fecha)
+        # VAL-15: con la carga cerrada, el trabajo autorizado sigue a su
+        # factibilidad, como tras una decision registrada.
+        orden = continuar_si_autorizo_trabajos_de_recepcion(
+            contexto, anterior, orden, usuario_id=usuario.id, fecha=fecha
+        )
         contexto.ordenes.guardar(orden)
     return orden
 

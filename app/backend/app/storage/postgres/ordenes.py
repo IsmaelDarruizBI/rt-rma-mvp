@@ -793,9 +793,9 @@ _INSERTAR_DECISION = consulta(
     """
     INSERT INTO rma.decision_cliente
         (detalle_version_id, resultado, canal, usuario_id, registrada_en,
-         observaciones, posicion)
+         observaciones, posicion, origen)
     VALUES (%(version)s, %(resultado)s, %(canal)s, %(usuario)s,
-            %(fecha)s, %(observaciones)s, %(posicion)s)
+            %(fecha)s, %(observaciones)s, %(posicion)s, %(origen)s)
     """,
     modo=ESCRITURA,
 )
@@ -2726,11 +2726,12 @@ class _Guardado:
                 {
                     "version": versiones[decision.version_definicion - 1],
                     "resultado": decision.resultado.value,
-                    "canal": decision.canal.value,
+                    "canal": decision.canal.value if decision.canal else None,
                     "usuario": self._id("usuario", decision.usuario_id),
                     "fecha": decision.fecha,
                     "observaciones": decision.observaciones,
                     "posicion": posicion,
+                    "origen": decision.origen.value,
                 },
             )
 

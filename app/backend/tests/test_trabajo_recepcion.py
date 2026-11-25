@@ -1,15 +1,15 @@
 """VAL-07 (DEC-AJ-19): Recepcion agrega trabajos a una Orden ya creada.
 
-Modo JSON, por HTTP. Agregar no es autorizar ni ejecutar:
+Modo JSON, por HTTP. Agregar no es ejecutar:
 
 - EN_REVISION con la definicion abierta (la Orden ingreso «sin trabajo: lo
   define el tecnico»), Recepcion suma trabajos; el tecnico sigue revisando
-  (065), puede agregar los suyos (075) y cierra la carga; el cliente
-  autoriza despues (129) y cada trabajo de Recepcion exige la evaluacion
-  tecnica antes de su primera Ejecucion (BR-REP-035);
-- con la definicion cerrada, solo en Cliente Externo y antes de que la
-  reparacion este lista: el trabajo nuevo queda pendiente de la decision
-  del cliente y los ya autorizados no cambian;
+  (065), puede agregar los suyos (075) y cierra la carga; cada trabajo de
+  Recepcion exige la evaluacion tecnica antes de su primera Ejecucion
+  (BR-REP-035);
+- VAL-15 (DEC-AJ-23): en Cliente Externo el trabajo de Recepcion queda
+  autorizado al agregarlo (ACC-REP-086); con la definicion cerrada sigue a
+  su factibilidad y los ya autorizados no cambian;
 - queda en el historial como ACC-REP-085, sin mover la posicion del
   proceso; nada se reserva hasta iniciar el trabajo.
 """
@@ -72,15 +72,18 @@ def test_en_revision_recepcion_agrega_y_el_tecnico_revisa(cliente):
 
     (detalle,) = orden["reparaciones_detail"]
     assert detalle["estado"] == "DEFINIDO"
-    assert detalle["estado_autorizacion"] == "PENDIENTE"
+    # VAL-15: lo agrego Recepcion, queda autorizado al agregarlo.
+    assert detalle["estado_autorizacion"] == "AUTORIZADO"
     # Lo diagnostico Recepcion: el tecnico lo evalua antes de ejecutarlo.
     assert detalle["requiere_evaluacion"] is True
-    # Accion transversal: la Orden sigue esperando la revision.
+    # Acciones transversales: la Orden sigue esperando la revision.
     assert orden["estado_workflow"] == "EN_REVISION"
     assert orden["current_process"] == antes["current_process"]
-    paso = orden["historial"][-1]
-    assert paso["referencia_id"] == "ACC-REP-085"
-    assert paso["reparacion_detail_id"] == detalle["id"]
+    agregado, autorizado = orden["historial"][-2:]
+    assert agregado["referencia_id"] == "ACC-REP-085"
+    assert agregado["reparacion_detail_id"] == detalle["id"]
+    assert autorizado["referencia_id"] == "ACC-REP-086"
+    assert autorizado["reparacion_detail_id"] == detalle["id"]
     assert "REALIZAR_REVISION" in f.codigos(orden)
 
     # El tecnico revisa igual (VAL-07: no se salta el diagnostico).
@@ -88,7 +91,7 @@ def test_en_revision_recepcion_agrega_y_el_tecnico_revisa(cliente):
     assert "PROC-REP-065" in f.ids(orden)
 
 
-def test_el_tecnico_cierra_la_carga_y_el_cliente_autoriza(cliente):
+def test_el_tecnico_cierra_la_carga_sin_otra_autorizacion(cliente):
     orden_id = _en_revision(cliente)
     f.ok(_agregar(cliente, orden_id))
     f.ok(_agregar(cliente, orden_id, f.PANTALLA))
@@ -98,18 +101,16 @@ def test_el_tecnico_cierra_la_carga_y_el_cliente_autoriza(cliente):
 
     # El tecnico decidio la reparacion (068) al cerrar la carga, una vez.
     assert f.ids(orden).count("PROC-REP-068") == 1
-    assert orden["current_process"] == "PROC-REP-129"
+    # VAL-15: los trabajos de Recepcion ya estan autorizados: no hay espera
+    # del cliente (129) y la Orden se habilita.
+    assert "PROC-REP-129" not in f.ids(orden)
     assert all(
-        d["estado_autorizacion"] == "PENDIENTE"
+        d["estado_autorizacion"] == "AUTORIZADO"
         for d in orden["reparaciones_detail"]
     )
-    orden = f.ok(
-        f.decidir(
-            cliente,
-            orden_id,
-            {"DET-001": "AUTORIZADO", "DET-002": "RECHAZADO"},
-        )
-    )
+    assert "REGISTRAR_DECISION_CLIENTE" not in [
+        a["codigo"] for a in orden["acciones_autorizacion"]
+    ]
     assert orden["estado_workflow"] == "HABILITADA"
     f.tomada(cliente, orden_id)
     # La evaluacion tecnica sigue siendo obligatoria antes de iniciar.
@@ -137,8 +138,8 @@ def test_recepcion_y_tecnico_suman_trabajos_con_un_solo_068(cliente):
     assert f.ids(orden).count("PROC-REP-068") == 1
 
 
-def test_con_la_definicion_cerrada_queda_pendiente_del_cliente(cliente):
-    # Ingreso con trabajo: el comprobante autoriza y la Orden queda en cola.
+def test_con_la_definicion_cerrada_queda_autorizado_y_sigue(cliente):
+    # Ingreso con trabajo: la Orden queda en cola.
     orden_id = f.definida(cliente, f.BATERIA)
     antes = _orden(cliente, orden_id)
     (autorizado,) = antes["reparaciones_detail"]
@@ -148,15 +149,19 @@ def test_con_la_definicion_cerrada_queda_pendiente_del_cliente(cliente):
     orden = f.ok(_agregar(cliente, orden_id, f.PANTALLA))
 
     primero, nuevo = orden["reparaciones_detail"]
-    # El autorizado no cambia; el nuevo espera la decision del cliente.
+    # El autorizado no cambia; el nuevo queda autorizado (VAL-15) y pasa
+    # por su factibilidad (080) sin esperar una decision del cliente.
     assert primero == antes["reparaciones_detail"][0]
-    assert nuevo["estado_autorizacion"] == "PENDIENTE"
+    assert nuevo["estado_autorizacion"] == "AUTORIZADO"
     assert orden["estado_workflow"] == antes["estado_workflow"]
-    assert "REGISTRAR_DECISION_CLIENTE" in [
+    assert "REGISTRAR_DECISION_CLIENTE" not in [
         a["codigo"] for a in orden["acciones_autorizacion"]
     ]
-    orden = f.ok(f.decidir(cliente, orden_id, {nuevo["id"]: "AUTORIZADO"}))
-    assert f.detalle(orden, nuevo["id"])["estado_autorizacion"] == "AUTORIZADO"
+    nuevos = [p["referencia_id"] for p in orden["historial"]][
+        len(antes["historial"]) :
+    ]
+    assert nuevos[:2] == ["ACC-REP-085", "ACC-REP-086"]
+    assert "PROC-REP-080" in nuevos
 
 
 def test_no_reserva_ni_altera_la_ejecucion_en_curso(cliente, tmp_path):
@@ -171,7 +176,9 @@ def test_no_reserva_ni_altera_la_ejecucion_en_curso(cliente, tmp_path):
     assert orden["ejecuciones"] == antes["ejecuciones"]
     assert orden["estado_workflow"] == "EN_REPARACION"
     assert f.stock(tmp_path, f.INSUMO_PANTALLA) == stock
-    assert f.detalle(orden, "DET-002")["estado_autorizacion"] == "PENDIENTE"
+    assert f.detalle(orden, "DET-002")["estado_autorizacion"] == "AUTORIZADO"
+    # Autorizado no es ejecutable todavia: falta la evaluacion tecnica.
+    assert f.detalle(orden, "DET-002")["requiere_evaluacion"] is True
 
 
 def test_en_el_ingreso_se_usa_agregar_un_trabajo(cliente):

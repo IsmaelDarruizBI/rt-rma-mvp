@@ -50,12 +50,16 @@ def test_trabajo_de_recepcion_en_revision_se_guarda(api, base):
     assert detalle["origen_diagnostico"] == "RECEPCION"
     assert detalle["requiere_evaluacion"] is True
     assert leida["current_process"] == antes["current_process"]
-    assert leida["historial"][-1]["referencia_id"] == "ACC-REP-085"
+    # VAL-15: despues de agregarlo queda autorizado (ACC-REP-086).
+    assert [p["referencia_id"] for p in leida["historial"][-2:]] == [
+        "ACC-REP-085",
+        "ACC-REP-086",
+    ]
     assert _sql(
         base,
         "select t.codigo from rma.evento_negocio e "
         "join rma.tipo_evento t on t.id = e.tipo_evento_id "
         "join rma.orden o on o.id = e.orden_id "
-        "where o.codigo = %s order by e.secuencia desc limit 1",
+        "where o.codigo = %s order by e.secuencia desc limit 2",
         (orden_id,),
-    ) == [("EV-REP-010",)]
+    ) == [("EV-REP-011",), ("EV-REP-010",)]

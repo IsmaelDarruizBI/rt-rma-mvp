@@ -77,9 +77,11 @@ def generar_comprobante_ingreso(
     """Confirma, finaliza, autoriza, emite el comprobante y encola.
 
     ``canal`` es por donde el cliente autorizo los trabajos (en el
-    mostrador, presencial). Autoriza todos los trabajos cargados: los que
-    el cliente no quiera se quitan antes de generar el comprobante. No
-    pide el check-in: se registra antes de la entrega (UAT-009).
+    mostrador, presencial). VAL-15: los trabajos que cargo Recepcion ya
+    estan autorizados desde que se agregaron; ``canal`` solo se usa con los
+    pendientes de una Orden anterior a ese cambio. Los que el cliente no
+    quiera se quitan antes de generar el comprobante. No pide el check-in:
+    se registra antes de la entrega (UAT-009).
     """
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
@@ -112,15 +114,18 @@ def generar_comprobante_ingreso(
             for detalle in orden.reparaciones_detail
             if detalle.id in detalles_pendientes_de_autorizacion(orden)
         ]
-        orden = aplicar_decision_cliente(
-            contexto,
-            orden,
-            usuario=usuario,
-            canal=canal,
-            decisiones=decisiones,
-            observaciones=OBSERVACION_AUTORIZACION_INICIAL,
-            fecha=fecha,
-        )
+        # VAL-15 (DEC-AJ-23): los trabajos que cargo Recepcion ya quedaron
+        # autorizados al agregarlos; solo quedan los de una Orden anterior.
+        if decisiones:
+            orden = aplicar_decision_cliente(
+                contexto,
+                orden,
+                usuario=usuario,
+                canal=canal,
+                decisiones=decisiones,
+                observaciones=OBSERVACION_AUTORIZACION_INICIAL,
+                fecha=fecha,
+            )
         orden, _, _ = emitir_comprobante_ingreso(
             orden,
             usuario=usuario,

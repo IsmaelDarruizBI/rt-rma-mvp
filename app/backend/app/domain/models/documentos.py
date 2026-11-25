@@ -304,13 +304,15 @@ class TrabajoAutorizadoEnDocumento(TrabajoEnDocumento):
     ``version_definicion`` es la definicion del Detalle que el cliente
     autorizo: una redefinicion posterior abre otra version y pide otra
     decision (BR-REP-029). Fecha, canal y quien la registro son los de esa
-    decision.
+    decision. VAL-15: un trabajo que agrego Recepcion queda autorizado sin
+    canal (``canal`` ``None``, ``agregado_por_recepcion``).
     """
 
     precio: Decimal
     version_definicion: int = Field(ge=1)
     autorizado_en: datetime
-    canal: CanalComunicacion
+    canal: CanalComunicacion | None = None
+    agregado_por_recepcion: bool = False
     registrado_por: UsuarioEnDocumento | None = None
 
 

@@ -25,9 +25,19 @@ from tests.fixtures.catalogos_mvp import (
     TECNICO,
     t,
 )
-from tests.test_var_rep_001_002 import _definir, _en_revision, _revisada
+from tests.test_var_rep_001_002 import (
+    _definir,
+    _en_revision,
+    _garantia,
+    _revisada,
+)
 
 MOTIVO = "No corresponde reparar."
+
+
+def _revisada_garantia():
+    """Una garantia RMA enviada a revision y revisada."""
+    return _revisada(_garantia())
 
 
 def _sin_reparacion(orden, usuario=RECEPCION, motivo=MOTIVO, **extra):
@@ -74,11 +84,16 @@ def test_finalizar_desde_revision_exige_el_065_y_un_detalle():
     exigir_definicion_finalizable(
         _definir(_revisada(flujo_mvp.orden_creada())), usuario=TECNICO
     )
-    # V1.4 (DC06): luego de la revision Recepcion ya no cierra la carga.
+    # VAL-16 (DEC-AJ-24, reemplaza DC06 en Cliente Externo): Recepcion
+    # tambien cierra la carga EN_REVISION, con o sin la revision.
+    exigir_definicion_finalizable(
+        _definir(_revisada(flujo_mvp.orden_creada())), usuario=RECEPCION
+    )
+    # Garantia RMA (no exige la autorizacion del cliente): solo el Taller.
+    garantia = _definir(_revisada_garantia())
+    exigir_definicion_finalizable(garantia, usuario=TECNICO)
     with pytest.raises(PrecondicionInvalidaError, match="TECNICO"):
-        exigir_definicion_finalizable(
-            _definir(_revisada(flujo_mvp.orden_creada())), usuario=RECEPCION
-        )
+        exigir_definicion_finalizable(garantia, usuario=RECEPCION)
 
 
 # --- SIN_REPARACION (068 No -> 069) ---------------------------------------
