@@ -45,6 +45,7 @@ import {
 } from "./ajusteComercial";
 import { nombreDeUsuario } from "./DetalleOrden";
 import { ESTADO_PAGO, etiqueta } from "./etiquetas";
+import { NOMBRE_DESCUENTO } from "./acciones";
 import { BotonDeAccion, TituloAccion, UbicacionAccion } from "./presentacion";
 import { recargoADevolver, recargoDe } from "./recepcionUx";
 import { puede, tieneAlguno } from "../../lib/roles";
@@ -177,6 +178,12 @@ export function PagosYMovimientos(props: Props) {
   const anulaciones = acciones.filter((a) => a.codigo === "ANULAR_PAGO");
   const descontar = acciones.find((a) => a.codigo === "APLICAR_DESCUENTO");
   const cortesia = acciones.find((a) => a.codigo === "OTORGAR_CORTESIA");
+  // VAL-14: una sola acción «+ Descuento»; abre el formulario con la clase
+  // que el usuario puede usar (descuento primero).
+  const ajuste =
+    [descontar, cortesia].find((a) => a && habilitada(a, props.actor)) ??
+    descontar ??
+    cortesia;
 
   return (
     <div>
@@ -216,6 +223,8 @@ export function PagosYMovimientos(props: Props) {
       </dl>
       {/* VAL-05: registrar un pago vive en Cobros (no en la barra). */}
       <BotonDeAccion accion={cobro} etiqueta="Registrar un pago" />
+      {/* VAL-14: descuento o cortesía, desde Cobros. */}
+      <BotonDeAccion accion={ajuste} etiqueta={`+ ${NOMBRE_DESCUENTO}`} />
       <HistorialAjustes
         orden={orden}
         usuarios={usuarios}
@@ -226,25 +235,15 @@ export function PagosYMovimientos(props: Props) {
         onCorregirAjuste={props.onCorregirAjuste}
       />
       <ListaMovimientos orden={orden} medios={medios} usuarios={usuarios} />
-      {/* DEC-AJ-10: un solo formulario, desde «Aplicar un descuento» o
-          desde «Otorgar una cortesía» (elige la clase al abrirse). */}
-      {descontar && (
+      {/* DEC-AJ-10 / VAL-14: un solo formulario, desde «+ Descuento»
+          (descuento o cortesía, cada clase con su permiso). */}
+      {ajuste && (
         <FormularioAjusteComercial
           key={`descuento-${orden.updated_at}`}
-          accion={descontar}
-          clasePreferida="DESCUENTO"
-          descontar={descontar}
-          cortesia={cortesia ?? null}
-          {...props}
-        />
-      )}
-      {cortesia && (
-        <FormularioAjusteComercial
-          key={`cortesia-${orden.updated_at}`}
-          accion={cortesia}
-          clasePreferida="CORTESIA"
+          accion={ajuste}
+          clasePreferida={ajuste === cortesia ? "CORTESIA" : "DESCUENTO"}
           descontar={descontar ?? null}
-          cortesia={cortesia}
+          cortesia={cortesia ?? null}
           {...props}
         />
       )}
@@ -329,7 +328,7 @@ function FormularioAjusteComercial({
     previa.valido &&
     motivo.trim() !== "";
   return (
-    <Seccion titulo="Ajuste comercial" accion={accion} actor={actor}>
+    <Seccion titulo={NOMBRE_DESCUENTO} accion={accion} actor={actor}>
       <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
         Descuento o cortesía sobre la Orden o sobre un trabajo. El precio de
         cada trabajo no cambia; el de la Orden se aplica sobre lo que queda

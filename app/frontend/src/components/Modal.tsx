@@ -5,10 +5,16 @@
  * o tocando el fondo; el foco entra al primer campo y vuelve al botón que
  * la abrió. El contenido decide sus botones de confirmar (los formularios
  * de siempre); el modal solo los presenta.
+ *
+ * VAL-12 (DEC-AJ-25): con `cerrarConFondo` en `false` un clic en el fondo
+ * no lo cierra; con `cambiosSinGuardar`, cerrar (cruz, Escape o una acción
+ * del contenido con `useIntentoDeCierre`) pregunta antes de descartar.
  */
 
 import {
+  createContext,
   type ReactNode,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -17,23 +23,59 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { type OrigenCierre, resolverCierre, TEXTO_DESCARTAR } from "./cierreModal";
 import { IconoCerrar } from "./iconos";
+
+/** Pide cerrar el modal que contiene al componente (con su confirmación). */
+const IntentoDeCierre = createContext<(() => void) | null>(null);
+
+/**
+ * El cierre del modal que contiene al componente, o `null` fuera de un
+ * modal: una acción «Cancelar» del contenido pasa por la misma confirmación
+ * que la cruz.
+ */
+export function useIntentoDeCierre(): (() => void) | null {
+  return useContext(IntentoDeCierre);
+}
 
 export function Modal({
   titulo,
   onCerrar,
   amplio = false,
+  cerrarConFondo = true,
+  cambiosSinGuardar = false,
   children,
 }: {
   titulo: string;
   onCerrar: () => void;
   amplio?: boolean;
+  /** VAL-12: `false` para que un clic fuera del modal no lo cierre. */
+  cerrarConFondo?: boolean;
+  /** VAL-12: hay datos cargados; cerrar pide confirmación. */
+  cambiosSinGuardar?: boolean;
   children: ReactNode;
 }) {
   const id = useId();
+  const idConfirmacion = useId();
   const ventana = useRef<HTMLDivElement>(null);
-  const cerrar = useRef(onCerrar);
-  cerrar.current = onCerrar;
+  const [confirmando, setConfirmando] = useState(false);
+  const intentar = (origen: OrigenCierre) => {
+    const resultado = resolverCierre({
+      origen,
+      cerrarConFondo,
+      cambiosSinGuardar,
+      confirmando,
+    });
+    if (resultado === "cerrar") onCerrar();
+    else if (resultado === "confirmar") setConfirmando(true);
+    else if (resultado === "seguir") setConfirmando(false);
+  };
+  const cerrar = useRef(intentar);
+  cerrar.current = intentar;
+  const seguirEditando = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirmando) seguirEditando.current?.focus();
+  }, [confirmando]);
 
   useEffect(() => {
     const previo = document.activeElement as HTMLElement | null;
@@ -51,7 +93,7 @@ export function Modal({
         // Una capa por encima (p. ej. una foto ampliada) cierra primero.
         if (document.querySelector("[data-sobre-modal]")) return;
         evento.stopPropagation();
-        cerrar.current();
+        cerrar.current("escape");
         return;
       }
       if (evento.key !== "Tab" || !ventana.current) return;
@@ -89,7 +131,7 @@ export function Modal({
     <div
       className="rt-modal-fondo"
       onMouseDown={(evento) => {
-        if (evento.target === evento.currentTarget) onCerrar();
+        if (evento.target === evento.currentTarget) intentar("fondo");
       }}
     >
       <div
@@ -106,12 +148,45 @@ export function Modal({
             type="button"
             className="rt-btn rt-btn--fantasma rt-btn--icono"
             aria-label="Cerrar"
-            onClick={onCerrar}
+            onClick={() => intentar("cruz")}
           >
             <IconoCerrar />
           </button>
         </div>
-        <div className="rt-modal__cuerpo">{children}</div>
+        {confirmando && (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={idConfirmacion}
+            className="rt-modal__confirmacion"
+          >
+            <p id={idConfirmacion} style={{ margin: 0, fontWeight: 600 }}>
+              {TEXTO_DESCARTAR}
+            </p>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <button
+                ref={seguirEditando}
+                type="button"
+                className="rt-btn"
+                onClick={() => setConfirmando(false)}
+              >
+                Seguir editando
+              </button>
+              <button
+                type="button"
+                className="rt-btn rt-btn--peligro"
+                onClick={onCerrar}
+              >
+                Descartar y cerrar
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="rt-modal__cuerpo">
+          <IntentoDeCierre.Provider value={() => intentar("accion")}>
+            {children}
+          </IntentoDeCierre.Provider>
+        </div>
       </div>
     </div>,
     document.body,

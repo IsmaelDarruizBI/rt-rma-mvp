@@ -37,6 +37,7 @@ import {
 import { buscarClientePorDni } from "../../api/clientes";
 import { generarIdentificadorProvisional } from "../../api/identidad";
 import { ApiError } from "../../api/client";
+import { useIntentoDeCierre } from "../../components/Modal";
 import { EQUIPO_VACIO, type EquipoElegido, datosDelEquipo } from "./modelosEquipo";
 import { normalizarDni } from "./clientes";
 import {
@@ -514,6 +515,8 @@ export function FormularioAltaOrden({
   onCancelar?: () => void;
 }) {
   const [origen, setOrigen] = useState<OrigenAlta>("");
+  // VAL-12: dentro del modal, «Cancelar» pide confirmación como la cruz.
+  const cerrarModal = useIntentoDeCierre();
 
   return (
     <Panel titulo="Nueva Orden">
@@ -547,7 +550,7 @@ export function FormularioAltaOrden({
             borderTop: `1px solid ${colores.borde}`,
           }}
         >
-          <Boton variante="secundario" onClick={onCancelar}>
+          <Boton variante="secundario" onClick={cerrarModal ?? onCancelar}>
             Cancelar y volver al listado
           </Boton>
         </div>

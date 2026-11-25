@@ -73,7 +73,31 @@ export const CODIGOS_DE_SECCION = new Set([
   "REGISTRAR_PAGO", // Cobros
   "REGISTRAR_IMEI_REAL", // Cliente y equipo
   "EMITIR_COMPROBANTE_RECEPCION", // Documentos (Comprobantes)
+  // VAL-14: «+ Descuento» en Cobros (descuento o cortesía).
+  "APLICAR_DESCUENTO",
+  "OTORGAR_CORTESIA",
 ]);
+
+/**
+ * VAL-14 (DEC-AJ-25): descuento y cortesía son una sola acción en Cobros,
+ * «+ Descuento», que abre el formulario unificado (cada clase con su
+ * permiso). En la interfaz se llama «Descuento».
+ */
+export const CODIGOS_DESCUENTO = new Set(["APLICAR_DESCUENTO", "OTORGAR_CORTESIA"]);
+export const NOMBRE_DESCUENTO = "Descuento";
+
+/**
+ * VAL-13 (DEC-AJ-25): el backend las publica una por trabajo, pero en el
+ * menú van una sola vez: su formulario elige el trabajo.
+ */
+export const CODIGOS_UNA_VEZ_EN_MENU = new Set(["AJUSTAR_GARANTIA"]);
+
+/** Los trabajos para los que la Orden ofrece esa acción, en orden. */
+export function trabajosDeLaAccion(orden: Orden, codigo: string): string[] {
+  return accionesDeLaOrden(orden)
+    .filter((accion) => accion.codigo === codigo && accion.detalle_id)
+    .map((accion) => accion.detalle_id as string);
+}
 
 /** VAL-05: siempre en «Otras acciones», aunque sea la tarea pendiente. */
 export const CODIGOS_SOLO_MENU = new Set(["REGISTRAR_DEVOLUCION"]);
@@ -173,6 +197,15 @@ export function organizarBarra(
   maximo = 3,
 ): BarraDeAcciones {
   const codigoDe = (item: AccionHabilitada) => item.accion.codigo;
+  // VAL-13: una sola entrada por código de los que eligen el trabajo.
+  const vistos = new Set<string>();
+  habilitadas = habilitadas.filter((item) => {
+    const codigo = codigoDe(item);
+    if (!CODIGOS_UNA_VEZ_EN_MENU.has(codigo)) return true;
+    if (vistos.has(codigo)) return false;
+    vistos.add(codigo);
+    return true;
+  });
   const trabajo =
     CODIGOS_TRABAJO.map((codigo) =>
       habilitadas.find((item) => codigoDe(item) === codigo),

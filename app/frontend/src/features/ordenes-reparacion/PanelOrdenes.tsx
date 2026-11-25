@@ -125,6 +125,8 @@ import { comprobanteDelAlta } from "./ingresoAjustes";
 import { Pendientes } from "./Pendientes";
 import {
   CODIGOS_ESPECIALES,
+  CODIGOS_DESCUENTO,
+  NOMBRE_DESCUENTO,
   clavesDeTareas,
   organizarBarra,
 } from "./acciones";
@@ -197,6 +199,11 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
   const [ruta, navegar] = useRuta();
   const rutaActual = useRef<Ruta>(ruta);
   rutaActual.current = ruta;
+  // VAL-12: se cargó algo en «Nueva orden» (se olvida al salir de ahí).
+  const [altaModificada, setAltaModificada] = useState(false);
+  useEffect(() => {
+    if (ruta.pantalla !== "nueva") setAltaModificada(false);
+  }, [ruta.pantalla]);
   // La Orden pedida por URL que no existe.
   const [noEncontrada, setNoEncontrada] = useState<string | null>(null);
   const [listadoCargado, setListadoCargado] = useState(false);
@@ -772,9 +779,12 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
       .filter((codigo, i, todos) => todos.indexOf(codigo) !== i),
   );
   const nombreAccion = (accion: Accion) =>
-    orden && accion.detalle_id && repetidas.has(accion.codigo)
-      ? nombreAccionConTrabajo(orden, accion)
-      : nombreDeAccion(accion);
+    // VAL-14: la acción unificada se llama «Descuento».
+    CODIGOS_DESCUENTO.has(accion.codigo)
+      ? NOMBRE_DESCUENTO
+      : orden && accion.detalle_id && repetidas.has(accion.codigo)
+        ? nombreAccionConTrabajo(orden, accion)
+        : nombreDeAccion(accion);
 
   // Con sesión real, mientras llegan los catálogos (o si fallaron).
   if (actor === null && sesion) {
@@ -1046,22 +1056,28 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
             cargado={listadoCargado}
           />
           {ruta.pantalla === "nueva" && (
+            // VAL-12 (DEC-AJ-25): un clic fuera no la cierra; con datos
+            // cargados, la cruz, Escape y «Cancelar» piden confirmación.
             <Modal
               titulo="Nueva orden"
               amplio
+              cerrarConFondo={false}
+              cambiosSinGuardar={altaModificada}
               onCerrar={() => navegar({ pantalla: "ordenes" })}
             >
-              <FormularioAltaOrden
-                actor={actor}
-                ocupado={ocupado}
-                tipos={tipos}
-                // DEC-UX-04: una sola operación con el trabajo inicial; si
-                // falla no se crea nada y el formulario conserva lo cargado.
-                onCrearClienteExterno={(datos, trabajoInicial, canal) =>
-                  void crearYGenerar(datos, trabajoInicial, canal)
-                }
-                onCancelar={() => navegar({ pantalla: "ordenes" })}
-              />
+              <div onChange={() => setAltaModificada(true)}>
+                <FormularioAltaOrden
+                  actor={actor}
+                  ocupado={ocupado}
+                  tipos={tipos}
+                  // DEC-UX-04: una sola operación con el trabajo inicial; si
+                  // falla no se crea nada y el formulario conserva lo cargado.
+                  onCrearClienteExterno={(datos, trabajoInicial, canal) =>
+                    void crearYGenerar(datos, trabajoInicial, canal)
+                  }
+                  onCancelar={() => navegar({ pantalla: "ordenes" })}
+                />
+              </div>
               {error && <MensajeDeComando error={error} />}
             </Modal>
           )}

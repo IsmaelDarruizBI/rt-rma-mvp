@@ -61,6 +61,7 @@ import {
   nombreAccion,
   nombreTrabajo,
 } from "./etiquetas";
+import { trabajosDeLaAccion } from "./acciones";
 import { Confirmacion } from "./PagosOrden";
 import {
   CamposPrecioManual,
@@ -422,8 +423,9 @@ function FormularioAccion({
         />
       );
 
-    // VAL-07: el mismo formulario; el trabajo espera la definición del
-    // técnico o la decisión del cliente (agregar no es autorizar).
+    // VAL-07: el mismo formulario. VAL-15: en Cliente Externo el trabajo
+    // queda autorizado al agregarlo (lo agrega Recepción); no se ejecuta
+    // sin la evaluación técnica.
     case "AGREGAR_TRABAJO_RECEPCION":
       return (
         <>
@@ -894,10 +896,12 @@ function FormularioAccion({
       );
 
     case "AJUSTAR_GARANTIA":
+      // VAL-13: una sola acción en el menú; el formulario elige el trabajo.
       return (
         <FormularioGarantia
           orden={orden}
           detalleId={accion.detalle_id}
+          opciones={trabajosDeLaAccion(orden, "AJUSTAR_GARANTIA")}
           deshabilitado={deshabilitado}
           onConfirmar={ejecutar.ajustarGarantia}
         />
@@ -2121,15 +2125,19 @@ function FormularioLiberacionAjena({
 function FormularioGarantia({
   orden,
   detalleId,
+  opciones,
   deshabilitado,
   onConfirmar,
 }: {
   orden: Orden;
   detalleId: string | null;
+  /** VAL-13: los trabajos cuyo plazo se puede ajustar. */
+  opciones: string[];
   deshabilitado: boolean;
   onConfirmar: (detalleId: string, dias: number, motivo: string) => void;
 }) {
-  const detalle = orden.reparaciones_detail.find((d) => d.id === detalleId);
+  const [elegido, setElegido] = useState(detalleId ?? opciones[0] ?? null);
+  const detalle = orden.reparaciones_detail.find((d) => d.id === elegido);
   const [dias, setDias] = useState(String(detalle?.garantia_dias ?? ""));
   const [motivo, setMotivo] = useState("");
   if (!detalle) return null;
@@ -2138,6 +2146,28 @@ function FormularioGarantia({
     /^\d+$/.test(dias.trim()) && valor <= 730 && valor !== detalle.garantia_dias;
   return (
     <div>
+      {opciones.length > 1 && (
+        <Campo etiqueta="Trabajo">
+          <select
+            value={detalle.id}
+            disabled={deshabilitado}
+            onChange={(evento) => {
+              const otro = orden.reparaciones_detail.find(
+                (d) => d.id === evento.target.value,
+              );
+              setElegido(evento.target.value);
+              setDias(String(otro?.garantia_dias ?? ""));
+            }}
+            style={estiloInput}
+          >
+            {opciones.map((id) => (
+              <option key={id} value={id}>
+                {nombreTrabajo(orden, id)}
+              </option>
+            ))}
+          </select>
+        </Campo>
+      )}
       <p style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: colores.suave }}>
         Hoy: {detalle.garantia_dias} días
         {detalle.garantia_dias_sugerida !== null &&

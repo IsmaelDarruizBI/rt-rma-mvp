@@ -577,6 +577,16 @@ textarea {
   font-weight: 650;
 }
 
+/* VAL-12: confirmación antes de descartar lo cargado en el modal. */
+.rt-modal__confirmacion {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem 1.25rem;
+  border-bottom: 1px solid var(--rt-alerta);
+  background: var(--rt-alerta-suave);
+  color: var(--rt-texto, inherit);
+}
+
 .rt-modal__cuerpo {
   padding: 1rem 1.25rem 1.25rem;
   overflow-y: auto;
