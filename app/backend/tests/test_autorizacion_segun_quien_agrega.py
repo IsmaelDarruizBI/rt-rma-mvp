@@ -102,6 +102,9 @@ def test_al_crear_con_trabajo_queda_autorizado_con_origen_usuario_y_fecha(
         AUTOMATICA,
         detalle["id"],
     )
+    # La etapa «Autorizacion» ya figura completa con la carga abierta.
+    etapas = {e["codigo"]: e["estado"] for e in orden["situacion"]["etapas"]}
+    assert etapas["AUTORIZACION"] == "COMPLETA"
     # El comprobante de ingreso no registra otra autorizacion (046).
     orden = f.generar_ingreso(cliente, orden["id"])
     assert "PROC-REP-046" not in f.ids(orden)

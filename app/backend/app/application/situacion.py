@@ -33,6 +33,7 @@ from app.domain.models import (
 from app.domain.politicas import CondicionComercial, politica_de
 from app.domain.prioridad import nombre_de_prioridad
 from app.services import (
+    EstadoAutorizacion,
     ResultadoEvaluacionOrden,
     checkin_pendiente_para_entrega,
     control_tecnico_completo,
@@ -42,6 +43,7 @@ from app.services import (
     detalles_pendientes_de_autorizacion,
     ejecucion_activa,
     es_ingreso_inicial,
+    estado_autorizacion,
     estado_custodia,
     faltantes_para_ingreso,
     finalizada_sin_reparacion,
@@ -1335,6 +1337,19 @@ def _etapa_autorizacion(datos: _Datos) -> EtapaOperativa:
             "AUTORIZACION", titulo, EstadoEtapa.NO_APLICA, "Sin reparación"
         )
     if not definicion_finalizada(orden) and not _es_cancelada(orden):
+        # VAL-15: los trabajos de Recepcion ya estan autorizados aunque la
+        # carga siga abierta.
+        vigentes = [
+            detalle
+            for detalle in orden.reparaciones_detail
+            if detalle.estado is not EstadoReparacionDetail.CANCELADO
+        ]
+        autorizado = EstadoAutorizacion.AUTORIZADO
+        if vigentes and all(
+            estado_autorizacion(orden, detalle) is autorizado
+            for detalle in vigentes
+        ):
+            return _etapa("AUTORIZACION", titulo, EstadoEtapa.COMPLETA)
         return _etapa("AUTORIZACION", titulo, EstadoEtapa.PENDIENTE)
     pendientes = detalles_pendientes_de_autorizacion(orden)
     if pendientes and not _es_cancelada(orden):
