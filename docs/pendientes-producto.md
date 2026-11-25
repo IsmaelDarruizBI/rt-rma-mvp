@@ -24,6 +24,8 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-16 | Precios multimarca en la importación | Precios | Fuera por D-13.2 |
 | P-17 | Clasificación de la reparación (Simple, Intermedia o Compleja) en Gestión RT | Equipos RT | Confirmar con el negocio |
 | P-18 | Identificador provisional en la continuación de un reclamo de garantía | Ingreso | Sin decidir |
+| P-19 | Autorización de un trabajo de Recepción cuyo precio define otro rol | Autorización | Confirmar con el negocio |
+| P-20 | Canal de la aceptación de un trabajo que Recepción agrega después de crear la Orden | Autorización | Sin decidir |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -146,6 +148,11 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 
 - **P-17. Clasificación en Equipos RT:** la pantalla muestra «Simple», «Intermedia» o «Compleja» solo si `producto_tipo_reparacion` de Gestión RT trae exactamente una de esas; si no, muestra su texto (DEC-AJ-20). Confirmar qué informa Gestión RT en esa columna y, si la clasificación está en otra, decidir si se copia (cambia el contrato de las 13 columnas).
 - **P-18. Provisional en una continuación:** continuar un reclamo de garantía crea una identidad nueva del equipo, que no hereda el identificador provisional (es único). Si el equipo no tenía IMEI, la Orden nueva se reconoce por la Orden origen. Decidir si se genera otro o se reutiliza la identidad.
+
+## P-19 y P-20. Seguimiento de las correcciones VAL-12 a VAL-16
+
+- **P-19. Precio definido por otro rol:** un trabajo de Recepción sin precio queda autorizado cuando se define su precio (DEC-AJ-23), aunque lo defina Coordinación o Administración con un precio manual. Confirmar si el negocio quiere que, en ese caso, Recepción confirme el precio con el cliente antes de autorizar.
+- **P-20. Canal de la aceptación:** la autorización automática de un trabajo de Recepción no guarda canal (no hubo una respuesta aparte). Si se quiere saber por dónde aceptó el cliente un trabajo agregado después de crear la Orden (por ejemplo, por WhatsApp), habría que pedirlo al agregarlo.
 
 ## Nota técnica: `capacidad` como texto
 

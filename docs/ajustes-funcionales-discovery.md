@@ -2595,7 +2595,7 @@ No se corrieron `tests/postgres` completo, los E2E ni la validación manual.
 
 ### 13.8 Validación manual de la iteración 3
 
-Sobre `rma_validacion`, como la sección 12 ([`VALIDACION_LOCAL.md`](VALIDACION_LOCAL.md)); recrear la base (ahora 60 archivos SQL, 80 tablas).
+Sobre `rma_validacion`, como la sección 12 ([`VALIDACION_LOCAL.md`](VALIDACION_LOCAL.md)); recrear la base (ahora 61 archivos SQL, 80 tablas). V6 y V7 los reemplazan los pasos W5 a W10 de la sección 14.8 (VAL-15).
 
 | Paso | Usuario | Qué hacer | Esperado |
 |---|---|---|---|
@@ -2614,3 +2614,98 @@ Sobre `rma_validacion`, como la sección 12 ([`VALIDACION_LOCAL.md`](VALIDACION_
 | V13 | administracion | Categorías jerárquicas y «Marcas» | Categoría → subcategorías desplegables; crear subcategoría dentro; «Marcas» en lugar de «Fabricantes de repuestos» |
 | V14 | administracion y recepcion | Usuarios y roles → permisos por catálogo: quitar a Recepción crear insumos; con `recepcion`, intentarlo; restaurar | La matriz por rol y operación; sin el permiso, el backend rechaza el alta |
 | V15 | recepcion | Crear un tipo de reparación | Se crea con el precio pendiente (no tiene el permiso de precios); editarlo no se puede |
+
+## 14. Correcciones prioritarias VAL-12 a VAL-16 (25/11/2026)
+
+Segunda ronda de validación manual. Rama `feat/ajustes-funcionales-uat`, commits locales; sin push, integración ni despliegue. Decisiones DEC-AJ-23 a 25 en `rt-rma-app` `spec/ajustes-funcionales` (`677a2db`).
+
+### 14.1 Estado por ajuste
+
+| Ajuste | Estado | Qué quedó |
+|---|---|---|
+| VAL-12 | Hecho | Un clic fuera de «Nueva orden» no la cierra. La cruz, Escape y «Cancelar y volver al listado» cierran; si se cargó algo, preguntan «¿Descartarlos y cerrar?» dentro de la ventana («Seguir editando» recibe el foco y Escape vuelve al formulario). La creación y sus validaciones no cambian. Los demás modales siguen cerrando con el fondo |
+| VAL-13 | Hecho | El backend publica «Ajustar el plazo de garantía» una vez por trabajo; el menú «···» la muestra una sola vez y su formulario elige el trabajo cuando hay varios. Permisos y validaciones sin cambios |
+| VAL-14 | Hecho | «Aplicar un descuento» y «Otorgar una cortesía» salen del menú y de la barra. En Cobros, «+ Descuento» abre el formulario unificado (DEC-AJ-10), titulado «Descuento», que registra descuento o cortesía según el permiso de cada clase. Correcciones, reversiones, auditoría e importes sin cambios |
+| VAL-15 | Hecho | En Cliente Externo, el trabajo que agrega Recepción queda autorizado al agregarlo (al crear la Orden, después, sin trabajo inicial o durante la revisión), con origen, usuario y fecha. El del Taller espera la autorización de Recepción, que lo autoriza o rechaza en su bandeja «Autorizar trabajos del taller»; no se inicia mientras siga pendiente y no se pide otra autorización |
+| VAL-16 | Hecho | Recepción ve y ejecuta «Finalizar la definición» mientras la carga está abierta, también en revisión técnica y sin la revisión del técnico. El Taller sigue pudiendo finalizar después de revisar. Una definición cerrada no se finaliza dos veces |
+
+### 14.2 Reglas que cambian (DEC-AJ-23 a 25)
+
+- **DEC-AJ-23 (VAL-15)** reemplaza, solo en Cliente Externo:
+  - que todo Detalle nazca pendiente de la decisión del cliente (BR-REP-028);
+  - la autorización inicial que registraba el comprobante de ingreso (UAT-008, BR-REP-046: `070 → 046 → 047` en HP-REP-001) para los trabajos de Recepción;
+  - el punto 2 de DEC-AJ-19 (VAL-07): con la definición cerrada, el trabajo nuevo de Recepción ya no espera al cliente.
+- **DEC-AJ-24 (VAL-16)** reemplaza, solo en Cliente Externo, la parte de DC06 y DEC-AJ-19 que reservaba al Técnico el cierre de la carga en revisión técnica.
+- **DEC-AJ-25 (VAL-12 a 14)**: solo presentación.
+- Se anotaron BR-REP-028, el texto de permisos predeterminados (DC06) y los escenarios HP-REP-001, VAR-REP-001 y VAR-REP-010. Diferencias con la baseline: [`traceability/discrepancias-baseline-v1.4.md`](../traceability/discrepancias-baseline-v1.4.md), sección J.
+
+Tres operaciones distintas, que no se bloquean entre sí:
+
+1. **Cerrar la carga** («Finalizar la definición»): Recepción o el Taller.
+2. **Confirmar técnicamente** un trabajo de Recepción (evaluación, BR-REP-035): el técnico, antes de su primera ejecución.
+3. **Autorizar comercialmente**: automática para el trabajo de Recepción; Recepción para el del Taller.
+
+### 14.3 Implementación
+
+- **Autorización registrada, sin circuito paralelo:** es la misma historia de decisiones del Detalle (`ReparacionDetail.autorizaciones`, `rma.decision_cliente`), con un campo nuevo `origen`:
+  - `DECISION_REGISTRADA`: la registra Recepción (046/047), con canal; es también la confirmación de un trabajo del Taller. Toda decisión anterior queda así.
+  - `TRABAJO_DE_RECEPCION`: el trabajo lo agregó Recepción; sin canal, siempre AUTORIZADO. En el historial, la acción transversal **ACC-REP-086** (no mueve la posición; en el libro de eventos, EV-REP-011).
+- **Cuándo se registra** (`services/autorizacion_cliente.autorizar_trabajos_de_recepcion`): al agregar el trabajo (070 y 085), al definir el precio pendiente de un trabajo de Recepción y al volver a determinarlo por un cambio de modelo con la carga abierta. Solo si el trabajo es de Recepción (origen del diagnóstico RECEPCION), tiene precio y espera decisión sobre su definición vigente. Una redefinición del técnico (127) lo pasa al Taller: vuelve a esperar a Recepción.
+- **Precio pendiente:** no se autoriza un trabajo sin precio (DEC-AJ-12); queda autorizado al definir el precio.
+- **Con la carga cerrada**, el trabajo autorizado sigue a su factibilidad (080) y a la habilitación o la reevaluación (211), con el mismo código que una decisión registrada (`application/autorizacion_cliente.continuar_tras_autorizar`).
+- **Comprobante de ingreso:** ya no registra 046/047 para los trabajos de Recepción (solo para pendientes de Órdenes anteriores). El comprobante muestra «Agregado por Recepción» en lugar del canal.
+- **VAL-16:** `services/reparaciones.roles_para_finalizar_definicion`: Recepción en REQUERIMIENTO; EN_REVISION, el Taller y, en Cliente Externo, también Recepción (permisos `DETALLE_DEFINIR_TECNICO` o `DETALLE_DEFINIR_RECEPCION`, configurables). La acción se publica a Recepción en revisión con trabajos cargados, aunque no haya revisión.
+- **Textos:** la tarea y la bandeja de Recepción pasan a «Trabajos por autorizar» y «Autorizar trabajos del taller»; la acción, «Autorizar o rechazar trabajos».
+- **Progreso:** con la carga abierta, la etapa «Autorización» figura completa si todos los trabajos vigentes ya están autorizados (`fc234d2`).
+- **Commits:** `3e373bd` (backend de VAL-15 y 16), `b541a9f` (frontend de VAL-15 y 16), `245f342` (VAL-12, 13 y 14), `fc234d2` (etapa del progreso) y `40999ae` (`business/` de `677a2db`).
+- **Órdenes históricas:** no se modifica ninguna decisión. Un Detalle pendiente de una Orden anterior sigue pendiente hasta que Recepción decida o, si es de Recepción, se defina su precio.
+
+### 14.4 Migración (aditiva, solo local)
+
+`20261125000100_autorizacion_trabajo_recepcion.sql`:
+
+- `rma.decision_cliente.origen` (default `DECISION_REGISTRADA`) y `canal` opcional;
+- constraint: canal obligatorio en una decisión registrada y vacío, con resultado AUTORIZADO, en la de un trabajo de Recepción;
+- equivalencia ACC-REP-086 → EV-REP-011.
+
+No reescribe filas. Quedan 56 migraciones en el repositorio y 80 tablas; 14 pendientes para el UAT. Ya aplicada a `rma_validacion` (local), sin recrearla: conserva sus Órdenes de prueba.
+
+### 14.5 Permisos
+
+No hay permisos nuevos. «Finalizar la definición» en revisión acepta, en Cliente Externo, `DETALLE_DEFINIR_RECEPCION` además de `DETALLE_DEFINIR_TECNICO`. La autorización de trabajos del Taller sigue con `DECISION_CLIENTE`. Todo se valida en el backend.
+
+### 14.6 Pruebas
+
+- **Backend, modo JSON (suite completa):** 2295 pasan, 29 se saltean y 4 fallaron; las 4 fijaban reglas o textos que esta corrección reemplaza y se adaptaron (`test_api_var_rep_001_002`, `test_var_rep_001_002` y dos de `test_bandejas`); vueltas a correr, pasan.
+- **Nuevas:** `tests/test_autorizacion_segun_quien_agrega.py` (9) y `tests/postgres/test_autorizacion_recepcion_postgres.py` (4).
+- **Adaptadas** (fijaban las reglas reemplazadas): `test_trabajo_recepcion.py` y su prueba en PostgreSQL, `test_definicion_y_sin_reparacion.py`, `test_var_rep_001_002.py`, `test_api_var_rep_001_002.py` y `test_bandejas.py`; en el frontend, `trabajo-recepcion.test.ts`.
+- **PostgreSQL local:** las nuevas y adaptadas (5 de 5) y las suites afectadas (`test_base_local`, `test_cierre_ux`, `test_equipos_rt`, `test_garantias_tipo`, `test_ingreso_bloque3`, `test_ordenes`, `test_permisos_macro_v14`, `test_permisos_rma_backend`, `test_precio_por_modelo`, `test_recepcion_documentos`, `test_reclamos_garantia`, `test_requisitos_pieza` y `test_ux_recepcion`): 211 de 211.
+- **Frontend:** `npm test` 348 de 348 (nueva `correcciones-val12-16.test.ts`), `tsc --noEmit` limpio y `npm run build` correcto (con el aviso de tamaño de siempre).
+- **`ruff check .`:** limpio. **`npm run validate:all`:** en verde; `verify:functional-copy:source` contra `677a2db`, correcto. En `rt-rma-app`, `validate:v1.4` en verde.
+- **No ejecutados:** `tests/postgres` completo, los E2E y la validación manual.
+
+### 14.7 Riesgos y decisiones pendientes
+
+- **Trabajo de Recepción sin precio:** queda autorizado cuando se define el precio, aunque lo defina otro rol (Coordinación con precio manual). Si el negocio quiere que Recepción confirme ese precio con el cliente, habría que dejarlo pendiente.
+- **Cambio de modelo con la carga abierta:** el precio de un trabajo de Recepción se vuelve a determinar y sigue autorizado. Con la carga cerrada se conserva el precio con el aviso de otro modelo, como cualquier autorizado.
+- **Recepción finaliza sin la revisión técnica:** la Orden pasa a la cola sin el diagnóstico del técnico (PROC-REP-065). Los trabajos de Recepción igual exigen la evaluación técnica antes de ejecutarse.
+- **Canal:** la autorización automática no tiene canal. Si se quiere saber por dónde aceptó el cliente un trabajo agregado después de crear la Orden, habría que pedirlo al agregarlo.
+- **E2E:** los scripts que esperan la decisión del cliente sobre trabajos de Recepción (ingreso, VAL-07) deben revisarse en el QA integral.
+
+### 14.8 Validación manual
+
+Sobre `rma_validacion` (ya tiene la migración). Estos pasos reemplazan V6 y V7 de la sección 13.8.
+
+| Paso | Usuario | Qué hacer | Esperado |
+|---|---|---|---|
+| W1 | recepcion | «Nueva orden»: cargar datos y hacer clic fuera de la ventana | No se cierra |
+| W2 | recepcion | Con datos cargados: cruz, Escape o «Cancelar y volver al listado» | Pregunta «¿Descartarlos y cerrar?»; «Seguir editando» conserva lo cargado; «Descartar y cerrar» vuelve al listado. Sin datos, cierra directo |
+| W3 | recepcion | Orden con dos o más trabajos, menú «···» | «Ajustar el plazo de garantía» una sola vez; el formulario deja elegir el trabajo |
+| W4 | recepcion y administracion | Cobros → «+ Descuento»: un descuento y una cortesía | Ventana «Descuento»; el menú «···» ya no tiene descuento ni cortesía; cada clase según el permiso |
+| W5 | recepcion | Crear una Orden con trabajo | El trabajo figura «Autorizado: lo agregó Recepción» desde que se crea |
+| W6 | recepcion | Crear «sin trabajo», enviar a revisión y agregar uno o varios trabajos | Todos autorizados al agregarlos; ninguno pide autorización posterior |
+| W7 | recepcion | En esa Orden, «Finalizar la definición» (sin que el técnico revise) | La Orden se habilita y sigue a la cola; no se puede finalizar de nuevo |
+| W8 | tecnico | Tomar la Orden e intentar iniciar el trabajo de Recepción | Pide la evaluación técnica antes de iniciar |
+| W9 | tecnico | Agregar una reparación adicional detectada | Queda pendiente de Recepción; no se puede iniciar |
+| W10 | recepcion | Bandeja «Autorizar trabajos del taller» → «Autorizar o rechazar trabajos» | La Orden figura; al autorizar, el trabajo puede iniciarse sin otra autorización |
+| W11 | recepcion | Orden RT Interno y garantía RMA | Sin autorizaciones; se comportan como antes |
