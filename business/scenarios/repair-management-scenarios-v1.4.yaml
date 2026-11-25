@@ -182,6 +182,9 @@ scenarios:
       registra PROC-REP-046/047 para esos Detalles y la Orden sigue a la
       factibilidad (080). La decision AUTORIZA_TODOS de este camino es esa
       autorizacion.
+      DEC-AJ-26 (25/11/2026, VAL-17): generar el comprobante de ingreso se
+      presenta como «Finalizar la definicion», el boton principal de la
+      Orden; la Orden sigue entrando sola a la cola.
 
     facts:
       - key: origin
@@ -1216,6 +1219,10 @@ scenarios:
       Recepcion tambien puede finalizar la definicion mientras esta abierta,
       sin la revision del tecnico; la evaluacion tecnica de sus trabajos sigue
       antes de ejecutarlos (BR-REP-035).
+      DEC-AJ-27 (25/11/2026, VAL-18): al finalizar, con trabajos autorizados,
+      se emite el Comprobante de ingreso (el de recepcion se conserva) y la
+      Orden entra sola a la cola (150 -> 170, prioridad 4); con solo
+      trabajos del Taller pendientes, espera a Recepcion (129).
 
     trigger:
       node: PROC-REP-045

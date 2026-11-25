@@ -2549,6 +2549,67 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 245f342 (components/Modal.tsx con cerrarConFondo y cambiosSinGuardar, components/cierreModal.ts; organizarBarra con CODIGOS_UNA_VEZ_EN_MENU y el formulario de garantia que elige el trabajo; «+ Descuento» en PagosOrden con el formulario unificado; tests/correcciones-val12-16.test.ts), local"
 
+  - id: DEC-AJ-26
+    block: AJ
+    title: «Finalizar la definicion» es la accion principal de la Orden mientras la carga de trabajos esta abierta
+    status: CONFIRMADA
+    rules: [BR-REP-046, BR-REP-039]
+    nodes: [PROC-REP-050, PROC-REP-080]
+    features: [FEAT-REP-002]
+    scenarios: [HP-REP-001, VAR-REP-001]
+    notes: >
+      Aprobada el 25/11/2026 (VAL-17, correccion del flujo de ingreso). Solo
+      presentacion. (1) «Finalizar la definicion» es el boton principal de la
+      barra de la Orden mientras la carga esta abierta, antes de «+ Trabajo»,
+      «+ Observacion» y las acciones secundarias; no queda dentro de «···».
+      (2) En el ingreso inicial de Cliente Externo es la misma operacion que
+      antes se llamaba «Generar el comprobante de ingreso y autorizacion»
+      (BR-REP-046); en revision tecnica, la finalizacion de DEC-AJ-24. (3) Lo
+      ve Recepcion y, segun sus permisos, el Taller; una vez cerrada la carga
+      la accion ya no se ofrece y el backend la rechaza. Las validaciones no
+      cambian.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat cf58540 (organizarBarra con el boton principal «Finalizar la definicion», FINALIZAR_DEFINICION o GENERAR_COMPROBANTE_INGRESO; tests/finalizar-definicion.test.ts) y a6cd847 (etiqueta de la accion del ingreso inicial y tarea de Recepcion en revision), local"
+
+  - id: DEC-AJ-27
+    block: AJ
+    title: En Cliente Externo, finalizar la definicion emite el Comprobante de ingreso y deja la Orden en la cola en una sola operacion
+    status: CONFIRMADA
+    rules: [BR-REP-046, BR-REP-028, BR-REP-035, BR-REP-042]
+    nodes: [PROC-REP-080, PROC-REP-090, PROC-REP-140, PROC-REP-150, PROC-REP-170]
+    features: [FEAT-REP-002, FEAT-REP-003]
+    scenarios: [VAR-REP-001]
+    notes: >
+      Aprobada el 25/11/2026 (VAL-18, correccion del flujo de ingreso).
+      Reemplaza, en Cliente Externo, los pasos manuales que seguian a la
+      finalizacion fuera del ingreso inicial: «Priorizar e ingresar a la
+      cola» y el comprobante de autorizacion de los trabajos de Recepcion
+      (en el camino normal ya no se ofrece). (1) Una sola operacion: cerrar
+      la carga, considerar autorizados los trabajos de Recepcion
+      (DEC-AJ-23), la factibilidad y la habilitacion de siempre, emitir el
+      Comprobante de ingreso con los datos vigentes de la Orden y los
+      trabajos autorizados con sus importes, e ingresar la Orden a la cola
+      con la prioridad predeterminada (4 - Normal). (2) Si ya habia un
+      Comprobante de ingreso, se emite una version nueva con su motivo; las
+      anteriores se conservan con su fecha y usuario; con el mismo contenido
+      no se emite otra. El comprobante de recepcion de la revision tambien
+      se conserva. (3) El comprobante no se abre solo: queda en Documentos.
+      La denominacion visible es «Comprobante de ingreso». (4) Integridad:
+      todo se guarda junto; si algo falla, la Orden queda como estaba. Un
+      reintento con la misma clave de idempotencia devuelve lo ya hecho y una
+      segunda finalizacion se rechaza sin duplicar el comprobante ni el
+      ingreso a la cola. (5) Entrar a la cola no habilita la ejecucion: la
+      evaluacion tecnica (BR-REP-035), los precios, la eleccion de la pieza,
+      la factibilidad y la reserva siguen al iniciar cada trabajo; sin
+      recursos la Orden espera y entra sola a la cola al revalidarlos. (6)
+      Sin trabajos autorizados (solo trabajos del Taller, pendientes de
+      Recepcion) no se emite el comprobante ni se encola: la Orden espera a
+      Recepcion (PROC-REP-129). (7) RT Interno y Garantia RMA no cambian.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat a6cd847 (application/ingreso.py finalizar_definicion en una transaccion con completar_ingreso: emitir_comprobante_ingreso al_finalizar con version nueva y motivo, y encolar_si_ingreso_automatico; ruta idempotente FINALIZAR_DEFINICION; sin migracion; tests/test_finalizar_completa_ingreso.py y tests/postgres/test_finalizar_completa_ingreso_postgres.py) y cf58540 (el comprobante no se abre solo; clave de idempotencia), local"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE

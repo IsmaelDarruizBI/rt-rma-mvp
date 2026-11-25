@@ -2173,6 +2173,19 @@ rules:
       comprobante" encadena la creacion de la Orden y la del comprobante, con
       el canal presencial preseleccionado (BR-REP-028); Imprimir es la accion
       principal del visor y la inicia el usuario.
+      DEC-AJ-26 y DEC-AJ-27 (25/11/2026, VAL-17 y VAL-18): la operacion unica
+      se presenta como «Finalizar la definicion», boton principal de la Orden
+      mientras la carga esta abierta, y rige tambien cuando la definicion se
+      finaliza despues de crear la Orden (camino de revision): en la misma
+      operacion se cierra la carga, se emite una version nueva del
+      Comprobante de ingreso (las anteriores se conservan) con los trabajos
+      autorizados y sus importes, y la Orden entra a la cola con prioridad 4 -
+      Normal (PROC-REP-150/170), sin autorizacion adicional del cliente para
+      los trabajos de Recepcion ni ingreso manual a la cola. Entrar a la cola
+      no habilita la ejecucion: siguen la evaluacion tecnica, el precio, la
+      pieza, la factibilidad y la reserva al iniciar, y los trabajos del
+      Taller esperan la autorizacion de Recepcion. El comprobante no se abre
+      solo: queda en Documentos.
     status: approved
 
   - id: BR-REP-047
