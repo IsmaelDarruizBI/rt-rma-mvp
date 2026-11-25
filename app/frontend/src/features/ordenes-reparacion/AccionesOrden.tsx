@@ -1651,8 +1651,17 @@ function FormularioFinalizarDefinicion({
           </li>
         ))}
       </ul>
+      {orden.origen === "CLIENTE_EXTERNO" && (
+        <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: colores.suave }}>
+          {/* VAL-18 (DEC-AJ-27): una sola operación. */}
+          Genera el comprobante de ingreso con estos trabajos y deja la Orden
+          en la cola del taller. Los trabajos agregados por el taller siguen
+          esperando la autorización de Recepción; el técnico evalúa los de
+          Recepción antes de iniciarlos.
+        </p>
+      )}
       <Boton disabled={deshabilitado} onClick={onConfirmar}>
-        Finalizar definición
+        Finalizar la definición
       </Boton>
     </div>
   );

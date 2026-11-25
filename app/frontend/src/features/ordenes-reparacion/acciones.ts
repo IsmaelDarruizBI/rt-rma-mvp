@@ -59,6 +59,17 @@ export const CODIGOS_TRABAJO = [
   "AGREGAR_TRABAJO_ADICIONAL",
 ] as const;
 
+/**
+ * VAL-17 (DEC-AJ-26): «Finalizar la definición», el botón principal de la
+ * barra mientras la carga de trabajos está abierta. En el ingreso inicial
+ * de Cliente Externo es generar el comprobante de ingreso (mismo efecto,
+ * VAL-18).
+ */
+export const CODIGOS_FINALIZAR = [
+  "FINALIZAR_DEFINICION",
+  "GENERAR_COMPROBANTE_INGRESO",
+] as const;
+
 /** VAL-04: «+ Observación». */
 export const CODIGO_OBSERVACION = "AGREGAR_OBSERVACION_RECEPCION";
 
@@ -170,6 +181,8 @@ export interface BarraDeAcciones {
    * camino normal (la primera es la principal).
    */
   visibles: AccionHabilitada[];
+  /** VAL-17: «Finalizar la definición», primero y como botón principal. */
+  finalizar: AccionHabilitada | null;
   /** VAL-03: «+ Trabajo», si el usuario puede agregar un trabajo. */
   trabajo: AccionHabilitada | null;
   /** VAL-04: «+ Observación». */
@@ -206,6 +219,10 @@ export function organizarBarra(
     vistos.add(codigo);
     return true;
   });
+  const finalizar =
+    CODIGOS_FINALIZAR.map((codigo) =>
+      habilitadas.find((item) => codigoDe(item) === codigo),
+    ).find((item) => item !== undefined) ?? null;
   const trabajo =
     CODIGOS_TRABAJO.map((codigo) =>
       habilitadas.find((item) => codigoDe(item) === codigo),
@@ -215,7 +232,7 @@ export function organizarBarra(
   const cancelar =
     habilitadas.find((item) => codigoDe(item) === CODIGO_CANCELAR_ORDEN) ??
     null;
-  const fijas = new Set([trabajo, observacion, cancelar]);
+  const fijas = new Set([finalizar, trabajo, observacion, cancelar]);
   const soloMenu = habilitadas.filter((item) =>
     CODIGOS_SOLO_MENU.has(codigoDe(item)),
   );
@@ -231,6 +248,7 @@ export function organizarBarra(
   );
   return {
     ...resultado,
+    finalizar,
     trabajo,
     observacion,
     cancelar,

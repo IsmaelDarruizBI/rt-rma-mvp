@@ -764,6 +764,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
         )
       : {
           visibles: [],
+          finalizar: null,
           trabajo: null,
           observacion: null,
           cancelar: null,
@@ -866,12 +867,25 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                     >
                       ← Órdenes
                     </button>
+                    {/* VAL-17: «Finalizar la definición» primero, como
+                        botón principal, mientras la carga está abierta. */}
+                    {barraOrden.finalizar && (
+                      <button
+                        type="button"
+                        className="rt-btn rt-btn--primario"
+                        disabled={ocupado}
+                        title={nombreAccion(barraOrden.finalizar.accion)}
+                        onClick={() => setAbierta(barraOrden.finalizar!.clave)}
+                      >
+                        <span className="rt-btn__texto">Finalizar la definición</span>
+                      </button>
+                    )}
                     {/* VAL-03: primero lo que hace avanzar la Orden. */}
                     {barraOrden.visibles.map(({ clave, accion }, indice) => (
                       <button
                         key={clave}
                         type="button"
-                        className={`rt-btn${indice === 0 ? " rt-btn--primario" : ""}`}
+                        className={`rt-btn${indice === 0 && !barraOrden.finalizar ? " rt-btn--primario" : ""}`}
                         disabled={ocupado}
                         title={nombreAccion(accion)}
                         onClick={() => setAbierta(clave)}

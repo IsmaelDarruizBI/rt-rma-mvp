@@ -393,10 +393,8 @@ export function DocumentosOrden({
           accion={ingreso}
           orden={orden}
           ocupado={ocupado}
-          onGenerar={(canal) => {
-            setPedido(ultimoConPdf(emitidos)?.id ?? "");
-            onGenerarIngreso(canal);
-          }}
+          // VAL-18: el comprobante queda en Documentos; no se abre solo.
+          onGenerar={(canal) => onGenerarIngreso(canal)}
         />
       )}
 
@@ -540,6 +538,13 @@ function TrabajoConAjuste({
  * descarga o se comparte por WhatsApp, y nada registra que el cliente lo
  * recibió o lo firmó.
  */
+/** VAL-17/18 (DEC-AJ-26 y 27): qué hace «Finalizar la definición». */
+export const TEXTO_FINALIZAR_INGRESO =
+  "Cierra la carga de trabajos (los que cargó Recepción ya están " +
+  "autorizados), confirma que el equipo quedó en el local, genera el " +
+  "comprobante de ingreso y deja la Orden en la cola del taller. El " +
+  "comprobante queda en Documentos. No es un comprobante de pago.";
+
 function FormularioComprobanteIngreso({
   accion,
   orden,
@@ -562,11 +567,9 @@ function FormularioComprobanteIngreso({
   // válido se avisa antes (no se inventa ni bloquea).
   const dni = avisoDni(orden.cliente);
   return (
-    <Seccion titulo="Generar el comprobante de ingreso y autorización" accion={accion}>
+    <Seccion titulo="Finalizar la definición" accion={accion}>
       <p style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: colores.suave }}>
-        Confirma que el equipo quedó en el local, registra que el cliente
-        autorizó estos trabajos y genera un único comprobante para
-        compartirle. No es un comprobante de pago.
+        {TEXTO_FINALIZAR_INGRESO}
       </p>
       <ul style={{ margin: "0 0 0.4rem", paddingLeft: "1.1rem", fontSize: "0.85rem" }}>
         {trabajos.map((detalle) => (
@@ -583,22 +586,26 @@ function FormularioComprobanteIngreso({
         </p>
       )}
       <p style={{ margin: "0 0 0.4rem", fontSize: "0.85rem" }}>
-        Total autorizado: <strong>{importe(resumen.total)}</strong>
+        Total: <strong>{importe(resumen.total)}</strong>
       </p>
-      <Campo etiqueta="El cliente autorizó">
-        <select
-          value={canal}
-          disabled={ocupado}
-          onChange={(evento) => setCanal(evento.target.value as CanalComunicacion)}
-          style={estiloInput}
-        >
-          {CANALES.map((opcion) => (
-            <option key={opcion} value={opcion}>
-              {etiqueta(CANAL, opcion)}
-            </option>
-          ))}
-        </select>
-      </Campo>
+      {/* VAL-15: los trabajos de Recepción ya están autorizados; el canal
+          solo se pide si queda alguno pendiente (Orden anterior). */}
+      {trabajos.some((detalle) => detalle.estado_autorizacion === "PENDIENTE") && (
+        <Campo etiqueta="El cliente autorizó">
+          <select
+            value={canal}
+            disabled={ocupado}
+            onChange={(evento) => setCanal(evento.target.value as CanalComunicacion)}
+            style={estiloInput}
+          >
+            {CANALES.map((opcion) => (
+              <option key={opcion} value={opcion}>
+                {etiqueta(CANAL, opcion)}
+              </option>
+            ))}
+          </select>
+        </Campo>
+      )}
       {accion.bloqueo && (
         <p role="alert" style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", color: colores.alerta }}>
           {accion.bloqueo}.
@@ -613,7 +620,7 @@ function FormularioComprobanteIngreso({
         </p>
       )}
       <Boton disabled={!habilitado} onClick={() => onGenerar(canal)}>
-        Generar comprobante de ingreso y autorización
+        Finalizar la definición
       </Boton>
     </Seccion>
   );

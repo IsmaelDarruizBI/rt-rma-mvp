@@ -169,7 +169,8 @@ export const NOMBRE_ACCION: Record<string, string> = {
   REGISTRAR_EQUIPO_NO_RECIBIDO: "Registrar que el equipo no se recibió",
   AGREGAR_OBSERVACION_RECEPCION: "Agregar una observación",
   EMITIR_COMPROBANTE_RECEPCION: "Emitir otra versión del comprobante",
-  GENERAR_COMPROBANTE_INGRESO: "Generar el comprobante de ingreso y autorización",
+  // VAL-17: en el ingreso inicial, finalizar es generar el comprobante.
+  GENERAR_COMPROBANTE_INGRESO: "Finalizar la definición",
   APLICAR_DESCUENTO: "Aplicar un descuento",
   OTORGAR_CORTESIA: "Otorgar una cortesía",
   CAMBIAR_PRIORIDAD: "Cambiar la prioridad",
