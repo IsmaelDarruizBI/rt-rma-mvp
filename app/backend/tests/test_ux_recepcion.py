@@ -135,7 +135,11 @@ def test_ux02_el_imei_real_se_asocia_despues_y_conserva_el_identificador(
     assert anteriores and not anteriores[-1]["equipo"].get("imei")
     assert corregida["recepcion"]["datos"]["observaciones_unificadas"] is True
     pdf = _pdf(cliente, orden["id"])
-    assert f"({identificador}) Tj" in pdf and "(356789012345678) Tj" in pdf
+    # VAL-01 (DEC-AJ-15): con IMEI, el comprobante muestra el IMEI y no el
+    # identificador interno (antes, UX-02, los dos). El interno no cambia.
+    assert corregida["equipo"]["id"] == identificador
+    assert "(356789012345678) Tj" in pdf
+    assert f"({identificador}) Tj" not in pdf
 
 
 # --- UX-03 -------------------------------------------------------------------
@@ -251,7 +255,8 @@ def test_ux06_comprobante_con_dni_identificador_y_firma(cliente):
     pdf = _pdf(cliente, orden["id"])
     assert "(30111222) Tj" in pdf
     assert "(356789012345678) Tj" in pdf
-    assert f"({orden['equipo']['id']}) Tj" in pdf
+    # VAL-01: el interno ya no se imprime como identificador del equipo.
+    assert f"({orden['equipo']['id']}) Tj" not in pdf
     assert "(Conformidad del cliente con la recepción del equipo) Tj" in pdf
     for etiqueta in ("Firma", "Aclaración"):
         assert f"({etiqueta}) Tj" in pdf

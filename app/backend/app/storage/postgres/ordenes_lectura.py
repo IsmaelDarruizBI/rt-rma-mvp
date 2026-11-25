@@ -144,7 +144,9 @@ _ORDENES = consulta(
            o.prioridad, o.referencia_rt, oo.codigo AS orden_origen,
            o.cliente_id, c.codigo AS cliente_codigo, o.cliente_nombre,
            o.cliente_documento_numero, o.cliente_telefono, o.cliente_email,
-           o.equipo_id, e.codigo AS equipo_codigo, o.equipo_marca,
+           o.equipo_id, e.codigo AS equipo_codigo,
+           e.identificador_provisional AS equipo_identificador_provisional,
+           o.equipo_marca,
            o.equipo_modelo, o.equipo_variante, o.equipo_capacidad_texto,
            o.equipo_color, o.equipo_imei, o.equipo_numero_serie,
            o.equipo_tipo_producto_id, me.codigo AS modelo_tecnico,
@@ -202,6 +204,16 @@ FILTRO_EQUIPO_ID = consulta(
     SELECT o.codigo, o.version FROM rma.orden o
       JOIN rma.equipo e ON e.id = o.equipo_id
      WHERE e.codigo = %(equipo)s
+    """,
+    modo=LECTURA,
+)
+# VAL-01: las Ordenes del equipo con ese identificador provisional.
+FILTRO_IDENTIFICADOR_PROVISIONAL = consulta(
+    "ordenes.filtro_identificador_provisional",
+    """
+    SELECT o.codigo, o.version FROM rma.orden o
+      JOIN rma.equipo e ON e.id = o.equipo_id
+     WHERE e.identificador_provisional = %(valor)s
     """,
     modo=LECTURA,
 )
@@ -920,6 +932,7 @@ def _armar(raiz: Any, hijas: dict[str, Any]) -> Instantanea:
             variante=raiz.equipo_variante,
             capacidad=raiz.equipo_capacidad_texto,
             color=raiz.equipo_color,
+            identificador_provisional=raiz.equipo_identificador_provisional,
         ),
         referencia_rt=raiz.referencia_rt,
         orden_origen_id=raiz.orden_origen,

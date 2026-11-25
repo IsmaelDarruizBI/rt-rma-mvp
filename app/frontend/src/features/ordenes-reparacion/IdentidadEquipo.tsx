@@ -159,9 +159,20 @@ export function IdentidadDeLaOrden({
 
   const correcciones = orden.correcciones_equipo ?? [];
 
+  // VAL-01: fuera de la vista habitual. El identificador interno y la
+  // corrección de la vinculación quedan plegados, como opción avanzada.
   return (
-    <section aria-label="Identidad del equipo" style={{ marginTop: "0.8rem" }}>
-      <h4 style={{ margin: "0 0 0.4rem" }}>Identidad del equipo: {orden.equipo.id}</h4>
+    <details
+      aria-label="Vinculación interna del equipo"
+      style={{ marginTop: "0.8rem", fontSize: "0.85rem" }}
+    >
+      <summary style={{ cursor: "pointer", color: colores.suave }}>
+        Vinculación interna del equipo (avanzado)
+      </summary>
+      <p style={{ margin: "0.4rem 0", color: colores.suave }}>
+        Identificador interno: {orden.equipo.id} (para las relaciones; no es
+        el que se muestra al cliente)
+      </p>
       {error && (
         <p role="alert" style={{ color: colores.error, fontSize: "0.85rem" }}>
           {error}
@@ -245,6 +256,6 @@ export function IdentidadDeLaOrden({
           </div>
         </details>
       )}
-    </section>
+    </details>
   );
 }

@@ -133,6 +133,7 @@ from .ordenes_lectura import (
     FILTRO_DNI,
     FILTRO_EQUIPO,
     FILTRO_EQUIPO_ID,
+    FILTRO_IDENTIFICADOR_PROVISIONAL,
     FILTRO_MOVIMIENTOS,
     FILTRO_RESERVAS,
     FILTRO_TODAS,
@@ -526,7 +527,8 @@ _INSERTAR_DOCUMENTO = consulta(
 )
 _EQUIPO = consulta(
     "ordenes.equipo",
-    "SELECT id, imei, numero_serie, modelo_equipo_id, capacidad_texto, color "
+    "SELECT id, imei, numero_serie, modelo_equipo_id, capacidad_texto, color, "
+    "identificador_provisional "
     "FROM rma.equipo WHERE codigo = %(codigo)s FOR UPDATE",
     modo=ESCRITURA,
 )
@@ -534,20 +536,25 @@ _INSERTAR_EQUIPO = consulta(
     "ordenes.insertar_equipo",
     """
     INSERT INTO rma.equipo
-        (codigo, imei, numero_serie, modelo_equipo_id, capacidad_texto, color)
+        (codigo, imei, numero_serie, modelo_equipo_id, capacidad_texto, color,
+         identificador_provisional)
     VALUES (%(codigo)s, %(imei)s, %(numero_serie)s, %(modelo)s,
-            %(capacidad)s, %(color)s)
+            %(capacidad)s, %(color)s, %(identificador_provisional)s)
     ON CONFLICT (codigo) DO NOTHING
     RETURNING id
     """,
     modo=ESCRITURA,
 )
+# VAL-01: el identificador provisional, una vez asignado, no cambia (el
+# trigger de la base lo protege): ``coalesce`` conserva el que ya tiene.
 _ACTUALIZAR_EQUIPO = consulta(
     "ordenes.actualizar_equipo",
     """
     UPDATE rma.equipo SET imei = %(imei)s, numero_serie = %(numero_serie)s,
         modelo_equipo_id = %(modelo)s, capacidad_texto = %(capacidad)s,
-        color = %(color)s
+        color = %(color)s,
+        identificador_provisional = coalesce(
+            identificador_provisional, %(identificador_provisional)s)
     WHERE id = %(id)s
     """,
     modo=ESCRITURA,
@@ -1020,6 +1027,16 @@ class PostgresOrdenReparacionRepository:
             FILTRO_EQUIPO_ID,
             {"equipo": equipo_id},
             lambda o: o.equipo.id == equipo_id,
+        )
+
+    def listar_por_identificador_provisional(
+        self, valor: str
+    ) -> list[OrdenReparacion]:
+        valor = valor.strip()
+        return self._leer(
+            FILTRO_IDENTIFICADOR_PROVISIONAL,
+            {"valor": valor},
+            lambda o: o.equipo.identificador_provisional == valor,
         )
 
     def listar_por_identificacion_equipo(
@@ -1702,6 +1719,7 @@ class _Guardado:
             "modelo": self._id("modelo_equipo", equipo.modelo_tecnico_id),
             "capacidad": equipo.capacidad,
             "color": equipo.color,
+            "identificador_provisional": equipo.identificador_provisional,
         }
         fila = self._ej.fila(_EQUIPO, {"codigo": equipo.id})
         if fila is None:
@@ -1718,6 +1736,10 @@ class _Guardado:
             fila.modelo_equipo_id,
             fila.capacidad_texto,
             fila.color,
+            # Sin provisional en esta Orden no se pide borrar el del equipo.
+            fila.identificador_provisional
+            if equipo.identificador_provisional is not None
+            else None,
         )
         if actuales != tuple(datos.values()):
             self._ej.ejecutar(_ACTUALIZAR_EQUIPO, {"id": fila.id, **datos})

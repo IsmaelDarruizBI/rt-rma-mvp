@@ -16,6 +16,7 @@ import {
   comprobanteGenerado,
   datosAgregadosDelIngreso,
   esCoincidenciaDeImei,
+  esIdentificadorProvisional,
   explicacionDelAlta,
   faltantesDelIngreso,
   identificacionDelEquipo,
@@ -144,11 +145,69 @@ test("DEC-AJ-06: sin IMEI se identifica con el EQP, que no es un IMEI", () => {
   assert.match(provisorio.imei, /EQP-0123456789ab/);
   assert.match(provisorio.imei, /no es un IMEI/);
   assert.equal(identificacionDelEquipo(sinImei, false).provisorio, false);
+  // VAL-01: con IMEI, el principal es el IMEI (antes devolvía solo imei y
+  // provisorio).
   assert.deepEqual(
     identificacionDelEquipo({ id: "EQP-1", imei: "356789012345678" }, true),
-    { imei: "356789012345678", provisorio: false },
+    {
+      imei: "356789012345678",
+      provisorio: false,
+      principal: "356789012345678",
+      etiqueta: "IMEI",
+    },
   );
 });
+
+test("VAL-01: el provisional es el identificador principal sin IMEI", () => {
+  const equipo = {
+    id: "EQP-1",
+    imei: null,
+    identificador_provisional: "006835608110859",
+  };
+  const identificacion = identificacionDelEquipo(equipo, true);
+  assert.equal(identificacion.principal, "006835608110859");
+  assert.equal(identificacion.etiqueta, "Identificador provisional");
+  assert.equal(identificacion.provisorio, true);
+  assert.match(identificacion.imei, /no es un IMEI/);
+  // Con el IMEI real, manda el IMEI.
+  assert.equal(
+    identificacionDelEquipo({ ...equipo, imei: "490154203237518" }, true).principal,
+    "490154203237518",
+  );
+});
+
+test("VAL-01: un provisional nunca pasa por IMEI real", () => {
+  assert.equal(esIdentificadorProvisional("006835608110859"), true);
+  // Un IMEI válido (cumple Luhn) no es provisional, aunque empiece con 00.
+  assert.equal(esIdentificadorProvisional("490154203237518"), false);
+  assert.equal(esIdentificadorProvisional("001234567890123"), luhnInvalido("001234567890123"));
+  assert.equal(imeiRealCompleto("006835608110859"), false);
+});
+
+test("VAL-01: el alta exige el IMEI o el identificador provisional", () => {
+  const base = { observaciones: "No carga", verificacion: "SI" as const };
+  assert.deepEqual(faltantesDelIngreso({ ...base, imei: "", identificadorProvisional: null }), [
+    "cargar el IMEI o generar un identificador provisional",
+  ]);
+  assert.deepEqual(faltantesDelIngreso({ ...base, imei: "490154203237518" }), []);
+  assert.deepEqual(
+    faltantesDelIngreso({ ...base, imei: "", identificadorProvisional: "006835608110859" }),
+    [],
+  );
+});
+
+function luhnInvalido(numero: string): boolean {
+  let suma = 0;
+  [...numero].reverse().forEach((c, i) => {
+    let d = Number(c);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    suma += d;
+  });
+  return suma % 10 !== 0;
+}
 
 test("DEC-AJ-06: el IMEI real y el aviso de otro equipo", () => {
   assert.equal(imeiRealCompleto(" "), false);

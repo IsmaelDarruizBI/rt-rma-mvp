@@ -106,8 +106,18 @@ export function datosAgregadosDelIngreso(entrada: {
 export function faltantesDelIngreso(entrada: {
   observaciones: string;
   verificacion: RespuestaVerificacion;
+  /** VAL-01: con el formulario del alta, el IMEI o el provisional. */
+  imei?: string;
+  identificadorProvisional?: string | null;
 }): string[] {
   const faltan: string[] = [];
+  if (
+    entrada.imei !== undefined &&
+    !entrada.imei.trim() &&
+    !entrada.identificadorProvisional
+  ) {
+    faltan.push("cargar el IMEI o generar un identificador provisional");
+  }
   if (!entrada.observaciones.trim()) {
     faltan.push("describir el equipo (observaciones)");
   }
@@ -163,15 +173,35 @@ export function comprobanteGenerado(
 // --- DEC-AJ-06: IMEI no disponible e IMEI real ----------------------------
 
 /**
- * Cómo se identifica el equipo: con su IMEI o, sin IMEI, con el
- * identificador interno, que no es un IMEI (provisorio si se marcó «IMEI no
- * disponible»).
+ * Cómo se identifica el equipo (VAL-01, DEC-AJ-15): con su IMEI real o, sin
+ * él, con el identificador provisional generado, que se muestra como tal
+ * (nunca es un IMEI). Las Órdenes anteriores, sin provisional, siguen
+ * identificándose con el interno (`EQP-…`).
+ *
+ * `principal`: el identificador que se muestra; `etiqueta`: cómo se llama.
  */
 export function identificacionDelEquipo(
-  equipo: Pick<Equipo, "id" | "imei">,
+  equipo: Pick<Equipo, "id" | "imei" | "identificador_provisional">,
+  imeiNoDisponible: boolean | null | undefined,
+): { imei: string; provisorio: boolean; principal: string; etiqueta: string } {
+  if (equipo.imei) {
+    return { imei: equipo.imei, provisorio: false, principal: equipo.imei, etiqueta: "IMEI" };
+  }
+  if (equipo.identificador_provisional) {
+    return {
+      imei: "No disponible: se identifica con el provisional (no es un IMEI)",
+      provisorio: true,
+      principal: equipo.identificador_provisional,
+      etiqueta: "Identificador provisional",
+    };
+  }
+  return { ...identificacionAnterior(equipo, imeiNoDisponible), principal: equipo.id, etiqueta: "Identificador" };
+}
+
+function identificacionAnterior(
+  equipo: Pick<Equipo, "id">,
   imeiNoDisponible: boolean | null | undefined,
 ): { imei: string; provisorio: boolean } {
-  if (equipo.imei) return { imei: equipo.imei, provisorio: false };
   if (imeiNoDisponible) {
     return {
       imei: `No disponible · se identifica con ${equipo.id} (provisorio, no es un IMEI)`,
@@ -182,11 +212,30 @@ export function identificacionDelEquipo(
 }
 
 /**
- * El IMEI real no puede quedar vacío. No se valida el formato: el backend
- * tampoco lo hace (DEC-MI-11), y no se inventa una regla.
+ * El IMEI real no puede quedar vacío. No se valida el formato (DEC-MI-11),
+ * salvo que nunca sea un identificador provisional de RMA (VAL-01).
  */
 export function imeiRealCompleto(imei: string): boolean {
-  return imei.trim() !== "";
+  return imei.trim() !== "" && !esIdentificadorProvisional(imei);
+}
+
+/**
+ * VAL-01: la forma del identificador provisional (15 dígitos, prefijo 00 y
+ * control de Luhn inválido). La regla la aplica también el backend.
+ */
+export function esIdentificadorProvisional(valor: string): boolean {
+  const limpio = valor.trim();
+  if (!/^00[0-9]{13}$/.test(limpio)) return false;
+  let suma = 0;
+  for (let i = 0; i < limpio.length; i += 1) {
+    let digito = Number(limpio[limpio.length - 1 - i]);
+    if (i % 2 === 1) {
+      digito *= 2;
+      if (digito > 9) digito -= 9;
+    }
+    suma += digito;
+  }
+  return suma % 10 !== 0;
 }
 
 /** Un IMEI que ya tiene otro Equipo: el backend pide confirmarlo. */

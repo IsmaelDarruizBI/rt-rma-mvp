@@ -4,6 +4,8 @@
          candidatos por IMEI y, si no hay, por numero de serie
     GET  /api/equipment/{equipo_id}/orders   historial de esa identidad
     POST /api/orders/{id}/equipment-link     corregir la vinculacion
+    POST /api/equipment/provisional-identifier
+         VAL-01: un identificador provisional libre (nunca un IMEI)
 
 Nunca se vincula por similitud de nombre, modelo o cliente.
 """
@@ -14,6 +16,7 @@ from pydantic import BaseModel, Field
 from app.application.identidad import (
     corregir_vinculo_equipo,
     identificar,
+    nuevo_identificador_provisional,
     ordenes_del_equipo,
 )
 from app.domain.identidad import CandidatoEquipo
@@ -38,11 +41,34 @@ class HistorialEquipoOut(BaseModel):
     ordenes: list[dict]
 
 
+class IdentificadorProvisionalOut(BaseModel):
+    """VAL-01 (DEC-AJ-15): 15 digitos, prefijo 00, control de Luhn
+    invalido: se reconoce como provisional y nunca pasa por un IMEI."""
+
+    identificador: str
+    provisional: bool = True
+
+
 class VinculoEquipoIn(BaseModel):
     usuario_id: str = Field(min_length=1)
     # ``None``: «Ninguno», una identidad nueva.
     equipo_id: str | None = None
     motivo: str = Field(min_length=1)
+
+
+@router.post(
+    "/equipment/provisional-identifier",
+    dependencies=[exigir_rol(permisos.ORDEN_CREAR)],
+)
+def post_identificador_provisional(
+    contexto: ContextoDep,
+) -> IdentificadorProvisionalOut:
+    """VAL-01: «Generar identificador provisional» del alta. Devuelve uno
+    que ninguna Orden usa; no lo reserva: el alta lo vuelve a verificar y,
+    si otro lo tomo mientras tanto, responde 409 IDENTIFICADOR_EN_USO."""
+    return IdentificadorProvisionalOut(
+        identificador=nuevo_identificador_provisional(contexto)
+    )
 
 
 @router.get("/equipment/identify", dependencies=_consulta)

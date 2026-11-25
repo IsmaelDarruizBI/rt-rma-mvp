@@ -112,8 +112,15 @@ def continuar_como_pago(
         falla = (
             falla_reportada or ""
         ).strip() or origen.equipo.falla_reportada
+        # VAL-01: el identificador provisional es unico y queda con la
+        # identidad de la Orden origen; la continuacion se reconoce por su
+        # IMEI o por la Orden origen.
         equipo = origen.equipo.model_copy(
-            update={"id": nuevo_id("EQP"), "falla_reportada": falla}
+            update={
+                "id": nuevo_id("EQP"),
+                "falla_reportada": falla,
+                "identificador_provisional": None,
+            }
         )
         cliente: Cliente = origen.cliente
         orden = crear_orden(

@@ -751,6 +751,14 @@ export interface Equipo {
   capacidad?: string | null;
   /** Opcional: del equipo físico. */
   color?: string | null;
+  /**
+   * VAL-01 (DEC-AJ-15): generado por RMA cuando el equipo ingresa sin IMEI.
+   * Tiene forma de IMEI pero nunca lo es (prefijo 00, control inválido).
+   */
+  identificador_provisional?: string | null;
+  /** El que se muestra: el IMEI real si lo hay; si no, el provisional. */
+  identificador_principal?: string | null;
+  identificado_por_provisional?: boolean;
 }
 
 // --- Catálogo técnico de modelos (propio de RMA) --------------------------
@@ -1387,6 +1395,8 @@ export interface OrdenResumen {
   equipo_marca: string;
   equipo_modelo: string;
   imei: string | null;
+  /** VAL-01: para buscar el equipo por su identificador provisional. */
+  identificador_provisional?: string | null;
   numero_serie: string | null;
   referencia_rt: string | null;
   total: string;

@@ -68,3 +68,16 @@ export function corregirVinculoEquipo(
     motivo,
   });
 }
+
+/**
+ * VAL-01 (DEC-AJ-15): un identificador provisional libre para el alta de un
+ * equipo sin IMEI. No lo reserva: si otro lo tomó al crear, el alta responde
+ * 409 IDENTIFICADOR_EN_USO y se genera otro.
+ */
+export async function generarIdentificadorProvisional(): Promise<string> {
+  const respuesta = await post<{ identificador: string }>(
+    "/api/equipment/provisional-identifier",
+    {},
+  );
+  return respuesta.identificador;
+}

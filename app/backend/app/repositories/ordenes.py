@@ -97,6 +97,13 @@ class OrdenReparacionRepository(Protocol):
         """Las Ordenes vinculadas a esa identidad de Equipo (DEC-MI-11)."""
         ...
 
+    def listar_por_identificador_provisional(
+        self, valor: str
+    ) -> list[OrdenReparacion]:
+        """VAL-01: las Ordenes cuyo Equipo tiene ese identificador
+        provisional (exacto). Sirve para no repetirlo: es unico."""
+        ...
+
     def listar_por_identificacion_equipo(
         self, *, imei: str | None, numero_serie: str | None
     ) -> list[OrdenReparacion]:

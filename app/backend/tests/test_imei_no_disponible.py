@@ -125,11 +125,19 @@ def test_el_imei_real_se_registra_con_la_custodia_confirmada(cliente):
     # El comprobante emitido no cambia.
     (despues,) = _emitidos(cliente, orden_id, "COMPROBANTE_INGRESO")
     assert despues["contenido"] == ingreso["contenido"]
-    # Ya tiene IMEI: la accion no se ofrece y no se registra otro.
-    assert "REGISTRAR_IMEI_REAL" not in _custodia(orden)
-    assert "ya tiene IMEI" in f.conflicto(
-        _registrar_imei(cliente, orden_id, imei=OTRO_IMEI)
+    # VAL-01 (DEC-AJ-15): con IMEI la accion sigue para corregirlo, con
+    # motivo y version; repetir el mismo no es una correccion. Antes: ya con
+    # IMEI no se ofrecia.
+    assert "REGISTRAR_IMEI_REAL" in _custodia(orden)
+    assert "ya tiene ese IMEI" in f.conflicto(
+        _registrar_imei(cliente, orden_id, imei=IMEI_REAL)
     )
+    orden = f.ok(_registrar_imei(cliente, orden_id, imei=OTRO_IMEI))
+    assert orden["equipo"]["imei"] == OTRO_IMEI
+    assert orden["recepcion"]["versiones_anteriores"][-1]["cambios"] == [
+        {"campo": "equipo.imei", "anterior": IMEI_REAL, "nuevo": OTRO_IMEI}
+    ]
+    assert "corregido" in orden["historial"][-1]["observacion"]
 
 
 def test_registrar_el_imei_real_exige_el_permiso_de_correccion(cliente):

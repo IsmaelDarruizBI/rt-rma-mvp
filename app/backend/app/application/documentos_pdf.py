@@ -195,11 +195,21 @@ def _cliente_y_equipo(hoja: _Hoja, contenido, zona: tzinfo) -> None:
     ]
     if cliente and cliente.email:
         izquierda.append(("Email", cliente.email))
-    # UX-02: el identificador interno del equipo, con o sin IMEI. DEC-AJ-06:
-    # sin IMEI se aclara que es provisorio y que no es un IMEI.
-    derecha = [("Equipo", equipo.nombre), ("Identificador", equipo.id)]
-    if not equipo.imei and getattr(contenido, "imei_no_disponible", False):
-        derecha.append(("IMEI", "no disponible (identificador provisorio)"))
+    # VAL-01 (DEC-AJ-15): el identificador principal es el IMEI real o, sin
+    # el, el provisional generado (que se aclara que no es un IMEI). El
+    # interno (``EQP-...``) solo en documentos anteriores, sin ninguno de
+    # los dos (UX-02, DEC-AJ-06).
+    derecha = [("Equipo", equipo.nombre)]
+    provisional = getattr(equipo, "identificador_provisional", None)
+    if not equipo.imei and provisional:
+        derecha.append(("Identificador provisorio", provisional))
+        derecha.append(("IMEI", "no disponible (el provisorio no es un IMEI)"))
+    elif not equipo.imei:
+        derecha.append(("Identificador", equipo.id))
+        if getattr(contenido, "imei_no_disponible", False):
+            derecha.append(
+                ("IMEI", "no disponible (identificador provisorio)")
+            )
     if equipo.capacidad:
         derecha.append(("Capacidad", equipo.capacidad))
     if equipo.color:

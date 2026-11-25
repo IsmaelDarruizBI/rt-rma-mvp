@@ -63,6 +63,10 @@ def corregir_vinculo(
             fecha=fecha,
         )
     )
-    nueva.equipo = nueva.equipo.model_copy(update={"id": nuevo_equipo_id})
+    # VAL-01: el identificador provisional es de la identidad anterior (es
+    # unico); la nueva identidad tiene el suyo o ninguno.
+    nueva.equipo = nueva.equipo.model_copy(
+        update={"id": nuevo_equipo_id, "identificador_provisional": None}
+    )
     nueva.updated_at = fecha
     return nueva

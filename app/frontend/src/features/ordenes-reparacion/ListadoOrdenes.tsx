@@ -36,6 +36,7 @@ import {
   TIPO_REPARACION_OTROS,
 } from "../../api/ordenes";
 import { buscarClientePorDni } from "../../api/clientes";
+import { generarIdentificadorProvisional } from "../../api/identidad";
 import { ApiError } from "../../api/client";
 import { EQUIPO_VACIO, type EquipoElegido, datosDelEquipo } from "./modelosEquipo";
 import { normalizarDni } from "./clientes";
@@ -590,8 +591,13 @@ interface Ingreso {
   /** DEC-AJ-07: obligatoria; "" sin responder. */
   verificacion: RespuestaVerificacion;
   observacionesVerificacion: string;
-  /** DEC-AJ-06: el IMEI queda vacío; se identifica con su `EQP-…`. */
+  /** DEC-AJ-06: el IMEI queda vacío (lo marca el provisional). */
   imeiNoDisponible: boolean;
+  /**
+   * VAL-01 (DEC-AJ-15): el identificador provisional generado, si el equipo
+   * no trae IMEI. Nunca es un IMEI; el real se registra después.
+   */
+  identificadorProvisional: string | null;
   /** DEC-AJ-08: canal de la autorización (presencial por defecto). */
   canal: CanalComunicacion;
   /** DEC-AJ-12: precio manual del trabajo inicial sin precio de catálogo. */
@@ -610,6 +616,7 @@ function ingresoInicial(): Ingreso {
     verificacion: "",
     observacionesVerificacion: "",
     imeiNoDisponible: false,
+    identificadorProvisional: null,
     canal: CANAL_PREDETERMINADO,
     precioManual: SIN_MANUAL,
   };
@@ -660,10 +667,13 @@ function datosDeIngreso(ingreso: Ingreso) {
   );
   return {
     identificadores: {
-      // DEC-AJ-06: «IMEI no disponible» lo deja vacío (nunca uno ficticio).
+      // VAL-01: sin IMEI, el provisional va en su campo; el IMEI queda vacío.
       imei: ingreso.imeiNoDisponible ? null : textoONulo(ingreso.imei),
       numero_serie: textoONulo(ingreso.numeroSerie),
       id: ingreso.equipoId,
+      identificador_provisional: ingreso.imeiNoDisponible
+        ? ingreso.identificadorProvisional
+        : null,
     },
     falla: falla_reportada,
     recepcion: { ...recepcion, ...datosAgregadosDelIngreso(ingreso) },
@@ -745,6 +755,29 @@ function CamposIngreso({
   const ofrecidos = tiposParaTrabajoInicial(tipos, TIPO_REPARACION_OTROS);
   const ingresoActual = useRef(ingreso);
   ingresoActual.current = ingreso;
+  // VAL-01: generar el identificador provisional (lo da el backend, único).
+  const [generando, setGenerando] = useState(false);
+  const [errorGenerar, setErrorGenerar] = useState<string | null>(null);
+  const generarProvisional = () => {
+    setGenerando(true);
+    setErrorGenerar(null);
+    generarIdentificadorProvisional()
+      .then((identificador) =>
+        onCambiar({
+          ...ingresoActual.current,
+          imei: "",
+          // Sin IMEI no hay con qué reusar una identidad elegida por IMEI
+          // (DEC-MI-11): vuelve a «Ninguno».
+          equipoId: null,
+          imeiNoDisponible: true,
+          identificadorProvisional: identificador,
+        }),
+      )
+      .catch((fallo: unknown) =>
+        setErrorGenerar(fallo instanceof Error ? fallo.message : String(fallo)),
+      )
+      .finally(() => setGenerando(false));
+  };
   const cambiar =
     (clave: keyof Ingreso) =>
     (evento: { target: { value: string } }) =>
@@ -758,33 +791,52 @@ function CamposIngreso({
           gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
         }}
       >
-        <Campo etiqueta="IMEI (si tiene)">
+        <Campo
+          etiqueta={
+            ingreso.imeiNoDisponible
+              ? "Identificador provisional (no es un IMEI)"
+              : "IMEI (obligatorio, o un identificador provisional)"
+          }
+        >
           <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
             <input
-              value={ingreso.imeiNoDisponible ? "" : ingreso.imei}
+              value={
+                ingreso.imeiNoDisponible
+                  ? (ingreso.identificadorProvisional ?? "")
+                  : ingreso.imei
+              }
               onChange={cambiar("imei")}
-              disabled={ingreso.imeiNoDisponible}
-              placeholder={ingreso.imeiNoDisponible ? "IMEI no disponible" : undefined}
+              readOnly={ingreso.imeiNoDisponible}
+              aria-readonly={ingreso.imeiNoDisponible}
               style={{ ...estiloInput, flex: "1 1 9rem" }}
               inputMode="numeric"
             />
-            {/* DEC-AJ-06: nunca un IMEI ficticio; el equipo se identifica
-                con su identificador interno, provisorio. */}
-            <Boton
-              variante="secundario"
-              onClick={() =>
-                onCambiar({
-                  ...ingreso,
-                  imei: "",
-                  // Sin IMEI no hay con qué reusar una identidad elegida por
-                  // IMEI (DEC-MI-11): vuelve a «Ninguno».
-                  equipoId: null,
-                  imeiNoDisponible: !ingreso.imeiNoDisponible,
-                })
-              }
-            >
-              {ingreso.imeiNoDisponible ? "Cargar el IMEI" : "IMEI no disponible"}
-            </Boton>
+            {/* VAL-01: sin IMEI, un identificador provisional generado por
+                el sistema (forma de IMEI, nunca un IMEI). */}
+            {ingreso.imeiNoDisponible ? (
+              <Boton
+                variante="secundario"
+                onClick={() =>
+                  onCambiar({
+                    ...ingreso,
+                    imei: "",
+                    equipoId: null,
+                    imeiNoDisponible: false,
+                    identificadorProvisional: null,
+                  })
+                }
+              >
+                Cargar el IMEI
+              </Boton>
+            ) : (
+              <Boton
+                variante="secundario"
+                disabled={generando}
+                onClick={generarProvisional}
+              >
+                {generando ? "Generando…" : "Generar identificador provisional"}
+              </Boton>
+            )}
           </div>
         </Campo>
         {/* UAT-011: el alta de Cliente Externo no pide el número de serie
@@ -799,15 +851,20 @@ function CamposIngreso({
           </Campo>
         )}
       </div>
+      {errorGenerar && (
+        <p role="alert" style={{ margin: "-0.3rem 0 0.6rem", fontSize: "0.8rem", color: colores.error }}>
+          No se pudo generar el identificador provisional: {errorGenerar}
+        </p>
+      )}
       {ingreso.imeiNoDisponible && (
         <p
           role="status"
           style={{ margin: "-0.3rem 0 0.6rem", fontSize: "0.8rem", color: colores.alerta }}
         >
-          IMEI no disponible: el equipo se identifica con su identificador
-          interno (EQP-…), que se asigna al crear la Orden. Es provisorio y no
-          es un IMEI. El IMEI real se registra después desde la Orden, hasta
-          la entrega.
+          Identificador provisional: sirve para reconocer el equipo y sale
+          en la Orden y en el comprobante como provisorio. No es un IMEI y no
+          se informa como IMEI. El IMEI real se registra después desde la
+          Orden («Registrar o corregir el IMEI real»), hasta la entrega.
         </p>
       )}
       <SelectorIdentidad

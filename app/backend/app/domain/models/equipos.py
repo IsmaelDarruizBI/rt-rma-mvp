@@ -31,6 +31,15 @@ class Equipo(BaseModel):
     distinguen por su ``id`` y su IMEI.
 
     ``falla_reportada`` es la falla declarada por quien deja el equipo.
+
+    VAL-01 (DEC-AJ-15): ``identificador_provisional`` es el que RMA genera
+    cuando el equipo ingresa sin IMEI (15 digitos, prefijo ``00``, control
+    de Luhn invalido: nunca es un IMEI). Va SEPARADO de ``imei``: nada que
+    compare o informe IMEI lo usa. No cambia una vez asignado; si despues
+    llega el IMEI real, se registra en ``imei`` y el provisional queda como
+    antecedente. ``identificador_principal`` es el que se muestra: el IMEI
+    real si lo hay; si no, el provisional. El ``id`` (``EQP-...``) sigue
+    siendo la identidad interna de las relaciones, no el que se muestra.
     """
 
     id: str
@@ -48,6 +57,18 @@ class Equipo(BaseModel):
     # ``None``: no especificado (por ejemplo, el producto «cualquier color»
     # del catalogo) o carga manual.
     color: str | None = None
+    # VAL-01: generado por RMA, nunca un IMEI (ver la docstring).
+    identificador_provisional: str | None = None
+
+    @property
+    def identificador_principal(self) -> str | None:
+        """El IMEI real si lo hay; si no, el identificador provisional."""
+        return self.imei or self.identificador_provisional
+
+    @property
+    def identificado_por_provisional(self) -> bool:
+        """Se lo reconoce por el provisional: todavia no tiene IMEI real."""
+        return not self.imei and bool(self.identificador_provisional)
 
     @property
     def nombre(self) -> str:

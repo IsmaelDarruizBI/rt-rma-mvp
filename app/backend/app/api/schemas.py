@@ -311,6 +311,8 @@ class EquipoIn(BaseModel):
     id: str | None = None
     modelo_tecnico_id: str | None = None
     tipo_producto_id: str | None = None
+    # VAL-01: el que genero «Generar identificador provisional» (sin IMEI).
+    identificador_provisional: str | None = None
 
     @model_validator(mode="after")
     def _producto_o_marca_y_modelo(self) -> "EquipoIn":
@@ -336,6 +338,9 @@ class EquipoIn(BaseModel):
             color=_texto_o_none(self.color),
             modelo_tecnico_id=_texto_o_none(self.modelo_tecnico_id),
             tipo_producto_id=_texto_o_none(self.tipo_producto_id),
+            identificador_provisional=_texto_o_none(
+                self.identificador_provisional
+            ),
         )
 
 
@@ -1311,6 +1316,11 @@ class EquipoOut(BaseModel):
     variante: str | None = None
     capacidad: str | None = None
     color: str | None = None
+    # VAL-01: generado por RMA, nunca un IMEI.
+    identificador_provisional: str | None = None
+    # Lo que se muestra: el IMEI real si lo hay; si no, el provisional.
+    identificador_principal: str | None = None
+    identificado_por_provisional: bool = False
 
 
 class InsumoPrevistoOut(BaseModel):
@@ -2184,6 +2194,8 @@ class OrdenResumenOut(BaseModel):
     equipo_marca: str = ""
     equipo_modelo: str = ""
     imei: str | None = None
+    # VAL-01: para buscar el equipo por su identificador provisional.
+    identificador_provisional: str | None = None
     numero_serie: str | None = None
     referencia_rt: str | None = None
     total: Decimal
@@ -2222,6 +2234,7 @@ class OrdenResumenOut(BaseModel):
             equipo_marca=orden.equipo.marca,
             equipo_modelo=orden.equipo.modelo,
             imei=orden.equipo.imei,
+            identificador_provisional=orden.equipo.identificador_provisional,
             numero_serie=orden.equipo.numero_serie,
             referencia_rt=orden.referencia_rt,
             total=orden.total,
@@ -2612,7 +2625,13 @@ class OrdenOut(BaseModel):
                 if orden.cliente is not None
                 else None
             ),
-            equipo=EquipoOut(**orden.equipo.model_dump()),
+            equipo=EquipoOut(
+                **orden.equipo.model_dump(),
+                identificador_principal=orden.equipo.identificador_principal,
+                identificado_por_provisional=(
+                    orden.equipo.identificado_por_provisional
+                ),
+            ),
             referencia_rt=orden.referencia_rt,
             orden_origen_id=orden.orden_origen_id,
             detalles_origen_ids=list(orden.detalles_origen_ids),

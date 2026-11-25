@@ -83,6 +83,8 @@ export interface DatosEquipo {
   numero_serie?: string | null;
   /** DEC-MI-11: el Equipo existente elegido; sin él, identidad nueva. */
   id?: string | null;
+  /** VAL-01: el generado con «Generar identificador provisional». */
+  identificador_provisional?: string | null;
 }
 
 export interface DatosNuevaOrden {

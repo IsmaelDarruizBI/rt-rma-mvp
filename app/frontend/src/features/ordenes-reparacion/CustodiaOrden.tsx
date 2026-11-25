@@ -223,19 +223,22 @@ export function CustodiaOrden(props: Props) {
       <Fila etiqueta="Equipo" valor={nombreEquipo(equipo)} />
       {equipo.capacidad && <Fila etiqueta="Capacidad" valor={equipo.capacidad} />}
       {equipo.color && <Fila etiqueta="Color" valor={equipo.color} />}
-      {/* UX-02: el identificador interno, también sin IMEI. */}
-      <Fila
-        etiqueta={
-          identificacion.provisorio
-            ? "Identificador del equipo (provisorio)"
-            : "Identificador del equipo"
-        }
-        valor={equipo.id}
+      {/* VAL-01 (DEC-AJ-15): el identificador principal es el IMEI real o,
+          sin él, el provisional (que se aclara que no es un IMEI). El
+          interno (EQP-…) no se muestra como identificador. */}
+      <Fila etiqueta={identificacion.etiqueta} valor={identificacion.principal} />
+      {!equipo.imei && <Fila etiqueta="IMEI" valor={identificacion.imei} />}
+      {equipo.imei && equipo.identificador_provisional && (
+        <Fila
+          etiqueta="Identificador provisional anterior"
+          valor={`${equipo.identificador_provisional} (reemplazado por el IMEI real)`}
+        />
+      )}
+      {/* VAL-05: el IMEI real se registra (o corrige) desde Cliente y equipo. */}
+      <BotonDeAccion
+        accion={registrarImei}
+        etiqueta={equipo.imei ? "Corregir el IMEI real" : "Registrar el IMEI real"}
       />
-      {/* DEC-AJ-06: sin IMEI se aclara que el identificador no es un IMEI. */}
-      <Fila etiqueta="IMEI" valor={identificacion.imei} />
-      {/* VAL-05: el IMEI real se registra desde Cliente y equipo. */}
-      <BotonDeAccion accion={registrarImei} etiqueta="Registrar el IMEI real" />
       <Fila etiqueta="N.º de serie" valor={equipo.numero_serie ?? "—"} />
       {/* DEC-UX-03: con el texto único se muestra una vez; en lo
           registrado antes, falla, estado físico y observaciones por separado. */}

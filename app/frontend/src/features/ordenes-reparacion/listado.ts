@@ -100,6 +100,8 @@ function camposDeBusqueda(orden: OrdenResumen): string[] {
     orden.equipo_modelo,
     orden.equipo,
     orden.imei ?? "",
+    // VAL-01: el identificador provisional también reconoce al equipo.
+    orden.identificador_provisional ?? "",
     orden.numero_serie ?? "",
     orden.referencia_rt ?? "",
   ];

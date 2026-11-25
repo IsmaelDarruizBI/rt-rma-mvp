@@ -161,7 +161,8 @@ export function CabeceraOrden({
         {descripcionEquipo(orden.equipo)} —{" "}
         {orden.equipo.falla_reportada}
       </p>
-      {/* UX-02: el identificador interno del equipo, con o sin IMEI. */}
+      {/* VAL-01: el identificador principal (IMEI real o provisional); el
+          interno solo en Órdenes anteriores sin ninguno de los dos. */}
       <p
         style={{
           margin: "0.15rem 0 0",
@@ -170,12 +171,24 @@ export function CabeceraOrden({
           overflowWrap: "anywhere",
         }}
       >
-        Identificador del equipo: <strong>{orden.equipo.id}</strong>
-        {orden.equipo.imei
-          ? ` · IMEI ${orden.equipo.imei}`
-          : orden.recepcion?.datos.imei_no_disponible
-            ? " (provisorio) · IMEI no disponible: el identificador no es un IMEI"
-            : " · sin IMEI"}
+        {orden.equipo.imei ? (
+          <>
+            IMEI: <strong>{orden.equipo.imei}</strong>
+          </>
+        ) : orden.equipo.identificador_provisional ? (
+          <>
+            Identificador provisional:{" "}
+            <strong>{orden.equipo.identificador_provisional}</strong> (no es un
+            IMEI)
+          </>
+        ) : (
+          <>
+            Identificador del equipo: <strong>{orden.equipo.id}</strong>
+            {orden.recepcion?.datos.imei_no_disponible
+              ? " (provisorio) · IMEI no disponible: el identificador no es un IMEI"
+              : " · sin IMEI"}
+          </>
+        )}
         {orden.equipo.numero_serie ? ` · N.º de serie ${orden.equipo.numero_serie}` : ""}
       </p>
       <ResultadoTecnico orden={orden} />

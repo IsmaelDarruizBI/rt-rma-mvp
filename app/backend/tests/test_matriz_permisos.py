@@ -90,6 +90,8 @@ MATRIZ = {
     ): API("ORDENES_CONSULTAR"),
     ("POST", "/api/orders"): SERVICIO("ORDEN_CREAR"),
     ("POST", "/api/orders/rt-interno"): SERVICIO("ORDEN_CREAR"),
+    # VAL-01: generar un identificador provisional para el alta.
+    ("POST", "/api/equipment/provisional-identifier"): API("ORDEN_CREAR"),
     ("POST", "/api/orders/{orden_id}/details"): SERVICIO(
         "DETALLE_DEFINIR_RECEPCION", "DETALLE_DEFINIR_TECNICO"
     ),

@@ -29,6 +29,8 @@ Las acciones de recepcion son transversales: dejan traza en el historial
 from dataclasses import dataclass
 from datetime import datetime
 
+from app.domain.identidad import normalizar
+from app.domain.identificador_provisional import es_identificador_provisional
 from app.domain.models import (
     CambioDatoIngreso,
     ConfirmacionRecepcion,
@@ -341,7 +343,16 @@ def registrar_datos_recepcion(
     )
     equipo_nuevo = orden.equipo
     if equipo is not None:
-        equipo_nuevo = equipo.model_copy(update={"id": orden.equipo.id})
+        # VAL-01: el identificador provisional no se corrige: queda el que
+        # se asigno al ingresar.
+        equipo_nuevo = equipo.model_copy(
+            update={
+                "id": orden.equipo.id,
+                "identificador_provisional": (
+                    orden.equipo.identificador_provisional
+                ),
+            }
+        )
         for campo in ("marca", "modelo", "falla_reportada"):
             if not (getattr(equipo_nuevo, campo) or "").strip():
                 raise PrecondicionInvalidaError(
@@ -506,15 +517,44 @@ def cambios_del_ingreso(
     return cambios
 
 
+def exigir_imei_real_valido(imei: str | None) -> None:
+    """VAL-01: un identificador provisional de RMA nunca se carga como IMEI
+    real (ni por error, copiandolo del comprobante)."""
+    if es_identificador_provisional(imei):
+        raise PrecondicionInvalidaError(
+            "Ese numero es un identificador provisional de RMA, no un IMEI: "
+            "cargá el IMEI real del equipo."
+        )
+
+
 def exigir_imei_coherente(
     equipo: Equipo, datos: DatosRecepcion | None
 ) -> None:
     """DEC-AJ-06: «IMEI no disponible» deja el IMEI vacio; nunca convive
-    con un IMEI cargado en el mismo ingreso (ni se inventa uno)."""
+    con un IMEI cargado en el mismo ingreso.
+
+    VAL-01 (DEC-AJ-15): el identificador provisional es el generado por RMA
+    (``domain.identificador_provisional``), va solo sin IMEI y con la marca
+    «IMEI no disponible»; un IMEI real nunca tiene su forma.
+    """
     if datos is not None and datos.imei_no_disponible and _texto(equipo.imei):
         raise PrecondicionInvalidaError(
             "Marcaste «IMEI no disponible»: el IMEI tiene que quedar vacio. "
             "Si el equipo tiene IMEI, cargalo y quita la marca."
+        )
+    exigir_imei_real_valido(_texto(equipo.imei))
+    provisional = _texto(equipo.identificador_provisional)
+    if provisional is None:
+        return
+    if not es_identificador_provisional(provisional):
+        raise PrecondicionInvalidaError(
+            "El identificador provisional no es uno generado por RMA: "
+            "generá uno nuevo."
+        )
+    if _texto(equipo.imei):
+        raise PrecondicionInvalidaError(
+            "Con IMEI no hace falta un identificador provisional: cargá uno "
+            "de los dos."
         )
 
 
@@ -554,11 +594,7 @@ def registrar_imei_real(
             "Registra primero los datos del ingreso: la Orden es anterior al "
             "registro de recepcion."
         )
-    if _texto(orden.equipo.imei):
-        raise PrecondicionInvalidaError(
-            "El equipo ya tiene IMEI. Un IMEI cargado se corrige con los "
-            "datos del ingreso, antes de confirmar la recepcion."
-        )
+    anterior = _texto(orden.equipo.imei)
     if (
         orden.estado_workflow is EstadoWorkflow.ENTREGADA
         or orden.entrega is not None
@@ -572,6 +608,13 @@ def registrar_imei_real(
     imei = _texto(imei)
     if imei is None:
         raise PrecondicionInvalidaError("Falta el IMEI real del equipo.")
+    exigir_imei_real_valido(imei)
+    # VAL-01: tambien corrige un IMEI real ya cargado, con el mismo motivo y
+    # auditoria; repetir el mismo IMEI no es una correccion.
+    if anterior is not None and normalizar(anterior) == normalizar(imei):
+        raise PrecondicionInvalidaError(
+            "El equipo ya tiene ese IMEI: no hay nada que corregir."
+        )
     motivo = _texto(motivo)
     if motivo is None:
         raise PrecondicionInvalidaError(
@@ -598,14 +641,19 @@ def registrar_imei_real(
             motivo=motivo,
             cambios=[
                 CambioDatoIngreso(
-                    campo="equipo.imei", anterior=None, nuevo=imei
+                    campo="equipo.imei", anterior=anterior, nuevo=imei
                 )
             ],
         )
     )
+    # El identificador provisional no cambia: queda como antecedente.
     nueva_orden.equipo = nueva_orden.equipo.model_copy(update={"imei": imei})
     # El IMEI no va en el historial (P1-18): queda en la version.
-    observacion = f"IMEI real registrado. Motivo: {motivo}"
+    observacion = (
+        f"IMEI real corregido. Motivo: {motivo}"
+        if anterior is not None
+        else f"IMEI real registrado. Motivo: {motivo}"
+    )
     if coincidencias:
         observacion += (
             ". Coincide con " + ", ".join(coincidencias) + " (sin vincular)"
@@ -621,11 +669,11 @@ def registrar_imei_real(
 
 
 def imei_real_registrable(orden: OrdenReparacion) -> bool:
-    """La accion «Registrar el IMEI real» corresponde: el equipo no tiene
-    IMEI y todavia no salio del local (DEC-AJ-06)."""
+    """La accion «Registrar o corregir el IMEI real» corresponde: el equipo
+    todavia no salio del local (DEC-AJ-06). VAL-01: tambien con un IMEI ya
+    cargado, para corregirlo."""
     return (
         orden.recepcion is not None
-        and not _texto(orden.equipo.imei)
         and orden.estado_workflow is not EstadoWorkflow.ENTREGADA
         and orden.entrega is None
         and orden.devolucion is None

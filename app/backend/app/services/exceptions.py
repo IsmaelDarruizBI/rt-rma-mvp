@@ -49,6 +49,13 @@ class CodigoDuplicadoError(PrecondicionInvalidaError):
     contrato de los clientes publicados."""
 
 
+class IdentificadorEnUsoError(PrecondicionInvalidaError):
+    """VAL-01: el identificador provisional ya lo tiene otro equipo (o no
+    se pudo generar uno libre). 409: la pantalla genera otro."""
+
+    codigo = "IDENTIFICADOR_EN_USO"
+
+
 class RecursoNoDisponibleError(DomainError):
     """No hay disponibilidad suficiente para completar la operacion."""
 

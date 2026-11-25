@@ -1109,18 +1109,21 @@ function Partes({ contenido }: { contenido: ContenidoDocumento }) {
       <Dato etiqueta="Equipo" valor={nombreEquipo(equipo)} />
       {equipo.capacidad && <Dato etiqueta="Capacidad" valor={equipo.capacidad} />}
       {equipo.color && <Dato etiqueta="Color" valor={equipo.color} />}
-      {/* UX-02 y DEC-AJ-06: el identificador interno; sin IMEI, se aclara
-          que no es un IMEI (provisorio si se marcó «IMEI no disponible»). */}
-      <Dato etiqueta="Identificador del equipo" valor={equipo.id} />
-      <Dato
-        etiqueta="IMEI"
-        valor={
-          identificacionDelEquipo(
-            equipo,
-            "imei_no_disponible" in contenido ? contenido.imei_no_disponible : false,
-          ).imei
-        }
-      />
+      {/* VAL-01 (DEC-AJ-15): el identificador principal (IMEI real o
+          provisional, que se aclara que no es un IMEI); el interno, solo en
+          documentos anteriores sin ninguno de los dos. */}
+      {(() => {
+        const identificacion = identificacionDelEquipo(
+          equipo,
+          "imei_no_disponible" in contenido ? contenido.imei_no_disponible : false,
+        );
+        return (
+          <>
+            <Dato etiqueta={identificacion.etiqueta} valor={identificacion.principal} />
+            {!equipo.imei && <Dato etiqueta="IMEI" valor={identificacion.imei} />}
+          </>
+        );
+      })()}
       <Dato etiqueta="N.º de serie" valor={equipo.numero_serie ?? "—"} />
       <Dato etiqueta="Fecha de ingreso" valor={fechaHora(contenido.fecha_ingreso)} />
       {contenido.orden_origen_id && (

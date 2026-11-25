@@ -1112,7 +1112,7 @@ def acciones_de_custodia(orden: OrdenReparacion) -> list[AccionDisponible]:
       de que el equipo estuvo en el local, en una Orden sin trabajo
       COMPLETO (DC31: se resuelve antes de cancelarla) o en una CANCELADA
       del circuito anterior.
-    - Registrar el IMEI real: el equipo no tiene IMEI y no salio del local,
+    - Registrar o corregir el IMEI real (VAL-01): el equipo no salio del local,
       tambien con la custodia confirmada (DEC-AJ-06).
     - Agregar una observacion complementaria: hay datos de ingreso.
     - Emitir una version nueva del comprobante: el proceso ya emitio el
@@ -1179,7 +1179,7 @@ def acciones_de_custodia(orden: OrdenReparacion) -> list[AccionDisponible]:
         acciones.append(
             AccionDisponible(
                 codigo=ACCION_REGISTRAR_IMEI_REAL,
-                etiqueta="Registrar el IMEI real",
+                etiqueta="Registrar o corregir el IMEI real",
                 roles=permisos.INGRESO_CORREGIR,
             )
         )
