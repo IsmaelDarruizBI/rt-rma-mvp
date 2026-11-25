@@ -19,7 +19,8 @@ export const ESTADO_WORKFLOW: Record<string, string> = {
 
 export const ORIGEN: Record<string, string> = {
   CLIENTE_EXTERNO: "Cliente externo",
-  RT_INTERNO: "Equipo interno RT",
+  // VAL-09: el cliente de los equipos de Rosario Tecno.
+  RT_INTERNO: "Equipos RT",
   RMA_GARANTIA_REPARACION: "Garantía RMA",
 };
 

@@ -135,6 +135,7 @@ from .ordenes_lectura import (
     FILTRO_EQUIPO_ID,
     FILTRO_IDENTIFICADOR_PROVISIONAL,
     FILTRO_MOVIMIENTOS,
+    FILTRO_PRODUCTO_RT,
     FILTRO_RESERVAS,
     FILTRO_TODAS,
     FILTRO_UNA,
@@ -600,7 +601,7 @@ _INSERTAR_ORDEN = consulta(
          equipo_variante, equipo_capacidad_texto, equipo_color, equipo_imei,
          equipo_numero_serie, equipo_tipo_producto_id, falla_reportada,
          comprobante_recepcion_generado_en, comprobante_final_generado_en,
-         garantia_generada_en, actualizado_en)
+         garantia_generada_en, actualizado_en, producto_rt_id)
     VALUES
         (%(codigo)s, %(origen)s, %(orden_origen_id)s, %(creada_en)s,
          %(estado_workflow)s, %(posicion_proceso)s, %(prioridad)s,
@@ -614,7 +615,7 @@ _INSERTAR_ORDEN = consulta(
          %(equipo_tipo_producto_id)s, %(falla_reportada)s,
          %(comprobante_recepcion_generado_en)s,
          %(comprobante_final_generado_en)s, %(garantia_generada_en)s,
-         %(actualizado_en)s)
+         %(actualizado_en)s, %(producto_rt_id)s)
     RETURNING id, version
     """,
     modo=ESCRITURA,
@@ -1027,6 +1028,15 @@ class PostgresOrdenReparacionRepository:
             FILTRO_EQUIPO_ID,
             {"equipo": equipo_id},
             lambda o: o.equipo.id == equipo_id,
+        )
+
+    def listar_por_producto_rt(
+        self, producto_id: str
+    ) -> list[OrdenReparacion]:
+        return self._leer(
+            FILTRO_PRODUCTO_RT,
+            {"producto": producto_id},
+            lambda o: o.producto_rt_id == producto_id,
         )
 
     def listar_por_identificador_provisional(
@@ -1761,6 +1771,8 @@ class _Guardado:
             "posicion_proceso": orden.current_process,
             "prioridad": orden.prioridad,
             "referencia_rt": orden.referencia_rt,
+            # VAL-09: solo en el alta (el trigger lo deja fijo).
+            "producto_rt_id": orden.producto_rt_id,
             "cliente_id": cliente_id,
             "equipo_id": equipo_id,
             "cliente_tipo_persona": "FISICA" if cliente else None,

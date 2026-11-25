@@ -289,7 +289,8 @@ export function subtituloOrden(
   orden: Pick<Orden, "cliente" | "origen">,
 ): string {
   if (!orden.cliente) {
-    return orden.origen === "RT_INTERNO" ? "Equipo RT interno" : "";
+    // VAL-09: el cliente de los equipos de Rosario Tecno.
+    return orden.origen === "RT_INTERNO" ? "Equipos RT" : "";
   }
   return [orden.cliente.nombre_apellido, orden.cliente.telefono]
     .filter(Boolean)

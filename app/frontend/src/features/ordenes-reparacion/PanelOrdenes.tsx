@@ -823,8 +823,9 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
         ? { titulo: "Taller", subtitulo: "Cola de trabajo y órdenes en reparación" }
         : ruta.pantalla === "reparacion-rt"
         ? {
-            titulo: "Reparación RT",
-            subtitulo: "Productos de Gestión RT en reparación",
+            // VAL-09: «Equipos RT».
+            titulo: "Equipos RT",
+            subtitulo: "Equipos de Rosario Tecno en reparación (Gestión RT)",
           }
         : ruta.pantalla === "inventario"
           ? { titulo: "Inventario", subtitulo: "Stock, reservas y movimientos" }
@@ -1018,6 +1019,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
           onNavegar={(consulta, productoId) =>
             navegar({ pantalla: "reparacion-rt", consulta, productoId })
           }
+          onAbrirOrden={(ordenId) => navegar({ pantalla: "orden", ordenId })}
         />
       ) : ruta.pantalla === "inventario" ? (
         <InventarioPanel actor={actor} usuarios={usuarios} />
@@ -1057,11 +1059,6 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                 // falla no se crea nada y el formulario conserva lo cargado.
                 onCrearClienteExterno={(datos, trabajoInicial, canal) =>
                   void crearYGenerar(datos, trabajoInicial, canal)
-                }
-                onCrearRtInterno={(datos, trabajoInicial) =>
-                  void ejecutarComando(() =>
-                    api.crearOrdenRt({ ...datos, trabajo_inicial: trabajoInicial }),
-                  )
                 }
                 onCancelar={() => navegar({ pantalla: "ordenes" })}
               />
@@ -1649,7 +1646,7 @@ function resumenCliente(orden: Orden): string {
   return [
     orden.cliente
       ? `${orden.cliente.nombre_apellido} · ${orden.cliente.telefono}`
-      : `Equipo interno RT · ${orden.referencia_rt ?? "—"}`,
+      : `Equipos RT · ${orden.referencia_rt ?? "—"}`,
     `Equipo: ${etiqueta(CUSTODIA, orden.custodia.estado).toLowerCase()}`,
     // DEC-UX-03: con el texto único, ese texto (no hay estado aparte).
     usaTextoUnico(orden.recepcion?.datos)

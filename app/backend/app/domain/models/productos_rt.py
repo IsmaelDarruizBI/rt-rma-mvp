@@ -110,6 +110,17 @@ class CriterioCoincidencia(str, Enum):
     IMEI = "IMEI"
 
 
+class OrdenVinculadaRt(BaseModel):
+    """VAL-09: una Orden creada desde el producto (vinculo explicito,
+    ``orden.producto_rt_id``). ``activa``: ni cerrada ni cancelada; a lo
+    sumo una por producto (DEC-RT-02)."""
+
+    orden_id: str
+    estado_workflow: str
+    activa: bool
+    creada_en: datetime
+
+
 class CoincidenciaSugerida(BaseModel):
     """Una Orden de RMA que COINCIDE con el producto (DEC-RT-03).
 

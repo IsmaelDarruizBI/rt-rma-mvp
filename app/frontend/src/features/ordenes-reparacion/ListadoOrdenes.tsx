@@ -32,7 +32,6 @@ import type {
 } from "../../types/api";
 import {
   type DatosNuevaOrden,
-  type DatosNuevaOrdenRt,
   TIPO_REPARACION_OTROS,
 } from "../../api/ordenes";
 import { buscarClientePorDni } from "../../api/clientes";
@@ -486,7 +485,9 @@ function FilaOrden({
  * Origen elegido en el alta manual. RMA_GARANTIA_REPARACION no está:
  * no se crea desde cero, nace de una Orden entregada (HP-REP-003).
  */
-type OrigenAlta = "" | "CLIENTE_EXTERNO" | "RT_INTERNO";
+// VAL-09 (DEC-AJ-20): los equipos de Rosario Tecno ya no ingresan por acá:
+// se crean desde Equipos RT, vinculados a su producto.
+type OrigenAlta = "" | "CLIENTE_EXTERNO";
 
 /**
  * Bloque "Nueva Orden": selector de origen y, debajo, solo el
@@ -497,7 +498,6 @@ export function FormularioAltaOrden({
   ocupado,
   tipos,
   onCrearClienteExterno,
-  onCrearRtInterno,
   onCancelar,
 }: {
   actor: Usuario | null;
@@ -509,10 +509,6 @@ export function FormularioAltaOrden({
     datos: DatosNuevaOrden,
     trabajoInicial: string | null,
     canal: CanalComunicacion,
-  ) => void;
-  onCrearRtInterno: (
-    datos: DatosNuevaOrdenRt,
-    trabajoInicial: string | null,
   ) => void;
   /** Volver al listado sin crear nada. */
   onCancelar?: () => void;
@@ -529,23 +525,18 @@ export function FormularioAltaOrden({
         >
           <option value="">Seleccioná un origen...</option>
           <option value="CLIENTE_EXTERNO">Cliente externo</option>
-          <option value="RT_INTERNO">Equipo RT interno</option>
         </select>
       </Campo>
+      <p style={{ margin: "-0.3rem 0 0.6rem", fontSize: "0.8rem", color: colores.suave }}>
+        Los equipos de Rosario Tecno ingresan desde Equipos RT, con «+ Crear
+        Orden de Reparación» en cada producto.
+      </p>
       {origen === "CLIENTE_EXTERNO" && (
         <FormularioNuevaOrden
           actor={actor}
           ocupado={ocupado}
           tipos={tipos}
           onCrear={onCrearClienteExterno}
-        />
-      )}
-      {origen === "RT_INTERNO" && (
-        <FormularioNuevaOrdenRt
-          actor={actor}
-          ocupado={ocupado}
-          tipos={tipos}
-          onCrear={onCrearRtInterno}
         />
       )}
       {onCancelar && (
@@ -1366,104 +1357,6 @@ export function FormularioNuevaOrden({
         onClick={() => void crear()}
       >
         Crear la orden
-      </Boton>
-    </div>
-  );
-}
-
-/** Campos del alta de equipo RT interno (dentro de "Nueva Orden"). */
-export function FormularioNuevaOrdenRt({
-  actor,
-  ocupado,
-  tipos,
-  onCrear,
-}: {
-  actor: Usuario | null;
-  ocupado: boolean;
-  tipos: TipoReparacion[];
-  onCrear: (datos: DatosNuevaOrdenRt, trabajoInicial: string | null) => void;
-}) {
-  const [marca, setMarca] = useState("Motorola");
-  const [modelo, setModelo] = useState("Moto G84");
-  const [referenciaRt, setReferenciaRt] = useState("RT-INGRESO-0001");
-  const [ingreso, setIngreso] = useState<Ingreso>(ingresoInicial);
-
-  // CFG-02 (brecha 18): el permiso configurable ORDEN_CREAR, no el rol.
-  const esRecepcion = puede(actor, "ORDEN_CREAR", ["RECEPCION"]);
-  const faltanDelIngreso = faltantesDelIngreso(ingreso);
-  // RT interno se carga a mano: sin modelo técnico no hay precio por modelo.
-  const precioManual = precioManualDelAlta(ingreso, tipos, null, actor);
-  const completo =
-    marca &&
-    modelo &&
-    faltanDelIngreso.length === 0 &&
-    referenciaRt &&
-    precioManual.error === null;
-
-  return (
-    <div>
-      {!esRecepcion && (
-        <p
-          style={{
-            margin: "0 0 0.6rem",
-            fontSize: "0.8rem",
-            color: colores.alerta,
-          }}
-        >
-          Tu usuario no tiene el permiso para crear Órdenes.
-        </p>
-      )}
-      <Campo etiqueta="Referencia de Gestión RT">
-        <input
-          value={referenciaRt}
-          onChange={(evento) => setReferenciaRt(evento.target.value)}
-          style={estiloInput}
-        />
-      </Campo>
-      <Campo etiqueta="Marca">
-        <input
-          value={marca}
-          onChange={(evento) => setMarca(evento.target.value)}
-          style={estiloInput}
-        />
-      </Campo>
-      <Campo etiqueta="Modelo">
-        <input
-          value={modelo}
-          onChange={(evento) => setModelo(evento.target.value)}
-          style={estiloInput}
-        />
-      </Campo>
-      <CamposIngreso ingreso={ingreso} tipos={tipos} actor={actor} onCambiar={setIngreso} />
-      {faltanDelIngreso.length > 0 && (
-        <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>
-          Para crear la Orden falta {faltanDelIngreso.join(" y ")}.
-        </p>
-      )}
-      <Boton
-        disabled={!esRecepcion || ocupado || !completo || !actor}
-        onClick={() => {
-          if (!actor) return;
-          const { identificadores, falla, recepcion, trabajoInicial } =
-            datosDeIngreso(ingreso);
-          onCrear(
-            {
-              usuario_id: actor.id,
-              equipo: {
-                marca,
-                modelo,
-                falla_reportada: falla,
-                ...identificadores,
-              },
-              referencia_rt: referenciaRt,
-              recepcion,
-              ...(trabajoInicial ? precioManual.campos : {}),
-            },
-            trabajoInicial,
-          );
-        }}
-      >
-        Crear Orden RT
       </Boton>
     </div>
   );

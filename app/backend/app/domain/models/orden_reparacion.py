@@ -96,6 +96,10 @@ class OrdenReparacion(BaseModel):
     equipo: Equipo
 
     referencia_rt: str | None = None
+    # VAL-09 (DEC-AJ-20): el Producto de Gestion RT desde el que se creo la
+    # Orden (RT_INTERNO, «+ Crear Orden de Reparacion»). Vinculo explicito,
+    # fijo desde el alta; nunca se deduce de una coincidencia (DEC-RT-04).
+    producto_rt_id: str | None = None
 
     # HP-REP-003 / BR-REP-019: solo RMA_GARANTIA_REPARACION la completa
     # (ID de la Orden ENTREGADA de la que nace la garantia; nunca el

@@ -185,10 +185,14 @@ export function CustodiaOrden(props: Props) {
           <Fila etiqueta="Teléfono" valor={orden.cliente.telefono} />
         </>
       ) : (
-        <Fila
-          etiqueta="Referencia RT"
-          valor={orden.referencia_rt ?? "—"}
-        />
+        <>
+          {/* VAL-09: el cliente de los equipos de Rosario Tecno. */}
+          <Fila etiqueta="Cliente" valor="Equipos RT" />
+          <Fila
+            etiqueta={orden.producto_rt_id ? "Producto RT" : "Referencia RT"}
+            valor={orden.producto_rt_id ?? orden.referencia_rt ?? "—"}
+          />
+        </>
       )}
       <p
         role="status"

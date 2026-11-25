@@ -23,14 +23,19 @@ nunca un vinculo, una Orden activa ni historial (DEC-RT-03).
 from dataclasses import dataclass
 from datetime import timedelta
 
+from app.core.config import get_settings
 from app.domain.models import (
     CoincidenciaSugerida,
+    DatosRecepcion,
+    Equipo,
+    OrdenReparacion,
     ProductoRt,
     ReservaSincronizacion,
     ResultadoSincronizacion,
     SincronizacionProductosRt,
     Usuario,
 )
+from app.domain.models.productos_rt import OrdenVinculadaRt
 from app.integraciones.gestion_rt import (
     LecturaProductosRt,
     ProveedorProductosRt,
@@ -40,13 +45,21 @@ from app.repositories.productos_rt import (
     PaginaProductosRt,
     ProductosRtRepository,
 )
-from app.services import permisos, validar_alguno_de
+from app.services import (
+    ConfirmacionRequeridaError,
+    PrecondicionInvalidaError,
+    nuevo_id,
+    permisos,
+    validar_alguno_de,
+)
 from app.services.productos_rt import (
     FusionProductosRt,
     ProductoRtNoEncontradoError,
     ProductosRtNoHabilitadoError,
     ProductosRtRechazadoError,
     fusionar_productos_rt,
+    imei_utilizable,
+    marca_de_producto,
 )
 
 from .contexto import ApplicationContext
@@ -276,6 +289,7 @@ class FichaProductoRt:
     estado: EstadoProductosRt
     producto: ProductoRt
     coincidencias: tuple[CoincidenciaSugerida, ...]
+    vinculadas: tuple[OrdenVinculadaRt, ...] = ()
 
 
 def ficha_producto_rt(
@@ -292,7 +306,92 @@ def ficha_producto_rt(
             estado=_leer_estado(contexto, copia),
             producto=producto,
             coincidencias=copia.coincidencias(producto_id),
+            vinculadas=copia.vinculadas(producto_id),
         )
+
+
+def crear_orden_desde_producto_rt(
+    contexto: ApplicationContext,
+    *,
+    producto_id: str,
+    usuario_id: str,
+    observacion: str,
+    confirmado: bool = False,
+) -> OrdenReparacion:
+    """VAL-09 (DEC-AJ-20): «+ Crear Orden de Reparacion» desde Equipos RT.
+
+    Una Orden RT_INTERNO del cliente «Equipos RT» (sin Cliente externo,
+    BR-REP-016), vinculada al producto (``producto_rt_id``), con su
+    referencia (``producto_id``), su equipo (marca, modelo, capacidad y
+    color de la copia) y su IMEI si es utilizable; si no, un identificador
+    provisional (VAL-01), nunca un IMEI inventado. Solo pide la observacion.
+
+    - El producto tiene que estar en Reparacion en la copia.
+    - Con una Orden activa vinculada se rechaza (DEC-RT-02, 409).
+    - Una coincidencia sugerida abierta (por referencia o IMEI, sin vinculo)
+      pide confirmarla: no se vincula sola (DEC-RT-04).
+    - Nunca escribe en Gestion RT ni en la copia (DEC-RT-01).
+    """
+    from .identidad import nuevo_identificador_provisional
+    from .ingreso import crear_orden_rt, exigir_producto_rt_sin_orden_activa
+
+    copia = _copia(contexto)
+    texto = (observacion or "").strip()
+    if not texto:
+        raise PrecondicionInvalidaError(
+            "Escribí una observación: qué le pasa al equipo."
+        )
+    with contexto.lectura():
+        producto = copia.obtener_producto(producto_id)
+        if producto is None:
+            raise ProductoRtNoEncontradoError(
+                f"No hay un producto {producto_id} en la copia de Gestión RT."
+            )
+        coincidencias = copia.coincidencias(producto_id)
+    if not producto.listable:
+        raise PrecondicionInvalidaError(
+            f"El producto {producto_id} no está en Reparación en la copia de "
+            "Gestión RT: no se crea una Orden."
+        )
+    exigir_producto_rt_sin_orden_activa(contexto, producto_id)
+    abiertas = [
+        c.orden_id
+        for c in coincidencias
+        if not c.cerrada and c.estado_workflow != "CANCELADA"
+    ]
+    if abiertas and not confirmado:
+        raise ConfirmacionRequeridaError(
+            "Hay Órdenes abiertas que coinciden con este producto (sin "
+            f"vínculo): {', '.join(abiertas)}. Revisalas; si es otra "
+            "reparación, confirmá para crear la Orden."
+        )
+
+    imei = imei_utilizable(producto)
+    equipo = Equipo(
+        id=nuevo_id("EQP"),
+        marca=marca_de_producto(producto, get_settings().catalogo_marcas),
+        modelo=(producto.modelo or producto.descripcion_tipo or producto_id),
+        falla_reportada=texto,
+        imei=imei,
+        capacidad=producto.capacidad,
+        color=producto.color,
+        identificador_provisional=(
+            None if imei else nuevo_identificador_provisional(contexto)
+        ),
+    )
+    datos = DatosRecepcion(
+        observaciones=texto,
+        observaciones_unificadas=True,
+        imei_no_disponible=imei is None,
+    )
+    return crear_orden_rt(
+        contexto,
+        usuario_id=usuario_id,
+        equipo=equipo,
+        referencia_rt=producto_id,
+        datos_recepcion=datos,
+        producto_rt_id=producto_id,
+    )
 
 
 def sincronizaciones_productos_rt(

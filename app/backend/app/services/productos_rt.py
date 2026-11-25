@@ -561,3 +561,56 @@ def _avisos(
             "usan para sugerir Órdenes."
         )
     return avisos
+
+
+# --- VAL-09 (DEC-AJ-20): Equipos RT ----------------------------------------
+
+#: La clasificacion de la reparacion que se destaca en Equipos RT.
+COMPLEJIDADES = ("Simple", "Intermedia", "Compleja")
+
+
+def complejidad_de(tipo_reparacion_origen: str | None) -> str | None:
+    """«Simple», «Intermedia» o «Compleja» si el tipo de reparacion que
+    informa Gestion RT es exactamente uno de ellos (sin mayusculas ni
+    acentos); si no, ``None``: se muestra el texto tal como llega, sin
+    inventar una clasificacion."""
+    if not tipo_reparacion_origen:
+        return None
+    clave = _sin_acentos(tipo_reparacion_origen).strip().casefold()
+    for nombre in COMPLEJIDADES:
+        if clave == nombre.casefold():
+            return nombre
+    return None
+
+
+def _sin_acentos(texto: str) -> str:
+    return "".join(
+        c
+        for c in unicodedata.normalize("NFD", texto)
+        if unicodedata.category(c) != "Mn"
+    )
+
+
+def imei_utilizable(producto: ProductoRt) -> str | None:
+    """El IMEI del producto que la Orden puede usar como IMEI real: valido
+    (15 digitos), con el control de Luhn y no repetido entre productos. Si
+    no, ``None``: la Orden se identifica con un provisional (nunca se
+    inventa un IMEI)."""
+    if (
+        producto.imei_valido
+        and producto.imei_luhn_valido is not False
+        and not producto.imei_repetido
+    ):
+        return producto.imei_normalizado
+    return None
+
+
+def marca_de_producto(producto: ProductoRt, marcas: dict[str, str]) -> str:
+    """La marca por la categoria del TipoProducto (``RMA_CATALOGO_MARCAS``,
+    como el catalogo de Ventas); si no se conoce, la categoria misma o
+    «Equipo RT». Nunca queda vacia: la Orden la exige."""
+    categoria = (producto.categoria or "").strip()
+    conocidas = {
+        clave.strip().casefold(): nombre for clave, nombre in marcas.items()
+    }
+    return conocidas.get(categoria.casefold()) or categoria or "Equipo RT"

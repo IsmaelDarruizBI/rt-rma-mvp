@@ -155,7 +155,7 @@ export function CabeceraOrden({
       <p style={{ margin: "0.35rem 0 0", fontSize: "0.95rem" }}>
         {orden.cliente
           ? `${orden.cliente.nombre_apellido} · ${orden.cliente.telefono}`
-          : `Equipo interno RT · ${orden.referencia_rt ?? "sin referencia"}`}
+          : `Equipos RT · Producto ${orden.producto_rt_id ?? orden.referencia_rt ?? "sin referencia"}`}
       </p>
       <p style={{ margin: "0.15rem 0 0", color: colores.suave }}>
         {descripcionEquipo(orden.equipo)} —{" "}

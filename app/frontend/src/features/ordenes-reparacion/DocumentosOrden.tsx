@@ -1104,7 +1104,7 @@ function Partes({ contenido }: { contenido: ContenidoDocumento }) {
             .join(" · ")}
         />
       ) : (
-        <Dato etiqueta="Equipo interno" valor={`Gestión RT ${contenido.referencia_rt ?? ""}`} />
+        <Dato etiqueta="Cliente" valor={`Equipos RT · Gestión RT ${contenido.referencia_rt ?? ""}`} />
       )}
       <Dato etiqueta="Equipo" valor={nombreEquipo(equipo)} />
       {equipo.capacidad && <Dato etiqueta="Capacidad" valor={equipo.capacidad} />}

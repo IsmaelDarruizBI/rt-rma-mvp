@@ -413,6 +413,11 @@ MATRIZ = {
     ("GET", "/api/rt-products/syncs"): API("PRODUCTOS_RT_SINCRONIZAR"),
     ("POST", "/api/rt-products/sync"): API("PRODUCTOS_RT_SINCRONIZAR"),
     ("GET", "/api/rt-products/{producto_id}"): API("PRODUCTOS_RT_CONSULTAR"),
+    # VAL-09: ver la copia en la ruta; crear la Orden (ORDEN_CREAR) en el
+    # servicio, como cualquier alta.
+    ("POST", "/api/rt-products/{producto_id}/orders"): API(
+        "PRODUCTOS_RT_CONSULTAR"
+    ),
 }
 
 

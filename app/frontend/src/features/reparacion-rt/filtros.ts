@@ -284,3 +284,56 @@ export function resumenSincronizacion(contadores: Record<string, number>): strin
   }
   return partes.join(" · ");
 }
+
+// --- VAL-09 (DEC-AJ-20): Equipos RT -------------------------------------------
+
+/**
+ * El identificador principal de un Equipo RT: su IMEI (completo), no el
+ * `producto_id`. Sin IMEI, o con uno que no es válido, se dice así: nunca se
+ * inventa uno. `valido`: el IMEI sirve como IMEI real de la Orden.
+ */
+export function identificacionPrincipalRt(producto: {
+  imei: string | null;
+  imei_valido: boolean;
+  imei_repetido: boolean;
+  imei_utilizable?: string | null;
+}): { texto: string; valido: boolean; aviso: string | null } {
+  if (!producto.imei) {
+    return { texto: "Sin IMEI", valido: false, aviso: "La Orden usará un identificador provisional" };
+  }
+  const valido = producto.imei_utilizable
+    ? true
+    : producto.imei_valido && !producto.imei_repetido;
+  const aviso = !producto.imei_valido
+    ? "IMEI no válido en Gestión RT"
+    : producto.imei_repetido
+      ? "IMEI repetido en Gestión RT"
+      : producto.imei_utilizable === null
+        ? "IMEI sin verificar"
+        : null;
+  return { texto: producto.imei.replace(/\s+/g, ""), valido, aviso };
+}
+
+/** La clasificación de la reparación para la etiqueta del listado. */
+export function textoClasificacion(producto: {
+  complejidad?: string | null;
+  tipo_reparacion_origen?: string | null;
+}): string | null {
+  return producto.complejidad ?? producto.tipo_reparacion_origen ?? null;
+}
+
+/** Se puede crear una Orden desde el producto: está en Reparación y no
+ * tiene una Orden activa vinculada (el backend lo vuelve a verificar). */
+export function admiteCrearOrden(producto: {
+  en_reparacion: boolean;
+  eliminado_en_origen: boolean;
+  presente_en_origen: boolean;
+  orden_activa_id?: string | null;
+}): boolean {
+  return (
+    producto.en_reparacion &&
+    producto.presente_en_origen &&
+    !producto.eliminado_en_origen &&
+    !producto.orden_activa_id
+  );
+}

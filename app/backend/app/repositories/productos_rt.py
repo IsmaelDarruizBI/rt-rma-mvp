@@ -27,6 +27,7 @@ from app.domain.models import (
     ReservaSincronizacion,
     SincronizacionProductosRt,
 )
+from app.domain.models.productos_rt import OrdenVinculadaRt
 
 
 class FiltroOrdenRma(str, Enum):
@@ -54,6 +55,8 @@ class FiltroProductosRt:
 class ProductoListado:
     producto: ProductoRt
     coincidencias: tuple[CoincidenciaSugerida, ...]
+    # VAL-09: las Ordenes creadas desde el producto (vinculo explicito).
+    vinculadas: tuple[OrdenVinculadaRt, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -82,6 +85,10 @@ class ProductosRtRepository(Protocol):
         self, producto_id: str
     ) -> tuple[CoincidenciaSugerida, ...]:
         """Las Ordenes que coinciden con el producto (solo sugerencias)."""
+        ...
+
+    def vinculadas(self, producto_id: str) -> tuple[OrdenVinculadaRt, ...]:
+        """VAL-09: las Ordenes creadas desde el producto (vinculo real)."""
         ...
 
     def listar_sincronizaciones(

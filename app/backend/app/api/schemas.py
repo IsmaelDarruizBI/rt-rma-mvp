@@ -2132,7 +2132,9 @@ def _nombre_para_listado(orden: OrdenReparacion) -> str:
     """
     if orden.cliente is not None:
         return orden.cliente.nombre_apellido
-    return f"RT Interno · {orden.referencia_rt or orden.id}"
+    # VAL-09 (DEC-AJ-20): el cliente de un equipo de Rosario Tecno se
+    # muestra como «Equipos RT» (no es un Cliente registrado, BR-REP-016).
+    return f"Equipos RT · {orden.referencia_rt or orden.id}"
 
 
 class SituacionResumenOut(BaseModel):
@@ -2479,6 +2481,8 @@ class OrdenOut(BaseModel):
     cliente: ClienteOut | None
     equipo: EquipoOut
     referencia_rt: str | None
+    # VAL-09: el Producto de Gestion RT desde el que se creo (Equipos RT).
+    producto_rt_id: str | None = None
     orden_origen_id: str | None
     detalles_origen_ids: list[str]
     # DC15B: en una garantia RMA, PROC-REP-036 tal como se evaluo al
@@ -2632,6 +2636,7 @@ class OrdenOut(BaseModel):
                     orden.equipo.identificado_por_provisional
                 ),
             ),
+            producto_rt_id=orden.producto_rt_id,
             referencia_rt=orden.referencia_rt,
             orden_origen_id=orden.orden_origen_id,
             detalles_origen_ids=list(orden.detalles_origen_ids),

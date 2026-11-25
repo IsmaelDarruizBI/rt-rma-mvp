@@ -28,10 +28,11 @@ from enum import Enum
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.application.productos_rt import (
     EstadoProductosRt,
+    crear_orden_desde_producto_rt,
     ficha_producto_rt,
     listar_productos_rt,
     sincronizaciones_productos_rt,
@@ -44,11 +45,19 @@ from app.domain.models import (
     ResultadoSincronizacion,
     SincronizacionProductosRt,
 )
+from app.domain.models.productos_rt import OrdenVinculadaRt
 from app.repositories.productos_rt import FiltroOrdenRma, FiltroProductosRt
 from app.services import permisos
-from app.services.productos_rt import terminos_de_busqueda
+from app.services.productos_rt import (
+    complejidad_de,
+    imei_utilizable,
+    terminos_de_busqueda,
+)
 
 from .dependencias import ContextoDep
+from .idempotencia import idempotente
+from .ordenes import _salida
+from .schemas import OrdenOut
 from .seguridad import exigir_rol
 
 router = APIRouter(prefix="/api/rt-products", tags=["reparacion-rt"])
@@ -189,6 +198,15 @@ class CoincidenciaOut(BaseModel):
         return cls(**c.model_dump())
 
 
+class OrdenVinculadaOut(BaseModel):
+    """VAL-09: Orden creada desde el producto (vinculo explicito)."""
+
+    orden_id: str
+    estado_workflow: str
+    activa: bool
+    creada_en: datetime
+
+
 class ProductoRtResumenOut(BaseModel):
     producto_id: str
     imei: str | None
@@ -207,6 +225,14 @@ class ProductoRtResumenOut(BaseModel):
     presente_en_origen: bool
     avisos: list[AvisoProducto]
     coincidencias_sugeridas: list[CoincidenciaOut]
+    # VAL-09 (DEC-AJ-20): la clasificacion de la reparacion de Gestion RT y,
+    # si es Simple, Intermedia o Compleja, esa (si no, ``None``).
+    tipo_reparacion_origen: str | None = None
+    complejidad: str | None = None
+    # El IMEI que la Orden usaria como real (valido, Luhn, no repetido).
+    imei_utilizable: str | None = None
+    ordenes_vinculadas: list[OrdenVinculadaOut] = []
+    orden_activa_id: str | None = None
 
 
 class ProductoRtOut(ProductoRtResumenOut):
@@ -223,7 +249,6 @@ class ProductoRtOut(ProductoRtResumenOut):
     detalle_estetico: str | None
     defecto: str | None
     toma_rt: str | None
-    tipo_reparacion_origen: str | None
     repuesto: str | None
     creado_en_origen: datetime | None
     conflicto_origen: bool
@@ -237,7 +262,9 @@ def _resumen_datos(
     producto: ProductoRt,
     coincidencias: tuple[CoincidenciaSugerida, ...],
     sedes: tuple[str, ...],
+    vinculadas: tuple[OrdenVinculadaRt, ...] = (),
 ) -> dict:
+    activa = next((v.orden_id for v in vinculadas if v.activa), None)
     return {
         **producto.model_dump(
             exclude={"texto_busqueda", "huella"},
@@ -246,6 +273,12 @@ def _resumen_datos(
         "coincidencias_sugeridas": [
             CoincidenciaOut.desde_dominio(c) for c in coincidencias
         ],
+        "complejidad": complejidad_de(producto.tipo_reparacion_origen),
+        "imei_utilizable": imei_utilizable(producto),
+        "ordenes_vinculadas": [
+            OrdenVinculadaOut(**v.model_dump()) for v in vinculadas
+        ],
+        "orden_activa_id": activa,
     }
 
 
@@ -307,7 +340,10 @@ def get_productos_rt(
         productos=[
             ProductoRtResumenOut(
                 **_resumen_datos(
-                    listado.producto, listado.coincidencias, confirmadas
+                    listado.producto,
+                    listado.coincidencias,
+                    confirmadas,
+                    listado.vinculadas,
                 )
             )
             for listado in resultado.productos
@@ -350,6 +386,40 @@ def get_producto_rt(
                 ficha.producto,
                 ficha.coincidencias,
                 contexto.reglas_productos_rt.sedes,
+                ficha.vinculadas,
             )
         ),
     )
+
+
+class CrearOrdenDesdeProductoIn(BaseModel):
+    """VAL-09: «+ Crear Orden de Reparacion». Solo la observacion; con
+    ``confirmado`` se crea aunque haya Ordenes abiertas que coinciden sin
+    vinculo (DEC-RT-04)."""
+
+    usuario_id: str = Field(min_length=1)
+    observacion: str = Field(min_length=1)
+    confirmado: bool = False
+
+
+@router.post("/{producto_id}/orders", dependencies=_consulta)
+@idempotente("CREAR_ORDEN_PRODUCTO_RT")
+def post_crear_orden_desde_producto(
+    producto_id: str,
+    cuerpo: CrearOrdenDesdeProductoIn,
+    contexto: ContextoDep,
+) -> OrdenOut:
+    """Orden RT_INTERNO (cliente «Equipos RT») vinculada al producto.
+
+    Exige ver la copia (PRODUCTOS_RT_CONSULTAR) y crear Ordenes
+    (ORDEN_CREAR, en el servicio). 409 ORDEN_ACTIVA_PRODUCTO_RT si ya tiene
+    una activa; 409 CONFIRMACION_REQUERIDA si hay coincidencias abiertas.
+    """
+    orden = crear_orden_desde_producto_rt(
+        contexto,
+        producto_id=producto_id,
+        usuario_id=cuerpo.usuario_id,
+        observacion=cuerpo.observacion,
+        confirmado=cuerpo.confirmado,
+    )
+    return _salida(orden, contexto)

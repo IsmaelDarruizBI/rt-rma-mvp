@@ -7,6 +7,7 @@
  * `coincidencias_sugeridas`: una sugerencia, nunca un vínculo (DEC-RT-03).
  */
 
+import type { Orden } from "../types/api";
 import { get, post } from "./client";
 
 export type ResultadoSincronizacion =
@@ -86,6 +87,22 @@ export interface ProductoRtResumen {
   presente_en_origen: boolean;
   avisos: AvisoProductoRt[];
   coincidencias_sugeridas: CoincidenciaSugerida[];
+  /** VAL-09: el tipo de reparación que informa Gestión RT. */
+  tipo_reparacion_origen?: string | null;
+  /** «Simple», «Intermedia» o «Compleja» si es una de esas; si no, null. */
+  complejidad?: string | null;
+  /** El IMEI que la Orden usaría como real (válido y no repetido). */
+  imei_utilizable?: string | null;
+  /** VAL-09: Órdenes creadas desde el producto (vínculo explícito). */
+  ordenes_vinculadas?: OrdenVinculadaRt[];
+  orden_activa_id?: string | null;
+}
+
+export interface OrdenVinculadaRt {
+  orden_id: string;
+  estado_workflow: string;
+  activa: boolean;
+  creada_en: string;
 }
 
 export interface ProductoRt extends ProductoRtResumen {
@@ -155,4 +172,22 @@ export function sincronizacionesProductosRt(): Promise<
   SincronizacionProductosRt[]
 > {
   return get<SincronizacionProductosRt[]>(`${RUTA}/syncs`);
+}
+
+/**
+ * VAL-09 (DEC-AJ-20): «+ Crear Orden de Reparación» desde Equipos RT. Solo la
+ * observación: el cliente es «Equipos RT» y el equipo, el IMEI y el vínculo
+ * salen del producto. `confirmado`: crearla aunque haya Órdenes abiertas que
+ * coinciden sin vínculo (409 CONFIRMACION_REQUERIDA).
+ */
+export function crearOrdenDesdeProducto(
+  productoId: string,
+  usuarioId: string,
+  observacion: string,
+  confirmado = false,
+): Promise<Orden> {
+  return post<Orden>(
+    `/api/rt-products/${encodeURIComponent(productoId)}/orders`,
+    { usuario_id: usuarioId, observacion, confirmado },
+  );
 }

@@ -141,7 +141,8 @@ _ORDENES = consulta(
     "ordenes.cargar",
     """
     SELECT o.id, o.codigo, o.origen, o.estado_workflow, o.posicion_proceso,
-           o.prioridad, o.referencia_rt, oo.codigo AS orden_origen,
+           o.prioridad, o.referencia_rt, o.producto_rt_id,
+           oo.codigo AS orden_origen,
            o.cliente_id, c.codigo AS cliente_codigo, o.cliente_nombre,
            o.cliente_documento_numero, o.cliente_telefono, o.cliente_email,
            o.equipo_id, e.codigo AS equipo_codigo,
@@ -204,6 +205,15 @@ FILTRO_EQUIPO_ID = consulta(
     SELECT o.codigo, o.version FROM rma.orden o
       JOIN rma.equipo e ON e.id = o.equipo_id
      WHERE e.codigo = %(equipo)s
+    """,
+    modo=LECTURA,
+)
+# VAL-09: las Ordenes creadas desde un Producto RT.
+FILTRO_PRODUCTO_RT = consulta(
+    "ordenes.filtro_producto_rt",
+    """
+    SELECT codigo, version FROM rma.orden
+     WHERE producto_rt_id = %(producto)s
     """,
     modo=LECTURA,
 )
@@ -935,6 +945,7 @@ def _armar(raiz: Any, hijas: dict[str, Any]) -> Instantanea:
             identificador_provisional=raiz.equipo_identificador_provisional,
         ),
         referencia_rt=raiz.referencia_rt,
+        producto_rt_id=raiz.producto_rt_id,
         orden_origen_id=raiz.orden_origen,
         detalles_origen_ids=[
             fila.codigo for fila in hijas["origen"].get(raiz.id, [])

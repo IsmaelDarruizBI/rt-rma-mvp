@@ -8,9 +8,15 @@
  *   DEC-RT-05). Nada se escribe en Gestión RT.
  * - Búsqueda (ID, IMEI o sus últimos dígitos, modelo) y filtros por sede,
  *   coincidencias con Órdenes y «los que salieron», en la URL.
- * - Toda relación con una Orden es una COINCIDENCIA SUGERIDA, con su
- *   criterio: nunca un vínculo, la Orden del producto ni su historial
- *   (DEC-RT-03). Crear una Orden desde un producto llega en la etapa 2.
+ * - Toda relación con una Orden deducida (por referencia o IMEI) es una
+ *   COINCIDENCIA SUGERIDA, con su criterio: nunca un vínculo (DEC-RT-03).
+ *
+ * VAL-09 (DEC-AJ-20): la pantalla se llama «Equipos RT». Cada producto se
+ * identifica por su IMEI (no por el `producto_id`, que sigue para la
+ * trazabilidad), destaca el modelo y la clasificación de la reparación, y
+ * ofrece «+ Crear Orden de Reparación»: una Orden del cliente «Equipos RT»
+ * VINCULADA al producto, que solo pide una observación y se abre al crearla.
+ * Con una Orden activa vinculada, se muestra esa en lugar del botón.
  */
 
 import {
@@ -28,6 +34,7 @@ import {
   type ListadoProductosRt,
   type ProductoRtResumen,
   type SincronizacionProductosRt,
+  crearOrdenDesdeProducto,
   listarProductosRt,
   obtenerProductoRt,
   sincronizarProductosRt,
@@ -42,6 +49,7 @@ import {
   estiloInput,
   fechaCorta,
 } from "../../components/ui";
+import { ApiError } from "../../api/client";
 import { puede } from "../../lib/roles";
 import type { Usuario } from "../../types/api";
 import { hashDe } from "../ordenes-reparacion/rutas";
@@ -54,8 +62,10 @@ import {
   etiquetaEquipo,
   filtrosActivos,
   filtrosDeConsulta,
+  admiteCrearOrden,
   hace,
-  imeiAbreviado,
+  identificacionPrincipalRt,
+  textoClasificacion,
   nivelCopia,
   nombreSede,
   origenDeOrden,
@@ -78,12 +88,18 @@ export function ReparacionRtPanel({
   consulta,
   productoId,
   onNavegar,
+  onAbrirOrden,
 }: {
   actor: Usuario | null;
   consulta: string;
   productoId?: string;
   onNavegar: (consulta: string, productoId?: string) => void;
+  /** VAL-09: abre la Orden creada (o la activa) en su detalle. */
+  onAbrirOrden: (ordenId: string) => void;
 }) {
+  // VAL-09: crear una Orden desde un producto (permiso de crear Órdenes).
+  const [crearPara, setCrearPara] = useState<ProductoRtResumen | null>(null);
+  const creaOrdenes = puede(actor, "ORDEN_CREAR", ["RECEPCION"]);
   const filtros = filtrosDeConsulta(consulta);
   const [listado, setListado] = useState<ListadoProductosRt | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -308,6 +324,8 @@ export function ReparacionRtPanel({
                 key={producto.producto_id}
                 producto={producto}
                 onAbrir={() => onNavegar(consulta, producto.producto_id)}
+                onCrear={creaOrdenes ? () => setCrearPara(producto) : null}
+                onAbrirOrden={onAbrirOrden}
               />
             ))}
           </ul>
@@ -350,9 +368,114 @@ export function ReparacionRtPanel({
           productoId={productoId}
           actor={actor}
           onCerrar={() => onNavegar(consulta)}
+          onAbrirOrden={onAbrirOrden}
+        />
+      )}
+      {crearPara && actor && (
+        <CrearOrdenProductoRt
+          producto={crearPara}
+          actor={actor}
+          onCerrar={() => setCrearPara(null)}
+          onCreada={(ordenId) => {
+            setCrearPara(null);
+            onAbrirOrden(ordenId);
+          }}
         />
       )}
     </div>
+  );
+}
+
+/**
+ * VAL-09: «+ Crear Orden de Reparación». Solo pide la observación; el
+ * cliente («Equipos RT»), el equipo, el IMEI (o un provisional) y el vínculo
+ * los pone el backend. Si hay Órdenes abiertas que coinciden sin vínculo,
+ * pide confirmar que es otra reparación.
+ */
+function CrearOrdenProductoRt({
+  producto,
+  actor,
+  onCerrar,
+  onCreada,
+}: {
+  producto: ProductoRtResumen;
+  actor: Usuario;
+  onCerrar: () => void;
+  onCreada: (ordenId: string) => void;
+}) {
+  const [observacion, setObservacion] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pideConfirmar, setPideConfirmar] = useState(false);
+  const [confirmado, setConfirmado] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const identificacion = identificacionPrincipalRt(producto);
+  const crear = (evento: FormEvent) => {
+    evento.preventDefault();
+    setOcupado(true);
+    setError(null);
+    crearOrdenDesdeProducto(
+      producto.producto_id,
+      actor.id,
+      observacion.trim(),
+      confirmado,
+    )
+      .then((orden) => onCreada(orden.id))
+      .catch((causa: unknown) => {
+        if (causa instanceof ApiError && causa.codigo === "CONFIRMACION_REQUERIDA") {
+          setPideConfirmar(true);
+        }
+        setError(mensajeDe(causa));
+      })
+      .finally(() => setOcupado(false));
+  };
+  return (
+    <Modal titulo="Crear Orden de Reparación" onCerrar={onCerrar}>
+      <form onSubmit={crear} style={{ display: "grid", gap: "0.6rem" }}>
+        <p style={{ margin: 0, fontSize: "0.85rem" }}>
+          <strong>{etiquetaEquipo(producto)}</strong> · IMEI{" "}
+          {identificacion.texto}
+          {identificacion.aviso ? ` (${identificacion.aviso})` : ""}
+          <br />
+          <span style={{ color: colores.suave }}>
+            Cliente: Equipos RT · Producto {producto.producto_id}. El equipo y
+            su identificación salen del producto.
+          </span>
+        </p>
+        <label style={{ display: "grid", gap: "0.25rem", fontSize: "0.85rem" }}>
+          Observación (qué le pasa al equipo)
+          <textarea
+            value={observacion}
+            onChange={(e) => setObservacion(e.target.value)}
+            rows={3}
+            required
+            disabled={ocupado}
+            style={{ ...estiloInput, resize: "vertical" }}
+          />
+        </label>
+        {pideConfirmar && (
+          <label style={{ fontSize: "0.85rem" }}>
+            <input
+              type="checkbox"
+              checked={confirmado}
+              onChange={(e) => setConfirmado(e.target.checked)}
+            />{" "}
+            Revisé las Órdenes abiertas que coinciden: es otra reparación.
+          </label>
+        )}
+        {error && <MensajeError mensaje={error} />}
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <Boton
+            type="submit"
+            disabled={ocupado || observacion.trim() === "" || (pideConfirmar && !confirmado)}
+          >
+            Crear la orden
+          </Boton>
+          <Boton variante="secundario" onClick={onCerrar} disabled={ocupado}>
+            Cancelar
+          </Boton>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -503,20 +626,36 @@ function ResultadoActualizacion({
 function FilaProducto({
   producto,
   onAbrir,
+  onCrear,
+  onAbrirOrden,
 }: {
   producto: ProductoRtResumen;
   onAbrir: () => void;
+  /** VAL-09: sin el permiso de crear Órdenes, `null`. */
+  onCrear: (() => void) | null;
+  onAbrirOrden: (ordenId: string) => void;
 }) {
   const fuera = !producto.en_reparacion || producto.eliminado_en_origen || !producto.presente_en_origen;
   const coincidencias = producto.coincidencias_sugeridas.length > 0;
+  const identificacion = identificacionPrincipalRt(producto);
+  const clasificacion = textoClasificacion(producto);
   return (
-    <li style={{ borderTop: `1px solid ${colores.borde}` }}>
+    <li
+      style={{
+        borderTop: `1px solid ${colores.borde}`,
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: "0.4rem",
+      }}
+    >
       <button
         type="button"
         onClick={onAbrir}
         style={{
           display: "block",
-          width: "100%",
+          flex: "1 1 16rem",
+          minWidth: 0,
           textAlign: "left",
           padding: "0.6rem 0.2rem",
           background: "transparent",
@@ -534,7 +673,14 @@ function FilaProducto({
             alignItems: "center",
           }}
         >
-          <strong style={{ color: colores.acento }}>{producto.producto_id}</strong>
+          {/* VAL-09: el IMEI es el identificador principal. */}
+          <strong style={{ color: colores.acento, overflowWrap: "anywhere" }}>
+            IMEI {identificacion.texto}
+          </strong>
+          {identificacion.aviso && (
+            <Etiqueta color={colores.alerta}>{identificacion.aviso}</Etiqueta>
+          )}
+          {clasificacion && <Etiqueta>{clasificacion}</Etiqueta>}
           <Etiqueta>{nombreSede(producto.sede)}</Etiqueta>
           {fuera && <Etiqueta color={colores.alerta}>{producto.estado_gestion_rt || "Fuera de Reparación"}</Etiqueta>}
           {producto.avisos.length > 0 && !fuera && (
@@ -543,7 +689,16 @@ function FilaProducto({
             </Etiqueta>
           )}
         </span>
-        <span style={{ display: "block", marginTop: "0.2rem", overflowWrap: "anywhere" }}>
+        {/* VAL-09: el modelo, destacado. */}
+        <span
+          style={{
+            display: "block",
+            marginTop: "0.2rem",
+            fontSize: "1.02rem",
+            fontWeight: 650,
+            overflowWrap: "anywhere",
+          }}
+        >
           {etiquetaEquipo(producto)}
         </span>
         <span
@@ -557,7 +712,7 @@ function FilaProducto({
             color: colores.suave,
           }}
         >
-          <span>IMEI {imeiAbreviado(producto.imei)}</span>
+          <span>Producto {producto.producto_id}</span>
           {producto.en_reparacion_desde && (
             <span>En reparación desde el {fechaCorta(producto.en_reparacion_desde)}</span>
           )}
@@ -566,6 +721,19 @@ function FilaProducto({
           </span>
         </span>
       </button>
+      {producto.orden_activa_id ? (
+        <Boton
+          variante="secundario"
+          onClick={() => onAbrirOrden(producto.orden_activa_id as string)}
+        >
+          Orden {producto.orden_activa_id}
+        </Boton>
+      ) : (
+        onCrear &&
+        admiteCrearOrden(producto) && (
+          <Boton onClick={onCrear}>+ Crear Orden de Reparación</Boton>
+        )
+      )}
     </li>
   );
 }
@@ -585,10 +753,12 @@ function FichaProductoRt({
   productoId,
   actor,
   onCerrar,
+  onAbrirOrden,
 }: {
   productoId: string;
   actor: Usuario | null;
   onCerrar: () => void;
+  onAbrirOrden: (ordenId: string) => void;
 }) {
   const [ficha, setFicha] = useState<Ficha | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -636,12 +806,35 @@ function FichaProductoRt({
             veOrdenes={veOrdenes}
           />
           <section>
-            <h3 style={{ fontSize: "0.95rem", margin: "0 0 0.3rem" }}>Historial</h3>
-            <p style={{ margin: 0, fontSize: "0.85rem", color: colores.suave }}>
-              Sin vínculos verificables con Órdenes de RMA: este producto no
-              tiene historial en RMA. Las coincidencias sugeridas no son
-              historial.
-            </p>
+            <h3 style={{ fontSize: "0.95rem", margin: "0 0 0.3rem" }}>
+              Órdenes creadas desde el producto
+            </h3>
+            {(ficha.producto.ordenes_vinculadas ?? []).length === 0 ? (
+              <p style={{ margin: 0, fontSize: "0.85rem", color: colores.suave }}>
+                Ninguna todavía. Las coincidencias sugeridas no son vínculos.
+              </p>
+            ) : (
+              <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.85rem" }}>
+                {(ficha.producto.ordenes_vinculadas ?? []).map((orden) => (
+                  <li key={orden.orden_id}>
+                    {veOrdenes ? (
+                      <button
+                        type="button"
+                        className="rt-btn rt-btn--fantasma"
+                        style={{ padding: 0, minHeight: 0 }}
+                        onClick={() => onAbrirOrden(orden.orden_id)}
+                      >
+                        {orden.orden_id}
+                      </button>
+                    ) : (
+                      orden.orden_id
+                    )}{" "}
+                    · {orden.activa ? "activa" : "cerrada o cancelada"} · creada el{" "}
+                    {fechaCorta(orden.creada_en)}
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </div>
       )}

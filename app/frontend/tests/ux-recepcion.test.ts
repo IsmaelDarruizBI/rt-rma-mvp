@@ -172,7 +172,7 @@ describe("UX-12 cabecera", () => {
     );
     assert.equal(
       subtituloOrden({ origen: "RT_INTERNO", cliente: null } as unknown as Orden),
-      "Equipo RT interno",
+      "Equipos RT", // VAL-09: el cliente de los equipos de Rosario Tecno
     );
   });
 });

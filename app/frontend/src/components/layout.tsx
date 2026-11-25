@@ -62,7 +62,7 @@ const SECCIONES: readonly {
   { clave: "taller", nombre: "Taller", icono: IconoTaller },
   {
     clave: "reparacion-rt",
-    nombre: "Reparación RT",
+    nombre: "Equipos RT", // VAL-09
     icono: IconoReparacionRt,
     soloProductosRt: true,
   },

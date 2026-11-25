@@ -1465,6 +1465,8 @@ export interface Orden {
   equipo: Equipo;
   /** Contexto de Gestion RT (PROC-REP-020). `null` salvo en RT_INTERNO. */
   referencia_rt: string | null;
+  /** VAL-09: el Producto de Gestión RT desde el que se creó (Equipos RT). */
+  producto_rt_id?: string | null;
   /** Orden origen de una garantía RMA (HP-REP-003). `null` en los demás Origenes. */
   orden_origen_id: string | null;
   /** Detalles de la Orden origen identificados en PROC-REP-035 (garantía RMA). */

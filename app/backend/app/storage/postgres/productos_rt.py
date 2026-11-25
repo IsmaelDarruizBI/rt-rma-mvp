@@ -43,6 +43,7 @@ from app.domain.models import (
     ResultadoSincronizacion,
     SincronizacionProductosRt,
 )
+from app.domain.models.productos_rt import OrdenVinculadaRt
 from app.repositories.exceptions import (
     ConflictoDeEscrituraError,
     PersistenciaError,
@@ -368,6 +369,20 @@ _COINCIDENCIAS = consulta(
     """,
     modo=LECTURA,
 )
+# VAL-09: las Ordenes creadas desde cada producto (vinculo explicito).
+_VINCULADAS = consulta(
+    "productos_rt.vinculadas",
+    """
+    SELECT o.producto_rt_id AS producto_id, o.codigo, o.estado_workflow,
+           (o.cerrada_en IS NULL AND o.estado_workflow <> 'CANCELADA')
+             AS activa,
+           o.creada_en
+    FROM rma.orden o
+    WHERE o.producto_rt_id = ANY(%(ids)s::text[])
+    ORDER BY o.producto_rt_id, o.creada_en DESC, o.codigo
+    """,
+    modo=LECTURA,
+)
 _SINCRONIZACIONES = consulta(
     "productos_rt.sincronizaciones",
     """
@@ -434,13 +449,12 @@ class PostgresProductosRtRepository:
             productos = [
                 _producto(f) for f in lector.filas(_PAGINA, parametros)
             ]
+            ids = [p.producto_id for p in productos]
             coincidencias = _agrupar(
-                lector.filas(
-                    _COINCIDENCIAS,
-                    {"ids": [p.producto_id for p in productos]},
-                )
-                if productos
-                else []
+                lector.filas(_COINCIDENCIAS, {"ids": ids}) if productos else []
+            )
+            vinculadas = _agrupar_vinculadas(
+                lector.filas(_VINCULADAS, {"ids": ids}) if productos else []
             )
         return PaginaProductosRt(
             sedes=sedes,
@@ -449,10 +463,16 @@ class PostgresProductosRtRepository:
                 ProductoListado(
                     producto=p,
                     coincidencias=tuple(coincidencias.get(p.producto_id, ())),
+                    vinculadas=tuple(vinculadas.get(p.producto_id, ())),
                 )
                 for p in productos
             ),
         )
+
+    def vinculadas(self, producto_id: str) -> tuple[OrdenVinculadaRt, ...]:
+        with self._unidad.lectura() as lector:
+            filas = lector.filas(_VINCULADAS, {"ids": [producto_id]})
+        return tuple(_agrupar_vinculadas(filas).get(producto_id, ()))
 
     def coincidencias(
         self, producto_id: str
@@ -663,3 +683,17 @@ def _sincronizacion(f) -> SincronizacionProductosRt:
         },
         avisos=[str(aviso) for aviso in avisos],
     )
+
+
+def _agrupar_vinculadas(filas) -> dict[str, list[OrdenVinculadaRt]]:
+    por_producto: dict[str, list[OrdenVinculadaRt]] = {}
+    for fila in filas:
+        por_producto.setdefault(fila.producto_id, []).append(
+            OrdenVinculadaRt(
+                orden_id=fila.codigo,
+                estado_workflow=fila.estado_workflow,
+                activa=fila.activa,
+                creada_en=fila.creada_en,
+            )
+        )
+    return por_producto

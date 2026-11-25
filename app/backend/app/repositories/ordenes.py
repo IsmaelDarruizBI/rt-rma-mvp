@@ -97,6 +97,13 @@ class OrdenReparacionRepository(Protocol):
         """Las Ordenes vinculadas a esa identidad de Equipo (DEC-MI-11)."""
         ...
 
+    def listar_por_producto_rt(
+        self, producto_id: str
+    ) -> list[OrdenReparacion]:
+        """VAL-09: las Ordenes creadas desde ese Producto RT (vinculo
+        ``producto_rt_id``), abiertas o no."""
+        ...
+
     def listar_por_identificador_provisional(
         self, valor: str
     ) -> list[OrdenReparacion]:

@@ -212,8 +212,13 @@ def crear_orden_rt(
     trabajo_inicial: str | None = None,
     trabajo_inicial_precio: Decimal | None = None,
     trabajo_inicial_motivo: str | None = None,
+    producto_rt_id: str | None = None,
 ) -> OrdenReparacion:
     """Ingreso de un equipo RT_INTERNO (PROC-REP-010/020/040, HP-REP-002).
+
+    VAL-09 (DEC-AJ-20): con ``producto_rt_id`` la Orden queda vinculada al
+    Producto de Gestion RT desde el que se crea; dentro de la misma
+    transaccion se verifica que no tenga otra Orden activa (DEC-RT-02).
 
     Analoga a ``crear_orden`` pero sin Cliente: el equipo es de Rosario
     Tecno. El resto del recorrido -definir la reparacion, factibilidad,
@@ -234,6 +239,8 @@ def crear_orden_rt(
 
     with contexto.transaccion():
         validar_equipo_del_ingreso(contexto, equipo)
+        if producto_rt_id is not None:
+            exigir_producto_rt_sin_orden_activa(contexto, producto_rt_id)
         orden = crear_orden_rt_interno(
             orden_id=siguiente_orden_id(contexto.ordenes),
             equipo=equipo,
@@ -242,12 +249,43 @@ def crear_orden_rt(
             fecha=fecha,
             datos_recepcion=datos_recepcion,
         )
+        if producto_rt_id is not None:
+            orden = orden.model_copy(update={"producto_rt_id": producto_rt_id})
         orden = _con_trabajo_inicial(orden, tipo_inicial, usuario, fecha)
         # DEC-AJ-14: la pieza de los requisitos con una sola compatible.
         orden = conciliar(contexto, orden, usuario_id=usuario.id, fecha=fecha)
         contexto.ordenes.guardar(orden)
 
     return orden
+
+
+class OrdenActivaDelProductoError(PrecondicionInvalidaError):
+    """VAL-09: el Producto RT ya tiene una Orden activa vinculada."""
+
+    codigo = "ORDEN_ACTIVA_PRODUCTO_RT"
+
+
+def orden_activa(orden: OrdenReparacion) -> bool:
+    """Ni cerrada ni cancelada (DEC-RT-02)."""
+    return (
+        not orden.esta_cerrada
+        and orden.estado_workflow is not EstadoWorkflow.CANCELADA
+    )
+
+
+def exigir_producto_rt_sin_orden_activa(
+    contexto: ApplicationContext, producto_rt_id: str
+) -> None:
+    activas = [
+        orden.id
+        for orden in contexto.ordenes.listar_por_producto_rt(producto_rt_id)
+        if orden_activa(orden)
+    ]
+    if activas:
+        raise OrdenActivaDelProductoError(
+            f"El Producto RT {producto_rt_id} ya tiene la Orden activa "
+            f"{', '.join(activas)}: se sigue en esa Orden."
+        )
 
 
 def tipo_para_detalle(

@@ -181,6 +181,11 @@ class JsonOrdenReparacionRepository:
     def listar_por_equipo(self, equipo_id: str) -> list[OrdenReparacion]:
         return [o for o in self.listar() if o.equipo.id == equipo_id]
 
+    def listar_por_producto_rt(
+        self, producto_id: str
+    ) -> list[OrdenReparacion]:
+        return [o for o in self.listar() if o.producto_rt_id == producto_id]
+
     def listar_por_identificador_provisional(
         self, valor: str
     ) -> list[OrdenReparacion]:
