@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 24/11/2026.
+**Última actualización:** 25/11/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -28,8 +28,9 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Configuración v2, en local** (20/11, `feat/configuracion-v2` sobre `feat/reparacion-rt-etapa1`, commits locales, sin push ni despliegue): CFG-01 a CFG-08. Códigos automáticos en la base, seguros ante concurrencia. Permisos operativos configurables, con precios aparte y Compras por acción. Matriz de permisos de todas las rutas. Configuración por funcionalidad con altas en ventana. Garantías con solo los plazos con y sin check-in. Sin plazo de retiro en pantalla y solo dos plantillas de WhatsApp visibles. Dos migraciones aditivas ([`configuracion-discovery.md`](configuracion-discovery.md), sección 12; sección B).
   - **Reparación RT etapa 1 + Configuración v2 en UAT** (20/11): `mvp-v2` en `0b63047` con CI en verde; las tres migraciones en São Paulo (42 migraciones, 72 tablas); Cloud Run `00042-suw` y Vercel `dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK`. Reparación RT lee, con autorización del usuario, una copia de la tabla Producto real (104 productos en reparación, solo las 13 columnas permitidas); E2E Reparación RT 26 de 26 y 1 de 1 tras el escalado a cero, Configuración v2 128 de 128, UX 47 de 47, V1.4 67 de 67 e integral 68 de 68 con limpieza selectiva; respaldo y ensayo de restauración correctos. **UAT OPERATIVO** ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 12.1; sección B).
   - **Ajustes funcionales del feedback de UAT, iteraciones 1 y 2 en local** (23/11, `feat/ajustes-funcionales-uat`, commits locales, sin push ni despliegue): BF-01, 02, 04 a 09, 12, 14, 15 y 17 a 20 en ocho bloques, con DEC-AJ-01 a 14 implementadas y `business/` sincronizado con `rt-rma-app` `2e93e9b`; nueve migraciones aditivas, solo locales (sección B).
+  - **Ajustes funcionales, iteración 3 en local** (25/11, misma rama, commits locales, sin push ni despliegue): VAL-01 a VAL-11 con DEC-AJ-15 a 22 implementadas (identificador provisional del equipo, Orden nueva que abre su detalle, barra de la Orden, Recepción agrega trabajos, Equipos RT con Orden vinculada, Compras, Configuración con permisos por operación y eliminación segura) y `business/` sincronizado con `rt-rma-app` `0a9630d`; cuatro migraciones aditivas más, solo locales (sección B).
 - **Falta:**
-  - la validación manual en local de los ocho bloques de ajustes funcionales ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
+  - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12) y la iteración 3 (sección 13.8); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
   - conseguir la exportación de Ventas de ABI-43 (modelos que faltan en el catálogo técnico);
   - ABI-42: que Gestión RT indique qué columna (o tabla) de su catálogo es el Tipo de Equipo; con una columna `tp_*` alcanza con fijar `RMA_TIPO_EQUIPO_CAMPO` y sincronizar;
   - el UAT tiene 6 Órdenes de prueba creadas a mano (`OR-000001` a `OR-000006`, al 18/11); es solo de datos ficticios y su borrado o reinicio está autorizado cuando las pruebas lo requieran;
@@ -88,6 +89,17 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### Ajustes funcionales, iteración 3 en local (24 y 25/11/2026)
+
+- **Rama:** `feat/ajustes-funcionales-uat`, commits locales; sin push ni despliegue.
+- **Implementado (VAL-01 a VAL-11, DEC-AJ-15 a 22):** `d8ed9d8` (VAL-10), `be2cc63` (VAL-06), `d9c90bf` (VAL-07), `ffff22c` (VAL-02, 03, 04, 05 y 08), `72c6150` (VAL-01), `7adf266` (VAL-09), `fbaee4c` y `aed15c5` (VAL-11). Detalle, permisos, pruebas y limitaciones en [`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 13.
+- **Migraciones:** cuatro aditivas más, solo locales, **pendientes para el UAT**: `20261124000700` (ACC-REP-085), `20261124000800` (identificador provisional), `20261124000900` (Orden vinculada a un Producto RT) y `20261124001000` (catálogos administrables). Quedan 55 en el repositorio y 80 tablas; 13 pendientes para el UAT.
+- **Permisos:** los `*_GESTIONAR` de tipos, mesas, insumos (con categorías y fabricantes), modelos y proveedores se reemplazan por consultar, crear, editar, desactivar y eliminar por catálogo; Recepción y Coordinación RMA crean tipos, insumos y mesas (sección 13.4).
+- **`business/`:** sincronizado con `rt-rma-app` `0a9630d` (`spec/ajustes-funcionales`, local) ([`sincronizacion-funcional.md`](sincronizacion-funcional.md)).
+- **Pruebas:** focalizadas en verde y el backend completo en JSON, 2290 pasan y 29 se saltean (sección 13.5). No se corrieron `tests/postgres` completo, los E2E ni la validación manual.
+- **Entorno local:** se reinstaló `cffi` para Python 3.11 en el entorno del backend ([`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-24).
+- **Falta:** la validación manual (sección 13.8), confirmar con el negocio la clasificación Simple, Intermedia o Compleja de Gestión RT, el QA integral y, con autorización, push, integración y despliegue.
 
 ### Ajustes funcionales del feedback de UAT, iteraciones 1 y 2 en local (23/11/2026)
 
@@ -833,7 +845,9 @@ Otros riesgos registrados:
 
 ## F. Próximos pasos
 
-**Próximo paso (24/11/2026):** la validación manual, por el usuario, de los ocho bloques de ajustes funcionales en local sobre PostgreSQL ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), y los ajustes que resulten. Después, el QA integral: suite completa del backend, `tests/postgres` completo y E2E. Por último, con autorización explícita para cada acción: push de `feat/ajustes-funcionales-uat`, integración en `mvp-v2` y despliegue en el UAT, con las nueve migraciones pendientes (`20261123000100` a `20261123000300` y `20261124000100` a `20261124000600`) y la imagen del backend reconstruida por `openpyxl` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md)).
+**Próximo paso (25/11/2026):** la validación manual en local sobre PostgreSQL de la iteración 3 ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 13.8, con `rma_validacion` recreada) y de lo que quede de la sección 12, y los ajustes que resulten. Después, el QA integral: suite completa del backend, `tests/postgres` completo y E2E (revisar los scripts E2E contra los permisos nuevos). Por último, con autorización explícita para cada acción: push de `feat/ajustes-funcionales-uat`, integración en `mvp-v2` y despliegue en el UAT, con las trece migraciones pendientes (`20261123000100` a `20261123000300` y `20261124000100` a `20261124001000`) y la imagen del backend reconstruida por `openpyxl` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md)).
+
+**Antes (24/11/2026):** la validación manual, por el usuario, de los ocho bloques de ajustes funcionales en local sobre PostgreSQL ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), y los ajustes que resulten. Después, el QA integral: suite completa del backend, `tests/postgres` completo y E2E. Por último, con autorización explícita para cada acción: push de `feat/ajustes-funcionales-uat`, integración en `mvp-v2` y despliegue en el UAT, con las nueve migraciones pendientes (`20261123000100` a `20261123000300` y `20261124000100` a `20261124000600`) y la imagen del backend reconstruida por `openpyxl` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md)).
 
 **Antes (20/11/2026):** la pasada manual en el navegador de Reparación RT y Configuración v2 con las cuatro cuentas, también a 390 px ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 12, paso 9), y decidir P1-18 (IMEI en los registros) antes de abrir Reparación RT a más personas. Reparación RT etapa 2 necesita autorización aparte.
 

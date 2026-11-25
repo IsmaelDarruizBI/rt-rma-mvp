@@ -8,7 +8,7 @@
 # Uso, desde la raiz del repositorio:
 #   powershell -ExecutionPolicy Bypass -File supabase\scripts\validacion_local\crear_base_validacion.ps1
 #
-# Esperado: "56 archivos SQL; 80 tablas en rma".
+# Esperado: "60 archivos SQL; 80 tablas en rma" (iteración 3; antes, 56).
 param(
     [string]$Base = "rma_validacion"
 )

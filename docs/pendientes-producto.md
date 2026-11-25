@@ -22,6 +22,8 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-14 | Reportes de consumo por categoría y por origen del precio | Reportes | Sin decidir |
 | P-15 | Stock mínimo por categoría y modelo | Inventario | Sin decidir |
 | P-16 | Precios multimarca en la importación | Precios | Fuera por D-13.2 |
+| P-17 | Clasificación de la reparación (Simple, Intermedia o Compleja) en Gestión RT | Equipos RT | Confirmar con el negocio |
+| P-18 | Identificador provisional en la continuación de un reclamo de garantía | Ingreso | Sin decidir |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -139,6 +141,11 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 - **P-14. Reportes:** no hay consumo por categoría de insumo, y los reportes no distinguen el origen del precio (catálogo, manual, pendiente u «Otros») ni el modelo de la copia.
 - **P-15. Stock mínimo por categoría y modelo:** el mínimo es por SKU (D-14.5); uno por categoría y modelo queda para después.
 - **P-16. Precios multimarca:** la importación acepta solo modelos Apple (D-13.2). Definir sus particularidades antes de extenderla.
+
+## P-17 y P-18. Seguimiento de la iteración 3 de los ajustes funcionales
+
+- **P-17. Clasificación en Equipos RT:** la pantalla muestra «Simple», «Intermedia» o «Compleja» solo si `producto_tipo_reparacion` de Gestión RT trae exactamente una de esas; si no, muestra su texto (DEC-AJ-20). Confirmar qué informa Gestión RT en esa columna y, si la clasificación está en otra, decidir si se copia (cambia el contrato de las 13 columnas).
+- **P-18. Provisional en una continuación:** continuar un reclamo de garantía crea una identidad nueva del equipo, que no hereda el identificador provisional (es único). Si el equipo no tenía IMEI, la Orden nueva se reconoce por la Orden origen. Decidir si se genera otro o se reutiliza la identidad.
 
 ## Nota técnica: `capacidad` como texto
 

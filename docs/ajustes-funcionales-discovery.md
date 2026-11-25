@@ -2500,3 +2500,117 @@ Los bloques (B1 a B8) y los BF de cada paso permiten volver al detalle de las se
 - **Fuera de alcance:** la garantía RMA (su ingreso sigue confirmando la custodia aparte, sin la verificación); BF-03, BF-10, BF-11, BF-13 y BF-16; el PDF descargable del comprobante de entrega, que se imprime desde el navegador.
 - **Pendientes de producto:** P-08 a P-16 de [`pendientes-producto.md`](pendientes-producto.md) son decisiones abiertas, no fallas. Una diferencia que ya figure allí se anota igual, como confirmación.
 - **Pantallas en celular (390 px) y otros navegadores:** quedan para la pasada manual del QA integral (P2-17 de [`DEUDA_TECNICA.md`](DEUDA_TECNICA.md)).
+
+## 13. Iteración 3: ajustes de validación funcional (VAL-01 a VAL-11)
+
+Ajustes que salieron de la validación manual del 24/11/2026, aprobados ese día con las precisiones del pedido. Commits locales en `feat/ajustes-funcionales-uat`, sin push ni despliegue. Decisiones DEC-AJ-15 a 22 en `rt-rma-app` `spec/ajustes-funcionales` `0a9630d` (local), copiadas a `business/` (sección 13.2).
+
+### 13.1 Estado por ajuste
+
+| Ajuste | Decisión | Commit | Qué quedó |
+|---|---|---|---|
+| VAL-01 Identificador del equipo | DEC-AJ-15 | `72c6150` | Sin IMEI, «Generar identificador provisional»: 15 dígitos, prefijo `00` y control de Luhn inválido (nunca un IMEI válido), único y fijo, en `equipo.identificador_provisional`, separado de `imei`. El IMEI es obligatorio en el alta desde la pantalla (o el provisional). «Registrar o corregir el IMEI real» lo reemplaza hasta la entrega, con motivo, usuario y fecha; el provisional queda como antecedente. Ni la identificación, ni los antecedentes, ni la coincidencia con Productos RT lo usan. El `EQP-…` ya no se muestra como identificador: la vinculación interna queda plegada como opción avanzada |
+| VAL-02 Navegación al crear | DEC-AJ-16 | `ffff22c` | «Crear la orden» abre el detalle. El comprobante se sigue generando (confirma la custodia), pero no se abre solo: queda en Documentos |
+| VAL-03, 04, 05 y 08 Barra de la Orden | DEC-AJ-17 | `ffff22c` | Tareas que hacen avanzar la Orden, «+ Trabajo», «+ Observación», WhatsApp verde, cruz de cancelar (con su confirmación) y «···» sin texto. Pago en Cobros, IMEI real en Cliente y equipo y otra versión del comprobante en Documentos, con su botón; la devolución del equipo en «Otras acciones». Pendientes las sigue abriendo |
+| VAL-06 Comunicaciones | DEC-AJ-18 | `be2cc63` | Sin el formulario de consentimiento en la Orden. Registros, rutas y reglas sin cambios |
+| VAL-07 Recepción agrega trabajos | DEC-AJ-19 | `d9c90bf` | `POST /api/orders/{id}/details/reception`: en revisión técnica (también sin trabajos) o, en Cliente Externo, con la definición cerrada y antes de que la reparación esté lista. Detalle con origen RECEPCIÓN (exige la evaluación técnica), pendiente de la decisión del cliente, sin reserva. El técnico sigue revisando y cierra la carga. Historial ACC-REP-085 |
+| VAL-09 Equipos RT | DEC-AJ-20 | `7adf266` | Pantalla «Equipos RT»: IMEI como identificador principal, modelo destacado y clasificación. «+ Crear Orden de Reparación» crea una Orden RT_INTERNO del cliente «Equipos RT» vinculada al producto (`orden.producto_rt_id`), con su IMEI o un provisional, pidiendo solo la observación; una sola Orden activa por producto. «Nueva orden» ya no ofrece «Equipo RT interno» |
+| VAL-10 Compras | DEC-AJ-21 | `d8ed9d8` | Órdenes de compra, Costos y Solicitudes; abre en Órdenes de compra |
+| VAL-11 Configuración | DEC-AJ-22 | `fbaee4c` (backend), `aed15c5` (frontend) | Mesas de trabajo administrables (EST-NNN); editar, desactivar y eliminar en todos los catálogos, con eliminación física solo sin relaciones ni historial y el motivo a la vista; categorías jerárquicas desplegables; «Marcas»; permisos por catálogo y operación configurables desde Usuarios y roles |
+
+### 13.2 Decisiones y reglas funcionales
+
+- **Nuevas (DEC-AJ-15 a 22):** registradas en `rt-rma-app` `spec/ajustes-funcionales` (local) y copiadas a `business/`. No agregan nodos, aristas ni estados.
+- **Modificadas:**
+  - DEC-AJ-06 y DEC-UX-02 (por DEC-AJ-15): ahora hay un identificador provisional generado, con forma de IMEI, separado del IMEI real; el `EQP-…` deja de ser el identificador que se muestra.
+  - DEC-AJ-08 (por DEC-AJ-16): el visor no se abre solo.
+  - DEC-MI-08 (por DEC-AJ-18): la pantalla de la Orden ya no registra el consentimiento.
+  - DEC-RT-02 (por DEC-AJ-20): el vínculo Orden–producto llega para la creación desde Equipos RT; el resto de la etapa 2 sigue sin empezar.
+  - DEC-CFG-03 (por DEC-AJ-22): un permiso por operación en lugar de un `*_GESTIONAR` por catálogo.
+- **System action nueva:** ACC-REP-085 (Recepción agrega un trabajo), en la evidencia de DEC-AJ-19; como ACC-REP-083 y 084, sin grafo en `traceability/` (P2-23).
+
+### 13.3 Migraciones (aditivas, solo locales)
+
+| Migración | Qué |
+|---|---|
+| `20261124000700_trabajo_recepcion` | Equivalencia de ACC-REP-085 (EV-REP-010) |
+| `20261124000800_identificador_provisional` | `equipo.identificador_provisional`: formato, índice único y trigger de fijeza; `rma.luhn_valido` |
+| `20261124000900_orden_producto_rt` | `orden.producto_rt_id`: referencia a `producto_rt`, solo RT_INTERNO, fijo, índice único de la Orden activa |
+| `20261124001000_catalogos_administrables` | Código `EST`; eliminación solo con `rma.eliminar_de_catalogo` (el backend no tiene DELETE en esas tablas) y relaciones con `rma.referencias_a`; copia de los permisos configurados a los nuevos |
+
+Ninguna agrega tablas: los scripts de reinicio del UAT no cambian. Quedan 55 migraciones en el repositorio y 80 tablas.
+
+### 13.4 Permisos
+
+| Catálogo | Códigos | Predeterminados |
+|---|---|---|
+| Tipos de reparación | `TIPO_REPARACION_` + `CONSULTAR`, `CREAR`, `EDITAR`, `DESACTIVAR`, `ELIMINAR` | Consultar y crear: Recepción, Coordinación RMA y Administración. El resto: Administración |
+| Mesas de trabajo | `MESA_…` (editar incluye los Tipos habilitados) | Igual que los tipos |
+| Insumos | `INSUMO_…` (consultar requiere `INVENTARIO_CONSULTAR`) | Igual que los tipos |
+| Categorías y subcategorías | `CATEGORIA_INSUMO_…` | Administración |
+| Marcas | `MARCA_…` | Administración |
+| Modelos de equipo | `MODELO_EQUIPO_…` | Administración |
+| Proveedores | `PROVEEDOR_…` (consultar requiere `COMPRAS_CONSULTAR`) | Administración |
+
+- **Reemplazados:** `TIPO_REPARACION_GESTIONAR`, `MESA_TIPOS_GESTIONAR`, `INSUMO_GESTIONAR`, `MODELO_EQUIPO_GESTIONAR` y `PROVEEDOR_GESTIONAR`. Si Administración los había cambiado, la migración copia sus roles a consultar, crear, editar y desactivar; eliminar empieza en Administración. Las filas anteriores no se borran (vuelta atrás).
+- **Sin cambios:** `PRECIOS_GESTIONAR`, `MOTIVO_GESTIONAR`, `PLANTILLA_GESTIONAR`, `CHECKLIST_GESTIONAR`, `ROLES_ADMINISTRAR` y `CONFIGURACION_ADMINISTRAR`.
+- **Reglas:** una edición exige editar si cambia un dato y desactivar si cambia la vigencia. Un tipo creado sin `PRECIOS_GESTIONAR` queda con el precio pendiente (por modelo, sin precios). La auditoría de un catálogo la ve quien lo edita, desactiva o elimina (crear sola no alcanza). Todo se valida en el backend.
+- **Sin cambios de permisos existentes:** VAL-01 usa `ORDEN_CREAR` (generar) e `INGRESO_CORREGIR` (IMEI real); VAL-07, `DETALLE_DEFINIR_RECEPCION`; VAL-09, `PRODUCTOS_RT_CONSULTAR` y `ORDEN_CREAR`.
+
+### 13.5 Pruebas ejecutadas (focalizadas)
+
+| Ámbito | Resultado |
+|---|---|
+| VAL-07, backend JSON | `test_trabajo_recepcion.py` 9 de 9; definición, revisión, sin reparación, acciones, situación, bandejas, autorización, precio por modelo, piezas y matriz: 330 pasan |
+| VAL-01, backend JSON | `test_identificador_provisional.py` 8 de 8; IMEI, identidad, documentos, corrección del ingreso, listado, macro V1.4, UX y catálogo de equipos: 156 pasan (2 adaptadas) |
+| VAL-09, backend JSON | Listado, HP-REP-002, Productos RT, matriz y VAR-REP-001/002: 171 pasan |
+| VAL-11, backend JSON | Matriz de permisos, roles, permisos operativos, configuración, clasificación, insumos, modelos, precios, compras, piezas e importación: 202 pasan (adaptadas las que fijaban el permiso único) |
+| PostgreSQL local (54329) | Nuevas: `test_trabajo_recepcion_postgres` 1, `test_identificador_provisional_postgres` 2, `test_equipos_rt_postgres` 7 y `test_catalogos_administrables_postgres` 6. Afectadas: `test_ingreso_bloque3`, `test_identidad_equipo`, `test_ordenes`, `test_ux_recepcion`, `test_recepcion_documentos`, `test_permisos_operativos`, `test_roles_permisos`, `test_configuracion`, `test_insumos_admin`, `test_clasificacion_insumos`, `test_codigos_automaticos`, `test_compras`, `test_permisos_rma_backend`, `test_pruebas_sql_supabase`, `test_precio_por_modelo`, `test_requisitos_pieza` y `test_productos_rt`: en verde (2 adaptadas: Recepción ahora crea insumos) |
+| Backend completo en JSON (sin `tests/postgres`) | 2290 pasan, 29 se saltean, ninguna falla |
+| `ruff check . ../../supabase/scripts` | Limpio |
+| Frontend | `tsc --noEmit` correcto; `npm test` 335 de 335; `npm run build` correcto (aviso de tamaño de chunk) |
+| `npm run validate:all` y `verify:functional-copy:source` | En verde; `business/` es la copia de `0a9630d` |
+
+No se corrieron `tests/postgres` completo, los E2E ni la validación manual.
+
+### 13.6 Decisiones tomadas en la implementación
+
+- **IMEI obligatorio solo en la pantalla:** la API sigue admitiendo el alta sin IMEI (BR-REP-023), como la verificación del ingreso; no se rompen los clientes de la API ni las pruebas.
+- **El provisional no se reserva al generarlo:** se verifica al crear la Orden y lo garantiza el índice único; con 10¹² posibles, un choque es improbable y responde 409 para generar otro.
+- **Copias del equipo con otra identidad** (continuación de un reclamo de garantía, «Ninguno» en la vinculación): no heredan el provisional, que es único.
+- **«Equipos RT» es el cliente que se muestra:** las Órdenes RT_INTERNO siguen sin Cliente registrado (BR-REP-016 y la restricción de la base). Así no cambian las reglas de cobro, avisos ni autorización de ese origen.
+- **Marca del equipo de un Producto RT:** por la categoría del TipoProducto (`RMA_CATALOGO_MARCAS`, como el catálogo de Ventas); sin una conocida, la categoría o «Equipo RT».
+- **Clasificación Simple/Intermedia/Compleja:** solo si el tipo de reparación de Gestión RT es exactamente una de esas; si no, se muestra su texto, sin inventar.
+- **Trabajos de Recepción después de cerrada la definición:** solo en Cliente Externo, donde el cliente decide. En RT_INTERNO y garantía RMA lo sigue registrando el técnico (128).
+- **Eliminación:** solo por una función de la base; el backend verifica antes las relaciones y la base rechaza cualquier otra. La configuración propia de la fila se borra con ella; las relaciones de otras entidades (p. ej. la compatibilidad de un insumo con el modelo que se quiere eliminar) la impiden.
+- **Permisos de precios, motivos, plantillas y checklist:** siguen con su permiso de gestión único (no son catálogos de alta y baja como los demás).
+
+### 13.7 Limitaciones y pendientes
+
+- **Validar con el negocio:** que el tipo de reparación de Gestión RT traiga «Simple», «Intermedia» o «Compleja» (si no, la clasificación es el texto de origen).
+- **No se corrieron:** `tests/postgres` completo, los E2E ni la validación manual de la iteración 3.
+- **Scripts E2E:** `probar_configuracion_v2.py` se ajustó al permiso de proveedores; los demás no se revisaron a fondo (QA integral).
+- **Entorno local:** el `cffi` del entorno virtual del backend estaba compilado para Python 3.14 y el entorno usa 3.11, así que las pruebas que importan `cryptography` no cargaban; se reinstaló la misma versión de `cffi` para 3.11. No cambia dependencias del proyecto.
+- **Recorrido manual de la sección 12:** los pasos B1 («Crear y generar el comprobante»), B5 («IMEI no disponible»), A8 («Fabricantes de repuestos»), A10 (`INSUMO_GESTIONAR`) y D2 (Configuración → Permisos) cambian con esta iteración; la sección 13.8 los reemplaza.
+
+### 13.8 Validación manual de la iteración 3
+
+Sobre `rma_validacion`, como la sección 12 ([`VALIDACION_LOCAL.md`](VALIDACION_LOCAL.md)); recrear la base (ahora 60 archivos SQL, 80 tablas).
+
+| Paso | Usuario | Qué hacer | Esperado |
+|---|---|---|---|
+| V1 | recepcion | Nueva orden sin IMEI: «Generar identificador provisional» | 15 dígitos que empiezan con `00`, aclarado «no es un IMEI». Sin IMEI ni provisional no se puede crear |
+| V2 | recepcion | Crear la Orden | Se abre el detalle; el comprobante no se abre solo y está en Documentos (VAL-02). La cabecera y Cliente y equipo muestran el provisional; el `EQP-…` solo en «Vinculación interna (avanzado)» |
+| V3 | recepcion | Cliente y equipo → «Registrar el IMEI real», con motivo. Después «Corregir el IMEI real» | El IMEI pasa a ser el principal y el provisional queda como antecedente; cada cambio en las versiones del ingreso. Cargar el provisional como IMEI se rechaza |
+| V4 | recepcion | Barra de la Orden | Tareas, «+ Trabajo», «+ Observación», WhatsApp verde, cruz de cancelar y «···» sin texto. Pago en Cobros, IMEI real en Cliente y equipo, otra versión del comprobante en Documentos, la devolución en «···» |
+| V5 | recepcion | Comunicaciones | Sin el formulario de consentimiento; WhatsApp asistido igual |
+| V6 | recepcion | Orden creada «sin trabajo», en revisión: «+ Trabajo» | El trabajo queda pendiente del cliente y con evaluación técnica; `tecnico` sigue viendo «Realizar la revisión técnica», revisa y cierra la carga |
+| V7 | recepcion | Orden con trabajo autorizado (en cola): «+ Trabajo» | El nuevo queda pendiente de la decisión del cliente; el autorizado no cambia |
+| V8 | recepcion | Equipos RT: un producto con IMEI | IMEI completo como principal, modelo destacado, clasificación y «+ Crear Orden de Reparación»: pide solo la observación y abre la Orden «Equipos RT», vinculada; el producto muestra luego su Orden activa |
+| V9 | recepcion | Nueva orden | Ya no ofrece «Equipo RT interno» |
+| V10 | administracion | Compras | Abre en Órdenes de compra; orden Órdenes de compra, Costos, Solicitudes |
+| V11 | administracion | Configuración → Mesas: crear, renombrar, desactivar y eliminar una mesa sin uso; intentar eliminar EST-001 | La nueva toma `EST-…`; EST-001, usada en tomas, no se elimina y se dice por qué |
+| V12 | administracion | Eliminar un insumo recién creado y uno con movimientos; una categoría con subcategorías | El primero se elimina; los otros explican sus relaciones y ofrecen desactivar |
+| V13 | administracion | Categorías jerárquicas y «Marcas» | Categoría → subcategorías desplegables; crear subcategoría dentro; «Marcas» en lugar de «Fabricantes de repuestos» |
+| V14 | administracion y recepcion | Usuarios y roles → permisos por catálogo: quitar a Recepción crear insumos; con `recepcion`, intentarlo; restaurar | La matriz por rol y operación; sin el permiso, el backend rechaza el alta |
+| V15 | recepcion | Crear un tipo de reparación | Se crea con el precio pendiente (no tiene el permiso de precios); editarlo no se puede |
