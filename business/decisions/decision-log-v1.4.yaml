@@ -2256,6 +2256,200 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 108840e (migracion 20261124000500_clasificacion_insumos: categoria_insumo de dos niveles, fabricante_repuesto, variante y codigo del fabricante en insumo, e insumo_compatibilidad, sin filas universal; ningun insumo, lote ni movimiento cambia; services/clasificacion_insumos.py; administracion con INSUMO_GESTIONAR y auditoria; tests/test_clasificacion_insumos.py y tests/postgres/test_clasificacion_insumos_postgres.py), 1bfe356 (categorias, fabricantes, clasificacion y compatibilidad en Insumos y selector con filtros en Inventario y Compras), 508cbaa (migracion 20261124000600_requisitos_pieza: tipo_reparacion_requisito y detalle_pieza, inmutable; services/piezas.py: eleccion automatica con una sola pieza compatible, eleccion y sustitucion con el permiso PIEZA_ELEGIR, de Tecnico, Coordinacion RMA y Administracion, factibilidad sobre la pieza elegida, inicio rechazado con PIEZA_SIN_ELEGIR, sustitucion de una pieza reservada con la liberacion y la reserva nueva en una transaccion, y sugerencias de Compras con la pieza elegida; historial: system action nueva ACC-REP-084, elegir, sustituir o revisar la pieza de un trabajo, en PostgreSQL EV-REP-010 y la sustitucion de una pieza reservada EV-REP-024; tests/test_requisitos_pieza.py y tests/postgres/test_requisitos_pieza_postgres.py) y 7fc4114 (piezas por categoria del trabajo, Elegir pieza y Sustituir, Insumos necesarios del tipo y Trabajos sin pieza elegida en Compras), local"
 
+  # ------------------------------------------------------------------ Ajustes funcionales, iteracion 3 (VAL-01 a VAL-11)
+  - id: DEC-AJ-15
+    block: AJ
+    title: El equipo sin IMEI recibe un identificador provisional generado, con forma de IMEI pero que nunca es un IMEI, separado del IMEI real y reemplazable por el con auditoria
+    status: CONFIRMADA
+    rules: [BR-REP-022, BR-REP-023, BR-REP-040]
+    nodes: [PROC-REP-030, PROC-REP-040]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 24/11/2026 (VAL-01, iteracion 3 de ajustes funcionales).
+      Amplia DEC-AJ-06 y reemplaza, solo para el identificador que se
+      muestra, DEC-UX-02 (el EQP- como identificador del equipo). (1) El IMEI
+      o un identificador operativo equivalente es obligatorio en el alta
+      desde la pantalla; por la API el alta sigue sin campos obligatorios
+      (BR-REP-023). (2) Sin IMEI, un boton genera un identificador provisional
+      de 15 digitos, unico en la aplicacion, para reconocer el equipo: empieza
+      con 00 y su digito de control no cumple Luhn, asi que no es un IMEI
+      fisicamente autentico ni se declara validado. (3) Se guarda separado
+      del IMEI real (identificador_provisional e imei); la identificacion,
+      los antecedentes, la deteccion de equipos repetidos y la coincidencia
+      con los Productos de Gestion RT miran solo el IMEI real, y un numero con
+      la forma del provisional no se acepta como IMEI. (4) Se muestra como
+      provisional en la Orden, los comprobantes y el PDF; el interno EQP-
+      sigue para las relaciones y no se muestra como identificador
+      principal; la vinculacion interna queda como opcion avanzada. (5)
+      «Registrar o corregir el IMEI real» lo reemplaza hasta la entrega, con
+      motivo, usuario y fecha; el provisional no cambia y queda como
+      antecedente.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 72c6150 (migracion 20261124000800_identificador_provisional: equipo.identificador_provisional con formato 00 + 13 digitos y Luhn invalido, indice unico y trigger de fijeza; domain/identificador_provisional.py; POST /api/equipment/provisional-identifier con ORDEN_CREAR; 409 IDENTIFICADOR_EN_USO; registrar_imei_real tambien corrige; tests/test_identificador_provisional.py y tests/postgres/test_identificador_provisional_postgres.py), local"
+
+  - id: DEC-AJ-16
+    block: AJ
+    title: Crear una Orden abre su detalle; el comprobante se genera pero no se abre solo y se imprime desde Documentos
+    status: CONFIRMADA
+    rules: [BR-REP-046]
+    nodes: [PROC-REP-040]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 24/11/2026 (VAL-02). Modifica DEC-AJ-08: «Crear la orden»
+      sigue encadenando la creacion y el comprobante (el de ingreso y
+      autorizacion o, sin trabajo, el de recepcion, que confirma la
+      custodia), pero el visor ya no se abre solo; el comprobante queda en
+      Documentos para verlo e imprimirlo a mano.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat ffff22c (PanelOrdenes crearYGenerar sin abrir el visor; boton «Crear la orden»), local"
+
+  - id: DEC-AJ-17
+    block: AJ
+    title: La barra de la Orden muestra lo que la hace avanzar, + Trabajo, + Observacion, WhatsApp, cancelar y un menu ···; pago, IMEI real y otra version del comprobante van en su seccion
+    status: CONFIRMADA
+    rules: [BR-REP-040]
+    nodes: [PROC-REP-305, PROC-REP-306]
+    features: [FEAT-REP-002, FEAT-REP-007, FEAT-REP-009]
+    notes: >
+      Aprobada el 24/11/2026 (VAL-03, VAL-04, VAL-05 y VAL-08). Es
+      presentacion: no cambia comandos, permisos ni validaciones. (1) Barra:
+      las tareas que hacen avanzar la Orden en el camino normal segun su
+      estado y los permisos del usuario, «+ Trabajo», «+ Observacion»,
+      WhatsApp como icono verde, una cruz para cancelar la Orden (pide
+      confirmacion) y «···» sin texto con el resto. (2) Registrar un pago va
+      en Cobros, registrar el IMEI real en Cliente y equipo y emitir otra
+      version del comprobante en Documentos, con su boton; la devolucion del
+      equipo va en «Otras acciones». (3) Ninguna accion queda inaccesible:
+      Pendientes sigue abriendo cada una.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat ffff22c (acciones.ts organizarBarra con trabajo, observacion y cancelar fijos y CODIGOS_DE_SECCION; BotonDeAccion en Cobros, Cliente y equipo y Documentos; MenuAcciones soloIcono; tests acciones.test.ts y cancelacion.test.ts), local"
+
+  - id: DEC-AJ-18
+    block: AJ
+    title: La pantalla de la Orden ya no registra el consentimiento por WhatsApp; los registros y las reglas de consentimiento no cambian
+    status: CONFIRMADA
+    rules: [BR-REP-043]
+    nodes: [PROC-REP-260]
+    features: [FEAT-REP-008]
+    notes: >
+      Aprobada el 24/11/2026 (VAL-06). Modifica la presentacion de DEC-MI-08:
+      se quita de Comunicaciones el formulario para otorgar, rechazar o
+      revocar el consentimiento (finalidad y origen). No se borran registros
+      historicos ni cambian las reglas del backend: un aviso operativo se
+      prepara salvo un rechazo o una revocacion vigente, y lo comercial sigue
+      exigiendo el consentimiento expreso. WhatsApp asistido sigue igual.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat be2cc63 (ComunicacionesOrden sin ConsentimientoCliente), local"
+
+  - id: DEC-AJ-19
+    block: AJ
+    title: Recepcion agrega trabajos estandarizados a una Orden ya creada, tambien en revision tecnica; agregar no es autorizar ni ejecutar
+    status: CONFIRMADA
+    rules: [BR-REP-028, BR-REP-035, BR-REP-046]
+    nodes: [PROC-REP-065, PROC-REP-068, PROC-REP-075, PROC-REP-129]
+    features: [FEAT-REP-002]
+    notes: >
+      Aprobada el 24/11/2026 (VAL-07). (1) EN_REVISION con la definicion
+      abierta (tambien la Orden ingresada «sin trabajo: lo define el
+      tecnico»), Recepcion suma trabajos; el tecnico sigue revisando
+      (PROC-REP-065), puede agregar los suyos (075) y cierra la carga, y
+      PROC-REP-068 se registra una sola vez. (2) Con la definicion cerrada,
+      solo en Cliente Externo y antes de que la reparacion este lista, el
+      trabajo nuevo queda pendiente de la decision del cliente y los
+      autorizados o en ejecucion no cambian. (3) El Detalle nace DEFINIDO con
+      origen RECEPCION, asi que exige la evaluacion tecnica antes de su
+      primera ejecucion (BR-REP-035); no se reserva ni se valida la
+      factibilidad hasta lo que corresponde. (4) En el ingreso sigue
+      «Agregar un trabajo» (070); en RT_INTERNO y garantia RMA con la
+      definicion cerrada, el trabajo adicional lo registra el tecnico (128).
+      (5) Historial: accion transversal ACC-REP-085, sin mover la posicion
+      del proceso.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat d9c90bf (POST /api/orders/{id}/details/reception con DETALLE_DEFINIR_RECEPCION; services/reparaciones.py agregar_trabajo_recepcion y motivo_sin_trabajo_recepcion; la revision admite los trabajos de Recepcion; migracion 20261124000700_trabajo_recepcion: ACC-REP-085 en EV-REP-010; tests/test_trabajo_recepcion.py y tests/postgres/test_trabajo_recepcion_postgres.py), local"
+
+  - id: DEC-AJ-20
+    block: AJ
+    title: Equipos RT se identifican por su IMEI y crean su Orden de Reparacion vinculada al producto, del cliente Equipos RT, pidiendo solo una observacion
+    status: CONFIRMADA
+    rules: [BR-REP-050, BR-REP-022]
+    nodes: [PROC-REP-010, PROC-REP-020, PROC-REP-040]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 24/11/2026 (VAL-09). Adelanta, solo para la creacion desde
+      el producto, el vinculo de la etapa 2 de Reparacion RT (DEC-RT-02); las
+      coincidencias sugeridas siguen sin ser vinculos (DEC-RT-03 y 04). (1)
+      La pantalla se llama Equipos RT y muestra como identificacion principal
+      el IMEI (no el producto_id, que sigue para la trazabilidad), el modelo
+      destacado y la clasificacion de la reparacion: Simple, Intermedia o
+      Compleja si Gestion RT informa una de esas; si no, su texto, sin
+      inventar una. (2) «+ Crear Orden de Reparacion» crea una Orden
+      RT_INTERNO del cliente «Equipos RT» (sin Cliente registrado,
+      BR-REP-016), vinculada al producto, con su referencia, su equipo y su
+      IMEI si es valido; si no, un identificador provisional (DEC-AJ-15),
+      nunca un IMEI inventado; solo pide la observacion y abre el detalle.
+      (3) Un producto tiene a lo sumo una Orden activa vinculada (ni cerrada
+      ni cancelada); una coincidencia abierta sin vinculo pide confirmacion.
+      (4) «Nueva orden» ya no ofrece «Equipo RT interno». (5) Nunca se
+      escribe en Gestion RT ni en su copia (DEC-RT-01). Pendiente con el
+      negocio: confirmar que el tipo de reparacion de Gestion RT trae Simple,
+      Intermedia o Compleja.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 7adf266 (migracion 20261124000900_orden_producto_rt: orden.producto_rt_id fijo, solo RT_INTERNO e indice unico de la Orden activa; POST /api/rt-products/{producto_id}/orders; 409 ORDEN_ACTIVA_PRODUCTO_RT; listado con complejidad, imei_utilizable y ordenes vinculadas; tests/postgres/test_equipos_rt_postgres.py y equipos-rt.test.ts), local"
+
+  - id: DEC-AJ-21
+    block: AJ
+    title: Compras abre en Ordenes de compra, con las pestanas Ordenes de compra, Costos y Solicitudes
+    status: CONFIRMADA
+    rules: [BR-REP-040]
+    features: [FEAT-REP-005]
+    notes: >
+      Aprobada el 24/11/2026 (VAL-10). Cambia solo el orden y la pestana
+      inicial; funcionalidades y permisos de Compras no cambian.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat d8ed9d8 (features/compras/pestanas.ts; tests compras-pestanas.test.ts), local"
+
+  - id: DEC-AJ-22
+    block: AJ
+    title: Catalogos administrables con permisos por operacion y eliminacion fisica solo sin relaciones ni historial; Mesas de trabajo administrables; categorias jerarquicas; Marcas
+    status: CONFIRMADA
+    rules: [BR-REP-040, BR-REP-011]
+    features: [FEAT-REP-010, FEAT-REP-011]
+    notes: >
+      Aprobada el 24/11/2026 (VAL-11). Amplia DEC-CFG-03 (CFG-03) y
+      DEC-AJ-14. (1) Mesas de trabajo: alta (codigo EST-NNN), edicion,
+      desactivacion y eliminacion; editar una Mesa incluye sus Tipos
+      habilitados (BR-REP-011). (2) Tipos de reparacion, Mesas, Insumos,
+      Categorias, Subcategorias, Marcas, Modelos de equipo y Proveedores se
+      editan, desactivan y eliminan: la eliminacion fisica solo si nada los
+      referencia (ni Ordenes, ni movimientos, ni precios, ni subcategorias,
+      ni historial); si no, se desactivan y la pantalla dice por que. Nunca
+      en cascada; la auditoria se conserva. La configuracion propia de la
+      fila (Tipos habilitados de una Mesa, Mesas de un Tipo, compatibilidad
+      de un insumo) se borra con ella. (3) Categorias y subcategorias en una
+      vista jerarquica desplegable, con los mismos codigos. (4) «Fabricantes
+      de repuestos» se llaman «Marcas» en la pantalla, sin migrar datos. (5)
+      Permisos configurables por catalogo y operacion (consultar, crear,
+      editar, desactivar y eliminar) en lugar de un permiso de gestion por
+      catalogo, configurables desde Usuarios y roles y validados en el
+      backend. Iniciales: Recepcion y Coordinacion RMA crean (y consultan)
+      tipos de reparacion, insumos y mesas; Administracion, todo; el Tecnico
+      conserva los suyos; usuarios, roles y permisos, Administracion. Lo ya
+      configurado de los permisos anteriores se copia a consultar, crear,
+      editar y desactivar; eliminar empieza en Administracion. (6) Un Tipo
+      creado sin el permiso de precios queda con el precio pendiente (por
+      modelo, DEC-AJ-12). Precios, motivos, plantillas y checklist siguen con
+      su permiso de gestion unico.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat fbaee4c (migracion 20261124001000_catalogos_administrables: codigo EST, rma.eliminar_de_catalogo y rma.referencias_a, triggers de borrado solo por esa via y copia de los permisos configurados; services/permisos.py PermisosCatalogo con _CONSULTAR, _CREAR, _EDITAR, _DESACTIVAR y _ELIMINAR; application/catalogos_administrables.py; rutas /api/admin/stations y /api/admin/catalog-items; tests/postgres/test_catalogos_administrables_postgres.py, test_permisos_operativos.py y test_matriz_permisos.py) y aed15c5 (acciones por permiso, Mesas, eliminacion con sus relaciones, categorias jerarquicas, Marcas y matriz de permisos por rol en Usuarios y roles; catalogos-administrables.test.ts), local"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE
