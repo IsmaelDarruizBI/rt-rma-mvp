@@ -64,6 +64,7 @@ import { imprimirPdf } from "./impresion";
 import { nombreDeUsuario } from "./DetalleOrden";
 import { CANAL, etiqueta } from "./etiquetas";
 import { Seccion, habilitada } from "./PagosOrden";
+import { BotonDeAccion } from "./presentacion";
 import {
   type ResultadoCompartir,
   compartirPorWhatsapp,
@@ -411,6 +412,11 @@ export function DocumentosOrden({
         />
       )}
 
+      {/* VAL-05: otra versión del comprobante, desde su sección. */}
+      <BotonDeAccion
+        accion={emitir}
+        etiqueta="Emitir otra versión del comprobante"
+      />
       {emitir && (
         <FormularioReemision
           accion={emitir}

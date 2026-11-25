@@ -48,6 +48,37 @@ export const CODIGOS_DEL_TRABAJO = new Set(["CANCELAR_DETALLE"]);
 export const CODIGOS_SECUNDARIOS = new Set(["INTERRUMPIR_EJECUCION"]);
 
 /**
+ * VAL-03/04/08 (DEC-AJ-17): «+ Trabajo». La primera de estas acciones que
+ * el usuario puede ejecutar ocupa el botón; si tiene más de una (raro), las
+ * otras van al menú. Cada una sigue siendo su comando de siempre.
+ */
+export const CODIGOS_TRABAJO = [
+  "AGREGAR_DETALLE",
+  "AGREGAR_TRABAJO_RECEPCION",
+  "AGREGAR_DETALLE_DESDE_REVISION",
+  "AGREGAR_TRABAJO_ADICIONAL",
+] as const;
+
+/** VAL-04: «+ Observación». */
+export const CODIGO_OBSERVACION = "AGREGAR_OBSERVACION_RECEPCION";
+
+/** VAL-08: la cruz de la barra (pide confirmación en su ventana). */
+export const CODIGO_CANCELAR_ORDEN = "CANCELAR_ORDEN";
+
+/**
+ * VAL-05: acciones que viven en su sección, con su botón ahí, y no en la
+ * barra ni en el menú. Siguen registradas: «Pendientes» las abre igual.
+ */
+export const CODIGOS_DE_SECCION = new Set([
+  "REGISTRAR_PAGO", // Cobros
+  "REGISTRAR_IMEI_REAL", // Cliente y equipo
+  "EMITIR_COMPROBANTE_RECEPCION", // Documentos (Comprobantes)
+]);
+
+/** VAL-05: siempre en «Otras acciones», aunque sea la tarea pendiente. */
+export const CODIGOS_SOLO_MENU = new Set(["REGISTRAR_DEVOLUCION"]);
+
+/**
  * Pasos recomendados que no son una tarea del backend: si el usuario puede
  * hacerlos, se muestran como un pendiente propio. Generar el comprobante de
  * autorización sigue a registrar la autorización del cliente.
@@ -110,25 +141,75 @@ export interface AccionHabilitada {
 }
 
 export interface BarraDeAcciones {
-  /** Botones visibles: primero los que resuelven tareas. */
+  /**
+   * Botones de las tareas pendientes: lo que hace avanzar la Orden en el
+   * camino normal (la primera es la principal).
+   */
   visibles: AccionHabilitada[];
-  /** El resto, en «Más acciones»: primero las comunes, después las especiales. */
+  /** VAL-03: «+ Trabajo», si el usuario puede agregar un trabajo. */
+  trabajo: AccionHabilitada | null;
+  /** VAL-04: «+ Observación». */
+  observacion: AccionHabilitada | null;
+  /** VAL-08: cancelar la Orden (icono de cruz, con confirmación). */
+  cancelar: AccionHabilitada | null;
+  /** El resto, en «···»: primero las comunes, después las especiales. */
   menu: AccionHabilitada[];
   /** UX-09: acciones de cada trabajo, por `detalle_id`, fuera del menú. */
   porTrabajo: Record<string, AccionHabilitada[]>;
 }
 
 /**
- * Ordena las acciones habilitadas para la barra superior. Las que
- * resuelven una tarea van primero (la primera es la principal); las
- * excepcionales nunca ocupan un botón visible salvo que resuelvan la
- * tarea actual. Con más de `maximo` botones, el resto va al menú.
+ * Ordena las acciones habilitadas para la barra superior (VAL-03, 04, 05
+ * y 08, DEC-AJ-17): las tareas pendientes, «+ Trabajo», «+ Observación»,
+ * la cruz de cancelar y el menú «···» con todo lo demás. Las acciones de
+ * sección (pago, IMEI real, otra versión del comprobante) no van ni a la
+ * barra ni al menú: tienen su botón en la sección. Ninguna se pierde ni se
+ * repite. De las tareas se muestran hasta `maximo` botones; las demás, al
+ * menú. Una excepcional ocupa un botón solo si resuelve la tarea actual.
  */
 export function organizarBarra(
   habilitadas: AccionHabilitada[],
   clavesTareas: string[],
   maximo = 3,
 ): BarraDeAcciones {
+  const codigoDe = (item: AccionHabilitada) => item.accion.codigo;
+  const trabajo =
+    CODIGOS_TRABAJO.map((codigo) =>
+      habilitadas.find((item) => codigoDe(item) === codigo),
+    ).find((item) => item !== undefined) ?? null;
+  const observacion =
+    habilitadas.find((item) => codigoDe(item) === CODIGO_OBSERVACION) ?? null;
+  const cancelar =
+    habilitadas.find((item) => codigoDe(item) === CODIGO_CANCELAR_ORDEN) ??
+    null;
+  const fijas = new Set([trabajo, observacion, cancelar]);
+  const soloMenu = habilitadas.filter((item) =>
+    CODIGOS_SOLO_MENU.has(codigoDe(item)),
+  );
+  const resultado = organizarResto(
+    habilitadas.filter(
+      (item) =>
+        !fijas.has(item) &&
+        !CODIGOS_DE_SECCION.has(codigoDe(item)) &&
+        !CODIGOS_SOLO_MENU.has(codigoDe(item)),
+    ),
+    clavesTareas,
+    maximo,
+  );
+  return {
+    ...resultado,
+    trabajo,
+    observacion,
+    cancelar,
+    menu: [...resultado.menu, ...soloMenu],
+  };
+}
+
+function organizarResto(
+  habilitadas: AccionHabilitada[],
+  clavesTareas: string[],
+  maximo: number,
+): Pick<BarraDeAcciones, "visibles" | "menu" | "porTrabajo"> {
   const posicion = new Map(clavesTareas.map((clave, i) => [clave, i]));
   // Una opción secundaria (interrumpir) resuelve la tarea si es la única:
   // con el desistimiento pendiente no se ofrece completar (DC07).
@@ -157,10 +238,11 @@ export function organizarBarra(
     const detalle = item.accion.detalle_id as string;
     (porTrabajo[detalle] ??= []).push(item);
   }
-  const candidatas = [...deTareas, ...comunes];
+  // VAL-03: la barra muestra solo lo que hace avanzar (las tareas); lo
+  // demás va al menú «···».
   return {
-    visibles: candidatas.slice(0, maximo),
-    menu: [...candidatas.slice(maximo), ...especiales],
+    visibles: deTareas.slice(0, maximo),
+    menu: [...deTareas.slice(maximo), ...comunes, ...especiales],
     porTrabajo,
   };
 }

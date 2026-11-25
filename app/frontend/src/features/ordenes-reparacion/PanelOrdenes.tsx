@@ -42,7 +42,6 @@ import type {
   OrdenResumen,
   Prioridad,
   RolUsuario,
-  TipoDocumento,
   TipoReparacion,
   Usuario,
 } from "../../types/api";
@@ -122,16 +121,14 @@ import {
   puedeEjecutar,
 } from "./presentacion";
 import { subtituloOrden, usaTextoUnico } from "./recepcionUx";
-import {
-  TIPO_DEL_COMPROBANTE,
-  comprobanteDelAlta,
-} from "./ingresoAjustes";
+import { comprobanteDelAlta } from "./ingresoAjustes";
 import { Pendientes } from "./Pendientes";
 import {
   CODIGOS_ESPECIALES,
   clavesDeTareas,
   organizarBarra,
 } from "./acciones";
+import { IconoCancelar, IconoWhatsapp } from "../../components/iconos";
 import { Layout, MenuAcciones, type Seccion } from "../../components/layout";
 import { Modal } from "../../components/Modal";
 import { puede, rolesDe } from "../../lib/roles";
@@ -215,13 +212,6 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
   // si se vuelve a pedir el mismo).
   const [firmaSugerida, setFirmaSugerida] = useState<{
     documentoId: string;
-    pedido: number;
-  } | null>(null);
-  // DEC-AJ-08: el comprobante recién generado por «Crear y generar», para
-  // abrirlo en el visor con «Imprimir» (el pedido lo distingue).
-  const [comprobantePedido, setComprobantePedido] = useState<{
-    ordenId: string;
-    tipo: TipoDocumento;
     pedido: number;
   } | null>(null);
   const registrar = useCallback((registrada: AccionRegistrada) => {
@@ -709,13 +699,13 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
   };
 
   /**
-   * DEC-AJ-08: «Crear y generar el comprobante». Encadena dos comandos
-   * idempotentes: crear la Orden (que la abre en su pantalla) y generar el
-   * comprobante (con trabajo, el de ingreso y autorización con el canal
-   * elegido; sin trabajo, enviar a revisión con el de recepción, que
-   * confirma la custodia). Si el comprobante falla, el error se muestra en
-   * la Orden ya creada y se genera desde ahí. No imprime solo: el navegador
-   * exige un clic, así que abre el visor con «Imprimir».
+   * DEC-AJ-08: crear la Orden y generar su comprobante. Encadena dos
+   * comandos idempotentes: crear la Orden (que la abre en su pantalla) y
+   * generar el comprobante (con trabajo, el de ingreso y autorización con
+   * el canal elegido; sin trabajo, enviar a revisión con el de recepción,
+   * que confirma la custodia). Si el comprobante falla, el error se muestra
+   * en la Orden ya creada y se genera desde ahí. VAL-02: queda el detalle
+   * de la Orden; el comprobante se ve e imprime desde «Documentos».
    */
   const crearYGenerar = async (
     datos: api.DatosNuevaOrden,
@@ -729,19 +719,13 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
     });
     const orden = creada as Orden | null;
     if (!creo || orden === null) return;
-    const comprobante = comprobanteDelAlta(trabajoInicial);
-    const genero = await ejecutarComando(() =>
-      comprobante === "INGRESO"
+    // VAL-02 (DEC-AJ-16): la Orden queda abierta en su detalle; el
+    // comprobante no se abre solo y se imprime desde «Documentos».
+    await ejecutarComando(() =>
+      comprobanteDelAlta(trabajoInicial) === "INGRESO"
         ? api.generarComprobanteIngreso(orden.id, datos.usuario_id, canal)
         : api.enviarARevision(orden.id, datos.usuario_id),
     );
-    if (genero) {
-      setComprobantePedido({
-        ordenId: orden.id,
-        tipo: TIPO_DEL_COMPROBANTE[comprobante],
-        pedido: Date.now(),
-      });
-    }
   };
 
   const abiertaPara = (seccion: Informativa) =>
@@ -771,7 +755,14 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
           clavesDeTareas(orden, actor),
           botonesVisibles,
         )
-      : { visibles: [], menu: [], porTrabajo: {} };
+      : {
+          visibles: [],
+          trabajo: null,
+          observacion: null,
+          cancelar: null,
+          menu: [],
+          porTrabajo: {},
+        };
   const accionAbierta = abierta ? (registradas.get(abierta) ?? null) : null;
   // Con varios trabajos, la misma acción aparece una vez por Detalle
   // («Evaluar el trabajo», «Iniciar el trabajo»): el botón dice cuál.
@@ -864,18 +855,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                     >
                       ← Órdenes
                     </button>
-                    {/* UX-11: acceso a WhatsApp asistido (plantillas,
-                        consentimiento e intentos); nunca envía solo. */}
-                    {orden && enDetalle && orden.cliente?.telefono && (
-                      <button
-                        type="button"
-                        className="rt-btn rt-btn--fantasma"
-                        title="WhatsApp asistido: preparar un mensaje para el cliente"
-                        onClick={() => abrirSeccion("seccion-comunicaciones")}
-                      >
-                        <span className="rt-btn__texto">WhatsApp</span>
-                      </button>
-                    )}
+                    {/* VAL-03: primero lo que hace avanzar la Orden. */}
                     {barraOrden.visibles.map(({ clave, accion }, indice) => (
                       <button
                         key={clave}
@@ -888,7 +868,57 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                         <span className="rt-btn__texto">{nombreAccion(accion)}</span>
                       </button>
                     ))}
+                    {barraOrden.trabajo && (
+                      <button
+                        type="button"
+                        className="rt-btn"
+                        disabled={ocupado}
+                        title={nombreAccion(barraOrden.trabajo.accion)}
+                        onClick={() => setAbierta(barraOrden.trabajo!.clave)}
+                      >
+                        <span className="rt-btn__texto">+ Trabajo</span>
+                      </button>
+                    )}
+                    {barraOrden.observacion && (
+                      <button
+                        type="button"
+                        className="rt-btn"
+                        disabled={ocupado}
+                        title="Agregar una observación"
+                        onClick={() => setAbierta(barraOrden.observacion!.clave)}
+                      >
+                        <span className="rt-btn__texto">+ Observación</span>
+                      </button>
+                    )}
+                    {/* UX-11: WhatsApp asistido (plantillas e intentos);
+                        nunca envía solo. VAL-03: icono verde. */}
+                    {orden && enDetalle && orden.cliente?.telefono && (
+                      <button
+                        type="button"
+                        className="rt-btn rt-btn--fantasma rt-btn--icono rt-btn--whatsapp"
+                        aria-label="WhatsApp"
+                        title="WhatsApp asistido: preparar un mensaje para el cliente"
+                        onClick={() => abrirSeccion("seccion-comunicaciones")}
+                      >
+                        <IconoWhatsapp />
+                      </button>
+                    )}
+                    {/* VAL-08: la ventana pide la confirmación. */}
+                    {barraOrden.cancelar && (
+                      <button
+                        type="button"
+                        className="rt-btn rt-btn--fantasma rt-btn--icono rt-btn--peligro"
+                        disabled={ocupado}
+                        aria-label="Cancelar la Orden"
+                        title="Cancelar la Orden"
+                        onClick={() => setAbierta(barraOrden.cancelar!.clave)}
+                      >
+                        <IconoCancelar />
+                      </button>
+                    )}
                     <MenuAcciones
+                      soloIcono
+                      etiqueta="Otras acciones"
                       items={barraOrden.menu.map(({ clave, accion }, indice) => {
                         const especial = CODIGOS_ESPECIALES.has(accion.codigo);
                         const anterior = barraOrden.menu[indice - 1];
@@ -1416,10 +1446,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                 key={`${orden.id}-${actorId}-documentos`}
                 titulo="Documentos"
                 resumen={resumenDocumentos(orden)}
-                abierta={
-                  abiertaPara("documentos") ||
-                  comprobantePedido?.ordenId === orden.id
-                }
+                abierta={abiertaPara("documentos")}
               >
                 <DocumentosOrden
                   orden={orden}
@@ -1443,11 +1470,6 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                   }
                   onFirmar={(documentoId) =>
                     setFirmaSugerida({ documentoId, pedido: Date.now() })
-                  }
-                  abrir={
-                    comprobantePedido?.ordenId === orden.id
-                      ? comprobantePedido
-                      : null
                   }
                 />
                 <FirmasDocumentos

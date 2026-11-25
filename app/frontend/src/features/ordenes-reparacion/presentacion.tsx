@@ -225,9 +225,31 @@ export function irAAccion(clave: string): void {
 }
 
 /**
- * Sección plegable con su título y una línea de resumen que se ve aunque
- * esté cerrada. Cada una se abre por separado.
+ * VAL-05 (DEC-AJ-17): el botón de una acción que vive en su sección (pago,
+ * IMEI real, otra versión del comprobante). Abre la misma ventana que la
+ * barra; sin la acción, o si el usuario no puede ejecutarla, no se ve.
  */
+export function BotonDeAccion({
+  accion,
+  etiqueta,
+}: {
+  accion: Accion | undefined;
+  etiqueta: string;
+}) {
+  const { actor } = usePresentacion();
+  if (!accion || !puedeEjecutar(accion, actor)) return null;
+  return (
+    <button
+      type="button"
+      className="rt-btn"
+      style={{ margin: "0.6rem 0.4rem 0 0" }}
+      onClick={() => irAAccion(claveDeAccion(accion))}
+    >
+      {etiqueta}
+    </button>
+  );
+}
+
 /** Abre una sección plegable y la lleva a la vista (UX-11). */
 export function abrirSeccion(id: string): void {
   const seccion = document.getElementById(id);

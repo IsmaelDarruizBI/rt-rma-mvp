@@ -239,9 +239,12 @@ export interface ItemMenu {
 export function MenuAcciones({
   items,
   etiqueta = "Más acciones",
+  soloIcono = false,
 }: {
   items: ItemMenu[];
   etiqueta?: string;
+  /** VAL-03: solo «···», con la etiqueta como nombre accesible. */
+  soloIcono?: boolean;
 }) {
   const [abierto, setAbierto] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
@@ -267,13 +270,15 @@ export function MenuAcciones({
     <div className="rt-menu" ref={raiz}>
       <button
         type="button"
-        className="rt-btn"
+        className={soloIcono ? "rt-btn rt-btn--icono" : "rt-btn"}
         aria-haspopup="menu"
         aria-expanded={abierto}
+        aria-label={soloIcono ? etiqueta : undefined}
+        title={soloIcono ? etiqueta : undefined}
         onClick={() => setAbierto((valor) => !valor)}
       >
         <IconoMas />
-        <span>{etiqueta}</span>
+        {!soloIcono && <span>{etiqueta}</span>}
       </button>
       {abierto && (
         <div className="rt-menu__lista" role="menu">

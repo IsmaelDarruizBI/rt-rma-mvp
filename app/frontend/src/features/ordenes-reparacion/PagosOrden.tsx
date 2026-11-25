@@ -45,7 +45,7 @@ import {
 } from "./ajusteComercial";
 import { nombreDeUsuario } from "./DetalleOrden";
 import { ESTADO_PAGO, etiqueta } from "./etiquetas";
-import { TituloAccion, UbicacionAccion } from "./presentacion";
+import { BotonDeAccion, TituloAccion, UbicacionAccion } from "./presentacion";
 import { recargoADevolver, recargoDe } from "./recepcionUx";
 import { puede, tieneAlguno } from "../../lib/roles";
 import { textoPrecioDelDetalle } from "./precioModelo";
@@ -214,6 +214,8 @@ export function PagosYMovimientos(props: Props) {
           </div>
         ))}
       </dl>
+      {/* VAL-05: registrar un pago vive en Cobros (no en la barra). */}
+      <BotonDeAccion accion={cobro} etiqueta="Registrar un pago" />
       <HistorialAjustes
         orden={orden}
         usuarios={usuarios}

@@ -54,11 +54,14 @@ test("los motivos del bloqueo se muestran uno por línea", () => {
   );
 });
 
-test("devolver sin reparar: visible si es la tarea, en el menú si no", () => {
+// VAL-05 (DEC-AJ-17): siempre en «Otras acciones»; si es la tarea, también
+// se resuelve desde «Pendientes». Antes, siendo la tarea, era un botón.
+test("devolver sin reparar: siempre en el menú, sea o no la tarea", () => {
   const accion = { codigo: "REGISTRAR_DEVOLUCION" } as never;
   const habilitadas = [{ clave: "REGISTRAR_DEVOLUCION|||", accion }];
-  assert.equal(organizarBarra(habilitadas, ["REGISTRAR_DEVOLUCION|||"]).visibles.length, 1);
-  const barra = organizarBarra(habilitadas, []);
-  assert.equal(barra.visibles.length, 0);
-  assert.equal(barra.menu.length, 1);
+  for (const tareas of [["REGISTRAR_DEVOLUCION|||"], []]) {
+    const barra = organizarBarra(habilitadas, tareas);
+    assert.equal(barra.visibles.length, 0);
+    assert.equal(barra.menu.length, 1);
+  }
 });

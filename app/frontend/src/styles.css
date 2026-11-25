@@ -328,6 +328,20 @@ textarea {
   min-width: 34px;
 }
 
+/* VAL-03: WhatsApp verde y compacto. */
+.rt-btn--whatsapp {
+  color: #1fa855;
+}
+
+.rt-btn--whatsapp:hover:not(:disabled) {
+  color: #168a45;
+}
+
+/* VAL-08: cancelar la Orden. */
+.rt-btn--peligro {
+  color: var(--rt-error);
+}
+
 .rt-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;

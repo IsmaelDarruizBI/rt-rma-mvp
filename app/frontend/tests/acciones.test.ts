@@ -59,23 +59,26 @@ const recepcion = { id: "u2", rol: "RECEPCION", activo: true } as Usuario;
 const habilitada = (a: Accion) => ({ clave: claveDeAccion(a), accion: a });
 
 describe("organizarBarra", () => {
-  test("lo que resuelve una tarea va primero; el resto respeta el máximo", () => {
+  // VAL-03 (DEC-AJ-17): la barra muestra solo lo que hace avanzar (las
+  // tareas); lo demás va al menú «···». Antes, las comunes completaban
+  // los botones hasta el máximo.
+  test("solo las tareas son botones; el resto va al menú", () => {
     const a = accion("A");
     const b = accion("B");
-    const c = accion("C");
-    const d = accion("D");
     const tarea = accion("TAREA");
+    const otra = accion("OTRA_TAREA");
     const barra = organizarBarra(
-      [a, b, c, d, tarea].map(habilitada),
-      [claveDeAccion(tarea)],
+      [a, b, otra, tarea].map(habilitada),
+      [claveDeAccion(tarea), claveDeAccion(otra)],
+      1,
     );
     assert.deepEqual(
       barra.visibles.map((x) => x.accion.codigo),
-      ["TAREA", "A", "B"],
+      ["TAREA"],
     );
     assert.deepEqual(
       barra.menu.map((x) => x.accion.codigo),
-      ["C", "D"],
+      ["OTRA_TAREA", "A", "B"],
     );
   });
 
@@ -89,11 +92,13 @@ describe("organizarBarra", () => {
     );
     assert.deepEqual(
       barra.visibles.map((x) => x.accion.codigo),
-      ["ESPERAR_RECURSOS", "DIAGNOSTICAR"],
+      ["ESPERAR_RECURSOS"],
     );
+    // VAL-08: cancelar la Orden es la cruz de la barra, no un ítem del menú.
+    assert.equal(barra.cancelar?.accion.codigo, "CANCELAR_ORDEN");
     assert.deepEqual(
       barra.menu.map((x) => x.accion.codigo),
-      ["CANCELAR_ORDEN"],
+      ["DIAGNOSTICAR"],
     );
   });
 
@@ -119,8 +124,53 @@ describe("organizarBarra", () => {
       habilitada(accion(c)),
     );
     const barra = organizarBarra(todas, []);
-    const salida = [...barra.visibles, ...barra.menu].map((x) => x.clave);
+    const salida = [
+      ...barra.visibles,
+      ...barra.menu,
+      ...[barra.trabajo, barra.observacion, barra.cancelar].filter((x) => x !== null),
+    ].map((x) => x.clave);
     assert.deepEqual([...salida].sort(), todas.map((x) => x.clave).sort());
+  });
+
+  test("VAL-03/04: + Trabajo y + Observación, una sola vez", () => {
+    const trabajo = accion("AGREGAR_TRABAJO_RECEPCION");
+    const adicional = accion("AGREGAR_TRABAJO_ADICIONAL");
+    const observacion = accion("AGREGAR_OBSERVACION_RECEPCION");
+    const barra = organizarBarra(
+      [adicional, observacion, trabajo].map(habilitada),
+      // Aunque agregar sea la tarea, va en «+ Trabajo», no repetido.
+      [claveDeAccion(trabajo)],
+    );
+    assert.equal(barra.trabajo?.accion.codigo, "AGREGAR_TRABAJO_RECEPCION");
+    assert.equal(barra.observacion?.accion.codigo, "AGREGAR_OBSERVACION_RECEPCION");
+    assert.deepEqual(barra.visibles, []);
+    // La otra forma de agregar no se pierde: queda en el menú.
+    assert.deepEqual(
+      barra.menu.map((x) => x.accion.codigo),
+      ["AGREGAR_TRABAJO_ADICIONAL"],
+    );
+  });
+
+  test("VAL-05: pago, IMEI real y otra versión del comprobante van en su sección", () => {
+    const seccion = ["REGISTRAR_PAGO", "REGISTRAR_IMEI_REAL", "EMITIR_COMPROBANTE_RECEPCION"].map(
+      (codigo) => accion(codigo),
+    );
+    const barra = organizarBarra(
+      seccion.map(habilitada),
+      seccion.map((a) => claveDeAccion(a)),
+    );
+    assert.deepEqual(barra.visibles, []);
+    assert.deepEqual(barra.menu, []);
+  });
+
+  test("VAL-05: la devolución del equipo va siempre a «Otras acciones»", () => {
+    const devolver = accion("REGISTRAR_DEVOLUCION");
+    const barra = organizarBarra([devolver].map(habilitada), [claveDeAccion(devolver)]);
+    assert.deepEqual(barra.visibles, []);
+    assert.deepEqual(
+      barra.menu.map((x) => x.accion.codigo),
+      ["REGISTRAR_DEVOLUCION"],
+    );
   });
 
   test("UX-09: cancelar un trabajo va en ese trabajo; cancelar la Orden, al menú", () => {
@@ -129,10 +179,9 @@ describe("organizarBarra", () => {
     const orden = accion("CANCELAR_ORDEN");
     const barra = organizarBarra([det1, det2, orden].map(habilitada), []);
     assert.deepEqual(barra.visibles, []);
-    assert.deepEqual(
-      barra.menu.map((x) => x.accion.codigo),
-      ["CANCELAR_ORDEN"],
-    );
+    // VAL-08: cancelar la Orden es la cruz de la barra.
+    assert.equal(barra.cancelar?.accion.codigo, "CANCELAR_ORDEN");
+    assert.deepEqual(barra.menu, []);
     assert.deepEqual(
       Object.fromEntries(
         Object.entries(barra.porTrabajo).map(([d, xs]) => [
@@ -146,6 +195,7 @@ describe("organizarBarra", () => {
     const todas = [
       ...barra.visibles,
       ...barra.menu,
+      ...(barra.cancelar ? [barra.cancelar] : []),
       ...Object.values(barra.porTrabajo).flat(),
     ];
     assert.equal(todas.length, 3);

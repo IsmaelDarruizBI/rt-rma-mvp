@@ -32,7 +32,7 @@ import { nombreDeUsuario } from "./DetalleOrden";
 import { descripcionQuienRetira } from "./entrega";
 import { CUSTODIA, descripcionCheckin, etiqueta } from "./etiquetas";
 import { Confirmacion, Seccion, habilitada } from "./PagosOrden";
-import { UbicacionAccion } from "./presentacion";
+import { BotonDeAccion, UbicacionAccion } from "./presentacion";
 import { datosDelEquipo, equipoElegidoDe } from "./modelosEquipo";
 import { SelectorEquipo, useModelosEquipo } from "./SelectorEquipo";
 import {
@@ -234,6 +234,8 @@ export function CustodiaOrden(props: Props) {
       />
       {/* DEC-AJ-06: sin IMEI se aclara que el identificador no es un IMEI. */}
       <Fila etiqueta="IMEI" valor={identificacion.imei} />
+      {/* VAL-05: el IMEI real se registra desde Cliente y equipo. */}
+      <BotonDeAccion accion={registrarImei} etiqueta="Registrar el IMEI real" />
       <Fila etiqueta="N.º de serie" valor={equipo.numero_serie ?? "—"} />
       {/* DEC-UX-03: con el texto único se muestra una vez; en lo
           registrado antes, falla, estado físico y observaciones por separado. */}

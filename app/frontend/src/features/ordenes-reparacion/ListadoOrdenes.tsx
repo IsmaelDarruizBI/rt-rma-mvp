@@ -1302,12 +1302,13 @@ export function FormularioNuevaOrden({
           Para crear la Orden falta {faltanDelIngreso.join(" y ")}.
         </p>
       )}
-      {/* DEC-AJ-08: una sola acción; el visor se abre con «Imprimir». */}
+      {/* DEC-AJ-08: una sola acción. VAL-02: abre el detalle de la Orden;
+          el comprobante queda en «Documentos» para verlo e imprimirlo. */}
       <Boton
         disabled={!esRecepcion || ocupado || buscando || !completo || !actor}
         onClick={() => void crear()}
       >
-        Crear y generar el comprobante
+        Crear la orden
       </Boton>
     </div>
   );
