@@ -874,6 +874,12 @@ rules:
       cambiar precios automaticamente; reglas comerciales por clasificacion
       podran definirse en el futuro. La busqueda nunca bloquea la creacion de
       la Orden. La busqueda por telefono no esta implementada.
+      DEC-AJ-28 (26/11/2026, VAL-19): con un unico resultado confiable, la
+      busqueda completa los campos que trae (nombre y apellido y, si viene, el
+      telefono) y vincula al cliente conocido; no inventa datos que no trae,
+      no pisa sin confirmacion lo que Recepcion ya cargo y todo queda
+      editable. Con varios resultados Recepcion elige; sin resultados o con
+      error se sigue a mano.
     status: approved
 
   - id: BR-REP-021
@@ -1038,6 +1044,16 @@ rules:
       PENDIENTE, CONFIRMADA ni DESCARTADA en el Detalle: la evaluacion tecnica
       de los Detalles de origen RECEPCION se define en BR-REP-035 y BR-REP-036
       como un registro de evaluacion, no como estados operativos.
+      DEC-AJ-29 y DEC-AJ-30 (26/11/2026, VAL-20 y VAL-21): toda Orden nueva de
+      CLIENTE_EXTERNO se crea con cero Detalles (el alta no acepta un trabajo
+      inicial) y queda «Requiere agregar trabajos», a cargo de Recepcion: en
+      REQUERIMIENTO, sin decidir PROC-REP-045 y sin PROC-REP-055. El alta
+      confirma la recepcion fisica y genera el comprobante de recepcion
+      (PROC-REP-050/060). Recepcion agrega los trabajos desde la Orden y
+      finaliza la definicion (DEC-AJ-27); solo «Solicitar revision tecnica»,
+      con motivo, la deriva al Taller (045 No -> 055). Reemplaza el envio
+      automatico a revision del ingreso sin trabajos (DEC-AJ-05) y el trabajo
+      inicial del alta (DEC-UX-04). Las Ordenes existentes no cambian.
     status: approved
 
   - id: BR-REP-027

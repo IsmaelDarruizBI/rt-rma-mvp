@@ -185,6 +185,11 @@ scenarios:
       DEC-AJ-26 (25/11/2026, VAL-17): generar el comprobante de ingreso se
       presenta como «Finalizar la definicion», el boton principal de la
       Orden; la Orden sigue entrando sola a la cola.
+      DEC-AJ-29 y DEC-AJ-30 (26/11/2026, VAL-20 y VAL-21): la Orden se crea
+      sin Detalles y el alta recibe el equipo con el comprobante de recepcion
+      (050/060) sin pasar por 045/055: queda «Requiere agregar trabajos». Los
+      Detalles se agregan despues desde la Orden (045 Si -> 070) y la
+      definicion se finaliza con el comprobante de ingreso y la cola.
 
     facts:
       - key: origin
@@ -1223,6 +1228,10 @@ scenarios:
       se emite el Comprobante de ingreso (el de recepcion se conserva) y la
       Orden entra sola a la cola (150 -> 170, prioridad 4); con solo
       trabajos del Taller pendientes, espera a Recepcion (129).
+      DEC-AJ-29 (26/11/2026, VAL-20): esta Variant ya no la dispara el alta.
+      La dispara solo «Solicitar revision tecnica», con su motivo, desde una
+      Orden que «Requiere agregar trabajos»; si el alta ya genero el
+      comprobante de recepcion, no se repite.
 
     trigger:
       node: PROC-REP-045

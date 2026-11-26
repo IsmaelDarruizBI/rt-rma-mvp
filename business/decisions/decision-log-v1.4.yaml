@@ -1143,6 +1143,7 @@ decisions:
       16/11/2026: el alta y el trabajo inicial son una sola operacion; si el
       trabajo no puede agregarse no se crea nada (ni Orden ni trabajo), lo
       cargado se conserva en la pantalla y el reintento no duplica.
+      El 26/11/2026 DEC-AJ-30 lo reemplaza en Cliente Externo: el alta no define trabajos; RT Interno lo conserva.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ux-recepcion 864c599 (alta con trabajo inicial) y 3c96320 (crear_orden y crear_orden_rt agregan el trabajo con definir_reparacion_detail dentro de la misma transaccion; el reintento usa la clave de idempotencia del alta)"
@@ -1883,6 +1884,7 @@ decisions:
       los define despues el tecnico (PROC-REP-075) y el cliente los autoriza
       (PROC-REP-046/047, PROC-REP-129). (5) El ingreso con trabajos conserva
       la operacion unica de BR-REP-046.
+      El 26/11/2026 DEC-AJ-29 reemplaza el envio automatico a revision del alta sin trabajos: la revision se solicita.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 0376f34 (migracion 20261123000200: rma.recepcion.trabajo_solicitado), 462ff87 (application/ingreso.py enviar_a_revision con services/reparaciones.py recepcion_con_el_comprobante: el comprobante de recepcion confirma la custodia en el mismo acto; tests/test_ingreso_sin_trabajos.py) y e1ffcd0 (alta con Trabajo solicitado), local"
@@ -2609,6 +2611,80 @@ decisions:
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat a6cd847 (application/ingreso.py finalizar_definicion en una transaccion con completar_ingreso: emitir_comprobante_ingreso al_finalizar con version nueva y motivo, y encolar_si_ingreso_automatico; ruta idempotente FINALIZAR_DEFINICION; sin migracion; tests/test_finalizar_completa_ingreso.py y tests/postgres/test_finalizar_completa_ingreso_postgres.py) y cf58540 (el comprobante no se abre solo; clave de idempotencia), local"
+
+  - id: DEC-AJ-28
+    block: AJ
+    title: «Buscar datos» completa el formulario de Nueva Orden con lo que devuelve la busqueda, sin pisar lo cargado a mano
+    status: CONFIRMADA
+    rules: [BR-REP-020]
+    nodes: [PROC-REP-030]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 26/11/2026 (VAL-19). Amplia UAT-010, que pedia elegir
+      «Usar estos datos» siempre. (1) Con un unico resultado confiable (un
+      cliente de nuestra base o una persona de la fuente externa autorizada)
+      se completan los campos que trae: nombre y apellido y, si viene, el
+      telefono; un cliente conocido queda vinculado. (2) No se incorporan
+      datos que la busqueda no devolvio. (3) Lo que Recepcion ya cargo a mano
+      y difiere no se pisa: se pide confirmar (reemplazar o mantener). (4) Con
+      varios resultados se elige como antes; sin resultados o con error se
+      sigue a mano. Todo queda editable. Reutiliza la busqueda existente.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat eaec9aa (features/ordenes-reparacion/autocompletarCliente.ts candidatoUnico y autocompletar; Nueva Orden completa con un unico resultado y pide confirmar lo que difiere de lo cargado; tests/alta-sin-trabajos.test.ts), local"
+
+  - id: DEC-AJ-29
+    block: AJ
+    title: La Orden nueva de Cliente Externo queda «Requiere agregar trabajos», a cargo de Recepcion; solo «Solicitar revision tecnica» la deriva al Taller
+    status: CONFIRMADA
+    rules: [BR-REP-026, BR-REP-031, BR-REP-046]
+    nodes: [PROC-REP-040, PROC-REP-045, PROC-REP-050, PROC-REP-055, PROC-REP-060, PROC-REP-070]
+    features: [FEAT-REP-001, FEAT-REP-002]
+    scenarios: [HP-REP-001, VAR-REP-001]
+    notes: >
+      Aprobada el 26/11/2026 (VAL-20). Reemplaza la transicion automatica a
+      revision tecnica del alta sin trabajos (DEC-AJ-05). (1) Sin estado nuevo:
+      la Orden queda en REQUERIMIENTO, sin Detalles y sin decidir
+      PROC-REP-045; la situacion derivada se llama «Requiere agregar
+      trabajos», su responsable es Recepcion y su accion principal «+
+      Trabajo». (2) El alta confirma la recepcion fisica y genera el
+      comprobante de recepcion (PROC-REP-050/060, version 1), sin PROC-REP-055:
+      la Orden no aparece en las bandejas del Taller. (3) Recepcion agrega
+      uno o varios trabajos (autorizados, DEC-AJ-23) y finaliza la definicion
+      (comprobante de ingreso y cola, DEC-AJ-27). (4) «Solicitar revision
+      tecnica» (antes «Enviar a revision tecnica»), con motivo, es lo unico que
+      deriva la Orden al Taller (045 No -> 055, con el usuario y el motivo);
+      no repite la recepcion ni el comprobante. Los trabajos del Taller
+      esperan la autorizacion de Recepcion. (5) Sin trabajos no se finaliza
+      por el camino normal; siguen la finalizacion sin reparacion y el
+      desistimiento donde ya existian. (6) Las Ordenes existentes no cambian.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 66e209d (POST /api/orders/{id}/reception/intake, recibir_equipo_en_el_alta, idempotente RECIBIR_EQUIPO_ALTA; situacion REQUIERE_AGREGAR_TRABAJOS; «Solicitar revision tecnica» con motivo en PROC-REP-055; marcar_orden_en_revision sin 045 decidido; sin migracion; tests/test_alta_requiere_agregar_trabajos.py y tests/postgres/test_cierre_ux_postgres.py) y eaec9aa (alta que recibe el equipo, «+ Trabajo» principal y formulario con motivo), local"
+
+  - id: DEC-AJ-30
+    block: AJ
+    title: Nueva Orden de Cliente Externo no define trabajos; se agregan desde la Orden
+    status: CONFIRMADA
+    rules: [BR-REP-026, BR-REP-046]
+    nodes: [PROC-REP-040, PROC-REP-070]
+    features: [FEAT-REP-001]
+    scenarios: [HP-REP-001]
+    notes: >
+      Aprobada el 26/11/2026 (VAL-21). Reemplaza, en Cliente Externo, el
+      trabajo inicial del alta (DEC-UX-04) y la eleccion de comprobante segun
+      ese trabajo (DEC-AJ-08). (1) El formulario no tiene «Trabajo inicial
+      estandarizado», «Sin trabajo: lo define el tecnico», precio manual ni
+      canal de autorizacion. (2) El alta de Cliente Externo rechaza un trabajo
+      inicial sin crear nada; RT Interno y Equipos RT lo conservan. (3) Se
+      mantienen cliente, equipo, IMEI o identificador provisional,
+      observaciones, el trabajo solicitado en texto libre (los trabajos
+      estandarizados se agregan despues de crear la Orden), la verificacion
+      inicial, fotos y notas. (4) Al crear se abre el detalle de la Orden; el
+      comprobante no se abre solo.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 66e209d (crear_orden rechaza trabajo_inicial en Cliente Externo; tests/test_ux_recepcion.py y tests/test_alta_requiere_agregar_trabajos.py) y eaec9aa (Nueva Orden sin trabajo inicial, precio manual ni canal), local"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
