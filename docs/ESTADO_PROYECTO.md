@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 25/11/2026.
+**Última actualización:** 26/11/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -31,8 +31,9 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Ajustes funcionales, iteración 3 en local** (25/11, misma rama, commits locales, sin push ni despliegue): VAL-01 a VAL-11 con DEC-AJ-15 a 22 implementadas (identificador provisional del equipo, Orden nueva que abre su detalle, barra de la Orden, Recepción agrega trabajos, Equipos RT con Orden vinculada, Compras, Configuración con permisos por operación y eliminación segura) y `business/` sincronizado con `rt-rma-app` `0a9630d`; cuatro migraciones aditivas más, solo locales (sección B).
   - **Correcciones prioritarias VAL-12 a VAL-16 en local** (25/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-23 a 25 implementadas. En Cliente Externo el trabajo que agrega Recepción queda autorizado al agregarlo y el del Taller espera la autorización de Recepción; Recepción finaliza la definición también en revisión técnica; Nueva Orden no se cierra por accidente; la garantía una vez en el menú; «+ Descuento» en Cobros. `business/` sincronizado con `rt-rma-app` `677a2db`; una migración aditiva más, solo local, ya aplicada a `rma_validacion` (sección B).
   - **Flujo de ingreso VAL-17 y VAL-18 en local** (25/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-26 y 27 implementadas. «Finalizar la definición» es el botón principal de la Orden y, en Cliente Externo, en una sola operación emite el comprobante de ingreso (versión nueva si ya había uno) y deja la Orden en la cola; sin migración; `business/` sincronizado con `rt-rma-app` `403666a` (sección B).
+  - **Alta sin trabajos VAL-19 a VAL-21 en local** (26/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-28 a 30 implementadas. «Buscar datos» completa el formulario; la Orden nueva de Cliente Externo se crea sin trabajos, recibe el equipo con el comprobante de recepción y queda «Requiere agregar trabajos», a cargo de Recepción; la revisión técnica solo se solicita. Sin migración; `business/` sincronizado con `rt-rma-app` `0a593ea` (sección B).
 - **Falta:**
-  - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) y el flujo de ingreso VAL-17 y VAL-18 (sección 15.5); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
+  - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
   - conseguir la exportación de Ventas de ABI-43 (modelos que faltan en el catálogo técnico);
   - ABI-42: que Gestión RT indique qué columna (o tabla) de su catálogo es el Tipo de Equipo; con una columna `tp_*` alcanza con fijar `RMA_TIPO_EQUIPO_CAMPO` y sincronizar;
   - el UAT tiene 6 Órdenes de prueba creadas a mano (`OR-000001` a `OR-000006`, al 18/11); es solo de datos ficticios y su borrado o reinicio está autorizado cuando las pruebas lo requieran;
@@ -91,6 +92,20 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### Alta sin trabajos VAL-19 a VAL-21 en local (26/11/2026)
+
+- **Rama:** `feat/ajustes-funcionales-uat`, commits locales; sin push ni despliegue.
+- **Implementado (DEC-AJ-28 a 30):** `66e209d` (backend) y `eaec9aa` (frontend):
+  - «Buscar datos» completa lo que trae sin pisar lo cargado a mano;
+  - el alta no define trabajos y recibe el equipo con el comprobante de recepción, sin revisión técnica;
+  - la Orden queda «Requiere agregar trabajos», con «+ Trabajo» como acción principal;
+  - «Solicitar revisión técnica», con motivo, es la única vía al Taller.
+  - Detalle en [`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 16.
+- **Migraciones:** ninguna nueva (siguen 14 pendientes para el UAT).
+- **`business/`:** sincronizado con `rt-rma-app` `0a593ea` en `62c5e51`.
+- **Pruebas:** backend completo en JSON 2311 pasan y 29 se saltean (1 adaptada a la regla nueva); PostgreSQL de las suites afectadas 137 de 137; frontend 360 de 360 (sección 16.4).
+- **Falta:** la validación manual (sección 16.6), el QA integral y, con autorización, push, integración y despliegue.
 
 ### Flujo de ingreso VAL-17 y VAL-18 en local (25/11/2026)
 
@@ -866,7 +881,7 @@ Otros riesgos registrados:
 
 ## F. Próximos pasos
 
-**Próximo paso (25/11/2026):** retomar la validación manual en local sobre PostgreSQL con `rma_validacion` (ya tiene la migración de las correcciones): el flujo de ingreso VAL-17 y VAL-18 ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 15.5), las correcciones VAL-12 a VAL-16 (sección 14.8), lo que quede de la iteración 3 (sección 13.8, donde W5 a W10 reemplazan V6 y V7) y de la sección 12, y los ajustes que resulten. Después, el QA integral: suite completa del backend, `tests/postgres` completo y E2E (revisar los scripts E2E contra los permisos nuevos). Por último, con autorización explícita para cada acción: push de `feat/ajustes-funcionales-uat`, integración en `mvp-v2` y despliegue en el UAT, con las catorce migraciones pendientes (`20261123000100` a `20261123000300`, `20261124000100` a `20261124001000` y `20261125000100`) y la imagen del backend reconstruida por `openpyxl` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md)).
+**Próximo paso (26/11/2026):** retomar la validación manual en local sobre PostgreSQL con `rma_validacion` (ya tiene la migración de las correcciones): el alta sin trabajos VAL-19 a VAL-21 ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 16.6), el flujo de ingreso VAL-17 y VAL-18 ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 15.5), las correcciones VAL-12 a VAL-16 (sección 14.8), lo que quede de la iteración 3 (sección 13.8, donde W5 a W10 reemplazan V6 y V7) y de la sección 12, y los ajustes que resulten. Después, el QA integral: suite completa del backend, `tests/postgres` completo y E2E (revisar los scripts E2E contra los permisos nuevos). Por último, con autorización explícita para cada acción: push de `feat/ajustes-funcionales-uat`, integración en `mvp-v2` y despliegue en el UAT, con las catorce migraciones pendientes (`20261123000100` a `20261123000300`, `20261124000100` a `20261124001000` y `20261125000100`) y la imagen del backend reconstruida por `openpyxl` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md)).
 
 **Antes (24/11/2026):** la validación manual, por el usuario, de los ocho bloques de ajustes funcionales en local sobre PostgreSQL ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), y los ajustes que resulten. Después, el QA integral: suite completa del backend, `tests/postgres` completo y E2E. Por último, con autorización explícita para cada acción: push de `feat/ajustes-funcionales-uat`, integración en `mvp-v2` y despliegue en el UAT, con las nueve migraciones pendientes (`20261123000100` a `20261123000300` y `20261124000100` a `20261124000600`) y la imagen del backend reconstruida por `openpyxl` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md)).
 

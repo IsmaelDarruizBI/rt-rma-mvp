@@ -2763,3 +2763,89 @@ Sobre `rma_validacion` (no hace falta migrar ni recrear).
 | X4 | tecnico | Tomar la Orden e iniciar el trabajo | Pide la evaluación técnica antes de iniciar |
 | X5 | recepcion | Orden en revisión donde el técnico definió los trabajos y finalizó | Queda esperando la autorización de Recepción; sin comprobante de ingreso ni cola hasta autorizar |
 | X6 | recepcion | Orden RT Interno: finalizar | Queda habilitada y se prioriza a mano, como antes |
+
+## 16. Alta de Cliente Externo sin trabajos: VAL-19, VAL-20 y VAL-21 (26/11/2026)
+
+Rama `feat/ajustes-funcionales-uat`, commits locales; sin push, integración ni despliegue. Decisiones DEC-AJ-28 a 30 en `rt-rma-app` `spec/ajustes-funcionales` (`0a593ea`). Sin migración. Commits: `66e209d` (backend), `eaec9aa` (frontend) y `62c5e51` (`business/`).
+
+### 16.1 Qué cambia
+
+| Ajuste | Qué quedó |
+|---|---|
+| VAL-19 | «Buscar datos» completa nombre y apellido y, si la búsqueda lo trae, el teléfono. Funciona con un único resultado confiable: un cliente de nuestra base (queda vinculado) o la persona de la fuente externa. No inventa lo que no trae. Lo cargado a mano que difiere no se pisa: pregunta «Reemplazar con los encontrados» o «Mantener los que cargué». Con varios resultados se elige como antes; sin resultados o con error se sigue a mano. Todo queda editable |
+| VAL-20 | La Orden nueva de Cliente Externo queda «Requiere agregar trabajos», a cargo de Recepción, con «+ Trabajo» como acción principal. No pasa a revisión técnica ni aparece en las bandejas del Taller. El alta recibe el equipo y genera el comprobante de recepción. Solo «Solicitar revisión técnica», con motivo, deriva la Orden al Taller |
+| VAL-21 | Nueva Orden ya no tiene «Trabajo inicial estandarizado» ni «Sin trabajo: lo define el técnico»; tampoco precio manual ni canal. El alta de Cliente Externo rechaza un trabajo inicial por la API (RT Interno y Equipos RT lo conservan). El trabajo solicitado en texto libre sigue, con la ayuda «los trabajos estandarizados se agregan después de crear la Orden» |
+
+### 16.2 Camino normal
+
+- **A. Recepción conoce los trabajos:**
+  1. «Crear la orden»: queda en REQUERIMIENTO, sin trabajos, con la recepción física y el comprobante de recepción.
+  2. Se abre su detalle: «Requiere agregar trabajos».
+  3. «+ Trabajo» una o varias veces: los trabajos quedan autorizados (VAL-15).
+  4. «Finalizar la definición»: comprobante de ingreso y cola (VAL-18). Los dos comprobantes se conservan.
+- **B. Necesita diagnóstico:**
+  1. «Solicitar revisión técnica», con motivo: PROC-REP-045 No → 055, con el usuario y el motivo.
+  2. La Orden pasa al Taller, que revisa y define los trabajos; esos esperan la autorización de Recepción (VAL-15).
+  3. La recepción y el comprobante del alta no se repiten.
+- **Sin trabajos** no se finaliza: no se ofrece «Finalizar la definición» y el backend la rechaza. Siguen la finalización sin reparación (después de la revisión) y el desistimiento donde ya existían.
+
+### 16.3 Implementación
+
+- **Sin estado nuevo:** «Requiere agregar trabajos» es una situación derivada (`REQUIERE_AGREGAR_TRABAJOS`) de una Orden de Cliente Externo en REQUERIMIENTO, con la carga abierta y sin trabajos. Sus tareas:
+  - «Agregar los trabajos» (`AGREGAR_DETALLE`, Recepción);
+  - aparte, «Solicitar revisión técnica» (`ENVIAR_A_REVISION`).
+- **Recepción del alta:** `POST /api/orders/{id}/reception/intake` (`recibir_equipo_en_el_alta`, idempotente `RECIBIR_EQUIPO_ALTA`).
+  - Confirma la custodia y registra PROC-REP-050/060 con la versión 1 del comprobante de recepción.
+  - Exige lo mismo que recibir el equipo (estado físico y verificación); si falta algo no registra nada.
+  - Permiso `DETALLE_DEFINIR_RECEPCION`, y el de custodia para confirmar.
+  - El frontend la llama justo después de crear la Orden, en lugar de «Enviar a revisión».
+- **Solicitar revisión técnica:**
+  - `send-to-review` acepta `motivo`, que queda en PROC-REP-055 con el usuario;
+  - `marcar_orden_en_revision` exige que no se haya decidido PROC-REP-045 (antes, estar en PROC-REP-040), así admite la recepción del alta;
+  - no repite el comprobante de recepción.
+- **Alta sin trabajo inicial:** `crear_orden` (Cliente Externo) rechaza `trabajo_inicial` con 409, sin crear nada.
+- **Frontend:**
+  - `autocompletarCliente.ts` (`candidatoUnico`, `autocompletar`);
+  - Nueva Orden sin trabajo inicial;
+  - «+ Trabajo» como botón principal cuando no hay «Finalizar la definición» (`trabajoPrincipal`);
+  - formulario «Solicitar revisión técnica» con motivo;
+  - etiqueta de la situación.
+- **Órdenes existentes:** ninguna se modifica. Una Orden anterior que ya está en revisión técnica (por ejemplo, OR-000009 en `rma_validacion`) sigue su camino. Una en REQUERIMIENTO sin trabajos ahora se muestra como «Requiere agregar trabajos».
+
+### 16.4 Pruebas
+
+- **Backend completo en modo JSON:** 2311 pasan, 29 se saltean y 1 falló: `test_listado_ordenes`, que esperaba la situación anterior de la Orden recién creada. Se adaptó y vuelve a pasar (7 de 7).
+- **Nuevas:** `tests/test_alta_requiere_agregar_trabajos.py` (6): alta en «Requiere agregar trabajos» sin 045/055, con recepción y comprobante, en la bandeja de Recepción y no en la del Taller; recepción sin duplicar y sin registrar si faltan datos; camino A; camino B con motivo; sin trabajos no se finaliza; el alta rechaza el trabajo inicial.
+- **Adaptadas:**
+  - los helpers de alta agregan el trabajo después (`test_ingreso_sin_trabajos`, `test_identificador_provisional`, `test_ux_recepcion`);
+  - UX-04 y el precio del trabajo inicial, reescritos para VAL-21;
+  - la situación y las bandejas del alta (`test_situacion_operativa`, `test_bandejas`, `test_listado_ordenes`);
+  - la matriz de permisos;
+  - `tests/postgres/test_cierre_ux_postgres.py` (alta sin trabajos idempotente y recepción del alta).
+- **PostgreSQL local, suites afectadas:** 137 de 137 (cierre y UX de Recepción, ingreso, documentos de recepción, identificador provisional, finalización, autorización y trabajo de Recepción, idempotencia, permisos, Equipos RT y garantías).
+- **Frontend:** `npm test` 360 de 360 (nueva `alta-sin-trabajos.test.ts`), `tsc --noEmit` limpio y `npm run build` correcto.
+- **Lint y validación funcional:** `ruff check .` limpio; `npm run validate:all` en verde contra `0a593ea`; en `rt-rma-app`, `validate:v1.4` en verde.
+- **No ejecutados:** `tests/postgres` completo, los E2E y la validación manual.
+
+### 16.5 Riesgos y decisiones pendientes
+
+- **Dos pedidos al crear:** crear la Orden y recibir el equipo son dos pedidos, como antes lo eran crear y enviar a revisión. Si la recepción falla (por ejemplo, falta la verificación), la Orden queda creada, sin recepción, y la recepción se confirma al finalizar la definición. El error se informa en la pantalla.
+- **Orden del historial:** en el alta, PROC-REP-050/060 quedan antes de PROC-REP-045 (en la baseline, 045 → 070 → 050). Está registrado como diferencia con la baseline.
+- **Fuente externa:** devuelve solo el nombre completo; el teléfono se completa solo desde un cliente de nuestra base.
+
+### 16.6 Validación manual
+
+Sobre `rma_validacion` (no hace falta migrar ni recrear; las Órdenes existentes no cambian).
+
+| Paso | Usuario | Qué hacer | Esperado |
+|---|---|---|---|
+| Y1 | recepcion | Nueva orden: DNI de un cliente que ya tiene Órdenes y «Buscar datos» | Completa nombre y teléfono y avisa «Datos completados»; queda vinculado |
+| Y2 | recepcion | Cambiar a mano el nombre y volver a buscar | Pregunta «Reemplazar con los encontrados» o «Mantener los que cargué» |
+| Y3 | recepcion | DNI sin resultados o con la búsqueda externa no disponible | Lo informa y deja cargar a mano |
+| Y4 | recepcion | El formulario | Sin «Trabajo inicial estandarizado»; ayuda del trabajo solicitado actualizada |
+| Y5 | recepcion | «Crear la orden» | Abre la Orden: «Requiere agregar trabajos», responsable Recepción, «+ Trabajo» como botón principal; en Documentos, el comprobante de recepción (no se abre solo); en el historial no hay `PROC-REP-055` |
+| Y6 | tecnico | Bandejas del taller | La Orden no figura |
+| Y7 | recepcion | «+ Trabajo» dos veces y «Finalizar la definición» | Trabajos autorizados; la Orden queda en cola con el comprobante de ingreso nuevo y el de recepción conservado |
+| Y8 | recepcion | Otra Orden: «Solicitar revisión técnica» con motivo | Pasa a «Requiere revisión técnica»; el historial muestra el motivo; el técnico la ve en sus revisiones |
+| Y9 | tecnico y recepcion | Revisar, agregar un trabajo y finalizar; después Recepción autoriza | El trabajo del taller espera a Recepción |
+| Y10 | recepcion | Equipos RT: «+ Crear Orden de Reparación» | Sin cambios |

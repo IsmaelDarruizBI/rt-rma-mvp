@@ -105,7 +105,9 @@ def test_la_situacion_del_listado_es_la_del_detalle(tmp_path):
                 "desde",
             ):
                 assert resumida[campo] == completa[campo], (orden_id, campo)
-        assert filas[recien]["situacion"]["codigo"] == "PENDIENTE_RECEPCION"
+        # VAL-20 (DEC-AJ-29): la Orden recien creada, sin trabajos.
+        codigo = filas[recien]["situacion"]["codigo"]
+        assert codigo == "REQUIERE_AGREGAR_TRABAJOS"
         assert (
             filas[en_cola]["situacion"]["titulo"]
             == "En cola (prioridad 2 · Alta)"
