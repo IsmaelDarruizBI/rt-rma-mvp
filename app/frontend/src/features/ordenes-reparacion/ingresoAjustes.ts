@@ -129,30 +129,6 @@ export function faltantesDelIngreso(entrada: {
 
 // --- DEC-AJ-08: crear y generar el comprobante ---------------------------
 
-/** Qué comprobante genera «Crear y generar el comprobante». */
-export type ComprobanteDelAlta = "INGRESO" | "RECEPCION";
-
-export function comprobanteDelAlta(trabajoInicial: string | null): ComprobanteDelAlta {
-  return trabajoInicial ? "INGRESO" : "RECEPCION";
-}
-
-export const TIPO_DEL_COMPROBANTE: Record<ComprobanteDelAlta, TipoDocumento> = {
-  INGRESO: "COMPROBANTE_INGRESO",
-  RECEPCION: "COMPROBANTE_RECEPCION",
-};
-
-/** Qué explica el formulario antes de «Crear y generar el comprobante». */
-export function explicacionDelAlta(comprobante: ComprobanteDelAlta): string {
-  return comprobante === "INGRESO"
-    ? "Crea la Orden con el trabajo elegido y genera el comprobante de " +
-        "ingreso y autorización: confirma que el equipo quedó en el local y " +
-        "registra que el cliente autorizó el trabajo por el canal elegido."
-    : "Sin trabajo estandarizado: crea la Orden, la envía a revisión técnica " +
-        "y genera el comprobante de recepción, que confirma que el equipo " +
-        "quedó en el local. El técnico define después los trabajos y el " +
-        "cliente los autoriza.";
-}
-
 /** El canal con el que llega el formulario (BR-REP-028: se registra). */
 export const CANAL_PREDETERMINADO: CanalComunicacion = "PRESENCIAL";
 

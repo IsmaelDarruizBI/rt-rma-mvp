@@ -37,6 +37,13 @@ import {
 import { buscarClientePorDni } from "../../api/clientes";
 import { generarIdentificadorProvisional } from "../../api/identidad";
 import { ApiError } from "../../api/client";
+import {
+  type CampoCliente,
+  type ClienteEncontrado,
+  ETIQUETA_CAMPO,
+  autocompletar,
+  candidatoUnico,
+} from "./autocompletarCliente";
 import { useIntentoDeCierre } from "../../components/Modal";
 import { EQUIPO_VACIO, type EquipoElegido, datosDelEquipo } from "./modelosEquipo";
 import { normalizarDni } from "./clientes";
@@ -48,9 +55,7 @@ import {
   CANAL_PREDETERMINADO,
   PREGUNTA_VERIFICACION,
   type RespuestaVerificacion,
-  comprobanteDelAlta,
   datosAgregadosDelIngreso,
-  explicacionDelAlta,
   faltantesDelIngreso,
 } from "./ingresoAjustes";
 import { SelectorEquipo, useModelosEquipo } from "./SelectorEquipo";
@@ -58,7 +63,6 @@ import { CamposPrecioManual, opcionDeTipo, puedePrecioManual } from "./PrecioTra
 import { SIN_MANUAL, pedidoPrecioManual, type EstadoPrecioManual } from "./precioModelo";
 import { SelectorIdentidad } from "./IdentidadEquipo";
 import {
-  CANAL,
   ESTADO_WORKFLOW,
   ORIGEN,
   ROL,
@@ -505,12 +509,8 @@ export function FormularioAltaOrden({
   ocupado: boolean;
   /** UX-04: Tipos de Reparación para el trabajo inicial (opcional). */
   tipos: TipoReparacion[];
-  /** DEC-AJ-08: crear y generar el comprobante. */
-  onCrearClienteExterno: (
-    datos: DatosNuevaOrden,
-    trabajoInicial: string | null,
-    canal: CanalComunicacion,
-  ) => void;
+  /** VAL-20/21: crear la Orden sin trabajos y recibir el equipo. */
+  onCrearClienteExterno: (datos: DatosNuevaOrden) => void;
   /** Volver al listado sin crear nada. */
   onCancelar?: () => void;
 }) {
@@ -641,14 +641,17 @@ function precioManualDelAlta(
   };
 }
 
-/** Canales por los que el cliente puede autorizar al ingresar. */
-const CANALES: CanalComunicacion[] = [
-  "PRESENCIAL",
-  "WHATSAPP",
-  "TELEFONO",
-  "EMAIL",
-  "OTRO",
-];
+/** VAL-21 (DEC-AJ-30): ayuda del trabajo solicitado. */
+export const AYUDA_TRABAJO_SOLICITADO =
+  "Lo que pide el cliente, con sus palabras. No crea trabajos: los " +
+  "trabajos estandarizados se agregan después de crear la Orden.";
+
+/** VAL-20/21: qué hace «Crear la orden» en Cliente Externo. */
+export const EXPLICACION_ALTA =
+  "Crea la Orden sin trabajos, confirma que el equipo quedó en el local y " +
+  "genera el comprobante de recepción. Después, en la Orden, se agregan los " +
+  "trabajos con «+ Trabajo» y se finaliza la definición; si no se sabe qué " +
+  "trabajo corresponde, «Solicitar revisión técnica».";
 
 function textoONulo(valor: string): string | null {
   return valor.trim() || null;
@@ -892,11 +895,15 @@ function CamposIngreso({
           value={ingreso.trabajoSolicitado}
           onChange={cambiar("trabajoSolicitado")}
           rows={2}
-          placeholder="Lo que pide el cliente, con sus palabras. No crea trabajos: los define el técnico."
+          placeholder={AYUDA_TRABAJO_SOLICITADO}
           style={{ ...estiloInput, resize: "vertical" }}
         />
       </Campo>
       <PreguntaVerificacion ingreso={ingreso} onCambiar={onCambiar} />
+      {/* VAL-21 (DEC-AJ-30): en Cliente Externo los trabajos se agregan
+          después de crear la Orden, desde su detalle. */}
+      {!clienteExterno && (
+      <>
       <Campo etiqueta="Trabajo inicial estandarizado (opcional)">
         <select
           value={ingreso.trabajoInicial}
@@ -920,24 +927,7 @@ function CamposIngreso({
         error={precioManualDelAlta(ingreso, ofrecidos, modeloId, actor).error}
         deshabilitado={false}
       />
-      {/* DEC-AJ-08: el canal se sigue registrando (BR-REP-028); llega
-          presencial y se puede cambiar. */}
-      {clienteExterno && ingreso.trabajoInicial && (
-        <Campo etiqueta="El cliente autorizó el trabajo">
-          <select
-            value={ingreso.canal}
-            onChange={(evento) =>
-              onCambiar({ ...ingreso, canal: evento.target.value as CanalComunicacion })
-            }
-            style={estiloInput}
-          >
-            {CANALES.map((opcion) => (
-              <option key={opcion} value={opcion}>
-                {etiqueta(CANAL, opcion)}
-              </option>
-            ))}
-          </select>
-        </Campo>
+      </>
       )}
       <Campo etiqueta="Notas internas (solo el personal; no salen en documentos)">
         <input
@@ -954,7 +944,7 @@ function CamposIngreso({
         }}
       >
         {clienteExterno
-          ? explicacionDelAlta(comprobanteDelAlta(ingreso.trabajoInicial || null))
+          ? EXPLICACION_ALTA
           : "El trabajo inicial se agrega junto con la Orden. La recepción física " +
             "del equipo se confirma después, en la Orden."}
       </p>
@@ -970,9 +960,10 @@ interface DatosElegidos {
 
 /**
  * DNI y «Buscar datos» (UAT-010): primero nuestras Órdenes (un cliente que
- * ya vino) y, si hay una fuente externa autorizada, esa fuente. Nada se
- * completa solo: Recepción revisa, corrige y elige «Usar estos datos». La
- * carga manual sigue disponible siempre. El estado vive en el formulario:
+ * ya vino) y, si hay una fuente externa autorizada, esa fuente. VAL-19: con
+ * un único resultado se completan los campos que trae (sin pisar lo cargado
+ * a mano sin confirmar); con varios, Recepción elige. La carga manual sigue
+ * disponible siempre. El estado vive en el formulario:
  * «Crear Orden» también busca el DNI en nuestra base antes de crear.
  */
 function BusquedaPorDni({
@@ -988,6 +979,9 @@ function BusquedaPorDni({
   onUsar,
   onDescartar,
   onDesvincular,
+  completado = null,
+  pendiente = null,
+  onConfirmarPendiente,
 }: {
   dni: string;
   dniInvalido: boolean;
@@ -1001,6 +995,11 @@ function BusquedaPorDni({
   onUsar: (datos: DatosElegidos) => void;
   onDescartar: () => void;
   onDesvincular: () => void;
+  /** VAL-19: aviso de datos completados. */
+  completado?: string | null;
+  /** VAL-19: datos encontrados que difieren de lo cargado a mano. */
+  pendiente?: { encontrado: ClienteEncontrado; conflictos: CampoCliente[] } | null;
+  onConfirmarPendiente?: (reemplazar: boolean) => void;
 }) {
   return (
     <div style={{ marginBottom: "0.6rem" }}>
@@ -1043,6 +1042,43 @@ function BusquedaPorDni({
         <p role="alert" style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>
           {error}
         </p>
+      )}
+      {completado && (
+        <p role="status" style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.ok }}>
+          {completado}
+        </p>
+      )}
+      {pendiente && onConfirmarPendiente && (
+        <div
+          role="alertdialog"
+          aria-label="Datos encontrados distintos de los cargados"
+          style={{
+            border: `1px solid ${colores.alerta}`,
+            borderRadius: 6,
+            padding: "0.5rem 0.7rem",
+            margin: "0 0 0.6rem",
+            fontSize: "0.85rem",
+          }}
+        >
+          <p style={{ margin: "0 0 0.4rem" }}>
+            La búsqueda encontró datos distintos de los que cargaste:
+          </p>
+          <ul style={{ margin: "0 0 0.5rem", paddingLeft: "1.1rem" }}>
+            {pendiente.conflictos.map((campo) => (
+              <li key={campo}>
+                {ETIQUETA_CAMPO[campo]}: «{pendiente.encontrado[campo]}»
+              </li>
+            ))}
+          </ul>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <Boton variante="secundario" onClick={() => onConfirmarPendiente(true)}>
+              Reemplazar con los encontrados
+            </Boton>
+            <Boton variante="secundario" onClick={() => onConfirmarPendiente(false)}>
+              Mantener los que cargué
+            </Boton>
+          </div>
+        </div>
       )}
       {resultado && (
         <RevisionDeDatos resultado={resultado} onUsar={onUsar} onDescartar={onDescartar} />
@@ -1163,14 +1199,10 @@ export function FormularioNuevaOrden({
   ocupado: boolean;
   tipos: TipoReparacion[];
   /**
-   * DEC-AJ-08: crea la Orden y genera el comprobante (con trabajo, el de
-   * ingreso con `canal`; sin trabajo, el de recepción).
+   * VAL-20/21: crea la Orden sin trabajos y recibe el equipo (comprobante
+   * de recepción); la Orden queda «Requiere agregar trabajos».
    */
-  onCrear: (
-    datos: DatosNuevaOrden,
-    trabajoInicial: string | null,
-    canal: CanalComunicacion,
-  ) => void;
+  onCrear: (datos: DatosNuevaOrden) => void;
 }) {
   const [nombreApellido, setNombreApellido] = useState("Cliente de Prueba");
   const [telefono, setTelefono] = useState("341-0000000");
@@ -1182,6 +1214,14 @@ export function FormularioNuevaOrden({
   const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
   // Para qué DNI ya se buscó (crear con un DNI nuevo lo busca antes).
   const [buscadoPara, setBuscadoPara] = useState<string | null>(null);
+  // VAL-19: campos que el usuario cambió a mano (no se pisan sin confirmar)
+  // y lo encontrado que difiere de ellos.
+  const [editados, setEditados] = useState<Set<CampoCliente>>(new Set());
+  const [pendiente, setPendiente] = useState<{
+    encontrado: ClienteEncontrado;
+    conflictos: CampoCliente[];
+  } | null>(null);
+  const [completado, setCompletado] = useState<string | null>(null);
   // Del catálogo técnico de modelos (búsqueda) o a mano si no está.
   const catalogo = useModelosEquipo();
   const [equipo, setEquipo] = useState<EquipoElegido>(EQUIPO_VACIO);
@@ -1194,14 +1234,12 @@ export function FormularioNuevaOrden({
   const datosEquipo = datosDelEquipo(catalogo.modelos.length > 0, equipo);
   const modeloId =
     datosEquipo && "modelo_tecnico_id" in datosEquipo ? datosEquipo.modelo_tecnico_id : null;
-  const precioManual = precioManualDelAlta(ingreso, tipos, modeloId, actor);
   const faltanDelIngreso = faltantesDelIngreso(ingreso);
   const completo =
     nombreApellido.trim() &&
     telefono.trim() &&
     datosEquipo &&
     faltanDelIngreso.length === 0 &&
-    precioManual.error === null &&
     !dniInvalido;
   const puedeBuscar =
     actor !== null &&
@@ -1209,16 +1247,55 @@ export function FormularioNuevaOrden({
     dniNormalizado !== null &&
     !buscando;
 
+  /** VAL-19: completa lo que trae la búsqueda sin pisar lo cargado. */
+  function completarCon(encontrado: ClienteEncontrado, fuente: string | null) {
+    const { aplicar, conflictos } = autocompletar(
+      encontrado,
+      { nombreApellido, telefono },
+      editados,
+    );
+    if (aplicar.nombreApellido) setNombreApellido(aplicar.nombreApellido);
+    if (aplicar.telefono) setTelefono(aplicar.telefono);
+    if (conflictos.length > 0) {
+      setPendiente({ encontrado, conflictos });
+      return;
+    }
+    setClienteId(encontrado.clienteId);
+    setCompletado(
+      `Datos completados${fuente ? ` desde ${fuente}` : ""}: revisalos, se pueden editar.`,
+    );
+  }
+
+  function confirmarPendiente(reemplazar: boolean) {
+    if (!pendiente) return;
+    if (reemplazar) {
+      for (const campo of pendiente.conflictos) {
+        const valor = pendiente.encontrado[campo];
+        if (!valor) continue;
+        if (campo === "nombreApellido") setNombreApellido(valor);
+        else setTelefono(valor);
+      }
+    }
+    // Un cliente de nuestra base queda vinculado igual (es su DNI).
+    setClienteId(pendiente.encontrado.clienteId);
+    setPendiente(null);
+  }
+
   async function buscar(externa: boolean): Promise<BusquedaCliente | null> {
     if (!actor || !dniNormalizado) return null;
     setBuscando(true);
     setErrorBusqueda(null);
     setResultado(null);
+    setPendiente(null);
+    setCompletado(null);
     try {
       const encontrado = await buscarClientePorDni(dniNormalizado, actor.id, externa);
       setBuscadoPara(dniNormalizado);
-      // La comprobación previa al alta solo se muestra si ya es cliente.
-      if (externa || encontrado.origen === "BASE") setResultado(encontrado);
+      // VAL-19: un único resultado confiable completa el formulario.
+      const unico = candidatoUnico(encontrado);
+      if (unico) completarCon(unico, encontrado.fuente);
+      // Varios, ninguno o un aviso: se muestran para elegir o seguir a mano.
+      else if (externa || encontrado.origen === "BASE") setResultado(encontrado);
       return encontrado;
     } catch (fallo) {
       // Una búsqueda fallida nunca impide crear la Orden.
@@ -1245,11 +1322,10 @@ export function FormularioNuevaOrden({
       const encontrado = await buscar(false);
       if (encontrado?.origen === "BASE") return;
     }
-    const { identificadores, falla, recepcion, trabajoInicial, canal } =
-      datosDeIngreso(ingreso);
+    const { identificadores, falla, recepcion } = datosDeIngreso(ingreso);
     if (!datosEquipo) return;
-    onCrear(
-      {
+    // VAL-21 (DEC-AJ-30): la Orden se crea sin trabajos.
+    onCrear({
         usuario_id: actor.id,
         cliente: {
           nombre_apellido: nombreApellido.trim(),
@@ -1263,11 +1339,7 @@ export function FormularioNuevaOrden({
           ...identificadores,
         },
         recepcion,
-        ...(trabajoInicial ? precioManual.campos : {}),
-      },
-      trabajoInicial,
-      canal,
-    );
+    });
   }
 
   return (
@@ -1305,6 +1377,9 @@ export function FormularioNuevaOrden({
           setClienteId(datos.clienteId);
           setResultado(null);
         }}
+        completado={completado}
+        pendiente={pendiente}
+        onConfirmarPendiente={confirmarPendiente}
         onDescartar={() => setResultado(null)}
         onDesvincular={() => setClienteId(null)}
       />
@@ -1312,14 +1387,20 @@ export function FormularioNuevaOrden({
         <input
           value={nombreApellido}
           autoComplete="off"
-          onChange={(evento) => setNombreApellido(evento.target.value)}
+          onChange={(evento) => {
+            setNombreApellido(evento.target.value);
+            setEditados((previos) => new Set(previos).add("nombreApellido"));
+          }}
           style={estiloInput}
         />
       </Campo>
       <Campo etiqueta="Teléfono">
         <input
           value={telefono}
-          onChange={(evento) => setTelefono(evento.target.value)}
+          onChange={(evento) => {
+            setTelefono(evento.target.value);
+            setEditados((previos) => new Set(previos).add("telefono"));
+          }}
           style={estiloInput}
         />
       </Campo>

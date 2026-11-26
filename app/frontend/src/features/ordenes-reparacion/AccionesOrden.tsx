@@ -157,7 +157,7 @@ export interface EjecutorAcciones {
     detalleOrigenIds: string[],
     excepciones: ExcepcionPedida[],
   ) => void;
-  enviarARevision: () => void;
+  enviarARevision: (motivo: string) => void;
   realizarRevision: (resultado: string) => void;
   agregarDetalleDesdeRevision: (
     tipoReparacionId: string,
@@ -499,29 +499,15 @@ function FormularioAccion({
       );
 
     case "ENVIAR_A_REVISION":
-      // DEC-AJ-05: es el ingreso sin trabajos; en Cliente Externo genera el
-      // comprobante de recepción, que confirma la recepción del equipo.
+      // VAL-20 (DEC-AJ-29): «Solicitar revisión técnica», con motivo; es lo
+      // único que deriva la Orden al taller para definir los trabajos.
       return (
-        <div>
-          {orden.origen === "CLIENTE_EXTERNO" && (
-            <p style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: colores.suave }}>
-              Genera el comprobante de recepción y confirma que el equipo quedó
-              en el local. El técnico define después los trabajos y el cliente
-              los autoriza.
-            </p>
-          )}
-          {accion.bloqueo && (
-            <p role="alert" style={{ margin: "0 0 0.4rem", fontSize: "0.85rem", color: colores.alerta }}>
-              {accion.bloqueo}. Completalo en «Corregir los datos del ingreso».
-            </p>
-          )}
-          <Boton
-            disabled={deshabilitado || accion.bloqueo !== null}
-            onClick={ejecutar.enviarARevision}
-          >
-            Enviar a revisión técnica
-          </Boton>
-        </div>
+        <FormularioSolicitarRevision
+          orden={orden}
+          bloqueo={accion.bloqueo}
+          deshabilitado={deshabilitado}
+          onConfirmar={ejecutar.enviarARevision}
+        />
       );
 
     case "REALIZAR_REVISION":
@@ -1662,6 +1648,52 @@ function FormularioFinalizarDefinicion({
       )}
       <Boton disabled={deshabilitado} onClick={onConfirmar}>
         Finalizar la definición
+      </Boton>
+    </div>
+  );
+}
+
+/** VAL-20: motivo obligatorio; el taller revisa y define los trabajos. */
+function FormularioSolicitarRevision({
+  orden,
+  bloqueo,
+  deshabilitado,
+  onConfirmar,
+}: {
+  orden: Orden;
+  bloqueo: string | null;
+  deshabilitado: boolean;
+  onConfirmar: (motivo: string) => void;
+}) {
+  const [motivo, setMotivo] = useState("");
+  return (
+    <div>
+      <p style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: colores.suave }}>
+        Solo si no se sabe qué trabajo corresponde: la Orden pasa al taller,
+        que revisa el equipo y define los trabajos; Recepción los autoriza.
+        {orden.origen === "CLIENTE_EXTERNO" &&
+          !orden.recepcion?.confirmacion &&
+          " Genera además el comprobante de recepción y confirma que el equipo quedó en el local."}
+      </p>
+      <Campo etiqueta="Motivo (obligatorio)">
+        <textarea
+          value={motivo}
+          onChange={(evento) => setMotivo(evento.target.value)}
+          rows={2}
+          disabled={deshabilitado}
+          style={{ ...estiloInput, resize: "vertical" }}
+        />
+      </Campo>
+      {bloqueo && (
+        <p role="alert" style={{ margin: "0 0 0.4rem", fontSize: "0.85rem", color: colores.alerta }}>
+          {bloqueo}. Completalo en «Corregir los datos del ingreso».
+        </p>
+      )}
+      <Boton
+        disabled={deshabilitado || bloqueo !== null || motivo.trim() === ""}
+        onClick={() => onConfirmar(motivo.trim())}
+      >
+        Solicitar revisión técnica
       </Boton>
     </div>
   );

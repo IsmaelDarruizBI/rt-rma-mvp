@@ -298,6 +298,21 @@ function organizarResto(
   };
 }
 
+/**
+ * VAL-20 (DEC-AJ-29): «+ Trabajo» es la acción principal cuando no hay
+ * «Finalizar la definición» y las tareas visibles solo ofrecen pedir la
+ * revisión técnica (Orden que requiere agregar trabajos).
+ */
+export function trabajoPrincipal(
+  barra: Pick<BarraDeAcciones, "finalizar" | "trabajo" | "visibles">,
+): boolean {
+  return (
+    barra.finalizar === null &&
+    barra.trabajo !== null &&
+    barra.visibles.every((item) => item.accion.codigo === "ENVIAR_A_REVISION")
+  );
+}
+
 /** Un pendiente de la Orden, tal como lo informa el backend. */
 export interface Pendiente {
   clave: string;

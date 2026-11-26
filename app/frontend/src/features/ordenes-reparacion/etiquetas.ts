@@ -93,6 +93,8 @@ export const ESTADO_PAGO: Record<string, string> = {
 export const SITUACION: Record<string, string> = {
   PENDIENTE_RECEPCION: "Pendiente de recepción",
   PENDIENTE_DEFINICION: "Pendiente de definición",
+  // VAL-20 (DEC-AJ-29): Cliente Externo recién creada, sin trabajos.
+  REQUIERE_AGREGAR_TRABAJOS: "Requiere agregar trabajos",
   ESPERANDO_AUTORIZACION: "Esperando autorización",
   ESPERANDO_RECURSOS: "Esperando repuestos",
   PENDIENTE_PRIORIDAD: "Pendiente de prioridad",
@@ -127,7 +129,8 @@ export const SITUACION_RESOLVER: Record<string, string> = {
 export const NOMBRE_ACCION: Record<string, string> = {
   AGREGAR_DETALLE: "Agregar un trabajo",
   FINALIZAR_DEFINICION: "Finalizar la definición",
-  ENVIAR_A_REVISION: "Enviar a revisión técnica (sin diagnóstico)",
+  // VAL-20: solo esta acción deriva la Orden al taller.
+  ENVIAR_A_REVISION: "Solicitar revisión técnica",
   REALIZAR_REVISION: "Realizar la revisión técnica",
   AGREGAR_DETALLE_DESDE_REVISION: "Agregar un trabajo según la revisión",
   FINALIZAR_SIN_REPARACION: "Finalizar sin reparación",

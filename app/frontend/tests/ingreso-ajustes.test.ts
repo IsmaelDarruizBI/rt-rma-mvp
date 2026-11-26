@@ -11,13 +11,10 @@ import { test } from "node:test";
 import type { DocumentoEmitido } from "../src/types/api.ts";
 import {
   CANAL_PREDETERMINADO,
-  TIPO_DEL_COMPROBANTE,
-  comprobanteDelAlta,
   comprobanteGenerado,
   datosAgregadosDelIngreso,
   esCoincidenciaDeImei,
   esIdentificadorProvisional,
-  explicacionDelAlta,
   faltantesDelIngreso,
   identificacionDelEquipo,
   imeiRealCompleto,
@@ -103,15 +100,10 @@ test("DEC-AJ-07: en el check-in de entrega es solo una referencia", () => {
   assert.match(referenciaParaCheckin(undefined), /no se registró/);
 });
 
-test("DEC-AJ-08: con trabajo, el de ingreso; sin trabajo, el de recepción", () => {
-  assert.equal(comprobanteDelAlta("TR-001"), "INGRESO");
-  assert.equal(comprobanteDelAlta(null), "RECEPCION");
-  assert.equal(TIPO_DEL_COMPROBANTE.INGRESO, "COMPROBANTE_INGRESO");
-  assert.equal(TIPO_DEL_COMPROBANTE.RECEPCION, "COMPROBANTE_RECEPCION");
+test("DEC-AJ-08: el canal predeterminado sigue siendo presencial", () => {
+  // VAL-21 (DEC-AJ-30): el alta ya no elige comprobante por el trabajo
+  // inicial; siempre recibe el equipo con el comprobante de recepción.
   assert.equal(CANAL_PREDETERMINADO, "PRESENCIAL");
-  assert.match(explicacionDelAlta("INGRESO"), /canal elegido/);
-  assert.match(explicacionDelAlta("RECEPCION"), /revisión técnica/);
-  assert.match(explicacionDelAlta("RECEPCION"), /quedó en el local/);
 });
 
 test("DEC-AJ-08: el visor abre el comprobante recién generado", () => {

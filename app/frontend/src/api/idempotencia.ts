@@ -23,6 +23,8 @@ const RUTAS_CON_CLAVE: readonly RegExp[] = [
   /^\/api\/orders\/rt-interno$/,
   /^\/api\/orders\/[^/]+\/warranty-rma$/,
   /^\/api\/orders\/[^/]+\/details$/,
+  // VAL-20: recibir el equipo en el alta (RECIBIR_EQUIPO_ALTA).
+  /^\/api\/orders\/[^/]+\/reception\/intake$/,
   // VAL-18: finalizar emite el comprobante y encola (FINALIZAR_DEFINICION).
   /^\/api\/orders\/[^/]+\/definition\/finalize$/,
   /^\/api\/orders\/[^/]+\/details\/additional$/,

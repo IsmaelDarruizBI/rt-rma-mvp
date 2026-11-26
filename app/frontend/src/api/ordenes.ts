@@ -786,8 +786,23 @@ export function iniciarGarantiaRma(
 export function enviarARevision(
   ordenId: string,
   usuarioId: string,
+  motivo?: string,
 ): Promise<Orden> {
   return post<Orden>(`/api/orders/${ordenId}/send-to-review`, {
+    usuario_id: usuarioId,
+    ...(motivo ? { motivo } : {}),
+  });
+}
+
+/**
+ * VAL-20 (DEC-AJ-29): el alta de Cliente Externo recibe el equipo
+ * (confirmación física y comprobante de recepción) sin enviarlo a revisión.
+ */
+export function recibirEquipoEnElAlta(
+  ordenId: string,
+  usuarioId: string,
+): Promise<Orden> {
+  return post<Orden>(`/api/orders/${ordenId}/reception/intake`, {
     usuario_id: usuarioId,
   });
 }

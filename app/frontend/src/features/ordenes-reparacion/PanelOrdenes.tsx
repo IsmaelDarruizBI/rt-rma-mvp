@@ -35,7 +35,6 @@ import { ApiError } from "../../api/client";
 import { Boton, Panel, colores, importe } from "../../components/ui";
 import type {
   Accion,
-  CanalComunicacion,
   Estacion,
   MedioPago,
   Orden,
@@ -121,13 +120,13 @@ import {
   puedeEjecutar,
 } from "./presentacion";
 import { subtituloOrden, usaTextoUnico } from "./recepcionUx";
-import { comprobanteDelAlta } from "./ingresoAjustes";
 import { Pendientes } from "./Pendientes";
 import {
   CODIGOS_ESPECIALES,
   CODIGOS_DESCUENTO,
   NOMBRE_DESCUENTO,
   clavesDeTareas,
+  trabajoPrincipal,
   organizarBarra,
 } from "./acciones";
 import { IconoCancelar, IconoWhatsapp } from "../../components/iconos";
@@ -611,8 +610,8 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
     informarRt: () => void ejecutarComando(() => api.informarRt(idOrden)),
     devolverRt: () =>
       void ejecutarComando(() => api.devolverRt(idOrden, idActor)),
-    enviarARevision: () =>
-      void ejecutarComando(() => api.enviarARevision(idOrden, idActor)),
+    enviarARevision: (motivo: string) =>
+      void ejecutarComando(() => api.enviarARevision(idOrden, idActor, motivo)),
     realizarRevision: (resultado) =>
       void ejecutarComando(() =>
         api.realizarRevision(idOrden, idActor, resultado),
@@ -714,24 +713,20 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
    * en la Orden ya creada y se genera desde ahí. VAL-02: queda el detalle
    * de la Orden; el comprobante se ve e imprime desde «Documentos».
    */
-  const crearYGenerar = async (
-    datos: api.DatosNuevaOrden,
-    trabajoInicial: string | null,
-    canal: CanalComunicacion,
-  ) => {
+  const crearYGenerar = async (datos: api.DatosNuevaOrden) => {
     let creada: Orden | null = null;
     const creo = await ejecutarComando(async () => {
-      creada = await api.crearOrden({ ...datos, trabajo_inicial: trabajoInicial });
+      creada = await api.crearOrden(datos);
       return creada;
     });
     const orden = creada as Orden | null;
     if (!creo || orden === null) return;
-    // VAL-02 (DEC-AJ-16): la Orden queda abierta en su detalle; el
-    // comprobante no se abre solo y se imprime desde «Documentos».
+    // VAL-20/21 (DEC-AJ-29 y 30): sin trabajos y sin revisión técnica; se
+    // recibe el equipo con su comprobante de recepción y la Orden queda
+    // «Requiere agregar trabajos». VAL-02: se abre su detalle; el
+    // comprobante no se abre solo y queda en «Documentos».
     await ejecutarComando(() =>
-      comprobanteDelAlta(trabajoInicial) === "INGRESO"
-        ? api.generarComprobanteIngreso(orden.id, datos.usuario_id, canal)
-        : api.enviarARevision(orden.id, datos.usuario_id),
+      api.recibirEquipoEnElAlta(orden.id, datos.usuario_id),
     );
   };
 
@@ -885,7 +880,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                       <button
                         key={clave}
                         type="button"
-                        className={`rt-btn${indice === 0 && !barraOrden.finalizar ? " rt-btn--primario" : ""}`}
+                        className={`rt-btn${indice === 0 && !barraOrden.finalizar && !trabajoPrincipal(barraOrden) ? " rt-btn--primario" : ""}`}
                         disabled={ocupado}
                         title={nombreAccion(accion)}
                         onClick={() => setAbierta(clave)}
@@ -896,7 +891,9 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                     {barraOrden.trabajo && (
                       <button
                         type="button"
-                        className="rt-btn"
+                        // VAL-20: sin «Finalizar», «+ Trabajo» es la acción
+                        // principal (Orden que requiere agregar trabajos).
+                        className={`rt-btn${!barraOrden.finalizar && trabajoPrincipal(barraOrden) ? " rt-btn--primario" : ""}`}
                         disabled={ocupado}
                         title={nombreAccion(barraOrden.trabajo.accion)}
                         onClick={() => setAbierta(barraOrden.trabajo!.clave)}
@@ -1086,9 +1083,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                   tipos={tipos}
                   // DEC-UX-04: una sola operación con el trabajo inicial; si
                   // falla no se crea nada y el formulario conserva lo cargado.
-                  onCrearClienteExterno={(datos, trabajoInicial, canal) =>
-                    void crearYGenerar(datos, trabajoInicial, canal)
-                  }
+                  onCrearClienteExterno={(datos) => void crearYGenerar(datos)}
                   onCancelar={() => navegar({ pantalla: "ordenes" })}
                 />
               </div>
