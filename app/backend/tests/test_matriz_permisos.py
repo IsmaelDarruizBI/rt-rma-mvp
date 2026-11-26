@@ -109,6 +109,10 @@ MATRIZ = {
     ("POST", "/api/orders/{orden_id}/send-to-review"): SERVICIO(
         "ENVIAR_A_REVISION", "CUSTODIA"
     ),
+    # VAL-20: el alta de Cliente Externo recibe el equipo (sin revision).
+    ("POST", "/api/orders/{orden_id}/reception/intake"): SERVICIO(
+        "DETALLE_DEFINIR_RECEPCION", "CUSTODIA"
+    ),
     ("POST", "/api/orders/{orden_id}/technical-review"): SERVICIO(
         "REVISION_TECNICA"
     ),

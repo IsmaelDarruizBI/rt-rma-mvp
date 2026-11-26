@@ -301,20 +301,21 @@ def test_recepcion_no_fija_precios_al_agregar(cliente):
     )
 
 
-def test_el_trabajo_inicial_usa_el_modelo_del_alta(cliente):
-    con = f.ok(_crear(cliente, CON_PRECIO, trabajo_inicial=POR_MODELO))
+def test_el_trabajo_agregado_usa_el_modelo_del_alta(cliente):
+    # VAL-21 (DEC-AJ-30): el alta no crea trabajos; se agregan despues y
+    # toman el precio del modelo elegido en el alta.
+    con = f.ok(_crear(cliente, CON_PRECIO))
+    con = f.ok(_agregar(cliente, con["id"]))
     assert f.detalle(con, "DET-001")["precio"] == "60000"
 
-    sin = f.ok(_crear(cliente, SIN_PRECIO, trabajo_inicial=POR_MODELO))
+    sin = f.ok(_crear(cliente, SIN_PRECIO))
+    sin = f.ok(_agregar(cliente, sin["id"]))
     assert f.detalle(sin, "DET-001")["origen_precio"] == "PENDIENTE"
 
-    # Recepcion no puede fijar un precio manual: el alta no crea nada.
-    respuesta = _crear(
-        cliente,
-        SIN_PRECIO,
-        trabajo_inicial=POR_MODELO,
-        trabajo_inicial_precio="70000",
-        trabajo_inicial_motivo="Cotizado",
+    # Recepcion no puede fijar un precio manual.
+    otra = f.ok(_crear(cliente, SIN_PRECIO))
+    respuesta = _agregar(
+        cliente, otra["id"], precio="70000", precio_motivo="Cotizado"
     )
     assert "permiso" in f.conflicto(respuesta)
 

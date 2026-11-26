@@ -127,15 +127,16 @@ def test_recien_creada_pendiente_de_recepcion_y_de_definicion(tmp_path):
 
         situacion = _situacion(cliente, orden_id)
 
-        assert situacion["codigo"] == "PENDIENTE_RECEPCION"
-        assert situacion["titulo"] == "Pendiente de recepción"
-        # Ingreso inicial (MVP v2): cargar los trabajos y generar el
-        # comprobante de ingreso, que confirma la recepcion. No hay una
-        # tarea suelta de confirmacion.
-        (cargar,) = situacion["tareas"]
-        assert cargar["titulo"] == "Cargar los trabajos"
-        assert _codigos(cargar) == ["AGREGAR_DETALLE", "ENVIAR_A_REVISION"]
+        # VAL-20 (DEC-AJ-29): «Requiere agregar trabajos», de Recepcion;
+        # la revision tecnica solo si se pide.
+        assert situacion["codigo"] == "REQUIERE_AGREGAR_TRABAJOS"
+        assert situacion["titulo"] == "Requiere agregar trabajos"
+        cargar, revision = situacion["tareas"]
+        assert cargar["titulo"] == "Agregar los trabajos"
+        assert _codigos(cargar) == ["AGREGAR_DETALLE"]
         assert cargar["responsable"] == "Recepción"
+        assert revision["titulo"] == "Solicitar revisión técnica"
+        assert _codigos(revision) == ["ENVIAR_A_REVISION"]
         assert situacion["responsable"] == cargar["responsable"]
         assert situacion["desde"] is not None
         assert _etapas(situacion) == {

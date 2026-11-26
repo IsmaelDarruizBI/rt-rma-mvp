@@ -77,6 +77,8 @@ class CodigoSituacion:
 
     PENDIENTE_RECEPCION = "PENDIENTE_RECEPCION"
     PENDIENTE_DEFINICION = "PENDIENTE_DEFINICION"
+    # VAL-20 (DEC-AJ-29): Cliente Externo recien creada, sin trabajos.
+    REQUIERE_AGREGAR_TRABAJOS = "REQUIERE_AGREGAR_TRABAJOS"
     ESPERANDO_AUTORIZACION = "ESPERANDO_AUTORIZACION"
     ESPERANDO_RECURSOS = "ESPERANDO_RECURSOS"
     PENDIENTE_PRIORIDAD = "PENDIENTE_PRIORIDAD"
@@ -1067,11 +1069,36 @@ def _ingreso_inicial(
             definir,
         )
     else:
-        tarea = _tarea(
-            "Cargar los trabajos",
-            "Cargar los trabajos que el cliente autoriza (con su precio) o "
-            "enviar el equipo a revisión técnica.",
-            definir,
+        # VAL-20 (DEC-AJ-29): a cargo de Recepcion; el Taller solo si se
+        # pide la revision tecnica.
+        agregar = [a for a in definir if a.codigo != "ENVIAR_A_REVISION"]
+        revision = [a for a in definir if a.codigo == "ENVIAR_A_REVISION"]
+        tareas = [
+            _tarea(
+                "Agregar los trabajos",
+                "Agregar uno o varios trabajos con «+ Trabajo» y después "
+                "finalizar la definición.",
+                agregar,
+            )
+        ]
+        if revision:
+            tareas.append(
+                _tarea(
+                    "Solicitar revisión técnica",
+                    "Solo si no se sabe qué trabajo corresponde: el taller "
+                    "revisa el equipo y define los trabajos.",
+                    revision,
+                )
+            )
+        return _Principal(
+            codigo=CodigoSituacion.REQUIERE_AGREGAR_TRABAJOS,
+            titulo="Requiere agregar trabajos",
+            descripcion=(
+                "Orden recién ingresada, sin trabajos: Recepción los agrega "
+                "y finaliza la definición."
+            ),
+            desde=orden.created_at,
+            tareas=tuple(tareas),
         )
     # El comprobante confirma la recepcion; si ya estaba confirmada (por
     # el circuito explicito) solo falta la definicion.

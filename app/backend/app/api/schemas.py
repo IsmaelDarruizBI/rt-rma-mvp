@@ -964,7 +964,17 @@ class OverrideRecursosIn(BaseModel):
 
 
 class EnviarARevisionIn(BaseModel):
-    """``POST /api/orders/{id}/send-to-review`` (ACT-RECEP, VAR-REP-001)."""
+    """``POST /api/orders/{id}/send-to-review`` (ACT-RECEP, VAR-REP-001).
+
+    VAL-20: «Solicitar revision tecnica», con el motivo (opcional por
+    compatibilidad; la pantalla lo pide)."""
+
+    usuario_id: str = Field(min_length=1)
+    motivo: str | None = Field(default=None, max_length=1000)
+
+
+class RecibirEquipoAltaIn(BaseModel):
+    """``POST /api/orders/{id}/reception/intake`` (VAL-20, ACT-RECEP)."""
 
     usuario_id: str = Field(min_length=1)
 

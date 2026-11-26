@@ -129,12 +129,14 @@ def crear_orden(
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
     equipo = equipo_desde_catalogo(contexto, equipo)
-    tipo_inicial = _tipo_inicial(
-        contexto,
-        trabajo_inicial,
-        trabajo_inicial_precio,
-        trabajo_inicial_motivo,
-    )
+    # VAL-21 (DEC-AJ-30): la Orden de Cliente Externo se crea sin trabajos;
+    # se agregan despues, desde la Orden («+ Trabajo»).
+    if trabajo_inicial:
+        raise PrecondicionInvalidaError(
+            "La Orden de Cliente Externo se crea sin trabajos: se agregan "
+            "despues, desde la Orden («+ Trabajo»)."
+        )
+    tipo_inicial = None
 
     # DEC-AJ-06: «IMEI no disponible» deja el IMEI vacio.
     exigir_imei_coherente(equipo, datos_recepcion)
@@ -604,6 +606,7 @@ def enviar_a_revision(
     *,
     orden_id: str,
     usuario_id: str,
+    motivo: str | None = None,
 ) -> OrdenReparacion:
     """Recepcion envia una Orden sin diagnostico a revision (VAR-REP-001/002).
 
@@ -623,6 +626,10 @@ def enviar_a_revision(
 
     Un reintento (doble clic, «Crear y generar el comprobante») sobre la
     Orden ya enviada y todavia sin revisar la devuelve tal como esta.
+
+    VAL-20 (DEC-AJ-29): es la accion explicita «Solicitar revision tecnica»
+    (con su motivo); el alta ya no la ejecuta. Si la recepcion y su
+    comprobante se registraron en el alta, no se repiten.
     """
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
@@ -640,12 +647,79 @@ def enviar_a_revision(
                     + "; ".join(faltan)
                     + "."
                 )
-        orden = marcar_orden_en_revision(orden, usuario=usuario, fecha=fecha)
+        orden = marcar_orden_en_revision(
+            orden, usuario=usuario, fecha=fecha, motivo=motivo
+        )
         if confirmar:
             orden = confirmar_recepcion_fisica(
                 orden, usuario=usuario, fecha=fecha
             )
-        orden = generar_comprobante_recepcion(orden, fecha=fecha)
+        if not orden.documentos.comprobante_recepcion.generado:
+            orden = generar_comprobante_recepcion(orden, fecha=fecha)
+        orden = emitir_comprobante_recepcion_inicial(
+            contexto, orden, usuario_id=usuario.id, fecha=fecha
+        )
+        contexto.ordenes.guardar(orden)
+    return orden
+
+
+def recibir_equipo_en_el_alta(
+    contexto: ApplicationContext,
+    *,
+    orden_id: str,
+    usuario_id: str,
+) -> OrdenReparacion:
+    """VAL-20 (DEC-AJ-29): el alta de CLIENTE_EXTERNO recibe el equipo.
+
+    Confirma la recepcion fisica y genera el comprobante de recepcion
+    (PROC-REP-050/060 y su version 1), en el mismo acto en que se entrega
+    al cliente (BR-REP-033). La Orden sigue en REQUERIMIENTO, sin trabajos
+    y sin decidir PROC-REP-045: «Requiere agregar trabajos», a cargo de
+    Recepcion. No la envia a revision tecnica (eso es «Solicitar revision
+    tecnica») ni crea trabajos. Al finalizar la definicion se emite el
+    comprobante de ingreso (DEC-AJ-27).
+
+    Exige lo mismo que recibir el equipo (estado fisico y verificacion,
+    DEC-AJ-07); si falta algo no registra nada. Un reintento con la
+    recepcion ya registrada devuelve la Orden tal como esta.
+    """
+    usuario = contexto.catalogos.obtener_usuario(usuario_id)
+    fecha = contexto.ahora()
+
+    with orden_para_modificar(contexto, orden_id) as orden:
+        validar_actor(usuario, permisos.DETALLE_DEFINIR_RECEPCION)
+        if (
+            orden.recepcion is not None
+            and orden.recepcion.confirmada
+            and orden.documentos.comprobante_recepcion.generado
+        ):
+            return orden
+        if not recepcion_con_el_comprobante(orden):
+            raise PrecondicionInvalidaError(
+                "La recepcion del equipo con su comprobante es del alta de "
+                "Cliente Externo con la custodia sin decidir."
+            )
+        if (
+            orden.estado_workflow is not EstadoWorkflow.REQUERIMIENTO
+            or orden.reparaciones_detail
+            or any(
+                paso.process_id == "PROC-REP-045" for paso in orden.historial
+            )
+        ):
+            raise PrecondicionInvalidaError(
+                "La recepcion del alta es de una Orden recien creada, sin "
+                "trabajos."
+            )
+        faltan = faltantes_para_recepcion(orden)
+        if faltan:
+            raise PrecondicionInvalidaError(
+                "Para generar el comprobante de recepcion falta: "
+                + "; ".join(faltan)
+                + "."
+            )
+        orden = confirmar_recepcion_fisica(orden, usuario=usuario, fecha=fecha)
+        if not orden.documentos.comprobante_recepcion.generado:
+            orden = generar_comprobante_recepcion(orden, fecha=fecha)
         orden = emitir_comprobante_recepcion_inicial(
             contexto, orden, usuario_id=usuario.id, fecha=fecha
         )

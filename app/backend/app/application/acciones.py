@@ -491,7 +491,8 @@ def acciones_disponibles(orden: OrdenReparacion) -> list[AccionDisponible]:
             acciones.append(
                 AccionDisponible(
                     codigo=ACCION_ENVIAR_A_REVISION,
-                    etiqueta="Enviar a revision tecnica (sin diagnostico)",
+                    # VAL-20 (DEC-AJ-29): solo esta accion deriva al Taller.
+                    etiqueta="Solicitar revision tecnica",
                     roles=permisos.ENVIAR_A_REVISION,
                     bloqueo=(
                         "Para generar el comprobante de recepcion falta "

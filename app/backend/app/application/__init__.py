@@ -141,6 +141,7 @@ from .ingreso import (
     finalizar_definicion,
     finalizar_sin_reparacion,
     iniciar_garantia_rma,
+    recibir_equipo_en_el_alta,
 )
 from .ingreso_inicial import generar_comprobante_ingreso
 from .inventario import (
@@ -255,6 +256,7 @@ __all__ = [
     "finalizar_sin_reparacion",
     "iniciar_garantia_rma",
     "enviar_a_revision",
+    "recibir_equipo_en_el_alta",
     "realizar_revision",
     "esperar_recursos",
     "forzar_detalle_por_recursos",

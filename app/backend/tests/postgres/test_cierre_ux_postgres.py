@@ -53,6 +53,8 @@ def _alta(trabajo=None) -> dict:
         "recepcion": {
             "observaciones": TEXTO,
             "observaciones_unificadas": True,
+            # DEC-AJ-07: la pantalla pide siempre la verificacion.
+            "funcionalidades_verificadas": True,
         },
     }
     if trabajo:
@@ -145,23 +147,43 @@ def test_marca_del_texto_unico_se_guarda_sin_copiar_al_estado(api, base):
     assert leida["recepcion"]["datos"]["observaciones_unificadas"] is True
 
 
-def test_alta_con_trabajo_inicial_atomica_e_idempotente(api, base):
+def test_alta_sin_trabajos_idempotente_y_recepcion_del_alta(api, base):
+    """VAL-20 y VAL-21 (DEC-AJ-29 y 30): el alta de Cliente Externo no
+    acepta trabajo inicial (no crea nada); sin trabajos es idempotente y la
+    recepcion del alta se guarda sin enviar la Orden a revision."""
     _, cliente = api
     antes = _sql(base, "select count(*) from rma.orden")[0][0]
-    fallida = cliente.post("/api/orders", json=_alta("TR-INEXISTENTE"))
-    assert fallida.status_code in (404, 409), fallida.text
+    fallida = cliente.post("/api/orders", json=_alta(f.BATERIA))
+    assert fallida.status_code == 409, fallida.text
     assert _sql(base, "select count(*) from rma.orden") == [(antes,)]
 
-    clave = {idem.CLAVE: "alta-ux-04"}
-    primera = cliente.post("/api/orders", json=_alta(f.BATERIA), headers=clave)
+    clave = {idem.CLAVE: "alta-val-21"}
+    primera = cliente.post("/api/orders", json=_alta(), headers=clave)
     assert primera.status_code == 201, primera.text
-    segunda = cliente.post("/api/orders", json=_alta(f.BATERIA), headers=clave)
+    segunda = cliente.post("/api/orders", json=_alta(), headers=clave)
     assert segunda.status_code == 201
-    assert segunda.json()["id"] == primera.json()["id"]
+    orden_id = primera.json()["id"]
+    assert segunda.json()["id"] == orden_id
     assert _sql(base, "select count(*) from rma.orden") == [(antes + 1,)]
+
+    # La recepcion del alta: comprobante de recepcion, sin 055; un
+    # reintento con la misma clave no la repite.
+    recibir = {idem.CLAVE: "recibir-val-20"}
+    for _ in range(2):
+        f.ok(
+            cliente.post(
+                f"/api/orders/{orden_id}/reception/intake",
+                json={"usuario_id": f.RECEPCION},
+                headers=recibir,
+            )
+        )
+    leida = f.ok(cliente.get(f"/api/orders/{orden_id}"))
+    assert leida["estado_workflow"] == "REQUERIMIENTO"
+    assert "PROC-REP-055" not in f.ids(leida)
+    assert leida["situacion"]["codigo"] == "REQUIERE_AGREGAR_TRABAJOS"
     assert _sql(
         base,
-        "select count(*) from rma.detalle d join rma.orden o "
+        "select d.tipo from rma.documento_emitido d join rma.orden o "
         "on o.id = d.orden_id where o.codigo = %s",
-        (primera.json()["id"],),
-    ) == [(1,)]
+        (orden_id,),
+    ) == [("COMPROBANTE_RECEPCION",)]

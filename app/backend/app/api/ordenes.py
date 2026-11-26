@@ -75,6 +75,7 @@ from app.application import (
     progreso,
     realizar_revision,
     rechazar_control,
+    recibir_equipo_en_el_alta,
     redefinir_detalle,
     registrar_checkin,
     registrar_decision_cliente,
@@ -195,6 +196,7 @@ from .schemas import (
     PendienteAutorizacionOut,
     RecepcionOut,
     RechazarControlIn,
+    RecibirEquipoAltaIn,
     RedefinirDetalleIn,
     RegistrarCheckinIn,
     RegistrarDecisionClienteIn,
@@ -712,6 +714,29 @@ def post_enviar_a_revision(
     reintento sobre la Orden ya enviada la devuelve sin cambios.
     """
     orden = enviar_a_revision(
+        contexto,
+        orden_id=orden_id,
+        usuario_id=cuerpo.usuario_id,
+        motivo=cuerpo.motivo,
+    )
+    return _salida(orden, contexto)
+
+
+@router.post("/{orden_id}/reception/intake")
+@idempotente("RECIBIR_EQUIPO_ALTA")
+def post_recibir_equipo_alta(
+    orden_id: str,
+    cuerpo: RecibirEquipoAltaIn,
+    contexto: ContextoDep,
+) -> OrdenOut:
+    """VAL-20 (DEC-AJ-29): el alta de Cliente Externo recibe el equipo.
+
+    Confirma la recepcion fisica y genera el comprobante de recepcion
+    (PROC-REP-050/060). La Orden sigue en REQUERIMIENTO, sin trabajos:
+    «Requiere agregar trabajos», a cargo de Recepcion. No la envia a
+    revision tecnica. Un reintento la devuelve sin cambios.
+    """
+    orden = recibir_equipo_en_el_alta(
         contexto, orden_id=orden_id, usuario_id=cuerpo.usuario_id
     )
     return _salida(orden, contexto)

@@ -664,6 +664,7 @@ def marcar_orden_en_revision(
     usuario: Usuario,
     fecha: datetime,
     roles: Sequence[RolUsuario] | None = None,
+    motivo: str | None = None,
 ) -> OrdenReparacion:
     """PROC-REP-045 ("No") -> PROC-REP-055 (VAR-REP-001/002, HP-REP-003).
 
@@ -674,9 +675,12 @@ def marcar_orden_en_revision(
     tecnica antes de poder definir sus Detalles". NO implica que la
     revision viva dentro de la Orden.
 
-    Exige Orden en REQUERIMIENTO, recien creada (PROC-REP-040) y sin
-    Detalles. No genera el comprobante (PROC-REP-050/060): eso lo
-    compone la capa de aplicacion segun ``PoliticaOrigen``.
+    Exige Orden en REQUERIMIENTO, recien creada y sin Detalles: todavia no
+    se decidio PROC-REP-045. VAL-20 (DEC-AJ-29): la recepcion fisica y su
+    comprobante (PROC-REP-050/060) pueden haberse registrado en el alta;
+    eso no la saca de «recien creada». No genera el comprobante: eso lo
+    compone la capa de aplicacion segun ``PoliticaOrigen``. ``motivo``: por
+    que Recepcion pide la revision (queda en PROC-REP-055).
 
     PROC-REP-055 es ACT-SYSTEM: queda sin actor humano. La intencion que
     lo dispara es de Recepcion, salvo en la garantia RMA admitida por
@@ -697,10 +701,11 @@ def marcar_orden_en_revision(
         raise PrecondicionInvalidaError(
             "No se envia a revision una Orden que ya tiene Detalles."
         )
-    if orden.current_process != "PROC-REP-040":
+    if any(paso.process_id == "PROC-REP-045" for paso in orden.historial):
         raise PrecondicionInvalidaError(
-            f"Solo se envia a revision una Orden recien creada "
-            f"(PROC-REP-040); esta en {orden.current_process}."
+            f"Solo se envia a revision una Orden recien creada, antes de "
+            f"decidir sus trabajos (PROC-REP-045); esta en "
+            f"{orden.current_process}."
         )
 
     nueva_orden = registrar_paso(
@@ -711,11 +716,17 @@ def marcar_orden_en_revision(
         usuario_id=usuario.id,
         observacion="No",
     )
+    motivo = (motivo or "").strip() or None
     nueva_orden = registrar_paso(
         nueva_orden,
         process_id="PROC-REP-055",
         accion="MARCAR_ORDEN_EN_REVISION",
         fecha=fecha,
+        # VAL-20: quien la pidio y por que (PROC-REP-055 es ACT-SYSTEM).
+        usuario_id=usuario.id if motivo else None,
+        observacion=f"Revision tecnica solicitada: {motivo}"
+        if motivo
+        else None,
     )
     nueva_orden.estado_workflow = EstadoWorkflow.EN_REVISION
     return nueva_orden

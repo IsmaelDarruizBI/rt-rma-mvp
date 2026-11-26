@@ -20,7 +20,6 @@ import pytest
 from app.application.documentos_pdf import pdf_comprobante_autorizacion
 from tests.fixtures.api_salidas import (
     BATERIA,
-    PANTALLA,
     RECEPCION,
     agregar,
     cliente_http,
@@ -74,8 +73,12 @@ def _cuerpo(*, dni=None, imei=None, unificado=True, trabajo=None) -> dict:
     return cuerpo
 
 
-def _crear(cliente, **datos) -> dict:
-    return ok(cliente.post("/api/orders", json=_cuerpo(**datos)))
+def _crear(cliente, *, trabajo=None, **datos) -> dict:
+    orden = ok(cliente.post("/api/orders", json=_cuerpo(**datos)))
+    if trabajo is None:
+        return orden
+    # VAL-21 (DEC-AJ-30): el alta no crea trabajos; se agrega desde la Orden.
+    return agregar(cliente, orden["id"], trabajo)
 
 
 def _pdf(cliente, orden_id, agregar_trabajo=True) -> str:
@@ -190,36 +193,24 @@ def test_ux03_registro_anterior_conserva_sus_datos_separados(cliente):
 # --- UX-04 -------------------------------------------------------------------
 
 
-def test_ux04_el_trabajo_inicial_se_agrega_en_la_misma_operacion(cliente):
-    orden = _crear(cliente, trabajo=BATERIA)
+@pytest.mark.v14_evaluacion
+def test_val21_el_alta_de_cliente_externo_no_crea_trabajos(cliente):
+    """VAL-21 (DEC-AJ-30, reemplaza UX-04 en Cliente Externo): el alta no
+    acepta un trabajo inicial y no crea nada; el trabajo se agrega despues,
+    desde la Orden."""
+    antes = ok(cliente.get("/api/orders"))
+    for trabajo in (BATERIA, "TR-INEXISTENTE"):
+        respuesta = cliente.post("/api/orders", json=_cuerpo(trabajo=trabajo))
+        assert respuesta.status_code == 409, respuesta.text
+        assert "sin trabajos" in respuesta.json()["error"]["mensaje"]
+    assert ok(cliente.get("/api/orders")) == antes
+    orden = _crear(cliente)
+    assert orden["reparaciones_detail"] == []
+    orden = agregar(cliente, orden["id"], BATERIA)
     (detalle,) = orden["reparaciones_detail"]
-    assert detalle["tipo_reparacion_id"] == BATERIA
-    # El mismo resultado que agregarlo despues con el comando de la Orden.
-    otra = _crear(cliente)
-    agregada = agregar(cliente, otra["id"], BATERIA)
-    (esperado,) = agregada["reparaciones_detail"]
-    for campo in (
-        "estado",
-        "estado_autorizacion",
-        "origen_diagnostico",
-        "requiere_evaluacion",
-        "precio",
-    ):
-        assert detalle.get(campo) == esperado.get(campo), campo
+    assert detalle["estado_autorizacion"] == "AUTORIZADO"
     pdf = _pdf(cliente, orden["id"], agregar_trabajo=False)
     assert "Cambio de bateria" in pdf
-
-
-def test_ux04_si_el_trabajo_falla_no_se_crea_nada(cliente):
-    antes = ok(cliente.get("/api/orders"))
-    for invalido in ("TR-INEXISTENTE", "TR-OTROS"):
-        respuesta = cliente.post("/api/orders", json=_cuerpo(trabajo=invalido))
-        assert respuesta.status_code in (404, 409), respuesta.text
-    assert ok(cliente.get("/api/orders")) == antes
-    # Reintentar con un trabajo valido crea UNA Orden, con su trabajo.
-    orden = _crear(cliente, trabajo=PANTALLA)
-    assert len(orden["reparaciones_detail"]) == 1
-    assert len(ok(cliente.get("/api/orders"))) == len(antes) + 1
 
 
 def test_ux04_rt_interno_tambien_admite_el_trabajo_inicial(cliente):

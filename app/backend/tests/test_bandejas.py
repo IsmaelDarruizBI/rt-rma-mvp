@@ -213,9 +213,11 @@ def test_orden_recien_ingresada_en_definicion(tmp_path):
         assert _ids(bandejas["RECEPCION_FISICA"]) == []
         assert _ids(bandejas["DEFINICION"]) == [orden_id]
         item = _item(bandejas["DEFINICION"], orden_id)
-        assert item["tarea"] == "Cargar los trabajos"
+        # VAL-20: «Requiere agregar trabajos», en la bandeja de Recepcion.
+        assert item["tarea"] == "Agregar los trabajos"
         assert item["puede_resolver"] is True
-        assert item["orden"]["situacion"]["codigo"] == "PENDIENTE_RECEPCION"
+        codigo = item["orden"]["situacion"]["codigo"]
+        assert codigo == "REQUIERE_AGREGAR_TRABAJOS"
         # No es del taller ni de Coordinacion.
         assert not _bandejas(cliente, TECNICO)["COLA"]["ordenes"]
 

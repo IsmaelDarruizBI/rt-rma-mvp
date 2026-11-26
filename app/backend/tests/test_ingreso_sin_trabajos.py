@@ -66,9 +66,17 @@ def _crear(
         "equipo": equipo,
         "recepcion": recepcion,
     }
-    if trabajo_inicial:
-        cuerpo["trabajo_inicial"] = trabajo_inicial
-    return cliente.post("/api/orders", json=cuerpo)
+    respuesta = cliente.post("/api/orders", json=cuerpo)
+    if not trabajo_inicial or respuesta.status_code >= 300:
+        return respuesta
+    # VAL-21 (DEC-AJ-30): el alta no crea trabajos; se agrega desde la Orden.
+    return cliente.post(
+        f"/api/orders/{respuesta.json()['id']}/details",
+        json={
+            "usuario_id": f.RECEPCION,
+            "tipo_reparacion_id": trabajo_inicial,
+        },
+    )
 
 
 def _orden(cliente, orden_id) -> dict:
