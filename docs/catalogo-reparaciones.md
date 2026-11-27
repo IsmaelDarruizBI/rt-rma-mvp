@@ -240,6 +240,8 @@ Sobre `rma_validacion`, con PostgreSQL local en `127.0.0.1:54329`. **Todavía no
 - **Importación de precios Multimarca:** sigue fuera (P-16).
 - **Unicidad sin distinguir mayúsculas:** la garantiza la aplicación (`casefold`). La base, con locale C, no pasa a minúsculas las letras acentuadas.
 
+La conciliación de los modelos con el catálogo maestro (RMA, Ventas y Productos RT) está en [`catalogo-modelos-maestro.md`](catalogo-modelos-maestro.md).
+
 ## 12. Tipos de reparación anteriores en `rma_validacion`
 
 Inventario del 27/11/2026, de solo lectura. Son datos ficticios: TR-001 y TR-002 vienen de la carga de desarrollo y TR-003 a TR-008, de `cargar_datos_validacion.py`. En el UAT los tipos son otros: el inventario hay que repetirlo en cada entorno antes de cualquier transición.

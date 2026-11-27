@@ -95,6 +95,17 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
+### Catálogo maestro de modelos: diagnóstico (27/11/2026)
+
+- **Rama:** `feat/ajustes-funcionales-uat`, commits locales; sin cambios estructurales ni cargas; las bases solo se leyeron.
+- **Diagnóstico:**
+  - el maestro es `rma.modelo_equipo` (`MOD-…`);
+  - los 27 modelos Apple ya existen, ninguno falta y ninguno requiere revisión (3 por equivalencia normalizada: XR, XS y XS Max);
+  - 9 modelos del maestro no tienen compatibilidades;
+  - las Órdenes de Equipos RT no guardan el modelo técnico.
+- **Conciliación:** `scripts/conciliar_modelos.py` y `catalogo_reparaciones/conciliacion_modelos.csv`, reproducible y con 7 pruebas.
+- **Propuesta:** C1 a C6, pendientes de aprobación ([`catalogo-modelos-maestro.md`](catalogo-modelos-maestro.md)).
+
 ### Catálogo de reparaciones, iteración 2, en local (27/11/2026)
 
 - **Rama:** `feat/ajustes-funcionales-uat`, commits locales; sin push ni despliegue; `rma_validacion` sin cambios.

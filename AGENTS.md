@@ -53,3 +53,4 @@ No repetir información entre documentos: enlazar.
 | API, entidades y permisos de la macroiteración integral | `docs/contratos-macro-integral.md` |
 | Validación manual local (entorno `rma_validacion` y datos ficticios) | `docs/VALIDACION_LOCAL.md` |
 | Catálogo de reparaciones (Tipo → Variante → Modelo) y su carga inicial | `docs/catalogo-reparaciones.md` |
+| Catálogo maestro de modelos (RMA, Ventas y Productos RT) y su conciliación | `docs/catalogo-modelos-maestro.md` |
