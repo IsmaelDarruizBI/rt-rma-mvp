@@ -160,10 +160,10 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
     assert previa["errores"] == []
     assert previa["variantes"] == {"nuevas": 3, "existentes": 0}
     assert previa["clases"] == {"nuevas": 15, "existentes": 0}
-    assert previa["tipos_variante"] == {"nuevas": 7, "existentes": 0}
+    assert previa["tipos_variante"] == {"nuevas": 18, "existentes": 0}
     # Los 27 modelos Apple ya estaban en el catalogo tecnico.
     assert previa["modelos"] == {"nuevas": 0, "existentes": 27}
-    assert previa["compatibilidades"] == {"nuevas": 108, "existentes": 0}
+    assert previa["compatibilidades"] == {"nuevas": 405, "existentes": 0}
     # La vista previa no escribe.
     assert _sql(base, "select count(*) from rma.clase_reparacion") == [(0,)]
 
@@ -182,7 +182,7 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
                (select count(*) from rma.carga_catalogo_reparaciones),
                (select count(*) from rma.precio_tipo_modelo)
         """,
-    ) == [(3, 15, 7, 108, 36, 1, 0)]
+    ) == [(3, 15, 18, 405, 36, 1, 0)]
     # Sin precios, puntajes ni garantias inventados.
     bateria = _tipo_de(admin, "CR-001", "APPLE_EXPRESS")
     assert bateria["nombre"] == "Cambio de batería · Apple-express"
@@ -206,7 +206,7 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
         ("CR-001", "MULTIMARCA"),
         ("CR-002", "APPLE"),
         ("CR-002", "MULTIMARCA"),
-        ("CR-003", "APPLE"),
+        *((f"CR-{n:03d}", "APPLE") for n in range(3, 15)),
         ("CR-015", "MULTIMARCA"),
     ]
     auditados = _sql(
@@ -217,7 +217,7 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
     )
     assert auditados == [
         ("CLASE_REPARACION", 30),
-        ("COMPATIBILIDAD_REPARACION", 108),
+        ("COMPATIBILIDAD_REPARACION", 405),
         ("VARIANTE_REPARACION", 12),
     ]
 
@@ -225,12 +225,12 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
     otra = f.ok(_cargar(admin))
     assert otra["aplicada"] is False
     assert otra["clases"] == {"nuevas": 0, "existentes": 15}
-    assert otra["compatibilidades"] == {"nuevas": 0, "existentes": 108}
+    assert otra["compatibilidades"] == {"nuevas": 0, "existentes": 405}
     assert _sql(
         base,
         "select (select count(*) from rma.compatibilidad_reparacion), "
         "(select count(*) from rma.carga_catalogo_reparaciones)",
-    ) == [(108, 1)]
+    ) == [(405, 1)]
 
 
 def test_la_carga_no_sobrescribe_lo_configurado_a_mano(admin, base):

@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "descripcion": "Tipos de Reparación (nivel 1) y sus Variantes (nivel 2). DEC-AJ-31. Los códigos CR-NNN son estables: no se reutilizan ni se cambian. Las variantes de cada Tipo salen del listado de origen aprobado; un Tipo sin variantes queda cargado pero no se ofrece en las Órdenes hasta completarlas.",
+  "version": 2,
+  "descripcion": "Tipos de Reparación (nivel 1) y sus Variantes (nivel 2). DEC-AJ-31. Los códigos CR-NNN son estables: no se reutilizan ni se cambian. Las variantes de cada Tipo salen de la matriz funcional aprobada (iteración 2, 27/11/2026); «denominacion_origen» es el texto de la matriz, sin modificar.",
   "variantes": [
     {
       "codigo": "APPLE",
@@ -28,107 +28,156 @@
     {
       "codigo": "CR-001",
       "nombre": "Cambio de batería",
-      "variantes": ["APPLE", "APPLE_EXPRESS", "MULTIMARCA"],
+      "denominacion_origen": "CAMBIO DE BATERIA",
+      "variantes": [
+        "APPLE",
+        "APPLE_EXPRESS",
+        "MULTIMARCA"
+      ],
       "variantes_confirmadas": true,
-      "fuente": "Pedido del 27/11/2026 (sección 2)"
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-002",
       "nombre": "Cambio de módulo",
-      "variantes": ["APPLE", "MULTIMARCA"],
+      "denominacion_origen": "CAMBIO DE MODULO",
+      "variantes": [
+        "APPLE",
+        "MULTIMARCA"
+      ],
       "variantes_confirmadas": true,
-      "fuente": "Pedido del 27/11/2026 (sección 2)"
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-003",
       "nombre": "Tapa trasera",
-      "variantes": ["APPLE"],
+      "denominacion_origen": "TAPA TRASERA",
+      "variantes": [
+        "APPLE"
+      ],
       "variantes_confirmadas": true,
-      "fuente": "Pedido del 27/11/2026 (sección 2)"
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-004",
       "nombre": "Cámara principal",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "CAMARA PRINCIPAL",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-005",
       "nombre": "Cámara frontal",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "CAMARA FRONTAL",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-006",
       "nombre": "Limpieza externa",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "LIMPIEZA EXTERNA",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-007",
       "nombre": "Limpieza interna",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "LIMPIEZA INTERNA",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-008",
       "nombre": "Pin de carga",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "PIN DE CARGA",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-009",
       "nombre": "Parlante auricular",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "PARLANTE AURICULAR",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-010",
       "nombre": "Vidrio de cámara",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "VIDRIO DE CAMARA",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-011",
       "nombre": "Flex power",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "FLEX POWER",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-012",
       "nombre": "Flex botón volumen",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "FLEW BOTON VOLUMEN",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)",
+      "observacion": "La matriz dice «FLEW BOTON VOLUMEN» (error tipográfico): se conserva como origen y se usa el nombre canónico ya existente «Flex botón volumen»."
     },
     {
       "codigo": "CR-013",
       "nombre": "Flex proximidad",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "FLEX PROXIMIDAD",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-014",
       "nombre": "Botón home",
-      "variantes": [],
-      "variantes_confirmadas": false,
-      "fuente": "Pendiente del listado de origen aprobado"
+      "denominacion_origen": "BOTON HOME",
+      "variantes": [
+        "APPLE"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     },
     {
       "codigo": "CR-015",
       "nombre": "Placa de carga",
-      "variantes": ["MULTIMARCA"],
+      "denominacion_origen": "PLACA DE CARGA",
+      "variantes": [
+        "MULTIMARCA"
+      ],
       "variantes_confirmadas": true,
-      "fuente": "Pedido del 27/11/2026 (sección 2)"
+      "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
     }
   ]
 }

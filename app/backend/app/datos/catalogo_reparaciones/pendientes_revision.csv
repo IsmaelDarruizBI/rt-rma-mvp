@@ -1,0 +1,6 @@
+descripcion_original,marca,tipo,variante,propuesta,estado,motivo
+SAM A35 INCELL C/MARCO,Samsung,CR-002,MULTIMARCA,Galaxy A35,REVISAR,Ejemplo del pedido del 27/11/2026; falta el listado completo. Confirmar el nombre normalizado «Galaxy A35».
+MOTO G04/G04S/G24/E14 PREMIUM c/MARCO,Motorola,CR-002,MULTIMARCA,Moto G04|Moto G04s|Moto G24|Moto E14,REVISAR,Ejemplo del pedido del 27/11/2026: un registro con cuatro modelos compatibles. Confirmar cada nombre normalizado.
+XIAOMI REDMI NOTE 11 4G/11S SVC OLED C/MARCO,Xiaomi,CR-002,MULTIMARCA,Redmi Note 11 4G|Redmi Note 11S,AMBIGUA,Ejemplo del pedido del 27/11/2026. «11 4G» puede ser el Redmi Note 11 global (4G) o el Redmi Note 11 4G de China: son equipos distintos. Definir cuál antes de aprobar.
+SAMSUNG A32 4G A325F SVC OLED c/MARCO,Samsung,CR-002,MULTIMARCA,Galaxy A32 4G,REVISAR,Ejemplo del pedido del 27/11/2026 (iteración 2); falta el listado completo. Propuesta automatica: revisar cada modelo.
+LG K42/ K52/ K62/ K62 PLUS ORI,LG,CR-002,MULTIMARCA,K42|K52|K62|K62 Plus,REVISAR,Ejemplo del pedido del 27/11/2026 (iteración 2); falta el listado completo. Propuesta automatica: revisar cada modelo.
