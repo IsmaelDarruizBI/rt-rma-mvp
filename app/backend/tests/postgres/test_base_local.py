@@ -120,8 +120,11 @@ def test_el_esquema_rma_queda_completo_y_consistente(postgres_descartable):
         # DEC-AJ-10 suma descuento_recalculo; DEC-AJ-12, precio_tipo_modelo,
         # y DEC-AJ-13, importacion_precio. DEC-AJ-14 suma categoria_insumo,
         # fabricante_repuesto e insumo_compatibilidad (parte A) y
-        # tipo_reparacion_requisito y detalle_pieza (parte B).
-        assert conteo == (80, 8)
+        # tipo_reparacion_requisito y detalle_pieza (parte B). DEC-AJ-31 a 34
+        # suman variante_reparacion, clase_reparacion,
+        # compatibilidad_reparacion y carga_catalogo_reparaciones, y
+        # DEC-AJ-35, equivalencia_modelo.
+        assert conteo == (85, 8)
         diferencias = conexion.execute(
             "select count(*) from rma.verificar_integridad()"
         ).fetchone()
