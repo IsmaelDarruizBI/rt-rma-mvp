@@ -13,9 +13,13 @@ medios de pago no quedó igual. No crea Tipos de Reparación ni insumos.
 
 Escenarios:
 
-1. Ingreso: alta con trabajo inicial, texto único de observaciones (sin
-   copiarlo al estado físico) y sin IMEI; un alta cuyo trabajo falla no
-   crea nada.
+1. Ingreso (VAL-20 y VAL-21, DEC-AJ-29 y 30): el alta de Cliente Externo
+   no acepta un trabajo inicial (no crea nada); la Orden se crea sin
+   trabajos, recibe el equipo y queda «Requiere agregar trabajos»; el
+   trabajo se agrega con «+ Trabajo». Texto único de observaciones (sin
+   copiarlo al estado físico) y sin IMEI. Con el catálogo de reparaciones
+   cargado (DEC-AJ-31 a 34), «+ Trabajo» admite la variante compatible con
+   el modelo y rechaza Multimarca para un iPhone.
 2. Comprobante de ingreso: observaciones una vez, «sin DNI», identificador
    del equipo y espacio de conformidad; imprimir/descargar no emite otro.
 3. Medios de pago: Transferencia 2 %; Recepción no lo cambia; sin cambios
@@ -78,11 +82,12 @@ OTROS = "TR-OTROS"
 TRANSFERENCIA = "TRANSFERENCIA"
 
 
-def alta(c, trabajo=f.BATERIA) -> dict:
-    cuerpo = {
+def cuerpo_alta(equipo=None) -> dict:
+    return {
         "usuario_id": f.RECEPCION,
         "cliente": CLIENTE,
-        "equipo": {
+        "equipo": equipo
+        or {
             "marca": "Apple",
             "modelo": "iPhone 14",
             "falla_reportada": TEXTO,
@@ -93,12 +98,43 @@ def alta(c, trabajo=f.BATERIA) -> dict:
             # DEC-AJ-07: la pantalla la pide siempre; el comprobante la exige.
             "funcionalidades_verificadas": True,
         },
-        "trabajo_inicial": trabajo,
     }
-    r = c.post("/api/orders", json=cuerpo)
-    if r.status_code < 300:
+
+
+def crear(c, equipo=None, recibir=True):
+    """Como «Crear la orden» (VAL-20): el alta sin trabajos y la recepción
+    del equipo en el alta. Con ``recibir=False``, solo el alta (un equipo
+    que todavía no ingresó). Devuelve la respuesta del alta."""
+    r = c.post("/api/orders", json=cuerpo_alta(equipo))
+    if r.status_code < 300 and not recibir:
         base.creadas.append(r.json()["id"])
+    elif r.status_code < 300:
+        orden_id = r.json()["id"]
+        base.creadas.append(orden_id)
+        f.ok(
+            c.post(
+                f"/api/orders/{orden_id}/reception/intake",
+                json={"usuario_id": f.RECEPCION},
+            )
+        )
     return r
+
+
+def trabajo(c, orden_id, tipo):
+    """«+ Trabajo» desde la Orden."""
+    return c.post(
+        f"/api/orders/{orden_id}/details",
+        json={"usuario_id": f.RECEPCION, "tipo_reparacion_id": tipo},
+    )
+
+
+def alta(c, trabajo_=f.BATERIA, recibir=True):
+    """Una Orden con su trabajo: el alta (sin trabajos) y «+ Trabajo».
+    Devuelve la respuesta del último paso (la Orden)."""
+    r = crear(c, recibir=recibir)
+    if r.status_code >= 300 or trabajo_ is None:
+        return r
+    return trabajo(c, r.json()["id"], trabajo_)
 
 
 def otros(c, orden_id, precio: str) -> dict:
@@ -183,14 +219,16 @@ def reparto(pago) -> dict[str, D]:
     }
 
 
-@escenario("1. Ingreso con trabajo inicial, texto único y sin IMEI")
+@escenario("1. Ingreso sin trabajos, «+ Trabajo», texto único y sin IMEI")
 def ingreso(c, ctx):
     antes = len(f.ok(c.get("/api/orders")))
-    r = alta(c, trabajo="TR-INEXISTENTE-E2E")
+    r = c.post(
+        "/api/orders", json={**cuerpo_alta(), "trabajo_inicial": f.BATERIA}
+    )
     anotar(
         "1",
-        "un alta cuyo trabajo falla se rechaza",
-        r.status_code in (404, 409),
+        "el alta de Cliente Externo no acepta un trabajo inicial",
+        r.status_code == 409,
         f"HTTP {r.status_code}",
     )
     anotar(
@@ -198,11 +236,21 @@ def ingreso(c, ctx):
         "y no crea ninguna Orden",
         len(f.ok(c.get("/api/orders"))) == antes,
     )
-    o = f.ok(alta(c))
+    creada = f.ok(crear(c))
+    o = orden(c, creada["id"])
+    anotar(
+        "1",
+        "la Orden nueva queda «Requiere agregar trabajos», sin trabajos",
+        o["reparaciones_detail"] == []
+        and (o.get("situacion") or {}).get("codigo")
+        == "REQUIERE_AGREGAR_TRABAJOS",
+        str(o.get("situacion"))[:200],
+    )
+    o = f.ok(trabajo(c, o["id"], f.BATERIA))
     detalles = o["reparaciones_detail"]
     anotar(
         "1",
-        "el trabajo inicial se agrega en la misma operación",
+        "«+ Trabajo» agrega el trabajo a la Orden",
         [d["tipo_reparacion_id"] for d in detalles] == [f.BATERIA],
         str(detalles)[:200],
     )
@@ -225,6 +273,46 @@ def ingreso(c, ctx):
         str(o["equipo"])[:200],
     )
     ctx["ingreso"] = o["id"]
+
+
+@escenario("1b. «+ Trabajo» con el catálogo de reparaciones")
+def catalogo(c, ctx):
+    """Con el catálogo cargado: la variante Apple del iPhone 14 se admite y
+    Multimarca se rechaza (TRABAJO_INCOMPATIBLE). Sin catálogo, se informa
+    y no falla (el entorno todavía no lo tiene)."""
+    tipos = f.ok(c.get("/api/catalogs/repair-types"))
+    por_combinacion = {
+        (t.get("clase_id"), t.get("variante_id")): t["id"]
+        for t in tipos
+        if t.get("clase_id")
+    }
+    apple = por_combinacion.get(("CR-001", "APPLE"))
+    multimarca = por_combinacion.get(("CR-001", "MULTIMARCA"))
+    if not (apple and multimarca):
+        anotar("1b", "sin catálogo de reparaciones cargado: no se prueba", True)
+        return
+    equipo = {"modelo_tecnico_id": "MOD-0014", "falla_reportada": TEXTO}
+    o = f.ok(crear(c, equipo))
+    anotar(
+        "1b",
+        "el modelo técnico queda identificado",
+        o["equipo"].get("modelo_tecnico_id") == "MOD-0014",
+        str(o["equipo"])[:200],
+    )
+    r = trabajo(c, o["id"], apple)
+    anotar(
+        "1b",
+        "«+ Trabajo» admite Cambio de batería · Apple",
+        r.status_code < 300,
+        f"HTTP {r.status_code}",
+    )
+    r = trabajo(c, o["id"], multimarca)
+    anotar(
+        "1b",
+        "y rechaza Multimarca para un iPhone",
+        r.status_code == 409 and "TRABAJO_INCOMPATIBLE" in r.text,
+        f"HTTP {r.status_code}",
+    )
 
 
 @escenario("2. Comprobante de ingreso")
@@ -512,7 +600,7 @@ def cancelaciones(c, ctx):
         "CANCELAR_DETALLE" in acciones and "CANCELAR_ORDEN" in acciones,
         str(acciones),
     )
-    d = f.ok(alta(c))["id"]
+    d = f.ok(alta(c, recibir=False))["id"]
     # DC31: antes de cancelar se define la custodia (aca, nunca ingreso).
     f.ok(custodia.no_recibido(c, d, motivo="E2E UX: el equipo nunca ingresó."))
     r = c.post(
@@ -636,6 +724,7 @@ def main() -> int:
                 a, 0 if all(x["ok"] for x in base.resultados) else 1
             )
         ingreso(c, ctx)
+        catalogo(c, ctx)
         comprobante(c, ctx)
         medios(c, ctx)
         recargos(c, ctx)

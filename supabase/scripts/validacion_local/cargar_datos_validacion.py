@@ -333,10 +333,13 @@ def cargar_tipos(api: Api, admin: str, insumos: dict, categorias: dict) -> dict[
 def cargar_ordenes(api: Api, recepcion: str, tipos: dict) -> list[dict]:
     creadas = []
     for dato in ORDENES:
+        # VAL-21 (DEC-AJ-30): el alta de Cliente Externo no lleva trabajos;
+        # el trabajo se agrega después con «+ Trabajo». Las Órdenes quedan en
+        # el ingreso, sin confirmar la recepción física (como antes).
         cuerpo = {"usuario_id": recepcion, "cliente": dato["cliente"], "equipo": dato["equipo"], "recepcion": dato["recepcion"]}
-        if dato["trabajo"]:
-            cuerpo["trabajo_inicial"] = tipos[dato["trabajo"]]["id"]
         orden = api.post("/api/orders", cuerpo)
+        if dato["trabajo"]:
+            orden = api.post(f"/api/orders/{orden['id']}/details", {"usuario_id": recepcion, "tipo_reparacion_id": tipos[dato["trabajo"]]["id"]})
         creadas.append({**dato, "id": orden["id"], "estado": orden.get("estado_workflow")})
     return creadas
 
