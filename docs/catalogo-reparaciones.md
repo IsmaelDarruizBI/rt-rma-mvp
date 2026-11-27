@@ -244,6 +244,8 @@ La conciliación de los modelos con el catálogo maestro (RMA, Ventas y Producto
 
 ## 12. Tipos de reparación anteriores en `rma_validacion`
 
+**28/11/2026:** la reutilización de TR-003 y TR-004 (opción B) ya está implementada como vínculos explícitos por entorno (`--vinculos`), con vista previa de los registros afectados. Las 26 compatibilidades de Botón home sin botón quedan excluidas (`incluir=no`). Detalle y estado en [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), secciones 2 y 3.
+
 Inventario del 27/11/2026, de solo lectura. Son datos ficticios: TR-001 y TR-002 vienen de la carga de desarrollo y TR-003 a TR-008, de `cargar_datos_validacion.py`. En el UAT los tipos son otros: el inventario hay que repetirlo en cada entorno antes de cualquier transición.
 
 | Tipo anterior | Uso | Configuración | Corresponde a | Grado |

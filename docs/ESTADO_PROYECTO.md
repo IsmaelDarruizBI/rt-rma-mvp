@@ -95,6 +95,22 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
+### Preparación de UAT 1 (28/11/2026): no listo para desplegar
+
+- **Estado:** [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md).
+- **Listo:**
+  - el esquema local;
+  - el catálogo validado (15 Tipos, 18 combinaciones y 379 compatibilidades, con las 26 de Botón home excluidas);
+  - la reutilización de TR-003 y TR-004 implementada y probada en vista previa;
+  - las equivalencias probadas en una base descartable;
+  - los escenarios A a E preparados;
+  - pruebas focalizadas 378 y 137 de 137, frontend 373 de 373.
+- **Bloqueantes:**
+  - aprobar los planes de tipos anteriores y de exclusiones;
+  - aplicar la carga y ensayar los escenarios en local;
+  - un modo autorizado y autenticado para cargar el catálogo en el UAT;
+  - adaptar el E2E de UX de Recepción al alta sin trabajos.
+
 ### Integración de modelos RT con el catálogo maestro, C1 a C4, en local (28/11/2026)
 
 - **Rama:** `feat/ajustes-funcionales-uat`, commits locales; sin push ni despliegue.
