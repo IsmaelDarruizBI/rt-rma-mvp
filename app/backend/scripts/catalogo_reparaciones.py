@@ -6,7 +6,7 @@ Desde ``app/backend``::
     python -m scripts.catalogo_reparaciones validar [--informe ARCHIVO]
     python -m scripts.catalogo_reparaciones generar
     python -m scripts.catalogo_reparaciones proponer ORIGEN --tipo CR-002 \\
-        --variante MULTIMARCA --repuesto Modulo [--escribir]
+        --variante MULTIMARCA --repuesto Modulo [--columna COL] [--escribir]
     python -m scripts.catalogo_reparaciones cargar [--api URL] \\
         [--usuario USR-…] [--aplicar] [--informe ARCHIVO]
 
@@ -18,18 +18,22 @@ Archivos (``app/datos/catalogo_reparaciones``, versionados):
   Apple del catalogo inicial llevan el grupo ``APPLE_INICIAL``.
 - ``equivalencias_origen.csv``: cada denominacion ORIGINAL del listado de
   origen (sin modificarla) con su Tipo, Variante, marca, los modelos
-  normalizados que cubre y su estado (``APROBADA``, ``REVISAR``,
-  ``AMBIGUA`` o ``DESCARTADA``). Solo las aprobadas generan
-  compatibilidades.
+  normalizados que cubre, los numeros de modelo, la variante del repuesto
+  (calidad, marco), su estado (``APROBADA``, ``REVISAR``, ``AMBIGUA`` o
+  ``DESCARTADA``) y el ``insumo_id`` futuro (vacio). Solo las aprobadas
+  generan compatibilidades.
 - ``compatibilidades.csv``: Tipo + Variante + Modelo, GENERADO por
   ``generar``: el producto de cada Tipo con variante Apple o Apple-express
   por los modelos ``APPLE_INICIAL`` y las equivalencias aprobadas
   (nunca un producto de los modelos Multimarca). La columna ``incluir``
   (si/no) es editable y se conserva al regenerar.
+- ``pendientes_revision.csv``: GENERADO por ``generar``: lo que hay que
+  revisar (REVISAR, AMBIGUA y posibles duplicados).
+- ``origen/``: los listados tal como se reciben.
 
 ``validar`` revisa todo sin conectarse a nada. ``proponer`` normaliza un
-listado de origen (una denominacion por linea) en equivalencias para
-revisar; nunca las aprueba. ``cargar`` valida, pide la vista previa al
+listado de origen (TXT, CSV o XLSX) en equivalencias para revisar; nunca
+las aprueba. ``cargar`` valida, pide la vista previa al
 backend y, con ``--aplicar``, aplica la carga (todo o nada, idempotente:
 crea solo lo que falta y no sobrescribe nada). Solo contra un backend
 LOCAL: se rechaza cualquier otro host.
@@ -68,11 +72,27 @@ COLUMNAS_EQUIVALENCIAS = (
     "variante",
     "marca",
     "modelos",
+    "numeros_modelo",
     "tipo_repuesto",
     "calidad",
     "marco",
     "estado",
     "observacion",
+    "insumo_id",
+)
+# Columnas agregadas en la iteracion 2: un archivo anterior sin ellas se
+# sigue leyendo. ``insumo_id`` queda vacio: es el vinculo futuro con el
+# catalogo de insumos (``INS-…``); no se crean SKU ni stock.
+OPCIONALES_EQUIVALENCIAS = ("numeros_modelo", "insumo_id")
+PENDIENTES = "pendientes_revision.csv"
+COLUMNAS_PENDIENTES = (
+    "descripcion_original",
+    "marca",
+    "tipo",
+    "variante",
+    "propuesta",
+    "estado",
+    "motivo",
 )
 COLUMNAS_COMPATIBILIDADES = (
     "tipo",
@@ -112,20 +132,42 @@ class Archivos:
     equivalencias: list[dict]
     compatibilidades: list[dict] | None
     huella: str
+    directorio: Path | None = None
 
 
-def _csv(ruta: Path, columnas: tuple[str, ...]) -> list[dict]:
+def _csv(
+    ruta: Path,
+    columnas: tuple[str, ...],
+    opcionales: tuple[str, ...] = (),
+) -> list[dict]:
+    """Las filas con sus columnas. La descripcion original se conserva tal
+    cual (sin recortar espacios); el resto se recorta."""
     with ruta.open(encoding="utf-8", newline="") as archivo:
         lector = csv.DictReader(archivo)
-        faltan = set(columnas) - set(lector.fieldnames or ())
+        faltan = set(columnas) - set(opcionales) - set(lector.fieldnames or ())
         if faltan:
             raise ValueError(
                 f"{ruta.name}: faltan las columnas {sorted(faltan)}"
             )
         return [
-            {c: (fila.get(c) or "").strip() for c in columnas}
+            {
+                c: (fila.get(c) or "")
+                if c == "descripcion_original"
+                else (fila.get(c) or "").strip()
+                for c in columnas
+            }
             for fila in lector
         ]
+
+
+def escribir_csv(ruta: Path, filas: list[dict], columnas) -> None:
+    salida = io.StringIO()
+    escritor = csv.DictWriter(
+        salida, fieldnames=columnas, lineterminator=LF, extrasaction="ignore"
+    )
+    escritor.writeheader()
+    escritor.writerows(filas)
+    ruta.write_text(salida.getvalue(), encoding="utf-8", newline=LF)
 
 
 def leer(directorio: Path = DIRECTORIO) -> Archivos:
@@ -140,7 +182,9 @@ def leer(directorio: Path = DIRECTORIO) -> Archivos:
         tipos=json.loads((directorio / TIPOS).read_text(encoding="utf-8")),
         modelos=_csv(directorio / MODELOS, COLUMNAS_MODELOS),
         equivalencias=_csv(
-            directorio / EQUIVALENCIAS, COLUMNAS_EQUIVALENCIAS
+            directorio / EQUIVALENCIAS,
+            COLUMNAS_EQUIVALENCIAS,
+            OPCIONALES_EQUIVALENCIAS,
         ),
         compatibilidades=(
             _csv(ruta_compat, COLUMNAS_COMPATIBILIDADES)
@@ -148,6 +192,7 @@ def leer(directorio: Path = DIRECTORIO) -> Archivos:
             else None
         ),
         huella=huella.hexdigest(),
+        directorio=directorio,
     )
 
 
@@ -172,6 +217,22 @@ def _clave_de(fila: dict, campo_variante: str = "variante") -> tuple:
 
 def es_apple(marca: str) -> bool:
     return _clave(marca) == "apple"
+
+
+def clave_semantica(texto: str) -> str:
+    """Para detectar POSIBLES duplicados (no exactos): sin mayusculas, con
+    los espacios colapsados y sin espacios alrededor de «/»."""
+    return re.sub(r"\s*/\s*", "/", _clave(texto))
+
+
+def posibles_duplicados(textos: list[str]) -> list[list[str]]:
+    """Grupos de textos distintos con la misma clave semantica."""
+    grupos: dict[str, list[str]] = {}
+    for texto in textos:
+        grupo = grupos.setdefault(clave_semantica(texto), [])
+        if texto not in grupo:
+            grupo.append(texto)
+    return [g for g in grupos.values() if len(g) > 1]
 
 
 def _modelo_por_nombre(modelos: list[dict]) -> dict[tuple, dict]:
@@ -274,6 +335,55 @@ def generar_compatibilidades(archivos: Archivos) -> list[dict]:
                 equivalencia["descripcion_original"],
             )
     return filas
+
+
+def generar_pendientes(archivos: Archivos) -> list[dict]:
+    """``pendientes_revision.csv``: las equivalencias que hay que revisar
+    (REVISAR o AMBIGUA) con el motivo, y los posibles duplicados. Se
+    regenera con ``generar``; no se edita a mano."""
+    duplicados = {
+        texto: grupo
+        for grupo in posibles_duplicados(
+            [f["descripcion_original"] for f in archivos.equivalencias]
+        )
+        for texto in grupo
+    }
+    filas = []
+    for fila in archivos.equivalencias:
+        original = fila["descripcion_original"]
+        motivos = []
+        if fila["estado"] in ("REVISAR", "AMBIGUA"):
+            motivos.append(fila["observacion"] or "Sin revisar.")
+        if original in duplicados:
+            otros = [t for t in duplicados[original] if t != original]
+            motivos.append(
+                "Posible duplicado de " + ", ".join(f"«{t}»" for t in otros)
+            )
+        if not motivos:
+            continue
+        filas.append(
+            {
+                "descripcion_original": original,
+                "marca": fila["marca"],
+                "tipo": fila["tipo"],
+                "variante": fila["variante"],
+                "propuesta": fila["modelos"],
+                "estado": fila["estado"],
+                "motivo": " ".join(motivos),
+            }
+        )
+    return filas
+
+
+def generar_archivos(directorio: Path = DIRECTORIO) -> tuple[int, int]:
+    """Regenera ``compatibilidades.csv`` y ``pendientes_revision.csv``;
+    devuelve cuantas filas tiene cada uno."""
+    archivos = leer(directorio)
+    filas = generar_compatibilidades(archivos)
+    escribir_compatibilidades(filas, directorio)
+    pendientes = generar_pendientes(archivos)
+    escribir_csv(directorio / PENDIENTES, pendientes, COLUMNAS_PENDIENTES)
+    return len(filas), len(pendientes)
 
 
 def escribir_compatibilidades(
@@ -398,19 +508,23 @@ def _validar_equivalencias(archivos: Archivos, informe: Informe) -> None:
     originales = [f["descripcion_original"] for f in archivos.equivalencias]
     for texto in _repetidos(originales):
         informe.errores.append(f"Registro repetido en el origen: «{texto}».")
-    exactos = set(_repetidos(originales))
-    for clave in _repetidos([_clave(t) for t in originales]):
-        if not any(_clave(t) == clave for t in exactos):
-            informe.advertencias.append(
-                f"Posible registro repetido (difiere en mayusculas o "
-                f"espacios): «{clave}»."
-            )
+    for grupo in posibles_duplicados(originales):
+        informe.advertencias.append(
+            "Posible registro repetido (difiere en mayusculas, espacios o "
+            "barras): " + ", ".join(f"«{t}»" for t in grupo) + ". No se "
+            "fusionan: revisar si son el mismo repuesto."
+        )
     for fila in archivos.equivalencias:
         original = fila["descripcion_original"]
         estado = fila["estado"]
-        if not original:
+        if not original.strip():
             informe.errores.append("Equivalencia sin descripcion original.")
             continue
+        insumo = fila.get("insumo_id", "")
+        if insumo and not re.fullmatch(r"INS-\d{3,}", insumo):
+            informe.errores.append(
+                f"«{original}»: insumo_id {insumo!r} invalido (INS-NNN)."
+            )
         if estado not in ESTADOS:
             informe.errores.append(
                 f"«{original}»: estado {estado!r} invalido ({sorted(ESTADOS)})."
@@ -447,6 +561,24 @@ def _validar_equivalencias(archivos: Archivos, informe: Informe) -> None:
             informe.errores.append(
                 f"«{original}»: el modelo «{nombre}» no esta en {MODELOS}."
             )
+
+
+def _validar_pendientes(
+    archivos: Archivos, informe: Informe, directorio: Path | None
+) -> None:
+    if directorio is None:
+        return
+    ruta = directorio / PENDIENTES
+    if not ruta.exists():
+        informe.errores.append(f"Falta {PENDIENTES}: correr «generar».")
+        return
+    if _csv(ruta, COLUMNAS_PENDIENTES) != [
+        {c: f[c] for c in COLUMNAS_PENDIENTES}
+        for f in generar_pendientes(archivos)
+    ]:
+        informe.errores.append(
+            f"{PENDIENTES} no coincide con las equivalencias: correr «generar»."
+        )
 
 
 def _validar_compatibilidades(archivos: Archivos, informe: Informe) -> None:
@@ -525,7 +657,32 @@ def validar(archivos: Archivos) -> Informe:
     _validar_modelos(archivos, informe)
     _validar_equivalencias(archivos, informe)
     _validar_compatibilidades(archivos, informe)
+    _validar_pendientes(archivos, informe, archivos.directorio)
     compat = archivos.compatibilidades or []
+    vigentes = [
+        f for f in archivos.equivalencias if f["estado"] != "DESCARTADA"
+    ]
+
+    def modelos_de(filas):
+        return {
+            (_clave(f["marca"]), _clave(nombre))
+            for f in filas
+            for nombre in f["modelos"].split(SEPARADOR_MODELOS)
+            if _limpio(nombre)
+        }
+
+    por_modelo: dict[tuple, int] = {}
+    for f in vigentes:
+        for clave in {
+            (_clave(f["marca"]), _clave(n))
+            for n in f["modelos"].split(SEPARADOR_MODELOS)
+            if _limpio(n)
+        }:
+            por_modelo[clave] = por_modelo.get(clave, 0) + 1
+    por_marca: dict[str, int] = {}
+    for f in archivos.equivalencias:
+        marca = f["marca"] or "(sin marca)"
+        por_marca[marca] = por_marca.get(marca, 0) + 1
     informe.cantidades = {
         "tipos": len(archivos.tipos.get("tipos", [])),
         "variantes": len(archivos.tipos.get("variantes", [])),
@@ -555,6 +712,22 @@ def validar(archivos: Archivos) -> Informe:
             1 for f in archivos.equivalencias if f["estado"] == "APROBADA"
         ),
         "pendientes_de_normalizar": len(informe.pendientes),
+        "equivalencias_por_marca": dict(sorted(por_marca.items())),
+        "modelos_propuestos_unicos": len(modelos_de(vigentes)),
+        "modelos_aprobados_unicos": len(
+            modelos_de(
+                [f for f in vigentes if f["estado"] == "APROBADA"]
+            )
+        ),
+        # Un modelo cubierto por varios repuestos distintos (no se fusionan).
+        "modelos_en_varios_registros": sum(
+            1 for n in por_modelo.values() if n > 1
+        ),
+        "posibles_duplicados": len(
+            posibles_duplicados(
+                [f["descripcion_original"] for f in archivos.equivalencias]
+            )
+        ),
     }
     return informe
 
@@ -630,9 +803,13 @@ CALIDADES = {
     "ORIG",
     "PREMIUM",
     "OEM",
+    "ORI",
 }
 _MARCO = re.compile(r"\b([CS])\s*/\s*MARCO\b|\b(CON|SIN)\s+MARCO\b", re.I)
 _RED = re.compile(r"^[45]G$", re.I)
+# Numero de modelo del fabricante en una denominacion de Samsung (A325F):
+# identifica el equipo, no es parte del nombre comercial.
+_NUMERO_SAMSUNG = re.compile(r"^[A-Z]\d{3}[A-Z]{1,2}\d?$", re.I)
 
 
 def _palabra(token: str) -> str:
@@ -643,9 +820,11 @@ def proponer(
     descripcion: str, *, tipo: str, variante: str, repuesto: str
 ) -> dict:
     """Una equivalencia PROPUESTA para una denominacion original (nunca
-    aprobada): marca, modelos normalizados, calidad y marco. Las que tienen
-    marca desconocida, red (4G/5G) u otra duda quedan AMBIGUA."""
-    original = descripcion.strip()
+    aprobada): marca, modelos normalizados, numeros de modelo, calidad y
+    marco (la variante del repuesto). La descripcion se conserva tal cual.
+    Las que tienen marca desconocida, una red (4G/5G) sin numero de modelo
+    que la aclare u otra duda quedan AMBIGUA."""
+    original = descripcion.rstrip("\r\n")
     texto = original
     marco = ""
     coincidencia = _MARCO.search(texto)
@@ -661,6 +840,13 @@ def proponer(
     calidad = [t.upper() for t in tokens[1:] if t.upper() in CALIDADES]
     resto = " ".join(t for t in tokens[1:] if t.upper() not in CALIDADES)
     partes = [p.split() for p in resto.split("/") if p.strip()]
+    numeros: list[str] = []
+    if marca == "Samsung":
+        for parte in partes:
+            for palabra in [p for p in parte if _NUMERO_SAMSUNG.match(p)]:
+                numeros.append(palabra.upper())
+                parte.remove(palabra)
+        partes = [p for p in partes if p]
     modelos: list[str] = []
     if not partes:
         dudas.append("sin modelo")
@@ -675,7 +861,7 @@ def proponer(
             palabras = parte
             if indice > 0 and parte[0][0].isdigit():
                 palabras = prefijo + parte
-            if any(_RED.match(p) for p in palabras):
+            if any(_RED.match(p) for p in palabras) and not numeros:
                 dudas.append("incluye 4G/5G: confirmar si es parte del nombre")
             nombre = " ".join(_palabra(p) for p in palabras)
             if serie and not nombre.casefold().startswith(serie.casefold()):
@@ -690,11 +876,127 @@ def proponer(
         "variante": variante,
         "marca": marca,
         "modelos": SEPARADOR_MODELOS.join(modelos),
+        "numeros_modelo": SEPARADOR_MODELOS.join(numeros),
         "tipo_repuesto": repuesto,
         "calidad": " ".join(calidad),
         "marco": marco,
         "estado": "AMBIGUA" if dudas else "REVISAR",
         "observacion": observacion,
+        "insumo_id": "",
+    }
+
+
+COLUMNAS_ORIGEN = ("descripcion_original", "descripcion", "producto", "detalle")
+
+
+def leer_origen(ruta: Path, columna: str | None = None) -> list[str]:
+    """Las denominaciones de un listado de origen, sin modificarlas.
+
+    TXT: una por linea. CSV o XLSX (primera hoja): la columna ``columna``,
+    o la primera que se llame como en ``COLUMNAS_ORIGEN``, o la primera
+    columna; la primera fila es el encabezado. Las vacias se omiten.
+    """
+    sufijo = ruta.suffix.lower()
+    if sufijo == ".txt":
+        return [
+            linea
+            for linea in ruta.read_text(encoding="utf-8-sig").splitlines()
+            if linea.strip()
+        ]
+    if sufijo == ".csv":
+        with ruta.open(encoding="utf-8-sig", newline="") as archivo:
+            filas = [list(f) for f in csv.reader(archivo)]
+    elif sufijo == ".xlsx":
+        import openpyxl  # noqa: PLC0415
+
+        libro = openpyxl.load_workbook(ruta, read_only=True, data_only=True)
+        hoja = libro.worksheets[0]
+        filas = [
+            ["" if v is None else str(v) for v in fila]
+            for fila in hoja.iter_rows(values_only=True)
+        ]
+        libro.close()
+    else:
+        raise ValueError(f"Formato no admitido: {ruta.name} (TXT, CSV o XLSX)")
+    if not filas:
+        return []
+    encabezado = [_clave(c) for c in filas[0]]
+    buscadas = [_clave(columna)] if columna else list(COLUMNAS_ORIGEN)
+    indice = next(
+        (encabezado.index(c) for c in buscadas if c in encabezado), None
+    )
+    if indice is None:
+        if columna:
+            raise ValueError(f"{ruta.name}: no hay una columna «{columna}».")
+        indice = 0
+    return [
+        f[indice] for f in filas[1:] if len(f) > indice and f[indice].strip()
+    ]
+
+
+def procesar_origen(
+    archivos: Archivos,
+    descripciones: list[str],
+    *,
+    tipo: str,
+    variante: str,
+    repuesto: str,
+) -> dict:
+    """Propone una equivalencia por cada denominacion que no estaba (exacta)
+    y resume: procesadas, nuevas, repetidas exactas (en el listado o ya
+    cargadas), posibles duplicados y cantidades por marca y por estado."""
+    ya = {f["descripcion_original"] for f in archivos.equivalencias}
+    nuevas: list[dict] = []
+    repetidas_listado = repetidas_existentes = 0
+    vistas: set[str] = set()
+    for descripcion in descripciones:
+        if descripcion in vistas:
+            repetidas_listado += 1
+            continue
+        vistas.add(descripcion)
+        if descripcion in ya:
+            repetidas_existentes += 1
+            continue
+        nuevas.append(
+            proponer(descripcion, tipo=tipo, variante=variante, repuesto=repuesto)
+        )
+    todas = [f["descripcion_original"] for f in archivos.equivalencias] + [
+        f["descripcion_original"] for f in nuevas
+    ]
+    grupos = posibles_duplicados(todas)
+    for fila in nuevas:
+        for grupo in grupos:
+            if fila["descripcion_original"] in grupo:
+                otros = [t for t in grupo if t != fila["descripcion_original"]]
+                fila["observacion"] += (
+                    " Posible duplicado de "
+                    + ", ".join(f"«{t}»" for t in otros)
+                    + ": no se fusiona."
+                )
+    por_marca: dict[str, int] = {}
+    por_estado: dict[str, int] = {}
+    for fila in nuevas:
+        marca = fila["marca"] or "(sin marca)"
+        por_marca[marca] = por_marca.get(marca, 0) + 1
+        por_estado[fila["estado"]] = por_estado.get(fila["estado"], 0) + 1
+    modelos = {
+        (_clave(f["marca"]), _clave(n))
+        for f in nuevas
+        for n in f["modelos"].split(SEPARADOR_MODELOS)
+        if _limpio(n)
+    }
+    return {
+        "nuevas": nuevas,
+        "resumen": {
+            "procesadas": len(descripciones),
+            "propuestas_nuevas": len(nuevas),
+            "repetidas_en_el_listado": repetidas_listado,
+            "ya_estaban": repetidas_existentes,
+            "posibles_duplicados": len(grupos),
+            "por_marca": dict(sorted(por_marca.items())),
+            "por_estado": dict(sorted(por_estado.items())),
+            "modelos_propuestos_unicos": len(modelos),
+        },
     }
 
 
@@ -776,7 +1078,10 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--informe")
     sub.add_parser("generar")
     p = sub.add_parser("proponer")
-    p.add_argument("origen", help="Una denominacion original por linea.")
+    p.add_argument(
+        "origen", help="Listado de origen: TXT (una por linea), CSV o XLSX."
+    )
+    p.add_argument("--columna", help="Columna de la descripcion (CSV o XLSX).")
     p.add_argument("--tipo", required=True)
     p.add_argument("--variante", required=True)
     p.add_argument("--repuesto", required=True)
@@ -792,47 +1097,37 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     if args.comando == "generar":
-        archivos = leer(directorio)
-        filas = generar_compatibilidades(archivos)
-        escribir_compatibilidades(filas, directorio)
-        print(f"{COMPATIBILIDADES}: {len(filas)} filas.")
+        filas, pendientes = generar_archivos(directorio)
+        print(f"{COMPATIBILIDADES}: {filas} filas.")
+        print(f"{PENDIENTES}: {pendientes} filas.")
         return 0
 
     if args.comando == "proponer":
         archivos = leer(directorio)
-        ya = {f["descripcion_original"] for f in archivos.equivalencias}
-        lineas = Path(args.origen).read_text(encoding="utf-8").splitlines()
-        nuevas, repetidas = [], 0
-        for linea in lineas:
-            if not linea.strip():
-                continue
-            if linea.strip() in ya:
-                repetidas += 1
-                continue
-            ya.add(linea.strip())
-            nuevas.append(
-                proponer(
-                    linea,
-                    tipo=args.tipo,
-                    variante=args.variante,
-                    repuesto=args.repuesto,
-                )
-            )
-        for fila in nuevas:
+        resultado = procesar_origen(
+            archivos,
+            leer_origen(Path(args.origen), args.columna),
+            tipo=args.tipo,
+            variante=args.variante,
+            repuesto=args.repuesto,
+        )
+        for fila in resultado["nuevas"]:
             print(
                 f"[{fila['estado']}] {fila['descripcion_original']} -> "
-                f"{fila['marca']}: {fila['modelos']}"
+                f"{fila['marca'] or '?'}: {fila['modelos']}"
+                + (f" ({fila['numeros_modelo']})" if fila["numeros_modelo"] else "")
             )
-        print(f"{len(nuevas)} propuestas; {repetidas} ya estaban.")
-        if args.escribir and nuevas:
-            ruta = directorio / EQUIVALENCIAS
-            with ruta.open("a", encoding="utf-8", newline="") as archivo:
-                csv.DictWriter(
-                    archivo,
-                    fieldnames=COLUMNAS_EQUIVALENCIAS,
-                    lineterminator="\n",
-                ).writerows(nuevas)
-            print(f"Agregadas a {EQUIVALENCIAS} (estado REVISAR o AMBIGUA).")
+        print(json.dumps(resultado["resumen"], ensure_ascii=False, indent=2))
+        if args.escribir and resultado["nuevas"]:
+            escribir_csv(
+                directorio / EQUIVALENCIAS,
+                archivos.equivalencias + resultado["nuevas"],
+                COLUMNAS_EQUIVALENCIAS,
+            )
+            print(
+                f"Agregadas a {EQUIVALENCIAS} (estado REVISAR o AMBIGUA). "
+                "Revisar, aprobar a mano y correr «generar»."
+            )
         return 0
 
     archivos = leer(directorio)

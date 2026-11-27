@@ -49,24 +49,48 @@ def test_los_archivos_versionados_son_validos():
     assert informe.cantidades == {
         "tipos": 15,
         "variantes": 3,
-        "tipos_variante": 7,
+        "tipos_variante": 18,
         "modelos": 27,
         "modelos_apple_inicial": 27,
-        "compatibilidades": 108,
+        "compatibilidades": 405,
         "compatibilidades_excluidas": 0,
-        "compatibilidades_apple": 108,
+        "compatibilidades_apple": 405,
         "compatibilidades_listado": 0,
-        "equivalencias": 3,
+        "equivalencias": 5,
         "equivalencias_aprobadas": 0,
-        "pendientes_de_normalizar": 3,
+        "pendientes_de_normalizar": 5,
+        "equivalencias_por_marca": {
+            "LG": 1,
+            "Motorola": 1,
+            "Samsung": 2,
+            "Xiaomi": 1,
+        },
+        "modelos_propuestos_unicos": 12,
+        "modelos_aprobados_unicos": 0,
+        "modelos_en_varios_registros": 0,
+        "posibles_duplicados": 0,
     }
-    # Los 11 Tipos sin variantes quedan advertidos, no inventados.
-    assert sum("no tiene variantes" in a for a in informe.advertencias) == 11
+    # Matriz aprobada completa: ningun Tipo queda sin variantes.
+    assert informe.advertencias == []
     assert [p["estado"] for p in informe.pendientes] == [
         "REVISAR",
         "REVISAR",
         "AMBIGUA",
+        "REVISAR",
+        "REVISAR",
     ]
+
+
+def test_la_matriz_aprobada_y_su_denominacion_de_origen():
+    tipos = carga.leer().tipos["tipos"]
+    assert len(tipos) == 15
+    combinaciones = [(t["codigo"], v) for t in tipos for v in t["variantes"]]
+    assert len(combinaciones) == 18
+    assert len(set(combinaciones)) == 18
+    flex = next(t for t in tipos if t["codigo"] == "CR-012")
+    # El origen se conserva; el nombre canonico ya existia.
+    assert flex["denominacion_origen"] == "FLEW BOTON VOLUMEN"
+    assert flex["nombre"] == "Flex botón volumen"
 
 
 def test_apple_express_solo_donde_el_tipo_la_tiene():
@@ -75,12 +99,13 @@ def test_apple_express_solo_donde_el_tipo_la_tiene():
     for fila in filas:
         clave = (fila["tipo"], fila["variante"])
         por_combinacion[clave] = por_combinacion.get(clave, 0) + 1
-    assert por_combinacion == {
-        ("CR-001", "APPLE"): 27,
-        ("CR-001", "APPLE_EXPRESS"): 27,
-        ("CR-002", "APPLE"): 27,
-        ("CR-003", "APPLE"): 27,
-    }
+    # 15 combinaciones Apple o Apple-express por 27 modelos: 405.
+    assert len(por_combinacion) == 15
+    assert set(por_combinacion.values()) == {27}
+    assert len(filas) == 405
+    assert ("CR-001", "APPLE_EXPRESS") in por_combinacion
+    express = [t for (t, v) in por_combinacion if v == "APPLE_EXPRESS"]
+    assert express == ["CR-001"]
     # Multimarca nunca sale de un producto: sin equivalencias aprobadas,
     # ninguna compatibilidad Multimarca.
     assert not any(f["variante"] == "MULTIMARCA" for f in filas)
@@ -94,13 +119,21 @@ def test_las_descripciones_originales_se_conservan():
         "SAM A35 INCELL C/MARCO",
         "MOTO G04/G04S/G24/E14 PREMIUM c/MARCO",
         "XIAOMI REDMI NOTE 11 4G/11S SVC OLED C/MARCO",
+        "SAMSUNG A32 4G A325F SVC OLED c/MARCO",
+        "LG K42/ K52/ K62/ K62 PLUS ORI",
     ]
+    # Son los ejemplos de los pedidos, tal como se recibieron.
+    ejemplos = (
+        carga.DIRECTORIO / "origen" / "ejemplos_modulos_multimarca.txt"
+    )
+    assert sorted(carga.leer_origen(ejemplos)) == sorted(originales)
 
 
 def test_el_plan_lleva_solo_lo_incluido():
     plan = carga.construir_plan(carga.leer())
     assert len(plan["clases"]) == 15
-    assert len(plan["compatibilidades"]) == 108
+    assert sum(len(c["variantes"]) for c in plan["clases"]) == 18
+    assert len(plan["compatibilidades"]) == 405
     assert len(plan["huella"]) == 64
 
 
@@ -196,9 +229,7 @@ def test_una_equivalencia_aprobada_genera_sus_compatibilidades(copia):
     compat = archivos.compatibilidades
     compat[0]["incluir"] = "no"
     carga.escribir_compatibilidades(compat, copia)
-    carga.escribir_compatibilidades(
-        carga.generar_compatibilidades(carga.leer(copia)), copia
-    )
+    carga.generar_archivos(copia)
     informe = carga.validar(carga.leer(copia))
     assert informe.errores == []
     assert informe.cantidades["compatibilidades_listado"] == 4
@@ -244,6 +275,114 @@ def test_propone_sin_aprobar_y_marca_lo_ambiguo():
     assert xiaomi["calidad"] == "SVC OLED"
     assert xiaomi["estado"] == "AMBIGUA"
     assert p("NOKIA 3310 ORIGINAL")["estado"] == "AMBIGUA"
+
+
+def test_samsung_con_numero_de_modelo_y_lg_con_espacios():
+    samsung = carga.proponer(
+        "SAMSUNG A32 4G A325F SVC OLED c/MARCO",
+        tipo="CR-002",
+        variante="MULTIMARCA",
+        repuesto="Módulo",
+    )
+    # El numero de modelo aclara la red: no es ambiguo.
+    assert (samsung["modelos"], samsung["numeros_modelo"]) == (
+        "Galaxy A32 4G",
+        "A325F",
+    )
+    assert (samsung["calidad"], samsung["estado"]) == ("SVC OLED", "REVISAR")
+    lg = carga.proponer(
+        "LG K42/ K52/ K62/ K62 PLUS ORI",
+        tipo="CR-002",
+        variante="MULTIMARCA",
+        repuesto="Módulo",
+    )
+    assert lg["modelos"] == "K42|K52|K62|K62 Plus"
+    assert (lg["calidad"], lg["marco"], lg["insumo_id"]) == ("ORI", "", "")
+
+
+def test_el_listado_se_lee_sin_modificar_en_txt_csv_y_xlsx(tmp_path):
+    import openpyxl  # noqa: PLC0415
+
+    textos = ["SAM A35 INCELL C/MARCO ", "LG K42/ K52/ K62/ K62 PLUS ORI"]
+    txt = tmp_path / "origen.txt"
+    txt.write_text("\n".join(textos) + "\n\n", encoding="utf-8")
+    assert carga.leer_origen(txt) == textos
+    csv_ = tmp_path / "origen.csv"
+    _escribir(
+        csv_,
+        [{"codigo": "1", "descripcion": t} for t in textos],
+        ("codigo", "descripcion"),
+    )
+    assert carga.leer_origen(csv_) == textos
+    libro = openpyxl.Workbook()
+    hoja = libro.active
+    hoja.append(["Articulo", "Detalle del producto"])
+    for i, texto in enumerate(textos):
+        hoja.append([i, texto])
+    xlsx = tmp_path / "origen.xlsx"
+    libro.save(xlsx)
+    assert carga.leer_origen(xlsx, "Detalle del producto") == textos
+    with pytest.raises(ValueError):
+        carga.leer_origen(xlsx, "No existe")
+
+
+def test_procesar_detecta_repetidos_y_posibles_duplicados():
+    archivos = carga.leer()
+    resultado = carga.procesar_origen(
+        archivos,
+        [
+            "SAM A35 INCELL C/MARCO",  # ya estaba
+            "MOTO G84 OLED C/MARCO",
+            "MOTO G84 OLED C/MARCO",  # repetido en el listado
+            "moto g84  oled c / marco",  # posible duplicado: no se fusiona
+            "NOKIA 3310 ORIGINAL",
+        ],
+        tipo="CR-002",
+        variante="MULTIMARCA",
+        repuesto="Módulo",
+    )
+    resumen = resultado["resumen"]
+    assert resumen["procesadas"] == 5
+    assert resumen["ya_estaban"] == 1
+    assert resumen["repetidas_en_el_listado"] == 1
+    assert resumen["propuestas_nuevas"] == 3
+    assert resumen["posibles_duplicados"] == 1
+    assert resumen["por_marca"] == {"(sin marca)": 1, "Motorola": 2}
+    assert resumen["por_estado"] == {"AMBIGUA": 1, "REVISAR": 2}
+    observaciones = [f["observacion"] for f in resultado["nuevas"]]
+    assert sum("Posible duplicado" in o for o in observaciones) == 2
+    # Nunca se aprueba sola.
+    assert all(f["estado"] != "APROBADA" for f in resultado["nuevas"])
+
+
+def test_el_archivo_de_pendientes_se_regenera_y_se_valida(copia):
+    filas = _filas(copia / carga.EQUIVALENCIAS)
+    casi = "sam a35  incell c/marco"
+    filas.append(dict(filas[0], descripcion_original=casi))
+    _escribir(copia / carga.EQUIVALENCIAS, filas, carga.COLUMNAS_EQUIVALENCIAS)
+    informe = carga.validar(carga.leer(copia))
+    no_coincide = "no coincide con las equivalencias"
+    assert any(no_coincide in e for e in informe.errores)
+    assert any("Posible registro repetido" in a for a in informe.advertencias)
+    archivos = carga.leer(copia)
+    carga.escribir_csv(
+        copia / carga.PENDIENTES,
+        carga.generar_pendientes(archivos),
+        carga.COLUMNAS_PENDIENTES,
+    )
+    informe = carga.validar(carga.leer(copia))
+    assert informe.errores == []
+    pendientes = _filas(copia / carga.PENDIENTES)
+    assert len(pendientes) == 6
+    assert "Posible duplicado" in pendientes[0]["motivo"]
+
+
+def test_un_insumo_futuro_se_valida_sin_crearlo(copia):
+    filas = _filas(copia / carga.EQUIVALENCIAS)
+    filas[0]["insumo_id"] = "SKU-1"
+    _escribir(copia / carga.EQUIVALENCIAS, filas, carga.COLUMNAS_EQUIVALENCIAS)
+    errores = carga.validar(carga.leer(copia)).errores
+    assert any("insumo_id 'SKU-1' invalido" in e for e in errores)
 
 
 def test_la_carga_solo_contra_un_backend_local(capsys):
