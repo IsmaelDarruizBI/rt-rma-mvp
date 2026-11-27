@@ -60,6 +60,7 @@ import {
 } from "./ingresoAjustes";
 import { SelectorEquipo, useModelosEquipo } from "./SelectorEquipo";
 import { CamposPrecioManual, opcionDeTipo, puedePrecioManual } from "./PrecioTrabajo";
+import { tiposParaElEquipo } from "./compatibilidad";
 import { SIN_MANUAL, pedidoPrecioManual, type EstadoPrecioManual } from "./precioModelo";
 import { SelectorIdentidad } from "./IdentidadEquipo";
 import {
@@ -749,7 +750,12 @@ function CamposIngreso({
   actor?: Usuario | null;
   onCambiar: (ingreso: Ingreso) => void;
 }) {
-  const ofrecidos = tiposParaTrabajoInicial(tipos, TIPO_REPARACION_OTROS);
+  // DEC-AJ-34: con el modelo ya elegido, solo los trabajos compatibles
+  // (sin modelo, todos: la marca todavía no se conoce).
+  const ofrecidos = tiposParaElEquipo(tiposParaTrabajoInicial(tipos, TIPO_REPARACION_OTROS), {
+    marca: "",
+    modelo_tecnico_id: modeloId ?? null,
+  });
   const ingresoActual = useRef(ingreso);
   ingresoActual.current = ingreso;
   // VAL-01: generar el identificador provisional (lo da el backend, único).

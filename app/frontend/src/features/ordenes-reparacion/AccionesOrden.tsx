@@ -62,11 +62,13 @@ import {
   nombreTrabajo,
 } from "./etiquetas";
 import { trabajosDeLaAccion } from "./acciones";
+import { avisoDeCompatibilidad, tiposParaElEquipo } from "./compatibilidad";
 import { Confirmacion } from "./PagosOrden";
 import {
   CamposPrecioManual,
   FormularioDefinirPrecio,
   opcionDeTipo,
+  OpcionesTipos,
   usePrecioManual,
 } from "./PrecioTrabajo";
 import { precioDelTipo, textoPrecioDelDetalle } from "./precioModelo";
@@ -407,11 +409,16 @@ function FormularioAccion({
 }) {
   // DEC-AJ-12: los selectores muestran el precio para el modelo de la Orden.
   const modeloId = orden.equipo.modelo_tecnico_id ?? null;
+  // DEC-AJ-34: solo los trabajos compatibles con el equipo (el backend lo
+  // valida igual); los nombres de lo ya cargado salen de `tipos`.
+  const ofrecidos = tiposParaElEquipo(tipos, orden.equipo);
+  const aviso = avisoDeCompatibilidad(orden.equipo, tipos, ofrecidos);
   switch (accion.codigo) {
     case "AGREGAR_DETALLE":
       return (
         <FormularioAgregarDetalle
-          tipos={tipos}
+          tipos={ofrecidos}
+          aviso={aviso}
           modeloId={modeloId}
           actor={actor}
           cantidadDetallesActual={orden.reparaciones_detail.length}
@@ -433,7 +440,8 @@ function FormularioAccion({
             {explicacionTrabajoRecepcion(orden)}
           </p>
           <FormularioAgregarDetalle
-            tipos={tipos}
+            tipos={ofrecidos}
+            aviso={aviso}
             modeloId={modeloId}
             actor={actor}
             cantidadDetallesActual={orden.reparaciones_detail.length}
@@ -521,7 +529,8 @@ function FormularioAccion({
     case "AGREGAR_DETALLE_DESDE_REVISION":
       return (
         <FormularioAgregarDetalle
-          tipos={tipos}
+          tipos={ofrecidos}
+          aviso={aviso}
           modeloId={modeloId}
           actor={actor}
           cantidadDetallesActual={orden.reparaciones_detail.length}
@@ -676,7 +685,7 @@ function FormularioAccion({
     case "EVALUAR_DETALLE":
       return (
         <FormularioEvaluacionTecnica
-          tipos={tipos}
+          tipos={ofrecidos}
           modeloId={modeloId}
           actor={actor}
           detalle={orden.reparaciones_detail.find(
@@ -700,7 +709,7 @@ function FormularioAccion({
     case "AGREGAR_TRABAJO_ADICIONAL":
       return (
         <FormularioTrabajoAdicional
-          tipos={tipos}
+          tipos={ofrecidos}
           modeloId={modeloId}
           actor={actor}
           deshabilitado={deshabilitado}
@@ -712,7 +721,7 @@ function FormularioAccion({
       return (
         <FormularioRedefinirDetalle
           orden={orden}
-          tipos={tipos}
+          tipos={ofrecidos}
           actor={actor}
           detalle={orden.reparaciones_detail.find(
             (candidato) => candidato.id === accion.detalle_id,
@@ -1452,6 +1461,7 @@ function FormularioCheckin({
  */
 function FormularioAgregarDetalle({
   tipos,
+  aviso = null,
   modeloId,
   actor,
   cantidadDetallesActual,
@@ -1460,6 +1470,8 @@ function FormularioAgregarDetalle({
   onConfirmar,
 }: {
   tipos: TipoReparacion[];
+  /** DEC-AJ-34: modelo sin identificar o sin trabajos compatibles. */
+  aviso?: string | null;
   modeloId: string | null;
   actor: Usuario | null;
   cantidadDetallesActual: number;
@@ -1489,6 +1501,11 @@ function FormularioAgregarDetalle({
 
   return (
     <div>
+      {aviso && (
+        <p role="note" style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
+          {aviso}
+        </p>
+      )}
       {pideOrigen && (
         <Campo etiqueta="Trabajo original de la garantía">
           <select
@@ -1520,11 +1537,7 @@ function FormularioAgregarDetalle({
               disabled={deshabilitado}
               style={estiloInput}
             >
-              {tipos.map((tipo) => (
-                <option key={tipo.id} value={tipo.id}>
-                  {opcionDeTipo(tipo, modeloId)}
-                </option>
-              ))}
+              <OpcionesTipos tipos={tipos} modeloId={modeloId} />
               <option value={TIPO_REPARACION_OTROS}>
                 Otros — Reparación no tipificada (precio manual)
               </option>
@@ -2972,11 +2985,7 @@ function FormularioEvaluacionTecnica({
             disabled={deshabilitado}
             style={estiloInput}
           >
-            {tipos.map((tipo) => (
-              <option key={tipo.id} value={tipo.id}>
-                {opcionDeTipo(tipo, modeloId)}
-              </option>
-            ))}
+            <OpcionesTipos tipos={tipos} modeloId={modeloId} />
           </select>
         </Campo>
       )}
@@ -3022,11 +3031,7 @@ function FormularioEvaluacionTecnica({
             disabled={deshabilitado}
             style={estiloInput}
           >
-            {tipos.map((tipo) => (
-              <option key={tipo.id} value={tipo.id}>
-                {opcionDeTipo(tipo, modeloId)}
-              </option>
-            ))}
+            <OpcionesTipos tipos={tipos} modeloId={modeloId} />
           </select>
           <Boton
             disabled={deshabilitado || !adicional}
@@ -3115,11 +3120,7 @@ function FormularioTrabajoAdicional({
           disabled={deshabilitado}
           style={estiloInput}
         >
-          {tipos.map((tipo) => (
-            <option key={tipo.id} value={tipo.id}>
-              {opcionDeTipo(tipo, modeloId)}
-            </option>
-          ))}
+          <OpcionesTipos tipos={tipos} modeloId={modeloId} />
         </select>
       </Campo>
       <CamposPrecioManual
@@ -3202,11 +3203,7 @@ function FormularioRedefinirDetalle({
           disabled={deshabilitado}
           style={estiloInput}
         >
-          {tipos.map((tipo) => (
-            <option key={tipo.id} value={tipo.id}>
-              {opcionDeTipo(tipo, modeloId)}
-            </option>
-          ))}
+          <OpcionesTipos tipos={tipos} modeloId={modeloId} />
         </select>
       </Campo>
       {elegido && (

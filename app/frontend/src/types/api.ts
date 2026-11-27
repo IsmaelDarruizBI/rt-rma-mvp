@@ -668,6 +668,48 @@ export interface TipoReparacion {
    */
   precio_por_modelo?: boolean;
   precios_modelo?: Record<string, string>;
+  /**
+   * DEC-AJ-31 y 32: el Tipo de nivel 1 (`CR-…`) y la Variante de la fila
+   * (Tipo + Variante) y sus modelos compatibles vigentes. Sin clase: un
+   * tipo sin clasificar, que se ofrece para cualquier modelo (`null`).
+   */
+  clase_id?: string | null;
+  variante_id?: string | null;
+  clase_nombre?: string | null;
+  variante_nombre?: string | null;
+  modelos_compatibles?: string[] | null;
+  /** La marca que admite la Variante: APPLE u OTRAS_MARCAS. */
+  alcance_marca?: AlcanceMarca | null;
+  clase_activa?: boolean;
+}
+
+export type AlcanceMarca = "APPLE" | "OTRAS_MARCAS";
+
+/** Variante de Reparación (DEC-AJ-31). */
+export interface VarianteReparacion {
+  id: string;
+  nombre: string;
+  alcance_marca: AlcanceMarca;
+  posicion: number;
+  activo: boolean;
+}
+
+/** Tipo de Reparación de nivel 1 (DEC-AJ-31). */
+export interface ClaseReparacion {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  activo: boolean;
+}
+
+export type OrigenCompatibilidad = "GENERADA_APPLE" | "LISTADO_ORIGEN" | "MANUAL";
+
+/** Tipo + Variante compatible con un modelo (DEC-AJ-32). */
+export interface CompatibilidadReparacion {
+  tipo_reparacion_id: string;
+  modelo_equipo_id: string;
+  activo: boolean;
+  origen: OrigenCompatibilidad;
 }
 
 /** Garantía de un trabajo hecho dentro de una garantía RMA (DEC-MI-01). */

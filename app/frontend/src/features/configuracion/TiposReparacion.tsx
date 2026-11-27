@@ -19,6 +19,9 @@
  * - Mesas (VAL-11): alta, nombre, vigencia y eliminación, además de sus
  *   Tipos habilitados (editar la Mesa).
  * Lo ya registrado en las Órdenes no cambia: cada trabajo guardó su copia.
+ * - DEC-AJ-34: arriba, los Tipos de nivel 1 con sus variantes y su detalle
+ *   (`CatalogoTiposReparacion`); abajo, los tipos sin clasificar (los
+ *   anteriores), con su tabla de siempre.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -43,6 +46,7 @@ import { Boton, Campo, colores, estiloInput, importe } from "../../components/ui
 import { puede } from "../../lib/roles";
 import type { TipoReparacion, Usuario } from "../../types/api";
 import { cambiosDePrecios } from "../ordenes-reparacion/precioModelo";
+import { CatalogoTiposReparacion } from "./CatalogoTiposReparacion";
 import { AccionesCatalogo, TextoVigente } from "./EliminarCatalogo";
 import { VentanaInsumosNecesarios } from "./VentanaInsumosNecesarios";
 import { operacionesPermitidas } from "./catalogos";
@@ -51,7 +55,7 @@ import { conElemento, precioValido, textoGarantias } from "./listados";
 
 const SOLO_ADMINISTRACION = ["ADMINISTRADOR"];
 
-function datosDe(tipo: TipoReparacion): DatosTipo {
+export function datosDe(tipo: TipoReparacion): DatosTipo {
   return {
     nombre: tipo.nombre,
     precio: String(tipo.precio),
@@ -187,6 +191,8 @@ export function TiposReparacion({
 
   if (!catalogo) return <Mensajes error={error} aviso={aviso} />;
   const editable = catalogo.editable;
+  // DEC-AJ-34: los clasificados se administran por Tipo de nivel 1.
+  const sinClasificar = catalogo.tipos.filter((tipo) => !tipo.clase_id);
 
   const guardado = (tipo: TipoReparacion, texto: string) => {
     setCatalogo({ ...catalogo, tipos: conElemento(catalogo.tipos, tipo, (t) => t.id) });
@@ -214,12 +220,32 @@ export function TiposReparacion({
 
   return (
     <section>
+      <CatalogoTiposReparacion
+        actor={actor}
+        catalogo={catalogo}
+        necesarios={necesarios}
+        onTipo={(tipo) =>
+          setCatalogo((actual) => actual && { ...actual, tipos: conElemento(actual.tipos, tipo, (t) => t.id) })
+        }
+        onMesa={(mesaId, tipos) =>
+          setCatalogo(
+            (actual) =>
+              actual && {
+                ...actual,
+                mesas: actual.mesas.map((m) => (m.id === mesaId ? { ...m, tipos } : m)),
+              },
+          )
+        }
+        onNecesarios={setNecesarios}
+        onCambio={onCambio}
+      />
       <EncabezadoListado
-        titulo="Tipos de reparación"
+        titulo="Tipos sin clasificar"
         nuevo={editable && permitidas.crear ? "Nuevo tipo" : undefined}
         onNuevo={() => setVentana({ tipo: null, datos: NUEVO })}
       />
       <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
+        Los tipos anteriores, sin Tipo de nivel 1 ni variante: se ofrecen para cualquier modelo.
         Un cambio de precio, puntaje o garantía vale para los trabajos nuevos:
         los ya cargados conservan lo que se les aplicó.
         {!editable && " En este entorno (modo JSON) son de solo lectura."}
@@ -246,7 +272,7 @@ export function TiposReparacion({
             </tr>
           </thead>
           <tbody>
-            {catalogo.tipos.map((tipo) => (
+            {sinClasificar.map((tipo) => (
               <tr
                 key={tipo.id}
                 style={{ background: resaltado === tipo.id ? "#eff6ff" : undefined }}
@@ -396,16 +422,19 @@ export function TiposReparacion({
  * individual). Una celda vacía retira el precio de ese modelo; se envían
  * solo los cambios, todos juntos (todo o nada), con auditoría.
  */
-function PreciosPorModelo({
+export function PreciosPorModelo({
   actor,
   tipo,
   editable,
+  modelosPermitidos,
   onCerrar,
   onGuardado,
 }: {
   actor: Usuario;
   tipo: TipoReparacion;
   editable: boolean;
+  /** DEC-AJ-34: solo estos modelos (los compatibles del Tipo + Variante). */
+  modelosPermitidos?: readonly string[];
   onCerrar: () => void;
   onGuardado: (tipo: TipoReparacion, cantidad: number) => void;
 }) {
@@ -423,6 +452,9 @@ function PreciosPorModelo({
   const { cambios, invalidos } = cambiosDePrecios(vigentes, editados);
   const visibles = (modelos ?? []).filter(
     (m) =>
+      (modelosPermitidos === undefined ||
+        modelosPermitidos.includes(m.id) ||
+        vigentes[m.id] !== undefined) &&
       (m.activo || vigentes[m.id] !== undefined) &&
       m.nombre.toLowerCase().includes(filtro.trim().toLowerCase()),
   );

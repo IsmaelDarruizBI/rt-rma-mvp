@@ -6,12 +6,15 @@
 
 import { eliminar, get, getArchivo, post, postArchivo, put } from "./client";
 import type {
+  ClaseReparacion,
+  CompatibilidadReparacion,
   ContenidoTextoLegal,
   EmpresaEnDocumento,
   RolUsuario,
   TextoLegal,
   TipoReparacion,
   Usuario,
+  VarianteReparacion,
 } from "../types/api";
 import type { CategoriaInsumo } from "../features/inventario/clasificacion";
 import type {
@@ -60,7 +63,11 @@ export type EntidadConfiguracion =
   // DEC-AJ-14: categorías de insumos y fabricantes de repuestos (en la
   // pantalla, «Marcas» desde VAL-11).
   | "CATEGORIA_INSUMO"
-  | "FABRICANTE_REPUESTO";
+  | "FABRICANTE_REPUESTO"
+  // DEC-AJ-31 y 32: Tipos de nivel 1, variantes y compatibilidades.
+  | "CLASE_REPARACION"
+  | "VARIANTE_REPARACION"
+  | "COMPATIBILIDAD_REPARACION";
 
 export interface CambioConfiguracion {
   entidad: EntidadConfiguracion;
@@ -114,6 +121,73 @@ export function editarTipo(
     `/api/admin/repair-types/${encodeURIComponent(codigo)}`,
     { usuario_id: usuarioId, ...datos },
   );
+}
+
+// --- Catálogo de reparaciones (DEC-AJ-31 a 34) ---------------------------
+
+/** Tipos de nivel 1, variantes y compatibilidades (también las excluidas). */
+export interface CatalogoReparaciones {
+  editable: boolean;
+  variantes: VarianteReparacion[];
+  clases: ClaseReparacion[];
+  compatibilidades: CompatibilidadReparacion[];
+}
+
+export const CATALOGO_REPARACIONES_VACIO: CatalogoReparaciones = {
+  editable: false,
+  variantes: [],
+  clases: [],
+  compatibilidades: [],
+};
+
+export function obtenerCatalogoReparaciones(): Promise<CatalogoReparaciones> {
+  return get<CatalogoReparaciones>("/api/admin/repair-catalog");
+}
+
+export interface DatosClase {
+  nombre: string;
+  descripcion: string | null;
+  activo: boolean;
+}
+
+/** El código lo genera la API (CR-NNN). */
+export function crearClase(usuarioId: string, datos: DatosClase): Promise<ClaseReparacion> {
+  return post<ClaseReparacion>("/api/admin/repair-classes", { usuario_id: usuarioId, ...datos });
+}
+
+export function editarClase(
+  usuarioId: string,
+  codigo: string,
+  datos: DatosClase,
+): Promise<ClaseReparacion> {
+  return put<ClaseReparacion>(`/api/admin/repair-classes/${encodeURIComponent(codigo)}`, {
+    usuario_id: usuarioId,
+    ...datos,
+  });
+}
+
+/** Ofrece el Tipo en una Variante: crea el Tipo + Variante (TR-NNN). */
+export function agregarVariante(
+  usuarioId: string,
+  clase: string,
+  varianteId: string,
+): Promise<TipoReparacion> {
+  return post<TipoReparacion>(`/api/admin/repair-classes/${encodeURIComponent(clase)}/variants`, {
+    usuario_id: usuarioId,
+    variante_id: varianteId,
+  });
+}
+
+/** Incluye o excluye modelos de un Tipo + Variante, todo o nada. */
+export function guardarCompatibilidades(
+  usuarioId: string,
+  tipo: string,
+  cambios: { modelo_equipo_id: string; activo: boolean }[],
+): Promise<{ tipo: TipoReparacion; cambios: CambioConfiguracion[] }> {
+  return put(`/api/admin/repair-types/${encodeURIComponent(tipo)}/compatible-models`, {
+    usuario_id: usuarioId,
+    cambios,
+  });
 }
 
 // --- Precios por modelo y modelos de equipo (DEC-AJ-12) -----------------

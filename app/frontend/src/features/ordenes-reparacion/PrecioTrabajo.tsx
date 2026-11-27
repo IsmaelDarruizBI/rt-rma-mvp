@@ -27,6 +27,7 @@ import {
   type EstadoPrecioManual,
   type PedidoPrecioManual,
 } from "./precioModelo";
+import { gruposDeTipos, nombreEnGrupo, SIN_CLASIFICAR } from "./compatibilidad";
 
 const POR_DEFECTO = ["COORDINADOR_RMA", "ADMINISTRADOR"];
 
@@ -37,6 +38,45 @@ export function puedePrecioManual(actor: Usuario | null): boolean {
 /** «Cambio de batería — $ 60.000» o «… — Sin precio para este modelo». */
 export function opcionDeTipo(tipo: TipoReparacion, modeloId: string | null | undefined): string {
   return `${tipo.nombre} — ${textoPrecioDelTipo(tipo, modeloId, importe)}`;
+}
+
+/**
+ * DEC-AJ-34: las opciones del selector de trabajos. Con Tipos clasificados,
+ * agrupadas por Tipo de Reparación con sus variantes («Cambio de batería»
+ * › «Apple — $ 45.000»); sin ninguno, la lista de siempre.
+ */
+export function OpcionesTipos({
+  tipos,
+  modeloId,
+}: {
+  tipos: readonly TipoReparacion[];
+  modeloId: string | null | undefined;
+}) {
+  const grupos = gruposDeTipos(tipos);
+  if (grupos.length === 1 && grupos[0].etiqueta === SIN_CLASIFICAR) {
+    return (
+      <>
+        {tipos.map((tipo) => (
+          <option key={tipo.id} value={tipo.id}>
+            {opcionDeTipo(tipo, modeloId)}
+          </option>
+        ))}
+      </>
+    );
+  }
+  return (
+    <>
+      {grupos.map((grupo) => (
+        <optgroup key={grupo.etiqueta} label={grupo.etiqueta}>
+          {grupo.tipos.map((tipo) => (
+            <option key={tipo.id} value={tipo.id}>
+              {`${nombreEnGrupo(tipo)} — ${textoPrecioDelTipo(tipo, modeloId, importe)}`}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  );
 }
 
 /** El estado del pedido manual de un formulario y lo que se enviaría. */
