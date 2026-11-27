@@ -280,7 +280,7 @@ La hoja de TipoProducto y la credencial son las del catálogo de Ventas.
 
 ## 5. Modelo de vinculación con RMA
 
-**DEC-AJ-37 (28/11/2026):** la Orden creada desde un Producto RT toma el modelo técnico de la equivalencia aprobada de su TipoProducto. Sin ella, sigue con el modelo como texto. Ver [`catalogo-modelos-maestro.md`](catalogo-modelos-maestro.md), sección 10.4.
+**DEC-AJ-37 (27/11/2026):** la Orden creada desde un Producto RT toma el modelo técnico de la equivalencia aprobada de su TipoProducto. Sin ella, sigue con el modelo como texto. Ver [`catalogo-modelos-maestro.md`](catalogo-modelos-maestro.md), sección 10.4.
 
 
 Producto RT y Equipo RMA son **entidades distintas**: nunca se fusionan y se relacionan solo mediante **vínculos verificables** (DEC-RT-01). Una coincidencia por referencia RT o por IMEI es solo una **sugerencia** (DEC-RT-03).

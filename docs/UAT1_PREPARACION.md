@@ -1,188 +1,131 @@
 # UAT 1: catálogo comercial RT → modelo técnico → reparaciones compatibles
 
-Preparación del 28/11/2026, en la rama `feat/ajustes-funcionales-uat` de `rt-rma-mvp` (y `spec/ajustes-funcionales` de `rt-rma-app`), con commits locales.
+Preparación y cierre de bloqueantes del 27/11/2026, en la rama `feat/ajustes-funcionales-uat` de `rt-rma-mvp` (y `spec/ajustes-funcionales` de `rt-rma-app`), con commits locales. Versión candidata: etiqueta local `uat1-rc1` en los dos repositorios (sección 8).
 
-- **No se desplegó** ni se tocaron UAT, producción ni Gestión RT.
-- **No se aplicó la carga** del catálogo de reparaciones.
-- **`rma_validacion` no cambió:** las vistas previas se hicieron con un backend temporal y la sincronización, en una base descartable.
+- **No se desplegó:** sin push ni merge, y sin tocar UAT, producción ni Gestión RT.
+- **La carga del catálogo se aplicó solo en `rma_validacion`,** después de un respaldo recuperable.
 
-**Respuesta:** **no estamos listos para desplegar UAT 1.** El código funciona en local y sus pruebas focalizadas pasan, pero faltan seis cosas (sección 10):
+**Respuesta:** **el código está listo para pedir la autorización de despliegue, pero UAT 1 todavía no está listo para habilitarse.** Las suites, el ensayo del despliegue completo y la carga local están en verde. Quedan:
 
-1. tu aprobación de dos planes;
-2. aplicar y probar la carga en local;
-3. una forma autorizada de cargar el catálogo en el UAT;
-4. adaptar el E2E de Recepción a la intake nueva;
-5. la validación manual en un navegador;
-6. integrar la rama.
+- **dos bloqueantes:**
+  - la herramienta para cargar el catálogo en el UAT, diseñada pero sin implementar;
+  - la pasada en un navegador, porque en esta sesión no hubo uno;
+- **una decisión:** la vuelta atrás después de la pasada manual (sección 9).
+
+## 0. Entregable
+
+| # | Punto | Estado | Resultado |
+|---|---|---|---|
+| 1 | Carga en `rma_validacion` | LISTO | Respaldo `rma_validacion_respaldo_20261128` verificado igual. Vista previa, aplicación (carga `8c45c023…`), repetición sin cambios y huellas de lo histórico idénticas al respaldo ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 10) |
+| 2 | Reutilización de TR-003 y TR-004 | LISTO | Cambio de batería · Apple y Cambio de módulo · Apple. Conservan nombre, 35 precios, requisito, insumo, EST-001 e historial, con 27 compatibilidades cada uno. TR-001, TR-002 y TR-005 a TR-008, sin cambios |
+| 3 | Compatibilidades | LISTO | **379**: 405 menos las 26 de Botón home, que queda solo para el iPhone 8 Plus. Sin duplicados. Flex proximidad se mantiene (PENDIENTE de negocio) |
+| 4 | E2E | LISTO en local | UX de Recepción adaptado al alta sin trabajos, 47 de 47, con el catálogo; V1.4 60 de 60; integral 63 de 63. Cada uno con línea de base y limpieza selectiva. En el UAT, después del despliegue |
+| 5 | Escenarios A a E | PENDIENTE | **No hubo navegador** en esta sesión: no hay herramienta de navegador disponible ni Playwright instalado, y no se descargó. No se declaran aprobados. Verificación **por API**, que no los reemplaza: 23 de 23 sobre una copia descartable de `rma_validacion` (sección 6) |
+| 6 | Carga controlada en el UAT | BLOQUEANTE | El procedimiento está diseñado y sus tres SQL de solo lectura, probados en local ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13). Falta aprobar e implementar la ejecución aislada. El inventario del UAT no se hizo: falta la autorización para leerlo |
+| 7 | Plan de despliegue | LISTO | [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13. Ensayo local de las 16 migraciones sobre las 42 del UAT, con la carga, los E2E y la vuelta atrás: 49 de 49 |
+| 8 | Bloqueantes restantes | — | Sección 9 |
+| 9 | Commits y documentación | LISTO | Sección 11 |
 
 ## 1. Entorno local
 
 | Punto | Estado | Detalle |
 |---|---|---|
-| Migraciones en `rma_validacion` | LISTO | 85 de 85 tablas esperadas, incluidas `20261127000100` y `20261128000100`; sin tablas de más |
-| Base seleccionada | LISTO | `rma_validacion` en `127.0.0.1:54329`: 10 Órdenes, 9 tipos anteriores, 38 modelos y 0 Tipos de nivel 1. Conteos de control iguales antes y después de cada verificación |
-| Backend con el código actual | PENDIENTE | El de `127.0.0.1:8000` se inició antes de las últimas etapas y no tiene las rutas nuevas (`/api/admin/repair-catalog`, `/api/admin/model-equivalences`). Hay que reiniciarlo ([`VALIDACION_LOCAL.md`](VALIDACION_LOCAL.md), sección 2.4). Las verificaciones de este documento usaron un backend temporal en el puerto 8001, ya apagado |
-| Frontend actualizado | LISTO | Vite en modo desarrollo en `5173`: sirve el código actual |
-| Sincronización de Ventas y Productos RT | PENDIENTE | En local no hay origen configurado (`RMA_CATALOGO_ORIGEN` y `RMA_PRODUCTOS_RT_ORIGEN` en `ninguno`). Para probarla hay que levantar el backend con origen `archivo` (sección 5) |
-| Scripts de carga | LISTO | `scripts.catalogo_reparaciones` (con `--vinculos`, sección 2) y `scripts.conciliar_modelos` corresponden al código actual |
-| Datos de validación local | PENDIENTE | `supabase/scripts/validacion_local/cargar_datos_validacion.py` todavía envía `trabajo_inicial` en Cliente Externo, que se rechaza desde VAL-21. No afecta la base actual (no se recrea), pero sí una recreación futura |
+| Migraciones en `rma_validacion` | LISTO | 85 tablas, las mismas que tendrá el UAT después de las 16 migraciones |
+| Respaldo | LISTO | `rma_validacion_respaldo_20261128`: copia completa (`CREATE DATABASE … TEMPLATE`) anterior a la carga. Conteos y huellas iguales a los de la base en ese momento. El nombre lleva el 28 por error; es del 27/11/2026 |
+| Backend con el código actual | LISTO | `127.0.0.1:8000` sobre `rma_validacion`, reiniciado con el código de esta etapa. Para reiniciarlo: [`VALIDACION_LOCAL.md`](VALIDACION_LOCAL.md), sección 2.4 |
+| Frontend | LISTO | Vite en modo desarrollo en `5173` |
+| Catálogo cargado | LISTO | 15 Tipos, 18 combinaciones y 379 compatibilidades. `rma_validacion` no cambió desde la carga (conteos y huellas iguales al terminar) |
+| Sincronización de Ventas y Productos RT | PENDIENTE | En local no hay origen configurado. `rma_validacion` no tiene copias de Productos RT (por eso el escenario B no se puede ensayar ahí) |
+| Datos de validación local | LISTO | `cargar_datos_validacion.py` crea las Órdenes sin `trabajo_inicial` y agrega el trabajo con «+ Trabajo» (VAL-21). Probado en una base descartable: las 4 Órdenes de ejemplo |
 
 ## 2. Tipos de reparación anteriores
 
-**Ajuste mínimo implementado (DEC-AJ-38, propuesta pendiente de registrar en `rt-rma-app` una vez aprobada):**
+DEC-AJ-38, aprobada y registrada en `rt-rma-app` (`eb0bfbc`; la fecha se corrigió en `09d59f2`):
 
-- **Por qué hacía falta:** la carga ya no obliga a crear un Tipo + Variante nuevo, lo que habría duplicado «Cambio de batería» y «Cambio de módulo».
-- **Cómo funciona:** acepta una lista explícita de vínculos, propia de cada entorno (`--vinculos ARCHIVO.json`).
-  - Un Tipo existente se clasifica como la combinación y conserva código, nombre, precios por modelo, puntaje, garantías, insumos, Mesas e historial.
-  - Las compatibilidades de la combinación se le asignan a ese Tipo.
-- **Sin el archivo,** la carga es igual que antes.
+- **Vínculos explícitos por entorno** (`--vinculos ARCHIVO.json`): un Tipo existente, sin clasificar, se clasifica como la combinación y conserva código, nombre, precios por modelo, puntaje, garantías, insumos, requisitos, Mesas e historial.
 - **Validaciones:**
   - el Tipo existe;
   - no está clasificado;
   - no es «Otros»;
-  - se vincula una sola vez y a una combinación del catálogo sin Tipo propio.
+  - se vincula una sola vez y a una combinación sin Tipo propio.
 - **Vista previa:** lista lo que conserva cada Tipo y quién lo referencia.
 
-El nombre no cambia a propósito: las versiones de trabajos anteriores a DEC-AJ-12 se muestran con el nombre del catálogo.
+| Tipo en `rma_validacion` | Decisión | Estado |
+|---|---|---|
+| TR-003 Cambio de batería | Vinculado a CR-001 · Apple | LISTO (aplicado) |
+| TR-004 Cambio de módulo | Vinculado a CR-002 · Apple | LISTO (aplicado) |
+| TR-005, TR-006 y TR-008 | Posibles equivalentes ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 12). No se vinculan | PENDIENTE (negocio) |
+| TR-001 | Se mantiene. Desactivarlo cuando CR-001 · Apple tenga el precio del iPhone 14 | PENDIENTE (decisión) |
+| TR-002 y TR-007 | Se mantienen sin clasificar | LISTO |
 
-Plan para `rma_validacion` ([`vinculos/rma_validacion.json`](../app/backend/app/datos/catalogo_reparaciones/vinculos/rma_validacion.json)), **pendiente de aprobación**:
+Las Órdenes registradas no cambian. Las 10 de `rma_validacion` con TR-003 o TR-004 son de modelos compatibles. TR-003 y TR-004 tienen 8 precios de modelos fuera de los 27: quedan guardados, pero no se usan.
 
-| Tipo | Propuesta | Vista previa (27/11, sin cambios en la base) | Estado |
-|---|---|---|---|
-| TR-003 Cambio de batería | Vincular a CR-001 · Apple | Conserva 35 precios por modelo, puntaje 10, garantías 90/30, 1 insumo previsto, 1 requisito y EST-001. Lo referencian 5 versiones de trabajos y 1 pieza elegida | PENDIENTE de aprobación |
-| TR-004 Cambio de módulo | Vincular a CR-002 · Apple | 35 precios, puntaje 15, 90/30, 1 insumo, 1 requisito, EST-001; 1 versión de trabajo y 1 pieza | PENDIENTE de aprobación |
-| TR-005 Cambio de flex de carga | Posible CR-008 Pin de carga · Apple | Sin uso. No se vincula hasta confirmarlo | PENDIENTE (negocio) |
-| TR-006 Cambio de cámara trasera | Posible CR-004 Cámara principal · Apple | Sin uso. No se vincula | PENDIENTE (negocio) |
-| TR-008 Limpieza y mantenimiento | CR-006 o CR-007 | Uno anterior para dos nuevos | PENDIENTE (negocio) |
-| TR-001 Cambio bateria iPhone 14 | Mantener | Precio único y 5 Órdenes. Duplica en parte a CR-001 · Apple: desactivarlo cuando esa combinación tenga precio para el iPhone 14 | PENDIENTE (decisión) |
-| TR-002 Placa iPhone 14 y TR-007 Diagnóstico | Mantener sin clasificar | — | LISTO |
-
-Efectos de vincular TR-003 y TR-004:
-
-- **Órdenes registradas:** no cambian; sus trabajos siguen referenciando el mismo Tipo.
-- **Trabajos nuevos:** se ofrecen solo para los 27 modelos compatibles. Las 10 Órdenes de `rma_validacion` con TR-003 o TR-004 son de iPhone 12, 13, 14, 15 y 15 Pro, todos compatibles, así que ninguna queda bloqueada.
-- **Precios de modelos fuera de los 27:** TR-003 y TR-004 tienen 8 (iPhone 8, 16e, 17, SE). Quedan guardados pero no se usan.
-
-Probado en PostgreSQL (`tests/postgres/test_catalogo_reparaciones_postgres.py`):
-
-- el Tipo reutilizado conserva nombre, precios y puntaje y no se crea otro;
-- el trabajo registrado no cambia;
-- repetir la carga no hace nada;
-- un vínculo inválido no aplica nada.
-
-**En el UAT los códigos y la configuración son otros:** hay que hacer su inventario (solo lectura) y preparar su archivo de vínculos antes de cargar.
+**En el UAT los Tipos son otros** (TR-001 a TR-003 de desarrollo, TR-004 a TR-009 «Ficticio E2E» inactivos y TR-OTROS): su archivo de vínculos sale de su inventario ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13.3).
 
 ## 3. Compatibilidades Apple
 
 | | Cantidad |
 |---|---|
 | Originales (15 combinaciones Apple o Apple-express × 27 modelos) | 405 |
-| Excepciones propuestas | 26 |
-| Resultantes | **379** |
+| Excluidas: CR-014 Botón home · Apple para los 26 modelos del iPhone X en adelante (sin botón físico) | 26 |
+| **Aprobadas y cargadas** | **379** |
 
-| Exclusión | Modelos | Criterio |
-|---|---|---|
-| CR-014 Botón home · Apple | Los 26 modelos del catálogo inicial del iPhone X en adelante (X, XR, XS, XS Max, 11 a 16 en todas sus variantes) | No tienen botón home físico: lo reemplazó Face ID. De los 27, solo el iPhone 8 Plus lo tiene y es la única compatibilidad que queda |
+- **Botón home** queda solo para el iPhone 8 Plus.
+- **Revisadas y sin excluir,** porque el componente existe en los 27: tapa trasera, cámaras, limpiezas, pin de carga, parlante auricular, vidrio de cámara, flex power y flex de volumen.
+- **Flex proximidad** se mantiene; falta que el Taller confirme si se ofrece como trabajo aparte en los modelos con Face ID.
+- **No se amplió** a los nueve modelos adicionales (iPhone 8, 16e, 17, SE y otros; C5).
 
-Las exclusiones están en `compatibilidades.csv` como `incluir=no`. `generar` las conserva y `validar` las cuenta (26 excluidas). No se borra nada: con el catálogo cargado, también se pueden reincluir desde Configuración.
-
-Revisadas y **sin excluir**, porque el componente existe en los 27:
-
-- tapa trasera (vidrio trasero desde el iPhone 8);
-- cámaras;
-- limpiezas;
-- pin de carga (Lightning o USB-C);
-- parlante auricular;
-- vidrio de cámara;
-- flex power y flex de volumen.
-
-**Flex proximidad:** del iPhone X en adelante, el sensor de proximidad forma parte del conjunto frontal (Face ID). Queda incluido, pero conviene que el Taller confirme si se ofrece como trabajo aparte (PENDIENTE de negocio).
-
-No se agregaron iPhone 8, 16e, 17 ni SE (C5).
-
-## 4. Carga del catálogo Apple
-
-`validar` con los vínculos: 0 errores, 0 advertencias y 5 pendientes Multimarca.
+## 4. Carga del catálogo
 
 | Revisión | Resultado |
 |---|---|
-| Tipos | 15 |
-| Combinaciones Tipo + Variante | 18: 14 Apple, 1 Apple-express (Cambio de batería) y 3 Multimarca |
-| Modelos | Los 27 Apple, ya existentes en el maestro (`conciliacion_modelos.csv`: 27 REUTILIZAR) |
-| Compatibilidades | 379, sin duplicados |
-| Precios, puntajes, insumos | Ninguno inventado |
-
-La combinación nueva nace con precio pendiente y puntaje 0. Los vinculados conservan lo suyo.
-
-**Vista previa contra `rma_validacion`** (27/11/2026, con vínculos):
-
-| Qué | Resultado |
-|---|---|
-| Variantes nuevas | 3 |
-| Tipos nuevos | 15 |
-| Tipos + Variante nuevos | 16 |
-| Tipos reutilizados | 2 (TR-003 y TR-004) |
-| Modelos existentes | 27 |
-| Compatibilidades nuevas | 379 |
-| Errores y advertencias | 0 |
-| Conteos de la base | Iguales antes y después |
-
-**No se ejecutó `cargar --aplicar`.** Queda PENDIENTE de la aprobación de la sección 2.
+| `validar --vinculos` | 0 errores, 0 advertencias y 5 pendientes Multimarca |
+| Vista previa contra `rma_validacion` | 3 variantes, 15 Tipos, 16 Tipos + Variante nuevos y 2 reutilizados, 27 modelos existentes, 379 compatibilidades |
+| Aplicación | Carga `8c45c023-c474-462e-9310-1c0afe3817f9`, en una transacción |
+| Repetición | «Sin cambios», sin otra carga |
+| Conteos | `cambio_configuracion` 348 → 885; carga 0 → 1; Tipos de nivel 1 0 → 15; compatibilidades 0 → 379; `tipo_reparacion` 9 → 25; variantes 0 → 3 |
+| Histórico | Huellas idénticas al respaldo: Órdenes, trabajos, versiones, piezas, eventos, documentos, precios por modelo, requisitos, insumos y Mesas |
+| Precios, puntajes, insumos | Ninguno nuevo: las 16 combinaciones nuevas nacen con precio pendiente y puntaje 0 |
+| Verificación posterior | [`03_verificacion_carga.sql`](../supabase/scripts/catalogo_uat/03_verificacion_carga.sql): `correcta` |
 
 ## 5. Equivalencias de los productos RT
 
-En local no hay origen de sincronización configurado, y los datos reales de Ventas están en el UAT. Por eso el número real (unos 1500) **solo puede salir de la primera sincronización en el UAT**.
+Sin cambios respecto de la preparación. En una base descartable, con la planilla de prueba como origen: 12 de 12 vinculadas automáticamente, 8 modelos técnicos, idempotente. El número real (unos 1500) solo puede salir de la primera sincronización en el UAT. Después hay que revisar todas las AMBIGUA y PENDIENTE y tomar muestras de las aprobadas.
 
-Procedimiento seguro usado en local:
-
-1. una base **descartable** creada desde las migraciones (nunca `rma_validacion`);
-2. la planilla de prueba de `Documentos\rt-rma-planilla-prueba` como origen `archivo`;
-3. sincronización de Ventas (IPHONE USADOS y NUEVOS) y de Productos RT;
-4. informe solo de cantidades y muestras, sin IMEI;
-5. la base se borró al terminar.
-
-| Concepto | Resultado |
-|---|---|
-| Productos procesados | 12 |
-| Vinculadas automáticamente | 12 |
-| Pendientes, ambiguas, descartadas | 0, 0, 0 |
-| Modelos técnicos usados | 8 |
-| Repetir la propuesta | 0 nuevas y 0 actualizadas (idempotente) |
-
-Muestras por modelo:
-
-- **MOD-0006 iPhone 12** ← «iPhone 12 128gb black» (dos productos) y «iPhone 12 64gb blue»;
-- **MOD-0007 iPhone 12 Mini** ← «… 128gb black» y «… 128gb cualquier_color»;
-- **MOD-0009 iPhone 12 Pro Max** ← dos productos;
-- **MOD-0002** 8 Plus, **MOD-0003** 11, **MOD-0025** 16 Pro Max, **MOD-0031** SE 2020 y **MOD-0036** Xs Max, uno cada uno.
-
-**Inconsistencia a tener en cuenta:** el SE 2020 (MOD-0031) se identifica bien, pero no está entre los 27 del catálogo: no ofrecerá reparaciones Apple. No conviene usarlo en el escenario B.
-
-**En el UAT** (después de desplegar y con autorización), la primera sincronización del catálogo de Ventas y de Productos RT propone las equivalencias. Después:
-
-- revisar las cantidades por estado en Configuración › Modelos de equipo;
-- revisar todas las AMBIGUA y PENDIENTE;
-- tomar muestras de las aprobadas por cada uno de los 27 modelos;
-- en particular, revisar los productos RT que se usen en el escenario B.
+El SE 2020 (MOD-0031) se identifica, pero no está entre los 27: no ofrecerá reparaciones Apple. No conviene usarlo en el escenario B.
 
 ## 6. Escenarios de UAT 1
 
-Para ejecutar en el navegador después del despliegue. En local se pueden ensayar con el backend reiniciado y la carga aplicada.
+**Pasada en el navegador: PENDIENTE.** En esta sesión no hubo herramienta de navegador ni Playwright instalado, y no se descargó software para conseguirlo. Ningún escenario se declara aprobado.
+
+**Verificación por API** ([`verificar_escenarios_uat1.py`](../supabase/scripts/validacion_local/verificar_escenarios_uat1.py)): **23 de 23**. Corrió sobre una copia descartable de `rma_validacion` con la carga aplicada, con un backend temporal, y la copia se borró después, así que `rma_validacion` queda limpia para la pasada manual. Comprueba las reglas que usa la pantalla, no la pantalla:
+
+| Escenario | Por API | Qué falta en el navegador |
+|---|---|---|
+| A. Cliente Externo | iPhone 15 (MOD-0018) con su modelo técnico y «Requiere agregar trabajos». El filtro ofrece Cambio de batería Apple y Apple-express, sin Multimarca, y el backend rechaza Multimarca (`TRABAJO_INCOMPATIBLE`). TR-003 toma el precio del modelo. «Finalizar la definición» emite el comprobante de ingreso. Con un precio pendiente, se rechaza; Recepción no puede definir un precio manual y Coordinación sí, con motivo; después se finaliza y queda en cola. El Técnico la toma en EST-001 | La pantalla completa, con los avisos y la agrupación por Tipo |
+| B. Equipo RT | No se cubre: `rma_validacion` no tiene copias de Productos RT. Lo cubren las pruebas de PostgreSQL de C1 a C4 | Todo |
+| C. Apple-express | Apple y Apple-express en la misma Orden son dos trabajos con código y nombre propios. Apple-express nace sin precio | La pantalla |
+| D. Modelo sin identificar | Sin `MOD-…`, se admite la variante Apple por marca, con el precio pendiente, y Multimarca sigue rechazada | El aviso de modelo no identificado y la aprobación de una equivalencia |
+| E. Integridad histórica | OR-000010 se lee en reparación, con TR-001 y TR-003. El trabajo de TR-003 conserva su nombre y sus finanzas se leen | Comprobantes e historial en pantalla |
+
+**Precondición nueva del escenario A:** en `rma_validacion` no hay batería compatible con el iPhone 15. Con TR-003 la Orden queda «Esperando repuestos» (correcto) y no llega a la cola. Para ver la toma del Técnico, usar un iPhone 14 (MOD-0014, con stock) o cargar antes una batería del iPhone 15.
+
+Lista para el navegador:
 
 ### Preparación (Administración)
 
-- [ ] Carga del catálogo aplicada en el entorno, con su vista previa revisada.
-- [ ] Equivalencias revisadas: sin AMBIGUA ni PENDIENTE en los productos elegidos.
-- [ ] Precio para el modelo del escenario A, o un usuario con el permiso de precio manual (Coordinación o Administración).
-- [ ] Mesa habilitada para la combinación elegida (en `rma_validacion`, TR-003 vinculado ya está en EST-001; una combinación nueva hay que habilitarla en Configuración › Tipos de reparación › Mesas).
+- [x] Carga del catálogo aplicada en el entorno, con su vista previa revisada (`rma_validacion`).
+- [ ] Equivalencias revisadas: sin AMBIGUA ni PENDIENTE en los productos elegidos (en el UAT).
+- [ ] Precio para el modelo del escenario A, o un usuario con permiso de precio manual (Coordinación o Administración).
+- [ ] Mesa habilitada para la combinación elegida. TR-003 ya está en EST-001; una combinación nueva se habilita en Configuración › Tipos de reparación › Mesas.
 
 ### A. Cliente Externo (Recepción, después Técnico)
 
 - [ ] Nueva orden: cliente ficticio y equipo **iPhone 15 (MOD-0018)** elegido del catálogo técnico.
 - [ ] Se abre la Orden en «Requiere agregar trabajos», con el modelo técnico iPhone 15.
 - [ ] «+ Trabajo» muestra solo lo compatible, agrupado por Tipo con sus variantes. Cambio de batería ofrece Apple y Apple-express; no hay variantes Multimarca.
-- [ ] Elegir **Cambio de batería · Apple**. Con precio cargado, se toma el del modelo. Sin precio, se ve «Sin precio para este modelo» y un usuario con permiso define el precio manual con motivo.
-- [ ] «Finalizar la definición» emite el comprobante de ingreso y deja la Orden en cola. Con el precio pendiente, debe rechazarse y avisarlo.
+- [ ] Elegir **Cambio de batería · Apple**. Con precio, toma el del modelo. Sin precio, se ve «Sin precio para este modelo» y un usuario con permiso define el precio manual con motivo.
+- [ ] «Finalizar la definición» emite el comprobante de ingreso y deja la Orden en cola, o en «Esperando repuestos» si no hay la pieza. Con el precio pendiente, se rechaza y lo avisa.
 - [ ] Técnico: la Orden aparece en el Taller y se puede tomar.
 
 ### B. Equipo RT (Recepción)
@@ -207,112 +150,86 @@ Para ejecutar en el navegador después del despliegue. En local se pueden ensaya
 
 ### E. Integridad histórica (Administración)
 
-- [ ] Una Orden anterior (en `rma_validacion`, por ejemplo OR-000010, en reparación, con TR-001 y TR-003) muestra los mismos Tipos, precios, versiones y estado que antes de la carga.
+- [ ] OR-000010 (en reparación, con TR-001 y TR-003) muestra los mismos Tipos, precios, versiones y estado que antes de la carga.
 - [ ] Sus comprobantes y su historial no cambiaron.
 - [ ] Con TR-003 vinculado, el trabajo registrado sigue con el mismo código y nombre.
 
-## 7. Pruebas técnicas (28/11/2026)
+## 7. Pruebas técnicas (27/11/2026)
 
 | Pruebas | Resultado |
 |---|---|
-| Backend focalizado: catálogo, conciliación, equivalencias, precio por modelo, importación, modelos, permisos, consultas, transacciones, alta sin trabajos y UX de Recepción | 378 de 378 |
-| PostgreSQL: catálogo (con vínculos), equivalencias, Equipos RT, Productos RT, precio por modelo, importación, esquema, Órdenes y cierre UX | 137 de 137 |
-| Frontend | 373 de 373, typecheck y build correctos |
-| `ruff check .` y `validate:all` | En verde |
-| Sin ejecutar | E2E, QA integral y la pasada en un navegador |
+| Backend completo en JSON | 2351 pasan y 29 se saltean, 0 fallas |
+| `tests/postgres` completo | 652 pasan y 1 falla: el inventario de tablas de `test_base_local.py` esperaba 80 y el esquema tiene 85 (las 5 del catálogo y las equivalencias). Se actualizó el inventario y el archivo pasa 18 de 18 |
+| Frontend | 373 de 373; typecheck y build correctos |
+| `ruff check . ../../supabase/scripts` (como el CI), `validate:all` y `validate:v1.4` | En verde |
+| Ensayo del despliegue ([`ensayar_despliegue_uat1.py`](../supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py)) | 49 de 49 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13) |
+| E2E en el ensayo | UX 47 de 47, V1.4 60 de 60 e integral 63 de 63 |
+| SQL de la carga en el UAT | Inventario con 42 y 58 migraciones, `listo` en una base sin carga, `correcta` en `rma_validacion` |
+| Verificación por API de los escenarios | 23 de 23 |
 
-## 8. Despliegue en el UAT (preparado, sin ejecutar)
+**Regresiones reales encontradas y corregidas** (solo herramientas, sin cambios en la aplicación):
 
-**Código.** El UAT tiene `0b63047` (`mvp-v2`, 20/11/2026), ancestro de la rama.
+- **`01_reiniciar.sql` y `06_limpiar_e2e.sql` no clasificaban las 13 tablas** de las 16 migraciones nuevas. En el UAT habrían abortado con «Tablas de rma sin clasificar» y la limpieza del E2E no habría funcionado. La prueba `tests/postgres/test_reinicio_clasificacion.py` lo detectaba, pero no se había corrido completa. Ahora:
+  - operativas: `detalle_pieza`, `descuento_recalculo` e `importacion_precio`;
+  - maestras: las del catálogo, `equivalencia_modelo` y `carga_catalogo_reparaciones`.
+- **`probar_ux_recepcion.py`** enviaba `trabajo_inicial` en Cliente Externo. Ahora:
+  - crea la Orden sin trabajos, recibe el equipo y agrega el trabajo con «+ Trabajo»;
+  - comprueba el rechazo de `trabajo_inicial` y la situación «Requiere agregar trabajos»;
+  - suma el escenario 1b, de compatibilidad con el catálogo;
+  - el escenario 6 crea su Orden sin recepción física, porque prueba un equipo que nunca ingresó.
+- **`cargar_datos_validacion.py`** tenía el mismo problema que `probar_ux_recepcion.py` y quedó igual de adaptado.
+- **Inventario de tablas** de `tests/postgres/test_base_local.py`: esperaba 80 y el esquema tiene 85. Se actualizó, igual que se hizo antes con `supabase/tests/10_esquema.sql`. Con 80, la suite `postgres` del CI habría fallado.
 
-- **`rt-rma-mvp`:** 102 commits fuera de `origin/mvp-v2`. La rama tiene 40 commits locales sin publicar en `origin/feat/ajustes-funcionales-uat`. Son los ajustes funcionales del feedback de UAT (iteraciones 1 a 3), VAL-12 a VAL-21, el catálogo de reparaciones y el catálogo maestro de modelos ([`ESTADO_PROYECTO.md`](ESTADO_PROYECTO.md), sección B).
-- **`rt-rma-app`:** 7 commits locales en `spec/ajustes-funcionales`.
+## 8. Versión candidata e integración
 
-**Migraciones pendientes en el UAT** (16, aditivas, en este orden):
+| | `rt-rma-mvp` | `rt-rma-app` |
+|---|---|---|
+| Rama | `feat/ajustes-funcionales-uat` | `spec/ajustes-funcionales` |
+| Etiqueta local | `uat1-rc1` | `uat1-rc1` (`09d59f2`) |
+| Relación con lo publicado | `origin/mvp-v2` (`0b63047`, en el UAT) es ancestro: integración por avance rápido, `merge-tree` sin conflictos | `origin/spec/ajustes-funcionales` es ancestro: publicación por avance rápido |
+| Copia funcional | `business/` = `rt-rma-app` `09d59f2`, verificada por `validate:all` | — |
+| Migraciones | 16 aditivas pendientes en el UAT, ensayadas en orden sobre las 42 | — |
 
-1. `20261123000100_checkin_en_entrega`
-2. `20261123000200_ingreso_trabajo_verificacion_imei`
-3. `20261123000300_comprobantes_empresa_terminos`
-4. `20261124000100_ajuste_comercial_reversion`
-5. `20261124000200_stock_minimo`
-6. `20261124000300_precio_por_modelo`
-7. `20261124000400_importacion_precios`
-8. `20261124000500_clasificacion_insumos`
-9. `20261124000600_requisitos_pieza`
-10. `20261124000700_trabajo_recepcion`
-11. `20261124000800_identificador_provisional`
-12. `20261124000900_orden_producto_rt`
-13. `20261124001000_catalogos_administrables`
-14. `20261125000100_autorizacion_trabajo_recepcion`
-15. `20261127000100_catalogo_reparaciones`
-16. `20261128000100_equivalencia_modelo`
+- **Fetch:** el último es del 24/11/2026. Antes de integrar hay que repetir `git fetch` y esta revisión.
+- **`main` de `rt-rma-app` diverge (PENDIENTE, anterior a esta etapa):**
+  - tiene `c79fea1` (26/10/2026), que saca el estado de implementación del registro de decisiones a `traceability/estado-implementacion-v1.4.yaml`;
+  - ninguna rama `spec/…` posterior se integró en `main`, y el `merge-tree` da conflictos en el registro de decisiones, el README de consolidación y la matriz;
+  - no bloquea UAT 1, porque la práctica vigente es publicar la rama `spec/…` y dejar `main` sin cambios. Sí hay que resolverlo antes de consolidar en `main` (P0-2).
 
-Antes de aplicarlas, el preflight confirma en el UAT que tiene las 42 anteriores y su conteo de tablas. No se asume que coincide con `rma_validacion`.
-
-**Orden de ejecución.** Sigue el patrón de [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 7:
-
-1. Integración: `rt-rma-app` publicado; `feat/ajustes-funcionales-uat` integrada en `mvp-v2` con el CI en verde.
-2. Ensayo local completo de las 16 migraciones sobre una restauración del respaldo del UAT, como en los ensayos anteriores.
-3. Preflight de solo lectura en el UAT: migraciones, tablas, tipos de reparación, modelos y copias.
-4. Respaldo: `gcloud run jobs execute rt-rma-respaldo-db … --wait`, anotando la copia `uat/<marca>` ([`RESPALDOS.md`](RESPALDOS.md)).
-5. Las 16 migraciones, en orden.
-6. Backend sin tráfico, frontend sin publicar y publicación coordinada.
-7. Sincronizaciones de Ventas y Productos RT, que proponen las equivalencias.
-8. Inventario de los tipos del UAT y archivo de vínculos del UAT.
-9. Carga del catálogo: vista previa y aplicación.
-10. Pruebas posteriores.
-
-**Cargas de datos:**
-
-- **Catálogo de reparaciones:** 15 Tipos, 18 combinaciones, 379 compatibilidades y los vínculos del UAT.
-- **Equivalencias:** salen de la sincronización.
-- **No se cargan** precios, puntajes ni insumos.
-
-**Verificaciones posteriores:**
-
-- conteos de tablas y migraciones;
-- `verificar_integridad()` vacío;
-- Órdenes previas intactas;
-- conteo de equivalencias por estado;
-- la vista previa repetida responde «Sin cambios»;
-- escenarios A a E;
-- las suites E2E vigentes, con limpieza selectiva;
-- `verificar_escalado_uat.py`.
-
-**Vuelta atrás:**
-
-- Revisión anterior de Cloud Run (`00042-suw`) y del deployment de Vercel (`dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK`), juntos.
-- Las migraciones son aditivas y el código anterior no lee las tablas nuevas, así que se pueden dejar.
-- Si se quieren quitar los datos cargados: las clases, compatibilidades y equivalencias no se borran, pero el código anterior las ignora. Una restauración completa solo hace falta si se dañan datos, y se hace desde el respaldo del paso 4.
+Despliegue, orden de ejecución, verificaciones y vuelta atrás: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.
 
 ## 9. Riesgos y bloqueantes
 
 | Punto | Clasificación | Qué falta y acción mínima |
 |---|---|---|
-| Aprobar el plan de los tipos anteriores (sección 2) y la exclusión de Botón home (sección 3) | BLOQUEANTE | Tu aprobación (y la confirmación de TR-005, TR-006 y TR-008). Sin ella no se aplica la carga |
-| Carga aplicada y probada en local | BLOQUEANTE | Con la aprobación: reiniciar el backend local, `cargar --vinculos … --aplicar` en `rma_validacion` y ensayar los escenarios A a E en el navegador |
-| Cargar el catálogo en el UAT | BLOQUEANTE | El script se niega a todo backend que no sea local (DEC-AJ-33) y no envía la sesión que exige el UAT. Acción mínima: decidir si se autoriza un modo UAT del script (URL permitida explícita, token de una cuenta de Administración y vista previa obligatoria) o la carga desde un backend local apuntado al UAT con autorización |
-| E2E de UX de Recepción (`probar_ux_recepcion.py`, 47 controles) | BLOQUEANTE | Envía `trabajo_inicial` en Cliente Externo y prueba el trabajo inicial del alta (DEC-UX-04), que DEC-AJ-30 reemplazó. Fallará en el despliegue. Acción mínima: adaptarlo al alta sin trabajos (crear, después «+ Trabajo») y correr las suites E2E contra un backend local antes de desplegar |
-| Validación manual de los ajustes funcionales (bloques, iteración 3, VAL-12 a VAL-21) | PENDIENTE | Sigue sin hacerse ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), secciones 12 a 16). UAT 1 depende del flujo de ingreso nuevo |
-| Integración y CI | PENDIENTE | Push de las dos ramas y su integración en `mvp-v2`, con el CI en verde, con tu autorización |
-| Precios | PENDIENTE | Las combinaciones nuevas nacen sin precio: el escenario A necesita el precio manual autorizado o cargar el precio del modelo elegido |
-| Equivalencias en el UAT | PENDIENTE | Unas 1500 por revisar después de la primera sincronización. Las ambiguas y pendientes no se resuelven solas |
-| Datos reales de Productos RT en el UAT | PENDIENTE | Siguen las reglas de P1-19 (copia con IMEI, sin passcode) |
-| Modelos fuera del catálogo (8, 16e, 17, SE) | PENDIENTE | Se identifican pero no ofrecen reparaciones Apple (C5). Elegir productos de otros modelos para UAT 1 |
-| Flex proximidad del iPhone X en adelante | PENDIENTE (negocio) | Confirmar si se ofrece como trabajo aparte |
+| Carga del catálogo en el UAT | BLOQUEANTE (para habilitar UAT 1, no para desplegar el código) | Aprobar e implementar la ejecución administrativa aislada ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13.2). Con autorización: inventario de solo lectura del UAT y su archivo de vínculos |
+| Pasada en el navegador | BLOQUEANTE | Escenarios A a E (sección 6) y validación manual pendiente de los ajustes funcionales ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), secciones 12 a 16). En local, sobre `rma_validacion`, ya está todo listo |
+| Vuelta atrás después de la pasada manual | PENDIENTE (decisión) | Desde la primera Orden con un trabajo de Recepción fuera del E2E, `00042-suw` no lista Órdenes ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13). Decidir si se acepta corregir hacia adelante (o restaurar el respaldo) desde ese momento |
+| Push, integración, CI y despliegue | PENDIENTE (autorización) | Sección 8 y [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13 |
+| Precios | PENDIENTE | Las 16 combinaciones nuevas nacen sin precio: el escenario A usa TR-003 (con precio) o un precio manual autorizado |
+| Stock para el escenario A | PENDIENTE | Sin batería del iPhone 15, la Orden espera repuestos (sección 6) |
+| Equivalencias en el UAT | PENDIENTE | Unas 1500 por revisar después de la primera sincronización |
+| Datos reales de Productos RT en el UAT | PENDIENTE | Siguen las reglas de P1-19 |
+| Tipos anteriores TR-001, TR-005, TR-006 y TR-008 | PENDIENTE (negocio) | [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 12 |
+| Flex proximidad del iPhone X en adelante | PENDIENTE (negocio) | Confirmar con el Taller |
+| Modelos fuera del catálogo (C5) | PENDIENTE | Elegir productos de los 27 para UAT 1 |
+| `main` de `rt-rma-app` | PENDIENTE (anterior) | Sección 8 |
 
 ## 10. Habilitación
 
 - [x] Esquema local completo, con las migraciones aplicadas.
-- [x] Catálogo validado: 15 Tipos, 18 combinaciones y 379 compatibilidades, sin duplicados ni valores inventados.
-- [x] Reutilización de TR-003 y TR-004 implementada y probada, en vista previa.
-- [x] Equivalencias automáticas probadas (12 de 12 con la planilla de prueba, idempotentes).
-- [x] Pruebas focalizadas, typecheck, build, lint y `validate:all` en verde.
-- [ ] Planes de las secciones 2 y 3 aprobados. **BLOQUEANTE**
-- [ ] Carga aplicada en `rma_validacion` y escenarios A a E ensayados en el navegador. **BLOQUEANTE**
-- [ ] Modo autorizado de carga en el UAT, con autenticación. **BLOQUEANTE**
-- [ ] E2E de UX adaptado y suites E2E en verde contra el código nuevo. **BLOQUEANTE**
-- [ ] Validación manual pendiente de las iteraciones anteriores. PENDIENTE
+- [x] Planes de tipos anteriores y de Botón home aprobados (DEC-AJ-38).
+- [x] Carga aplicada y verificada en `rma_validacion`, con respaldo.
+- [x] E2E de UX adaptado; E2E de UX, V1.4 e integral en verde contra el código nuevo, con limpieza selectiva.
+- [x] Ensayo del despliegue de las 16 migraciones sobre las 42, con carga y vuelta atrás.
+- [x] Suites completas, typecheck, build, lint y `validate:all` en verde.
+- [x] Procedimiento de carga en el UAT diseñado, con sus SQL probados.
+- [ ] Ejecución aislada de la carga en el UAT, aprobada e implementada. **BLOQUEANTE**
+- [ ] Escenarios A a E y validación manual en un navegador. **BLOQUEANTE**
+- [ ] Decisión sobre la vuelta atrás después de la pasada manual. PENDIENTE
 - [ ] Ramas publicadas e integradas, con el CI en verde. PENDIENTE (autorización)
-- [ ] Ensayo del despliegue (16 migraciones) sobre una restauración del UAT. PENDIENTE
-- [ ] Inventario de tipos y archivo de vínculos del UAT. PENDIENTE
+- [ ] Inventario de tipos y archivo de vínculos del UAT. PENDIENTE (autorización)
+
+## 11. Commits
+
+Ver la sección «Cierre de bloqueantes de UAT 1» de [`ESTADO_PROYECTO.md`](ESTADO_PROYECTO.md).

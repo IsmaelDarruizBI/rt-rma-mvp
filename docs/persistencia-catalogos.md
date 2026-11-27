@@ -146,7 +146,7 @@ Es el motor común (sección 4).
 - Los adaptadores (`integraciones/catalogo/*`).
 - BR-REP-048, que ya exige esta política: copia que nunca borra, conserva la última válida y audita. Es un cambio técnico, sin cambio funcional.
 
-**DEC-AJ-36 (28/11/2026):** al terminar bien una sincronización del catálogo de Ventas (o de los Productos RT) se proponen las equivalencias de sus productos con el catálogo maestro de modelos, en una transacción propia. Solo se leen las copias. Un fallo no deshace la sincronización: ver [`catalogo-modelos-maestro.md`](catalogo-modelos-maestro.md), sección 10.3.
+**DEC-AJ-36 (27/11/2026):** al terminar bien una sincronización del catálogo de Ventas (o de los Productos RT) se proponen las equivalencias de sus productos con el catálogo maestro de modelos, en una transacción propia. Solo se leen las copias. Un fallo no deshace la sincronización: ver [`catalogo-modelos-maestro.md`](catalogo-modelos-maestro.md), sección 10.3.
 
 ## 4. Arquitectura reutilizable (Productos RT)
 

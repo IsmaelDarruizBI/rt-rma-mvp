@@ -502,3 +502,81 @@ Commit desplegado `0b63047` (`mvp-v2` por avance rápido desde `fd434ef`, CI en 
 **Catálogos «Ficticio E2E» que quedan, todos inactivos** (los catálogos no admiten borrado y los códigos no se reutilizan): tres corridas de Configuración v2 (`5F5920`, `340DEC` y `B60BE7`) dejaron `TR-004` a `TR-009`, `TR-E2E-*`, `CANC-001` a `CANC-003`, `INS-011` a `INS-013` y `PRV-0002` a `PRV-0004`. La de `340DEC` fue un primer lanzamiento del recorrido que se interrumpió después de su limpieza: sin Órdenes, acciones ni auditoría restantes.
 
 **Vuelta atrás:** backend `update-traffic --to-revisions rt-rma-uat-api-00039-sen=100` y frontend `vercel promote dpl_Agpv37uP5wG8uXM3rsUaHQLLbpxB`, juntos (P1-17). Las tres migraciones quedan (aditivas); la copia de `producto_rt` queda guardada y la versión anterior no la usa.
+
+## 13. UAT 1: ajustes funcionales, catálogo de reparaciones y catálogo maestro de modelos (preparado el 27/11/2026, sin ejecutar)
+
+Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK` la versión candidata `uat1-rc1`: etiqueta local de `rt-rma-mvp` (`feat/ajustes-funcionales-uat`) y de `rt-rma-app` (`spec/ajustes-funcionales`, copia funcional `09d59f2`). Contenido y estado: [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md). Es la sección 12 con estas diferencias.
+
+**Requisitos (con autorización para cada uno):**
+
+1. `git fetch` en los dos repositorios y repetir la revisión de integración. El último fetch es del 24/11/2026.
+   - `rt-rma-mvp`: `origin/mvp-v2` es ancestro de la rama (0 commits detrás, `merge-tree` sin conflictos), así que la integración es un avance rápido.
+   - `rt-rma-app`: la rama está 0 commits detrás de su `origin`.
+2. Publicar `spec/ajustes-funcionales` de `rt-rma-app`, publicar `feat/ajustes-funcionales-uat` e integrarla en `mvp-v2` por avance rápido, con los cinco workflows en verde.
+3. Para cargar el catálogo en el UAT: la ejecución administrativa aislada, aprobada e implementada ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13). Sin ella se despliega igual, sin catálogo: las pantallas funcionan con los tipos actuales.
+
+**Procedimiento (cambios respecto de la sección 12):**
+
+1. **Preflight, de solo lectura:** 42 migraciones y 72 tablas. `db push --dry-run` lista **16**, en este orden:
+   1. `20261123000100_checkin_en_entrega`
+   2. `20261123000200_ingreso_trabajo_verificacion_imei`
+   3. `20261123000300_comprobantes_empresa_terminos`
+   4. `20261124000100_ajuste_comercial_reversion`
+   5. `20261124000200_stock_minimo`
+   6. `20261124000300_precio_por_modelo`
+   7. `20261124000400_importacion_precios`
+   8. `20261124000500_clasificacion_insumos`
+   9. `20261124000600_requisitos_pieza`
+   10. `20261124000700_trabajo_recepcion`
+   11. `20261124000800_identificador_provisional`
+   12. `20261124000900_orden_producto_rt`
+   13. `20261124001000_catalogos_administrables`
+   14. `20261125000100_autorizacion_trabajo_recepcion`
+   15. `20261127000100_catalogo_reparaciones`
+   16. `20261128000100_equivalencia_modelo`
+
+   Además, el inventario [`01_inventario_tipos.sql`](../supabase/scripts/catalogo_uat/01_inventario_tipos.sql), que sirve con 42 migraciones.
+2. **Respaldo previo** (igual).
+3. **Migraciones:** `db push --yes` aplica las 16.
+   - **Resultado esperado:** 58 migraciones y 85 tablas (13 nuevas), con `verificar_integridad()` vacío.
+   - `00042-suw` sigue leyendo y listando sobre las 58 (ensayado).
+   - Subir las 16 a `_herramientas/migraciones/` (58 archivos, MD5 iguales al repositorio).
+4. **Backend sin tráfico:** igual. Además, sin token: `GET /api/admin/repair-catalog` y `GET /api/admin/model-equivalences` responden 401.
+5. a 7. Como en la sección 12. La primera sincronización de Ventas y de Productos RT, con autorización, propone las equivalencias de modelos. No sincronizar durante los E2E.
+8. **Carga del catálogo,** si está autorizada: [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13.3, con su respaldo, preflight, vista previa, autorización y verificación. Nunca entre la línea de base y la limpieza de un E2E.
+9. **E2E de la iteración vigente** con su línea de base y su limpieza: Configuración v2, UX de Recepción (adaptado al alta sin trabajos), V1.4, integral y Reparación RT `--datos reales`.
+   - `01_reiniciar.sql` y `06_limpiar_e2e.sql` ya clasifican las 13 tablas nuevas. La versión anterior de los scripts abortaría con «Tablas de rma sin clasificar».
+   - Con el catálogo cargado, el escenario 1b de UX prueba la compatibilidad; sin catálogo, lo informa y no falla.
+10. **Pasada en el navegador:** los escenarios A a E de [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), sección 6, y la validación manual pendiente de los ajustes funcionales. **Antes de empezarla,** leer la vuelta atrás de abajo: desde la primera Orden con un trabajo de Recepción, volver a `00042-suw` deja de ser inmediato.
+11. **Respaldo posterior** y ensayo de restauración: 58 migraciones y 85 tablas.
+
+**Ensayo local del 27/11/2026:** [`ensayar_despliegue_uat1.py`](../supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py), **49 de 49**, sobre una base descartable con las 42 migraciones, las cargas y una Orden previa creada con `0b63047`:
+
+- las 16 migraciones se aplicaron, en orden, con el backend anterior en marcha. La Orden previa no cambió y el backend anterior siguió listándola y leyéndola;
+- carga del catálogo: vista previa (15, 18 y 379, sin errores y sin escribir), aplicación y repetición sin cambios, sin precios ni puntajes nuevos;
+- E2E con línea de base, limpieza en ensayo y aplicada, y comparación: UX 47 de 47, V1.4 60 de 60 e integral 63 de 63. Cada tabla y secuencia quedó como antes, con la Orden previa y el inventario conciliado;
+- vuelta atrás: ver abajo.
+
+**Vuelta atrás:** backend `update-traffic --to-revisions rt-rma-uat-api-00042-suw=100` y frontend `vercel promote dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK`, juntos (P1-17). Las 16 migraciones quedan: son aditivas y `00042-suw` lee y lista con ellas, también con el catálogo cargado (ensayado). La escritura con `00042-suw` sobre las 58 no se ensayó.
+
+**Restricción nueva:** `00042-suw` no lee una Orden que tenga un trabajo agregado por Recepción y autorizado al definirse. Es la autorización sin canal (`origen = 'TRABAJO_DE_RECEPCION'`, VAL-15, DEC-AJ-23, migración `20261125000100`). Con una sola de esas Órdenes, **no lista ninguna** (500: el enum `CanalComunicacion` de `0b63047` no admite el canal vacío). Toda Orden de Cliente Externo con un trabajo agregado en el ingreso queda así.
+
+Antes de volver, con la sesión administrativa:
+
+```sql
+select distinct o.codigo
+  from rma.decision_cliente dc
+  join rma.detalle_version dv on dv.id = dc.detalle_version_id
+  join rma.detalle d on d.id = dv.detalle_id
+  join rma.orden o on o.id = d.orden_id
+ where dc.origen = 'TRABAJO_DE_RECEPCION';
+```
+
+El ensayo confirmó que esta consulta detecta exactamente las Órdenes que `00042-suw` no lee: 5 de 7 después del E2E de UX, y 0 después de su limpieza.
+
+| Situación | Vuelta atrás |
+|---|---|
+| Solo Órdenes de los E2E | `06_limpiar_e2e.sql` las borra, la consulta da 0 y se vuelve con los dos comandos (ensayado) |
+| Órdenes de la pasada manual o reales | La consulta no da 0 y la vuelta atrás inmediata no es posible. Opciones: corregir hacia adelante con la versión nueva, o restaurar el respaldo previo (se pierde lo posterior). No se corrigen las autorizaciones a mano: cambiaría el registro de quién autorizó y cómo |
+
+Los controles de la sección 7.8 siguen valiendo.

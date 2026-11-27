@@ -1,6 +1,6 @@
 # Catálogo maestro de modelos: diagnóstico e integración
 
-Diagnóstico del 27/11/2026 e implementación de C1 a C4 el 28/11/2026 (DEC-AJ-35 a 37, sección 10), en la rama `feat/ajustes-funcionales-uat`, con commits locales. No se tocaron UAT, producción ni Gestión RT. C5 y C6 siguen pendientes.
+Diagnóstico del 27/11/2026 e implementación de C1 a C4 el 27/11/2026 (DEC-AJ-35 a 37, sección 10), en la rama `feat/ajustes-funcionales-uat`, con commits locales. No se tocaron UAT, producción ni Gestión RT. C5 y C6 siguen pendientes.
 
 ## 1. Cómo se relacionan hoy los modelos de RT y de RMA
 
@@ -128,7 +128,7 @@ Ninguna etapa ejecuta E2E ni QA integral, y ninguna aplica cargas sin aprobació
 - **`TipoProducto` trae precios de reparación** (`tp_reparacion_pantalla`, `tp_reparacion_bateria`, `tp_reparacion_pin`, `tp_descuento_modulo`): RMA no los usa. Usarlos como precios por modelo requiere una decisión. No se toman sin aprobación.
 - **Tipo de Equipo (DC12):** no es el modelo. Sigue pendiente de ABI-42, sin relación con este cambio.
 
-## 10. Implementación de C1 a C4 (28/11/2026)
+## 10. Implementación de C1 a C4 (27/11/2026)
 
 Decisiones DEC-AJ-35 a 37 en `rt-rma-app`. Rama `feat/ajustes-funcionales-uat`, con commits locales; sin push, integración ni despliegue.
 
@@ -243,7 +243,7 @@ Siguen apuntando a `modelo_equipo`. Las 405 Apple no se duplican, y no se tocaro
   - Órdenes anteriores sin cambios.
 - **Frontend:** `tests/equivalencias-modelos.test.ts`, 4.
 
-Resultados del 28/11/2026:
+Resultados del 27/11/2026:
 
 - **Backend completo en JSON:** 2348 pasan y 29 se saltean. Falló una prueba de arquitectura, que reserva el nombre `fuente` para los servicios externos dentro de una transacción. Se corrigió el código y no el test (`tests/test_unidad_de_trabajo.py` pasa).
 - **PostgreSQL de las 14 suites afectadas:** 144 de 144, entre ellas Equipos RT, Productos RT, catálogo de Ventas, catálogo de reparaciones, precio por modelo, configuración, importación y esquema.
@@ -253,7 +253,7 @@ Resultados del 28/11/2026:
 
 ### 10.7 Migrar y probar en local
 
-1. **Migración:** `20261128000100_equivalencia_modelo.sql` ya está aplicada en `rma_validacion` (28/11/2026, en una transacción; los conteos de control no cambiaron). Una base nueva la toma sola.
+1. **Migración:** `20261128000100_equivalencia_modelo.sql` ya está aplicada en `rma_validacion` (27/11/2026, en una transacción; los conteos de control no cambiaron). Una base nueva la toma sola.
 2. **Backend:** reiniciar el backend local con el código actual. Uno iniciado antes no tiene las rutas.
 3. **Sincronizar** el catálogo de Ventas o los Productos RT con el origen configurado. `rma_validacion` hoy no tiene copias, así que no hay equivalencias hasta sincronizar.
 4. **Revisar:** en Configuración › Modelos de equipo, los vinculados, ambiguos y pendientes; aprobar o descartar uno, y ver el historial.

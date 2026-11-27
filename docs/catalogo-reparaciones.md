@@ -214,16 +214,21 @@ Rutas nuevas: `GET /api/admin/repair-catalog`, `POST /api/admin/repair-classes`,
 
 ## 10. Cargar y validar en local
 
-Sobre `rma_validacion`, con PostgreSQL local en `127.0.0.1:54329`. **Todavía no se aplicó: espera la aprobación del plan de la sección 12.**
+Sobre `rma_validacion`, con PostgreSQL local en `127.0.0.1:54329`. **Aplicada el 27/11/2026** con los vínculos aprobados (DEC-AJ-38), carga `8c45c023-c474-462e-9310-1c0afe3817f9`, después de un respaldo recuperable (`rma_validacion_respaldo_20261128`, copia completa con `CREATE DATABASE … TEMPLATE`). Resultado:
+
+- 3 variantes, 15 Tipos, 16 Tipos + Variante nuevos y 2 reutilizados (TR-003 → Cambio de batería · Apple y TR-004 → Cambio de módulo · Apple), 27 modelos existentes y 379 compatibilidades; 0 errores;
+- repetirla: «Sin cambios», sin registrar otra carga;
+- Órdenes, trabajos y sus versiones, piezas, eventos, documentos, precios por modelo, requisitos, insumos y Mesas: huellas idénticas a las del respaldo. Los 9 tipos anteriores, iguales salvo la clasificación de TR-003 y TR-004;
+- TR-003 y TR-004 conservan nombre, 35 precios, 1 requisito, 1 insumo, EST-001 y su historial, con 27 compatibilidades cada uno;
+- sin duplicados; Botón home solo en el iPhone 8 Plus (MOD-0002);
+- [`03_verificacion_carga.sql`](../supabase/scripts/catalogo_uat/03_verificacion_carga.sql) sobre `rma_validacion`: `correcta`.
+
+Pasos (para repetirla en otra base local):
 
 1. Migración: ya está aplicada (27/11/2026). Si se recrea la base con `crear_base_validacion.ps1`, se aplica sola.
 2. Backend local sobre `rma_validacion` (`RMA_PERSISTENCIA=postgres`) **con el código actual**: un backend iniciado antes de esta etapa no tiene las rutas de la carga (responde 404) y hay que reiniciarlo.
 3. Validar los archivos: `.venv\Scripts\python -m scripts.catalogo_reparaciones validar`. Esperado: 0 errores, 0 advertencias y 5 pendientes.
-4. Vista previa: `.venv\Scripts\python -m scripts.catalogo_reparaciones cargar`. Esperado y verificado el 27/11/2026 contra `rma_validacion` (con un backend temporal, sin cambios en la base):
-   - 3 variantes, 15 Tipos y 18 Tipos + Variante nuevos;
-   - 27 modelos existentes;
-   - 405 compatibilidades nuevas;
-   - sin errores ni advertencias.
+4. Vista previa: `.venv\Scripts\python -m scripts.catalogo_reparaciones cargar --vinculos app/datos/catalogo_reparaciones/vinculos/rma_validacion.json`. Sin vínculos (una base nueva): 3 variantes, 15 Tipos, 18 Tipos + Variante, 27 modelos y 379 compatibilidades, sin errores ni advertencias.
 5. Aplicar, con aprobación: el mismo comando con `--aplicar`. Repetirlo debe responder «Sin cambios».
 6. En la aplicación:
    - Configuración → Tipos de reparación muestra los 15 Tipos; el detalle de Cambio de batería, sus tres variantes y 27 modelos en Apple.
@@ -235,7 +240,7 @@ Sobre `rma_validacion`, con PostgreSQL local en `127.0.0.1:54329`. **Todavía no
 
 - **Falta el listado completo de módulos Multimarca** (y los catálogos Multimarca de baterías y demás piezas). Cuando llegue: copiarlo en `origen/`, correr `proponer … --escribir`, revisar y aprobar a mano en `equivalencias_origen.csv` (y agregar los modelos aprobados a `modelos.csv` con el grupo `MULTIMARCA`), correr `generar`, `validar` y `cargar`. El script no necesita cambios.
 - **Valores no definidos:** precios, puntajes, garantías particulares e insumos por reparación quedan para una segunda carga. La estructura ya los admite por Tipo + Variante.
-- **Tipos anteriores sin clasificar:** ver la sección 12. No hay vínculo automático, para no sobrescribir lo configurado.
+- **Tipos anteriores sin clasificar:** TR-003 y TR-004 ya están vinculados en `rma_validacion` (DEC-AJ-38). TR-001, TR-002 y TR-005 a TR-008 siguen sin clasificar, a la espera de las decisiones de la sección 12. No hay vínculo automático, para no sobrescribir lo configurado.
 - **Botón home para 27 modelos:** ver la sección 6.
 - **Importación de precios Multimarca:** sigue fuera (P-16).
 - **Unicidad sin distinguir mayúsculas:** la garantiza la aplicación (`casefold`). La base, con locale C, no pasa a minúsculas las letras acentuadas.
@@ -244,7 +249,7 @@ La conciliación de los modelos con el catálogo maestro (RMA, Ventas y Producto
 
 ## 12. Tipos de reparación anteriores en `rma_validacion`
 
-**28/11/2026:** la reutilización de TR-003 y TR-004 (opción B) ya está implementada como vínculos explícitos por entorno (`--vinculos`), con vista previa de los registros afectados. Las 26 compatibilidades de Botón home sin botón quedan excluidas (`incluir=no`). Detalle y estado en [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), secciones 2 y 3.
+**27/11/2026:** aprobada (DEC-AJ-38) y aplicada en `rma_validacion` (sección 10). La reutilización de TR-003 y TR-004 (opción B) está implementada como vínculos explícitos por entorno (`--vinculos`), con vista previa de los registros afectados. Las 26 compatibilidades de Botón home sin botón quedan excluidas (`incluir=no`). Detalle y estado en [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), secciones 2 y 3.
 
 Inventario del 27/11/2026, de solo lectura. Son datos ficticios: TR-001 y TR-002 vienen de la carga de desarrollo y TR-003 a TR-008, de `cargar_datos_validacion.py`. En el UAT los tipos son otros: el inventario hay que repetirlo en cada entorno antes de cualquier transición.
 
@@ -271,3 +276,60 @@ Todos tienen garantías 90/30 y ninguno está clasificado. Lo que se perdería s
 3. TR-001: desactivarlo después de cargar el precio del iPhone 14 en CR-001 · Apple. No se vincula, porque es de un solo modelo y de precio único.
 4. TR-002, TR-007 y TR-008: decidir si siguen como tipos sin clasificar, si TR-008 pasa a Limpieza externa o interna, o si TR-002 y TR-007 se eliminan. Se pueden eliminar porque no tienen historial (VAL-11).
 5. Ninguna Orden histórica cambia de Tipo ni pierde información, con cualquiera de las opciones.
+
+## 13. Carga en el UAT (procedimiento diseñado, sin ejecutar)
+
+Ninguno de estos pasos se ejecutó. Cada uno requiere una autorización explícita. **No se asume que los Tipos del UAT coinciden con los de `rma_validacion`:** en el UAT, TR-001 a TR-003 vienen de la carga de desarrollo, TR-004 a TR-009 son catálogos «Ficticio E2E» inactivos y existe TR-OTROS ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 12.1).
+
+### 13.1 Por qué no alcanza el script actual
+
+- `cargar` solo admite un backend local (DEC-AJ-33) y no envía sesión.
+- Un backend local apuntado a la base del UAT necesita `RMA_DB_REMOTO_HABILITADO=true`, y con una base remota la app solo arranca con autenticación `supabase` ([`autenticacion.md`](autenticacion.md)). `cargar` recibiría 401.
+- Se descarta un importador remoto general: un token de Administración enviado por HTTP a Cloud Run deja una vía de carga reutilizable que no hace falta.
+
+### 13.2 Diseño: ejecución administrativa aislada
+
+Un subcomando nuevo del mismo script (nombre tentativo `cargar-base`). **No está implementado: requiere aprobación.** Usa la misma aplicación (`aplicar_carga`) sin HTTP:
+
+| Requisito | Cómo se cumple |
+|---|---|
+| Conexión | La URL de la base (la de `rma-uat-database-url`, con `sslmode=verify-full`) se lee de una variable de entorno de la sesión del operador. Nunca en archivos, en la línea de comandos ni en el informe |
+| Verificación del destino | Antes de nada imprime host, base, migraciones y los conteos del preflight. Exige `--destino <ref>`, igual al ref del proyecto de la URL; si no coincide, se niega |
+| Vista previa obligatoria | Sin `--aplicar` solo muestra lo que haría (como hoy) y su huella (archivos + vínculos) |
+| Autorización explícita | `--aplicar` exige `--huella <h>`, igual a la de la vista previa (si cambió un archivo, se niega), y `--autorizacion "<referencia>"`, que queda en el resumen de la carga |
+| Usuario | `--usuario <código>` de Administración del UAT: `aplicar_carga` exige `CONFIGURACION_ADMINISTRAR` |
+| Transacción e idempotencia | `aplicar_carga` ya es todo o nada; repetida, responde «Sin cambios» y no registra otra carga |
+| Registro | `carga_catalogo_reparaciones` (inmutable: huella, usuario y resumen) y un `cambio_configuracion` por cada alta y vínculo |
+| Informe | JSON con cantidades y códigos, sin datos personales |
+
+Implementación estimada: el subcomando y sus pruebas contra PostgreSQL local (destino distinto, huella distinta, sin autorización, usuario sin permiso, repetición), sin cambios en la aplicación.
+
+### 13.3 Procedimiento
+
+1. **Requisito:** UAT 1 desplegado, con las 58 migraciones ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13).
+2. **Inventario de solo lectura:** [`01_inventario_tipos.sql`](../supabase/scripts/catalogo_uat/01_inventario_tipos.sql) (sirve con 42 o 58 migraciones). Devuelve Tipos (uso, insumos, Mesas), modelos y los códigos de Administración, sin datos personales.
+3. **Conciliación propia del UAT:**
+   - proponer `vinculos/uat.json` a partir del inventario;
+   - no vincular Tipos inactivos ni «Ficticio E2E»;
+   - confirmar que los 27 modelos existen (si no, la vista previa los muestra como nuevos);
+   - aprobación del usuario.
+4. **Respaldo:** `gcloud run jobs execute rt-rma-respaldo-db … --wait`, anotando la copia `uat/<marca>` ([`RESPALDOS.md`](RESPALDOS.md)).
+5. **Preflight:** [`02_preflight_carga.sql`](../supabase/scripts/catalogo_uat/02_preflight_carga.sql), que debe dar `listo` verdadero. Anotar sus conteos de control.
+6. **Vista previa** con la ejecución aislada:
+   - 15 Tipos, 18 combinaciones (menos las vinculadas) y 379 compatibilidades;
+   - los vínculos con lo que conserva cada Tipo;
+   - 0 errores.
+
+   Anotar la huella.
+7. **Autorización explícita** del usuario, con la huella.
+8. **Aplicar** con `--huella` y `--autorizacion`.
+9. **Repetir la vista previa:** «Sin cambios».
+10. **Verificación:** [`03_verificacion_carga.sql`](../supabase/scripts/catalogo_uat/03_verificacion_carga.sql), que debe dar `correcta` verdadero, con los conteos de control iguales a los del paso 5. Probada en local: `correcta` sobre `rma_validacion`, y `listo` en una base con las 58 migraciones sin carga.
+11. Entre los pasos 4 y 10: no sincronizar Ventas ni Productos RT, y no correr E2E. Nunca cargar entre `05_linea_base_e2e.sql` y `06_limpiar_e2e.sql`: las tablas del catálogo son maestras y la limpieza abortaría.
+
+### 13.4 Recuperación
+
+- **Las filas no se borran** (triggers sin borrado). Sin Órdenes con los Tipos nuevos, la vuelta atrás lógica es desactivarlos desde Configuración, junto con sus compatibilidades.
+- **Los Tipos vinculados** quedan clasificados: no hay una operación para desclasificarlos. Siguen funcionando, pero solo para sus modelos compatibles. Para devolverlos al estado anterior sin restricción, hay que restaurar el respaldo del paso 4, y solo si todavía no hay datos posteriores que conservar.
+- **Con Órdenes que ya usan los Tipos nuevos,** solo cabe la desactivación lógica: los trabajos guardan su propia copia de nombre, precio, puntaje y garantía.
+- **La vuelta atrás del código es independiente:** el backend anterior (`0b63047`) lee y lista los Tipos clasificados (ensayado).

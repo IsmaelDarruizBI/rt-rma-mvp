@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 28/11/2026.
+**Última actualización:** 27/11/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -33,9 +33,10 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Flujo de ingreso VAL-17 y VAL-18 en local** (25/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-26 y 27 implementadas. «Finalizar la definición» es el botón principal de la Orden y, en Cliente Externo, en una sola operación emite el comprobante de ingreso (versión nueva si ya había uno) y deja la Orden en la cola; sin migración; `business/` sincronizado con `rt-rma-app` `403666a` (sección B).
   - **Alta sin trabajos VAL-19 a VAL-21 en local** (26/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-28 a 30 implementadas. «Buscar datos» completa el formulario; la Orden nueva de Cliente Externo se crea sin trabajos, recibe el equipo con el comprobante de recepción y queda «Requiere agregar trabajos», a cargo de Recepción; la revisión técnica solo se solicita. Sin migración; `business/` sincronizado con `rt-rma-app` `0a593ea` (sección B).
   - **Catálogo de reparaciones Tipo → Variante → Modelo en local** (27/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-31 a 34 implementadas. Cuatro tablas nuevas y dos columnas en `tipo_reparacion`; compatibilidad por Tipo + Variante + Modelo; carga inicial reproducible con validación, vista previa e idempotencia; Configuración › Tipos de reparación por Tipo; «+ Trabajo» solo con lo compatible. Una migración aditiva, aplicada solo a `rma_validacion`, sin cargar el catálogo. `business/` sincronizado con `rt-rma-app` `6e423e1` ([`catalogo-reparaciones.md`](catalogo-reparaciones.md); sección B).
+  - **Cierre de bloqueantes de UAT 1** (27/11, misma rama, commits locales, sin push ni despliegue): carga del catálogo aplicada en `rma_validacion` (TR-003 y TR-004 reutilizados, 379 compatibilidades); E2E adaptados; ensayo del despliegue de UAT 1, 49 de 49; candidata `uat1-rc1` (sección B).
 - **Falta:**
   - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
-  - aprobar y aplicar la carga del catálogo de reparaciones en `rma_validacion` y el plan para los tipos anteriores ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), secciones 10 y 12), y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
+  - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), sección 9): la ejecución aislada de la carga en el UAT, la pasada en el navegador y la decisión sobre la vuelta atrás; el plan de los tipos anteriores que siguen sin clasificar ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 12); y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
   - conseguir la exportación de Ventas de ABI-43 (modelos que faltan en el catálogo técnico);
   - ABI-42: que Gestión RT indique qué columna (o tabla) de su catálogo es el Tipo de Equipo; con una columna `tp_*` alcanza con fijar `RMA_TIPO_EQUIPO_CAMPO` y sincronizar;
   - el UAT tiene 6 Órdenes de prueba creadas a mano (`OR-000001` a `OR-000006`, al 18/11); es solo de datos ficticios y su borrado o reinicio está autorizado cuando las pruebas lo requieran;
@@ -95,7 +96,40 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Preparación de UAT 1 (28/11/2026): no listo para desplegar
+### Cierre de bloqueantes de UAT 1 (27/11/2026): código listo para pedir el despliegue; UAT 1 sin habilitar
+
+- **Estado y entregable:** [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), secciones 0 y 9. Sin push, merge ni despliegue; UAT, producción y Gestión RT sin tocar.
+- **Terminado:**
+  - DEC-AJ-38 aprobada y registrada (`rt-rma-app` `eb0bfbc`). La fecha de DEC-AJ-35 a 38 se corrigió en `09d59f2`, y `business/` está sincronizado con `09d59f2`;
+  - carga aplicada en `rma_validacion`, con respaldo `rma_validacion_respaldo_20261128`: 15 Tipos, 18 combinaciones (TR-003 y TR-004 reutilizados) y 379 compatibilidades; histórico idéntico al respaldo ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 10);
+  - E2E de UX adaptado al alta sin trabajos, y las herramientas de reinicio y limpieza del E2E con las 13 tablas nuevas (regresión real: habrían abortado en el UAT);
+  - ensayo local del despliegue: 16 migraciones sobre las 42 del UAT, carga, E2E UX 47, V1.4 60 e integral 63 con limpieza selectiva, y vuelta atrás. 49 de 49 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13);
+  - escenarios A a E verificados por API (23 de 23) en una copia descartable. **La pasada en el navegador no se hizo:** no hubo navegador disponible;
+  - procedimiento de carga controlada en el UAT diseñado, con inventario, preflight y verificación SQL de solo lectura probados en local ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13);
+  - versión candidata `uat1-rc1` (etiquetas locales en los dos repositorios).
+- **Commits** (locales):
+  - `rt-rma-app`: `09d59f2` (fecha de DEC-AJ-35 a 38);
+  - `rt-rma-mvp`:
+    - `666d6d8`: reinicio y limpieza del E2E con las 13 tablas nuevas;
+    - `176acd8`: E2E de UX y datos de validación con el alta sin trabajos;
+    - `91cec83`: ensayo del despliegue, verificación por API y SQL de la carga en el UAT;
+    - `ceaef47`: `business/` de `09d59f2`;
+    - `58ec586`: inventario de 85 tablas;
+    - más el commit de esta documentación.
+- **Pruebas:**
+  - backend en JSON: 2351 pasan y 29 se saltean;
+  - `tests/postgres` completo: 652 pasan y 1 falla de inventario, corregida (18 de 18 después);
+  - frontend 373 de 373;
+  - typecheck, build, `ruff` (como el CI) y `validate:all` en verde.
+- **Restricción nueva de vuelta atrás:** `00042-suw` no lista Órdenes si existe una con un trabajo de Recepción autorizado sin canal (VAL-15). La consulta previa está documentada.
+- **Falta:**
+  - BLOQUEANTE: aprobar e implementar la ejecución aislada de la carga en el UAT;
+  - BLOQUEANTE: la pasada en el navegador;
+  - PENDIENTE: decidir la vuelta atrás después de la pasada manual;
+  - PENDIENTE, con autorización: el inventario del UAT, push, integración y despliegue.
+- **Próximo paso:** aprobar la ejecución aislada (sección 13.2) y hacer la pasada en el navegador sobre `rma_validacion`. Después, autorizar el push y la integración de `uat1-rc1`.
+
+### Preparación de UAT 1 (27/11/2026): no listo para desplegar (reemplazada por el cierre de bloqueantes)
 
 - **Estado:** [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md).
 - **Listo:**
@@ -111,7 +145,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - un modo autorizado y autenticado para cargar el catálogo en el UAT;
   - adaptar el E2E de UX de Recepción al alta sin trabajos.
 
-### Integración de modelos RT con el catálogo maestro, C1 a C4, en local (28/11/2026)
+### Integración de modelos RT con el catálogo maestro, C1 a C4, en local (27/11/2026)
 
 - **Rama:** `feat/ajustes-funcionales-uat`, commits locales; sin push ni despliegue.
 - **Implementado (DEC-AJ-35 a 37):** `34fdcaa` (backend, migración y pruebas) y `1f798d4` (frontend):
