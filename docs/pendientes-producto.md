@@ -27,10 +27,11 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-19 | Autorización de un trabajo de Recepción cuyo precio define otro rol | Autorización | Confirmar con el negocio |
 | P-20 | Canal de la aceptación de un trabajo que Recepción agrega después de crear la Orden | Autorización | Sin decidir |
 | P-21 | Cambios posteriores a la finalización: comprobante de autorización o versión nueva del comprobante de ingreso, y cola tras autorizar trabajos del Taller | Documentos | Sin decidir |
-| P-22 | Listado de origen aprobado de las variantes de cada Tipo de Reparación (11 de 15 sin variantes) | Catálogo de reparaciones | Falta el listado |
+| P-22 | Listado de origen aprobado de las variantes de cada Tipo de Reparación | Catálogo de reparaciones | Resuelto: matriz aprobada (iteración 2, 18 combinaciones) |
 | P-23 | Listado completo de módulos Multimarca y catálogos Multimarca de baterías y demás piezas | Catálogo de reparaciones | Falta el listado |
 | P-24 | Precios, puntajes, garantías particulares e insumos por Tipo + Variante (segunda carga) | Catálogo de reparaciones | Faltan los valores |
-| P-25 | Tipos de reparación anteriores, sin clasificar: desactivarlos o vincularlos a un Tipo + Variante | Catálogo de reparaciones | Sin decidir |
+| P-25 | Tipos de reparación anteriores, sin clasificar: desactivarlos o vincularlos a un Tipo + Variante | Catálogo de reparaciones | Plan propuesto, pendiente de aprobación |
+| P-26 | Excluir las compatibilidades Apple que no correspondan (por ejemplo, Botón home en los iPhone sin botón) | Catálogo de reparaciones | Sin revisar |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -161,7 +162,7 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 
 ## P-21. Seguimiento del flujo de ingreso (VAL-17 y VAL-18)
 
-- **P-22 a P-25. Catálogo de reparaciones:** ver [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 11.
+- **P-22 a P-26. Catálogo de reparaciones:** ver [`catalogo-reparaciones.md`](catalogo-reparaciones.md), secciones 6, 11 y 12.
 - **P-21. Después de finalizar:** finalizar la definición emite el comprobante de ingreso y encola (DEC-AJ-27). Los cambios posteriores (un trabajo que Recepción agrega con la carga cerrada, o uno del Taller que Recepción autoriza) siguen con el comprobante de autorización como paso recomendado, y una Orden cuyos trabajos definió solo el Taller queda habilitada sin entrar sola a la cola al autorizarlos. Decidir si esos cambios también emiten una versión nueva del comprobante de ingreso y si esa autorización encola.
 
 ## Nota técnica: `capacidad` como texto

@@ -1,6 +1,6 @@
 # Catálogo de reparaciones: Tipo → Variante → Modelo
 
-Fuente de verdad del catálogo de reparaciones y de su carga inicial. Decisiones DEC-AJ-31 a 34 en `rt-rma-app`, rama `spec/ajustes-funcionales`. Rama `feat/ajustes-funcionales-uat`, con commits locales y sin push, integración ni despliegue (27/11/2026).
+Fuente de verdad del catálogo de reparaciones y de su carga inicial. Decisiones DEC-AJ-31 a 34 en `rt-rma-app`, rama `spec/ajustes-funcionales`. Rama `feat/ajustes-funcionales-uat`, con commits locales y sin push, integración ni despliegue (27/11/2026). Iteración 2 (27/11/2026): matriz aprobada completa, 405 compatibilidades Apple, herramienta lista para el listado Multimarca y plan para los tipos anteriores.
 
 ## 1. Modelo
 
@@ -52,14 +52,16 @@ Ningún dato existente cambia y el esquema queda en 84 tablas. No se aplicó en 
 
 ## 4. Archivos de carga
 
-Están en `app/backend/app/datos/catalogo_reparaciones/` y se versionan.
+Están en `app/backend/app/datos/catalogo_reparaciones/` y se versionan con LF (la huella de la carga se calcula sobre esos bytes).
 
 | Archivo | Contenido |
 |---|---|
-| `tipos_reparacion.json` | Variantes y Tipos `CR-001` a `CR-015` con las variantes de cada uno, y si están confirmadas y de dónde salen |
+| `tipos_reparacion.json` | Variantes y Tipos `CR-001` a `CR-015`, con su denominación de origen (el texto de la matriz aprobada, sin modificar), las variantes de cada uno y de dónde salen |
 | `modelos.csv` | Modelos normalizados (`marca`, `modelo`, `variante`), la denominación pedida y el grupo. Los 27 Apple llevan `APPLE_INICIAL` y ya existían en el catálogo técnico, así que no se crean |
-| `equivalencias_origen.csv` | Cada denominación original del listado, sin modificar, con su Tipo, variante, marca, modelos normalizados (separados por `\|`), tipo de repuesto, calidad, marco, estado y observación. Estados: `APROBADA`, `REVISAR`, `AMBIGUA` o `DESCARTADA`. Solo las aprobadas generan compatibilidades |
+| `equivalencias_origen.csv` | Cada denominación original del listado, sin modificar, con su Tipo, variante, marca, modelos normalizados (separados por `\|`), números de modelo del fabricante, tipo de repuesto, calidad, marco, estado, observación e `insumo_id`. Estados: `APROBADA`, `REVISAR`, `AMBIGUA` o `DESCARTADA`. Solo las aprobadas generan compatibilidades. `insumo_id` queda vacío: es el vínculo futuro con el catálogo de insumos (`INS-…`); no se crean SKU ni stock |
 | `compatibilidades.csv` | Lo genera `generar`. La columna `incluir` (si/no) es editable y se conserva al regenerar |
+| `pendientes_revision.csv` | Lo genera `generar`: las equivalencias para revisar (REVISAR o AMBIGUA) con su motivo y los posibles duplicados. No se edita a mano; `validar` comprueba que esté al día |
+| `origen/` | Los listados tal como se reciben (TXT, CSV o XLSX) y su `LEEME.md`. Hoy, solo los cinco ejemplos de módulos Multimarca de los pedidos |
 
 ## 5. Script
 
@@ -68,7 +70,7 @@ Están en `app/backend/app/datos/catalogo_reparaciones/` y se versionan.
 ```powershell
 .venv\Scripts\python -m scripts.catalogo_reparaciones validar [--informe informe.json]
 .venv\Scripts\python -m scripts.catalogo_reparaciones generar
-.venv\Scripts\python -m scripts.catalogo_reparaciones proponer listado.txt --tipo CR-002 --variante MULTIMARCA --repuesto Módulo [--escribir]
+.venv\Scripts\python -m scripts.catalogo_reparaciones proponer LISTADO.txt|.csv|.xlsx --tipo CR-002 --variante MULTIMARCA --repuesto Módulo [--columna NOMBRE] [--escribir]
 .venv\Scripts\python -m scripts.catalogo_reparaciones cargar [--api http://127.0.0.1:8000] [--usuario ADMIN-001] [--aplicar] [--informe informe.json]
 ```
 
@@ -76,14 +78,20 @@ Están en `app/backend/app/datos/catalogo_reparaciones/` y se versionan.
   - códigos únicos;
   - modelos, denominaciones y combinaciones sin repetir;
   - referencias;
-  - registros de origen repetidos o casi repetidos;
+  - registros de origen repetidos (exactos: error) o posibles duplicados (difieren en mayúsculas, espacios o barras: advertencia, no se fusionan);
   - descripciones de repuesto usadas como modelo;
   - que la marca corresponda a la variante;
   - que cada compatibilidad del listado tenga una equivalencia aprobada;
-  - que `compatibilidades.csv` coincida con lo que generan los otros archivos.
+  - que `compatibilidades.csv` y `pendientes_revision.csv` coincidan con lo que generan los otros archivos.
 
-  Informa errores, advertencias y denominaciones pendientes. Termina con 1 si hay errores.
-- **`proponer`:** normaliza un listado de origen (una denominación por línea) en equivalencias `REVISAR` o `AMBIGUA` y nunca aprueba. Marca como ambiguo lo que tiene marca desconocida, red (4G/5G) o falta de modelo.
+  Informa errores, advertencias, denominaciones pendientes y cantidades (por marca, modelos propuestos y aprobados, modelos cubiertos por varios repuestos). Termina con 1 si hay errores.
+- **`proponer`:** lee el listado completo tal como se recibe (TXT, CSV o XLSX, primera hoja; la columna con `--columna` o una llamada `descripcion_original`, `descripcion`, `producto` o `detalle`; si no, la primera) y propone una equivalencia por cada denominación nueva:
+  - conserva la descripción exacta;
+  - identifica la marca (SAM, SAMSUNG, MOTO, MOTOROLA, XIAOMI, XIA, LG);
+  - separa los modelos agrupados con «/» y completa el prefijo cuando hace falta («11 4G/11S» → «Redmi Note 11 4G», «Redmi Note 11S»);
+  - separa la variante del repuesto (calidad: INCELL, OLED, SVC, PREMIUM, ORI…; marco) y, en Samsung, el número de modelo (A325F);
+  - cuenta los repetidos exactos (en el listado o ya cargados) y marca los posibles duplicados;
+  - deja todo en `REVISAR` o `AMBIGUA` (marca desconocida, red 4G/5G sin número de modelo, sin modelo). Nunca aprueba.
 - **`cargar`:**
   1. valida los archivos;
   2. pide la vista previa a `POST /api/admin/repair-catalog/load/preview`;
@@ -93,26 +101,60 @@ Están en `app/backend/app/datos/catalogo_reparaciones/` y se versionan.
 
 ## 6. Lo que genera la carga inicial
 
+Matriz funcional aprobada (iteración 2, 27/11/2026):
+
+| Tipo | Denominación de origen | Variantes |
+|---|---|---|
+| CR-001 Cambio de batería | CAMBIO DE BATERIA | Apple, Apple-express, Multimarca |
+| CR-002 Cambio de módulo | CAMBIO DE MODULO | Apple, Multimarca |
+| CR-003 Tapa trasera | TAPA TRASERA | Apple |
+| CR-004 Cámara principal | CAMARA PRINCIPAL | Apple |
+| CR-005 Cámara frontal | CAMARA FRONTAL | Apple |
+| CR-006 Limpieza externa | LIMPIEZA EXTERNA | Apple |
+| CR-007 Limpieza interna | LIMPIEZA INTERNA | Apple |
+| CR-008 Pin de carga | PIN DE CARGA | Apple |
+| CR-009 Parlante auricular | PARLANTE AURICULAR | Apple |
+| CR-010 Vidrio de cámara | VIDRIO DE CAMARA | Apple |
+| CR-011 Flex power | FLEX POWER | Apple |
+| CR-012 Flex botón volumen | FLEW BOTON VOLUMEN (error tipográfico del origen; se usa el nombre canónico que ya existía) | Apple |
+| CR-013 Flex proximidad | FLEX PROXIMIDAD | Apple |
+| CR-014 Botón home | BOTON HOME | Apple |
+| CR-015 Placa de carga | PLACA DE CARGA | Multimarca |
+
 | Qué | Cantidad |
 |---|---|
 | Variantes | 3 (Apple, Apple-express, Multimarca) |
-| Tipos de Reparación | 15 (`CR-001` a `CR-015`) |
-| Tipos + Variante | 7: Cambio de batería (Apple, Apple-express, Multimarca), Cambio de módulo (Apple, Multimarca), Tapa trasera (Apple) y Placa de carga (Multimarca) |
+| Tipos de Reparación | 15 |
+| Tipos + Variante | 18: 14 Apple, 1 Apple-express y 3 Multimarca |
 | Modelos | 27 Apple, ya existentes (ninguno nuevo) |
-| Compatibilidades | 108 Apple (4 combinaciones Apple o Apple-express × 27 modelos), 0 Multimarca |
-| Precios, puntajes, insumos | 0: quedan pendientes |
+| Compatibilidades Apple | 405 (15 combinaciones Apple o Apple-express × 27 modelos), sin diferencias con lo esperado |
+| Compatibilidades Multimarca | 0: falta el listado completo y ninguna equivalencia está aprobada |
+| Precios, puntajes, garantías particulares, insumos | 0: quedan pendientes |
 
-Los otros 11 Tipos quedan cargados sin variantes: Cámara principal, Cámara frontal, Limpieza externa e interna, Pin de carga, Parlante auricular, Vidrio de cámara, los tres Flex y Botón home. No se ofrecen en las Órdenes hasta que el listado de origen diga sus variantes. Las tres variantes Multimarca (batería, módulo y placa) quedan sin modelos hasta que se carguen sus catálogos reales.
+Las tres variantes Multimarca (batería, módulo y placa) quedan sin modelos hasta que se aprueben equivalencias de sus catálogos reales. El listado de módulos es solo de Cambio de módulo · Multimarca: no genera compatibilidades de batería ni de placa.
 
-## 7. Registros pendientes de normalización
+**Para revisar después de la carga:** el producto genera Botón home para los 27 modelos, aunque del iPhone X en adelante los iPhone no tienen botón home (de los 27, solo el iPhone 8 Plus lo tiene). No se excluyó nada sin aprobación: las combinaciones que no correspondan se excluyen en Configuración (o con `incluir=no`).
 
-Son los tres ejemplos del pedido; falta el listado completo:
+## 7. Registros Multimarca y pendientes de normalización
+
+No está el listado completo de módulos Multimarca: no está en el repositorio ni entre los archivos de la sesión. Se procesaron solo los cinco ejemplos de los pedidos (`origen/ejemplos_modulos_multimarca.txt`), que no son el catálogo completo:
+
+| Marca | Registros |
+|---|---|
+| Samsung | 2 |
+| Motorola | 1 |
+| Xiaomi | 1 |
+| LG | 1 |
+
+12 modelos únicos propuestos, 0 aprobados; 0 repetidos exactos; 0 posibles duplicados; 0 modelos cubiertos por más de un repuesto.
 
 | Denominación original | Propuesta | Estado | Duda |
 |---|---|---|---|
 | `SAM A35 INCELL C/MARCO` | Samsung Galaxy A35 | REVISAR | Confirmar el nombre normalizado |
+| `SAMSUNG A32 4G A325F SVC OLED c/MARCO` | Samsung Galaxy A32 4G, número de modelo A325F | REVISAR | Confirmar el nombre |
 | `MOTO G04/G04S/G24/E14 PREMIUM c/MARCO` | Moto G04, G04s, G24 y E14 | REVISAR | Un registro con cuatro modelos |
 | `XIAOMI REDMI NOTE 11 4G/11S SVC OLED C/MARCO` | Redmi Note 11 4G y Redmi Note 11S | AMBIGUA | «11 4G» puede ser el Redmi Note 11 global o el Redmi Note 11 4G de China |
+| `LG K42/ K52/ K62/ K62 PLUS ORI` | LG K42, K52, K62 y K62 Plus | REVISAR | Un registro con cuatro modelos |
 
 ## 8. Pantallas
 
@@ -140,7 +182,7 @@ Rutas nuevas: `GET /api/admin/repair-catalog`, `POST /api/admin/repair-classes`,
 
 ## 9. Pruebas
 
-- **Backend unitarias:** `tests/test_catalogo_reparaciones.py`, 15 pruebas: archivos versionados, unicidad, referencias, registros repetidos, respaldo de compatibilidades, generación idempotente, propuesta de normalización, solo backend local, la regla de compatibilidad y la importación sin variantes Multimarca.
+- **Backend unitarias:** `tests/test_catalogo_reparaciones.py`, 21 pruebas: archivos versionados (15 Tipos, 18 combinaciones, 405 compatibilidades Apple), denominación de origen, unicidad, referencias, registros repetidos y posibles duplicados, respaldo de compatibilidades, generación idempotente, archivo de pendientes, lectura del listado en TXT, CSV y XLSX sin modificarlo, propuesta de normalización (números de modelo de Samsung, LG con espacios), `insumo_id`, solo backend local, la regla de compatibilidad y la importación sin variantes Multimarca.
 - **PostgreSQL:** `tests/postgres/test_catalogo_reparaciones_postgres.py`, 11 pruebas:
   - migración aditiva;
   - carga en vista previa, aplicación e idempotencia;
@@ -161,36 +203,67 @@ Rutas nuevas: `GET /api/admin/repair-catalog`, `POST /api/admin/repair-classes`,
   - frontend: 369 de 369, typecheck limpio y compilación correcta;
   - `ruff check .`, `validate:all` y `validate:v1.4` en verde.
 
+- **Iteración 2 (27/11/2026):**
+  - unitarias del catálogo, de consultas y de la matriz de permisos: 223 de 223;
+  - PostgreSQL del catálogo: 11 de 11, con los conteos nuevos;
+  - frontend: 369 de 369, sin cambios de código;
+  - `validar` (0 errores, 0 advertencias, 5 pendientes), `generar` (405 compatibilidades y 5 pendientes), `proponer` sobre los cinco ejemplos (2 propuestas nuevas, 3 ya estaban) y `cargar` en vista previa contra `rma_validacion` (ver la sección 10), con la base sin cambios en sus conteos antes y después;
+  - `ruff check .`, `validate:all` y `validate:v1.4` en verde.
+
   Dos pruebas existentes se ajustaron, y las dos son inventarios: la cantidad de consultas de catálogos registradas (`test_e3_sql_y_ajustes.py`, de 22 a 25) y la lista de tablas del esquema (`supabase/tests/10_esquema.sql`, de 80 a 84). La matriz de permisos suma las rutas nuevas. No se ejecutaron `tests/postgres` completo, E2E ni la validación manual en un navegador.
 
 ## 10. Cargar y validar en local
 
-Sobre `rma_validacion`, con PostgreSQL local en `127.0.0.1:54329`:
+Sobre `rma_validacion`, con PostgreSQL local en `127.0.0.1:54329`. **Todavía no se aplicó: espera la aprobación del plan de la sección 12.**
 
-1. Migración: ya está aplicada. Si se recrea la base con `crear_base_validacion.ps1`, se aplica sola.
-2. Backend local sobre `rma_validacion` (`RMA_PERSISTENCIA=postgres`), en `http://127.0.0.1:8000`.
-3. Validar los archivos: `.venv\Scripts\python -m scripts.catalogo_reparaciones validar`. Esperado: 0 errores, 11 advertencias (los Tipos sin variantes) y 3 pendientes.
-4. Vista previa: `.venv\Scripts\python -m scripts.catalogo_reparaciones cargar`. Esperado:
-   - 3 variantes, 15 Tipos y 7 Tipos + Variante nuevos;
+1. Migración: ya está aplicada (27/11/2026). Si se recrea la base con `crear_base_validacion.ps1`, se aplica sola.
+2. Backend local sobre `rma_validacion` (`RMA_PERSISTENCIA=postgres`) **con el código actual**: un backend iniciado antes de esta etapa no tiene las rutas de la carga (responde 404) y hay que reiniciarlo.
+3. Validar los archivos: `.venv\Scripts\python -m scripts.catalogo_reparaciones validar`. Esperado: 0 errores, 0 advertencias y 5 pendientes.
+4. Vista previa: `.venv\Scripts\python -m scripts.catalogo_reparaciones cargar`. Esperado y verificado el 27/11/2026 contra `rma_validacion` (con un backend temporal, sin cambios en la base):
+   - 3 variantes, 15 Tipos y 18 Tipos + Variante nuevos;
    - 27 modelos existentes;
-   - 108 compatibilidades nuevas;
-   - sin errores ni cambios en la base.
-5. Aplicar: el mismo comando con `--aplicar`. Repetirlo debe responder «Sin cambios».
+   - 405 compatibilidades nuevas;
+   - sin errores ni advertencias.
+5. Aplicar, con aprobación: el mismo comando con `--aplicar`. Repetirlo debe responder «Sin cambios».
 6. En la aplicación:
    - Configuración → Tipos de reparación muestra los 15 Tipos; el detalle de Cambio de batería, sus tres variantes y 27 modelos en Apple.
-   - En una Orden con un iPhone 13, «+ Trabajo» ofrece Cambio de batería (Apple y Apple-express), Cambio de módulo (Apple) y Tapa trasera, con «Sin precio para este modelo», más los tipos anteriores.
+   - En una Orden con un iPhone 13, «+ Trabajo» ofrece las 15 combinaciones Apple, con «Sin precio para este modelo», más los tipos anteriores.
    - En una Orden con un modelo fuera de los 27 (por ejemplo, iPhone 16e o «iPhone 18 · Prueba local»), las variantes Apple no aparecen.
 7. Volver atrás: la carga no se borra (las filas no se eliminan). Se desactivan los Tipos desde Configuración o se recrea `rma_validacion`.
 
 ## 11. Pendiente y riesgos
 
-- **Faltan los listados de origen:**
-  - el listado aprobado de variantes de cada Tipo: hay 11 sin variantes y los 4 cargados salen de los ejemplos del pedido;
-  - el listado completo de módulos Multimarca;
-  - los catálogos Multimarca de baterías y demás piezas.
-
-  Cuando lleguen, se agregan a los archivos, se corre `proponer`, se revisa, se aprueba, se corre `generar` y luego `cargar`.
+- **Falta el listado completo de módulos Multimarca** (y los catálogos Multimarca de baterías y demás piezas). Cuando llegue: copiarlo en `origen/`, correr `proponer … --escribir`, revisar y aprobar a mano en `equivalencias_origen.csv` (y agregar los modelos aprobados a `modelos.csv` con el grupo `MULTIMARCA`), correr `generar`, `validar` y `cargar`. El script no necesita cambios.
 - **Valores no definidos:** precios, puntajes, garantías particulares e insumos por reparación quedan para una segunda carga. La estructura ya los admite por Tipo + Variante.
-- **Tipos anteriores sin clasificar:** en un entorno con tipos previos, «Cambio de batería» (anterior) y «Cambio de batería · Apple» conviven. Falta decidir si se desactivan los anteriores o se vinculan a un Tipo + Variante; hoy no hay vínculo automático, para no sobrescribir lo configurado.
+- **Tipos anteriores sin clasificar:** ver la sección 12. No hay vínculo automático, para no sobrescribir lo configurado.
+- **Botón home para 27 modelos:** ver la sección 6.
 - **Importación de precios Multimarca:** sigue fuera (P-16).
 - **Unicidad sin distinguir mayúsculas:** la garantiza la aplicación (`casefold`). La base, con locale C, no pasa a minúsculas las letras acentuadas.
+
+## 12. Tipos de reparación anteriores en `rma_validacion`
+
+Inventario del 27/11/2026, de solo lectura. Son datos ficticios: TR-001 y TR-002 vienen de la carga de desarrollo y TR-003 a TR-008, de `cargar_datos_validacion.py`. En el UAT los tipos son otros: el inventario hay que repetirlo en cada entorno antes de cualquier transición.
+
+| Tipo anterior | Uso | Configuración | Corresponde a | Grado |
+|---|---|---|---|---|
+| TR-001 Cambio bateria iPhone 14 | 6 trabajos en 5 Órdenes | Precio único 80.000, puntaje 10, 1 insumo previsto, EST-001 | CR-001 · Apple, solo iPhone 14 | Parcial: un solo modelo y precio único |
+| TR-002 Cambio de placa iPhone 14 | Sin uso | Precio único 120.000, puntaje 20, EST-001 | Ninguno (Placa de carga es Multimarca y es otra pieza) | Sin equivalente |
+| TR-003 Cambio de batería | 5 trabajos en 4 Órdenes | Por modelo, 35 precios, puntaje 10, 1 insumo previsto, 1 requisito, EST-001, 45 cambios auditados | CR-001 · Apple | Equivalente |
+| TR-004 Cambio de módulo | 1 trabajo en 1 Orden | Por modelo, 35 precios, puntaje 15, 1 insumo previsto, 1 requisito, EST-001, 45 cambios auditados | CR-002 · Apple | Equivalente |
+| TR-005 Cambio de flex de carga | Sin uso | Por modelo, 36 precios, puntaje 12, 1 requisito, EST-001 | CR-008 Pin de carga · Apple | Probable: confirmar con el negocio |
+| TR-006 Cambio de cámara trasera | Sin uso | Por modelo, 19 precios, puntaje 12, 1 requisito, EST-001 | CR-004 Cámara principal · Apple | Probable: confirmar (los modelos con varias cámaras traseras) |
+| TR-007 Diagnóstico | Sin uso | Precio único 15.000, puntaje 5, EST-001 | Ninguno: no es una reparación del catálogo | Sin equivalente |
+| TR-008 Limpieza y mantenimiento | Sin uso | Precio único 20.000, puntaje 5, EST-001 | CR-006 Limpieza externa o CR-007 Limpieza interna · Apple | Ambiguo: uno anterior para dos nuevos |
+| TR-OTROS | Sistema | — | — | No se toca |
+
+Todos tienen garantías 90/30 y ninguno está clasificado. Lo que se perdería si se desactivaran sin más: los precios por modelo (125 en total), los insumos previstos y requisitos, los puntajes y la habilitación en EST-001, porque las variantes nuevas nacen sin nada de eso. Las Órdenes no pierden nada en ningún caso: cada trabajo guarda su Tipo y la copia de nombre, precio, puntaje y garantía.
+
+**Plan de transición propuesto (pendiente de aprobación; nada se aplicó):**
+
+1. Aprobar la carga y aplicarla en `rma_validacion` (sección 10).
+2. Elegir, para cada tipo con equivalente (TR-003, TR-004 y, si se confirman, TR-005 y TR-006):
+   - **A. Desactivar el anterior** cuando la variante nueva tenga su precio y su configuración. Simple y sin código nuevo. En `rma_validacion` alcanza, porque los precios son ficticios. Recomendado para este entorno.
+   - **B. Reutilizarlo:** vincular el `TR-…` anterior a su Tipo + Variante en lugar de crear uno nuevo, y conservar precios, insumos, Mesas, puntaje y su historial. Exige una decisión nueva y una operación explícita y auditada que hoy no existe (vincular solo si la combinación no tiene ya un `TR-…`, y nunca cambiar el Tipo de los trabajos registrados). Recomendado para el UAT o producción si los tipos anteriores tienen precios o insumos reales.
+3. TR-001: desactivarlo después de cargar el precio del iPhone 14 en CR-001 · Apple. No se vincula, porque es de un solo modelo y de precio único.
+4. TR-002, TR-007 y TR-008: decidir si siguen como tipos sin clasificar, si TR-008 pasa a Limpieza externa o interna, o si TR-002 y TR-007 se eliminan. Se pueden eliminar porque no tienen historial (VAL-11).
+5. Ninguna Orden histórica cambia de Tipo ni pierde información, con cualquiera de las opciones.

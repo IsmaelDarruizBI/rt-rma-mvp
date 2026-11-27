@@ -35,7 +35,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Catálogo de reparaciones Tipo → Variante → Modelo en local** (27/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-31 a 34 implementadas. Cuatro tablas nuevas y dos columnas en `tipo_reparacion`; compatibilidad por Tipo + Variante + Modelo; carga inicial reproducible con validación, vista previa e idempotencia; Configuración › Tipos de reparación por Tipo; «+ Trabajo» solo con lo compatible. Una migración aditiva, aplicada solo a `rma_validacion`, sin cargar el catálogo. `business/` sincronizado con `rt-rma-app` `6e423e1` ([`catalogo-reparaciones.md`](catalogo-reparaciones.md); sección B).
 - **Falta:**
   - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
-  - la carga del catálogo de reparaciones en `rma_validacion` y su validación ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 10), y los listados de origen que faltan: variantes de 11 Tipos, módulos Multimarca completos, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-22 a P-25);
+  - aprobar y aplicar la carga del catálogo de reparaciones en `rma_validacion` y el plan para los tipos anteriores ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), secciones 10 y 12), y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
   - conseguir la exportación de Ventas de ABI-43 (modelos que faltan en el catálogo técnico);
   - ABI-42: que Gestión RT indique qué columna (o tabla) de su catálogo es el Tipo de Equipo; con una columna `tp_*` alcanza con fijar `RMA_TIPO_EQUIPO_CAMPO` y sincronizar;
   - el UAT tiene 6 Órdenes de prueba creadas a mano (`OR-000001` a `OR-000006`, al 18/11); es solo de datos ficticios y su borrado o reinicio está autorizado cuando las pruebas lo requieran;
@@ -94,6 +94,20 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### Catálogo de reparaciones, iteración 2, en local (27/11/2026)
+
+- **Rama:** `feat/ajustes-funcionales-uat`, commits locales; sin push ni despliegue; `rma_validacion` sin cambios.
+- **Hecho:** `60fac6e` (herramienta) y `0c7c2c8` (datos):
+  - matriz aprobada de 15 Tipos y 18 combinaciones Tipo + Variante, con la denominación de origen;
+  - 405 compatibilidades Apple (15 combinaciones × 27 modelos), sin diferencias;
+  - `proponer` acepta el listado completo de módulos Multimarca en TXT, CSV o XLSX sin cambios en el script; repetidos, posibles duplicados y `pendientes_revision.csv`;
+  - el listado completo **no está disponible**: se procesaron solo los cinco ejemplos de los pedidos, todos pendientes de revisión; 0 compatibilidades Multimarca;
+  - inventario de los 9 tipos anteriores de `rma_validacion`, tabla de correspondencias y plan de transición, pendiente de aprobación.
+  - Detalle en [`catalogo-reparaciones.md`](catalogo-reparaciones.md), secciones 6, 7, 10 y 12.
+- **`business/`:** sincronizado con `rt-rma-app` `74af25b` en `93f2d1a`.
+- **Pruebas:** focalizadas del backend 223 de 223, PostgreSQL del catálogo 11 de 11 y frontend 369 de 369; `cargar` en vista previa contra `rma_validacion` sin cambios en la base; `validate:all` y `validate:v1.4` en verde.
+- **Falta:** el listado completo de módulos Multimarca, la aprobación de la carga y del plan de los tipos anteriores, y la revisión de las compatibilidades Apple que no correspondan (P-26).
 
 ### Catálogo de reparaciones Tipo → Variante → Modelo en local (27/11/2026)
 
