@@ -54,6 +54,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.services.equivalencia_modelos import clave_marca, tokens_modelo
+
 DIRECTORIO = (
     Path(__file__).resolve().parents[1]
     / "app"
@@ -208,7 +210,13 @@ def _clave(texto: str | None) -> str:
 
 
 def clave_modelo(marca: str, modelo: str, variante: str | None) -> tuple:
-    return (_clave(marca), _clave(modelo), _clave(variante))
+    """DEC-AJ-35: la clave de equivalencia unica del backend (marca y
+    tokens del modelo): «iPhone XR» = «iPhone Xr»; «15» no es «15 Plus»."""
+    return (clave_marca(marca), tokens_modelo(marca, modelo, variante))
+
+
+def texto_clave(clave: tuple) -> str:
+    return " ".join([clave[0], *clave[1]])
 
 
 def _clave_de(fila: dict, campo_variante: str = "variante") -> tuple:
@@ -239,10 +247,7 @@ def _modelo_por_nombre(modelos: list[dict]) -> dict[tuple, dict]:
     """(marca, «modelo variante») -> fila: como se escriben los modelos en
     las equivalencias («Galaxy A35», «Moto G04s»)."""
     return {
-        (
-            _clave(m["marca"]),
-            _clave(f"{m['modelo']} {m['variante']}"),
-        ): m
+        clave_modelo(m["marca"], m["modelo"], m["variante"]): m
         for m in modelos
     }
 
@@ -256,7 +261,7 @@ def modelos_de_equivalencia(
     for nombre in fila["modelos"].split(SEPARADOR_MODELOS):
         if not _limpio(nombre):
             continue
-        modelo = por_nombre.get((_clave(fila["marca"]), _clave(nombre)))
+        modelo = por_nombre.get(clave_modelo(fila["marca"], nombre, None))
         if modelo is None:
             faltan.append(_limpio(nombre))
         else:
@@ -482,7 +487,7 @@ def _validar_tipos(archivos: Archivos, informe: Informe) -> None:
 
 def _validar_modelos(archivos: Archivos, informe: Informe) -> None:
     for clave in _repetidos([_clave_de(m) for m in archivos.modelos]):
-        informe.errores.append(f"Modelo repetido: {' '.join(clave)}.")
+        informe.errores.append(f"Modelo repetido: {texto_clave(clave)}.")
     denominaciones = [
         _clave(m["denominacion"]) for m in archivos.modelos if m["denominacion"]
     ]
@@ -591,7 +596,7 @@ def _validar_compatibilidades(archivos: Archivos, informe: Informe) -> None:
     for clave in _repetidos([_clave_compat(f) for f in filas]):
         informe.errores.append(
             f"Combinacion repetida: {clave[0]}/{clave[1]} con "
-            f"{' '.join(p for p in clave[2] if p)}."
+            f"{texto_clave(clave[2])}."
         )
     tipos = _tipos(archivos)
     variantes = _variantes(archivos)

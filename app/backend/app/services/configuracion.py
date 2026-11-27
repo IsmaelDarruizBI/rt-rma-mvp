@@ -41,6 +41,7 @@ from app.domain.models import (
 from . import permisos
 from .autorizacion import validar_alguno_de, validar_cambio_de_catalogo
 from .compatibilidad import admite_marca
+from .equivalencia_modelos import equivalentes
 from .exceptions import PrecondicionInvalidaError
 
 ROLES_ADMINISTRACION_CONFIGURACION = permisos.CONFIGURACION_ADMINISTRAR
@@ -222,14 +223,6 @@ def cambio_de_tipos_habilitados(
 # --- Modelos de equipo (DEC-AJ-12, D-12.5) ----------------------------------
 
 
-def _clave_modelo(modelo: ModeloEquipo) -> tuple[str, str, str]:
-    """(marca, modelo, variante) sin distinguir mayusculas ni espacios."""
-    return tuple(
-        " ".join((parte or "").split()).casefold()
-        for parte in (modelo.marca, modelo.modelo, modelo.variante)
-    )
-
-
 def cambios_de_modelo(
     anterior: ModeloEquipo | None,
     nuevo: ModeloEquipo,
@@ -258,12 +251,17 @@ def cambios_de_modelo(
     )
     if anterior is not None and anterior.id != nuevo.id:
         raise PrecondicionInvalidaError("El codigo de un modelo no cambia.")
-    clave = _clave_modelo(nuevo)
+    # DEC-AJ-35: tampoco uno equivalente escrito de otra forma («iPhone
+    # 15Pro» es «iPhone 15» + «Pro»); uno distinto («15 Plus») si.
     repetido = next(
-        (
-            modelo
-            for modelo in existentes
-            if modelo.id != nuevo.id and _clave_modelo(modelo) == clave
+        iter(
+            equivalentes(
+                nuevo.marca,
+                nuevo.modelo,
+                nuevo.variante,
+                existentes,
+                excluir=nuevo.id,
+            )
         ),
         None,
     )

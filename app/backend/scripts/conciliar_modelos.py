@@ -39,12 +39,16 @@ import argparse
 import csv
 import io
 import json
-import re
 import sys
-import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+
+from app.services.equivalencia_modelos import (
+    clasificar,
+    misma_marca,
+    tokens_modelo,
+)
 
 RAIZ = Path(__file__).resolve().parents[1]
 MAESTRO = RAIZ / "app" / "datos" / "modelos_equipo.json"
@@ -64,39 +68,8 @@ COLUMNAS = (
 )
 REUTILIZAR, CREAR, REVISAR = "REUTILIZAR", "CREAR", "REVISAR"
 
-# Prefijos de serie que no distinguen el modelo («iPhone 15» = «15»).
-SERIES = {
-    "apple": ("apple", "iphone"),
-    "samsung": ("samsung", "sam", "galaxy"),
-    "motorola": ("motorola", "moto"),
-    "xiaomi": ("xiaomi",),
-    "lg": ("lg",),
-}
 # Marca de cada categoria de Ventas (la tabla no tiene marca).
 MARCA_DE_CATEGORIA = {"iphone": "Apple"}
-_CAPACIDAD = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:gb|tb)\b")
-_SEPARADOS = {"promax": "pro max", "+": " plus "}
-
-
-def _sin_acentos(texto: str) -> str:
-    return "".join(
-        c
-        for c in unicodedata.normalize("NFD", texto)
-        if unicodedata.category(c) != "Mn"
-    )
-
-
-def tokens_modelo(marca: str, modelo: str, variante: str | None = None) -> tuple[str, ...]:
-    """La clave de equivalencia de un modelo (ver el modulo)."""
-    texto = _sin_acentos(f"{modelo} {variante or ''}").casefold()
-    for junto, separado in _SEPARADOS.items():
-        texto = texto.replace(junto, separado)
-    texto = _CAPACIDAD.sub(" ", texto)
-    tokens = re.findall(r"[a-z]+|\d+", texto)
-    series = SERIES.get(_sin_acentos(marca).strip().casefold(), ())
-    while tokens and tokens[0] in series:
-        tokens.pop(0)
-    return tuple(tokens)
 
 
 @dataclass(frozen=True)
@@ -132,19 +105,15 @@ def leer_maestro(ruta: Path = MAESTRO) -> list[Maestro]:
     ]
 
 
-def _misma_marca(a: str, b: str) -> bool:
-    return _sin_acentos(a).strip().casefold() == _sin_acentos(b).strip().casefold()
-
-
 def conciliar_uno(
     marca: str, modelo: str, variante: str | None, maestro: Iterable[Maestro]
 ) -> tuple[str, str, str]:
-    """(accion, id equivalente o «», motivo) de un modelo contra el maestro."""
-    propios = [m for m in maestro if _misma_marca(m.marca, marca)]
-    tokens = tokens_modelo(marca, modelo, variante)
-    if not tokens:
+    """(accion, id equivalente o «», motivo) de un modelo contra el maestro.
+    La equivalencia es la de ``app.services.equivalencia_modelos``."""
+    c = clasificar(marca, modelo, variante, maestro)
+    if not c.tokens:
         return REVISAR, "", "Sin modelo reconocible."
-    exactos = [m for m in propios if m.tokens == tokens]
+    exactos = c.exactos
     if len(exactos) == 1:
         unico = exactos[0]
         # «Mismo modelo» solo con el mismo texto (salvo espacios); si
@@ -169,9 +138,7 @@ def conciliar_uno(
             + ", ".join(f"{m.id} «{m.nombre}»" for m in exactos)
             + ". No se fusionan solos.",
         )
-    mas_especificos = [
-        m for m in propios if m.tokens[: len(tokens)] == tokens
-    ]
+    mas_especificos = c.mas_especificos
     if mas_especificos:
         return (
             REVISAR,
@@ -180,10 +147,7 @@ def conciliar_uno(
             + " o ".join(f"{m.id} «{m.nombre}»" for m in mas_especificos)
             + ".",
         )
-    menos_especificos = sorted(
-        (m for m in propios if tokens[: len(m.tokens)] == m.tokens),
-        key=lambda m: -len(m.tokens),
-    )
+    menos_especificos = c.menos_especificos
     if menos_especificos:
         return (
             REVISAR,
@@ -234,7 +198,7 @@ def filas_maestro(maestro: list[Maestro], usados: set[str]) -> list[dict]:
     """Los modelos del maestro: duplicados entre si y sin compatibilidades."""
     filas = []
     for m in maestro:
-        iguales = [o for o in maestro if o.id != m.id and _misma_marca(o.marca, m.marca) and o.tokens == m.tokens]
+        iguales = [o for o in maestro if o.id != m.id and misma_marca(o.marca, m.marca) and o.tokens == m.tokens]
         if iguales:
             accion, motivo = REVISAR, "Posible duplicado en el maestro: " + ", ".join(f"{o.id} «{o.nombre}»" for o in iguales) + "."
         elif m.id in usados:

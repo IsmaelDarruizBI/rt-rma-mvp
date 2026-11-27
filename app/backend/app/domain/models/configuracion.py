@@ -39,6 +39,9 @@ class EntidadConfiguracion(str, Enum):
     CLASE_REPARACION = "CLASE_REPARACION"
     VARIANTE_REPARACION = "VARIANTE_REPARACION"
     COMPATIBILIDAD_REPARACION = "COMPATIBILIDAD_REPARACION"
+    # DEC-AJ-36: equivalencia de un producto de origen con un modelo
+    # tecnico (clave «VENTAS_TIPO_PRODUCTO/TP-123», campo «modelo»).
+    EQUIVALENCIA_MODELO = "EQUIVALENCIA_MODELO"
 
 
 class CambioConfiguracion(BaseModel):

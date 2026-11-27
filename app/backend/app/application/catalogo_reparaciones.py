@@ -42,6 +42,11 @@ from app.services.autorizacion import (
     validar_cambio_de_catalogo,
 )
 from app.services.configuracion import clave_precio_modelo, texto
+from app.services.equivalencia_modelos import (
+    clasificar,
+    clave_marca,
+    tokens_modelo,
+)
 from app.services.exceptions import (
     CodigoDuplicadoError,
     EntidadNoEncontradaError,
@@ -71,9 +76,10 @@ def _clave(texto_: str | None) -> str:
 
 
 def clave_modelo(marca: str, modelo: str, variante: str | None) -> tuple:
-    """(marca, modelo, variante) sin distinguir mayusculas ni espacios: la
-    misma clave que impide modelos repetidos en Configuracion."""
-    return (_clave(marca), _clave(modelo), _clave(variante))
+    """DEC-AJ-35: la clave de equivalencia unica (marca y tokens del modelo,
+    ``services.equivalencia_modelos``), la misma que impide modelos
+    repetidos en Configuracion: «iPhone 15Pro» es «iPhone 15» + «Pro»."""
+    return (clave_marca(marca), tokens_modelo(marca, modelo, variante))
 
 
 def nombre_tipo_variante(clase: str, variante: str) -> str:
@@ -717,14 +723,41 @@ def aplicar_carga(
                 combinaciones_nuevas.append((clase, variante))
                 resultado.tipos_variante.nuevas += 1
 
-        # 4. Modelos.
-        por_clave = {
-            clave_modelo(m.marca, m.modelo, m.variante): m for m in modelos
-        }
+        # 4. Modelos. DEC-AJ-35: se reutiliza el equivalente unico; con
+        # varios equivalentes o uno ambiguo no se crea nada.
+        por_clave: dict[tuple, ModeloEquipo] = {}
+        repetidos: dict[tuple, list[ModeloEquipo]] = {}
+        for existente in modelos:
+            clave = clave_modelo(
+                existente.marca, existente.modelo, existente.variante
+            )
+            repetidos.setdefault(clave, []).append(existente)
+            por_clave.setdefault(clave, existente)
         modelos_nuevos: list[ModeloCarga] = []
         claves_nuevas: set[tuple] = set()
         for m in plan.modelos:
             clave = clave_modelo(m.marca, m.modelo, m.variante)
+            nombre = " ".join(p for p in (m.marca, m.modelo, m.variante) if p)
+            if len(repetidos.get(clave, ())) > 1:
+                resultado.errores.append(
+                    f"«{nombre}» tiene varios equivalentes en el maestro ("
+                    + ", ".join(e.id for e in repetidos[clave])
+                    + "): no se elige uno."
+                )
+                continue
+            if clave not in por_clave:
+                parecidos = clasificar(m.marca, m.modelo, m.variante, modelos)
+                if parecidos.mas_especificos or parecidos.menos_especificos:
+                    resultado.errores.append(
+                        f"«{nombre}» es ambiguo con "
+                        + ", ".join(
+                            f"{e.id} «{e.nombre}»"
+                            for e in parecidos.mas_especificos
+                            + parecidos.menos_especificos
+                        )
+                        + ": no se crea. Corregir el archivo de modelos."
+                    )
+                    continue
             if clave in por_clave:
                 resultado.modelos.existentes += 1
                 inactivo = por_clave[clave]

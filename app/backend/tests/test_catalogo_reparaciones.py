@@ -159,7 +159,7 @@ def test_detecta_codigos_y_modelos_repetidos(copia):
     errores = carga.validar(carga.leer(copia)).errores
     assert "Tipo repetido: CR-001." in errores
     assert any(
-        e.startswith("Modelo repetido: apple iphone xr") for e in errores
+        e.startswith("Modelo repetido: apple xr") for e in errores
     )
     assert any("parece una descripcion de repuesto" in e for e in errores)
 

@@ -103,6 +103,13 @@ from .enums import (
     TipoReferenciaHistorial,
 )
 from .equipos import DevolucionEquipo, EntregaEquipo, Equipo
+from .equivalencias import (
+    EquivalenciaModelo,
+    EstadoEquivalencia,
+    FuenteEquivalencia,
+    MetodoResolucion,
+    OrigenProducto,
+)
 from .fotos import FotoOrden
 from .inventario import InsumoUtilizado, MovimientoInsumo, MovimientoStock
 from .modelos_equipo import ModeloEquipo
@@ -242,6 +249,11 @@ __all__ = [
     "OrigenCompatibilidad",
     "VarianteReparacion",
     "es_marca_apple",
+    "EquivalenciaModelo",
+    "EstadoEquivalencia",
+    "FuenteEquivalencia",
+    "MetodoResolucion",
+    "OrigenProducto",
     # Trabajo tecnico
     "EjecucionReparacion",
     "RegistroAutorizacionCliente",
