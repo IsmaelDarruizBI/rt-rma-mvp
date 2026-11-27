@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 26/11/2026.
+**Última actualización:** 27/11/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -32,8 +32,10 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Correcciones prioritarias VAL-12 a VAL-16 en local** (25/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-23 a 25 implementadas. En Cliente Externo el trabajo que agrega Recepción queda autorizado al agregarlo y el del Taller espera la autorización de Recepción; Recepción finaliza la definición también en revisión técnica; Nueva Orden no se cierra por accidente; la garantía una vez en el menú; «+ Descuento» en Cobros. `business/` sincronizado con `rt-rma-app` `677a2db`; una migración aditiva más, solo local, ya aplicada a `rma_validacion` (sección B).
   - **Flujo de ingreso VAL-17 y VAL-18 en local** (25/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-26 y 27 implementadas. «Finalizar la definición» es el botón principal de la Orden y, en Cliente Externo, en una sola operación emite el comprobante de ingreso (versión nueva si ya había uno) y deja la Orden en la cola; sin migración; `business/` sincronizado con `rt-rma-app` `403666a` (sección B).
   - **Alta sin trabajos VAL-19 a VAL-21 en local** (26/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-28 a 30 implementadas. «Buscar datos» completa el formulario; la Orden nueva de Cliente Externo se crea sin trabajos, recibe el equipo con el comprobante de recepción y queda «Requiere agregar trabajos», a cargo de Recepción; la revisión técnica solo se solicita. Sin migración; `business/` sincronizado con `rt-rma-app` `0a593ea` (sección B).
+  - **Catálogo de reparaciones Tipo → Variante → Modelo en local** (27/11, misma rama, commits locales, sin push ni despliegue): DEC-AJ-31 a 34 implementadas. Cuatro tablas nuevas y dos columnas en `tipo_reparacion`; compatibilidad por Tipo + Variante + Modelo; carga inicial reproducible con validación, vista previa e idempotencia; Configuración › Tipos de reparación por Tipo; «+ Trabajo» solo con lo compatible. Una migración aditiva, aplicada solo a `rma_validacion`, sin cargar el catálogo. `business/` sincronizado con `rt-rma-app` `6e423e1` ([`catalogo-reparaciones.md`](catalogo-reparaciones.md); sección B).
 - **Falta:**
   - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
+  - la carga del catálogo de reparaciones en `rma_validacion` y su validación ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 10), y los listados de origen que faltan: variantes de 11 Tipos, módulos Multimarca completos, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-22 a P-25);
   - conseguir la exportación de Ventas de ABI-43 (modelos que faltan en el catálogo técnico);
   - ABI-42: que Gestión RT indique qué columna (o tabla) de su catálogo es el Tipo de Equipo; con una columna `tp_*` alcanza con fijar `RMA_TIPO_EQUIPO_CAMPO` y sincronizar;
   - el UAT tiene 6 Órdenes de prueba creadas a mano (`OR-000001` a `OR-000006`, al 18/11); es solo de datos ficticios y su borrado o reinicio está autorizado cuando las pruebas lo requieran;
@@ -92,6 +94,20 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### Catálogo de reparaciones Tipo → Variante → Modelo en local (27/11/2026)
+
+- **Rama:** `feat/ajustes-funcionales-uat`, commits locales; sin push ni despliegue.
+- **Implementado (DEC-AJ-31 a 34):** `51dfea8` (backend, migración, archivos y script de carga) y `f1d71d0` (frontend):
+  - jerarquía Tipo de Reparación (`CR-…`) → Variante (Apple, Apple-express, Multimarca) → Modelo; cada Tipo + Variante es un `TR-…` existente, así que precios, importación, insumos, Mesas, puntajes, garantías, reservas y copias del Detalle no cambian;
+  - compatibilidad Tipo + Variante + Modelo, independiente de los insumos y del stock, exigida por el backend al agregar o redefinir un trabajo;
+  - carga inicial desde `app/backend/app/datos/catalogo_reparaciones/` con `python -m scripts.catalogo_reparaciones` (validar, generar, proponer y cargar): 3 variantes, 15 Tipos, 7 Tipos + Variante, 27 modelos Apple existentes y 108 compatibilidades; 3 denominaciones Multimarca pendientes de normalizar;
+  - Configuración › Tipos de reparación con tabla, búsqueda y filtros, y un detalle en ocho secciones; «+ Trabajo» agrupado por Tipo con sus variantes y solo lo compatible.
+  - Detalle en [`catalogo-reparaciones.md`](catalogo-reparaciones.md).
+- **Migraciones:** `20261127000100_catalogo_reparaciones.sql`, aditiva; aplicada solo a `rma_validacion` (sin cargar el catálogo). Quedan 15 pendientes para el UAT.
+- **`business/`:** sincronizado con `rt-rma-app` `6e423e1`.
+- **Pruebas:** backend completo en JSON 2326 pasan y 29 se saltean; PostgreSQL de las 19 suites afectadas 196 de 196 (y 22 de 22 al repetir las de precios); frontend 369 de 369; `ruff`, typecheck, compilación, `validate:all` y `validate:v1.4` en verde. Sin `tests/postgres` completo, E2E ni pasada en navegador ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 9).
+- **Falta:** la carga y la validación en `rma_validacion`, los listados de origen y los valores (P-22 a P-25), el QA integral y, con autorización, push, integración y despliegue.
 
 ### Alta sin trabajos VAL-19 a VAL-21 en local (26/11/2026)
 

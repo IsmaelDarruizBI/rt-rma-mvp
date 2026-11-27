@@ -100,6 +100,8 @@ Opcional, para confirmar que toda la configuración se puede editar:
 
 **Esperado:** `11 de 11 áreas OK.`
 
+Opcional, el catálogo de reparaciones (Tipo → Variante → Modelo, DEC-AJ-31 a 34): los pasos, lo esperado y cómo volver atrás están en [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 10.
+
 ### 2.6 Ventana 2: frontend
 
 ```powershell
