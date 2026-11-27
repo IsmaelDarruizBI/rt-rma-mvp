@@ -1,0 +1,28 @@
+{
+  "entorno": "rma_validacion (local, datos ficticios)",
+  "descripcion": "DEC-AJ-38: Tipos de Reparación existentes que la carga reutiliza como Tipo + Variante en lugar de crear otros. Conservan código, nombre, precios por modelo, puntaje, garantías, insumos, Mesas e historial. Propio de este entorno: en el UAT los códigos y la configuración son otros y se preparan después de su inventario. Pendiente de aprobación: no se aplicó.",
+  "vinculos": [
+    {
+      "clase": "CR-001",
+      "variante": "APPLE",
+      "tipo": "TR-003",
+      "nombre_actual": "Cambio de batería",
+      "motivo": "Mismo trabajo para equipos Apple; 35 precios por modelo, insumo previsto, requisito, EST-001 y 5 trabajos en 4 Órdenes."
+    },
+    {
+      "clase": "CR-002",
+      "variante": "APPLE",
+      "tipo": "TR-004",
+      "nombre_actual": "Cambio de módulo",
+      "motivo": "Mismo trabajo para equipos Apple; 35 precios por modelo, insumo previsto, requisito, EST-001 y 1 trabajo en 1 Orden."
+    }
+  ],
+  "sin_vincular": [
+    {"tipo": "TR-005", "nombre_actual": "Cambio de flex de carga", "posible": "CR-008/APPLE (Pin de carga)", "estado": "Confirmar con el negocio"},
+    {"tipo": "TR-006", "nombre_actual": "Cambio de cámara trasera", "posible": "CR-004/APPLE (Cámara principal)", "estado": "Confirmar con el negocio"},
+    {"tipo": "TR-008", "nombre_actual": "Limpieza y mantenimiento", "posible": "CR-006 o CR-007 (Limpieza externa o interna)", "estado": "Pendiente: uno anterior para dos nuevos"},
+    {"tipo": "TR-001", "nombre_actual": "Cambio bateria iPhone 14", "posible": "CR-001/APPLE, solo iPhone 14", "estado": "Mantener (precio único, histórico); revisar la duplicidad con TR-003"},
+    {"tipo": "TR-002", "nombre_actual": "Cambio de placa iPhone 14", "posible": null, "estado": "Mantener"},
+    {"tipo": "TR-007", "nombre_actual": "Diagnóstico", "posible": null, "estado": "Mantener"}
+  ]
+}
