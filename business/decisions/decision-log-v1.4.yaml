@@ -2686,6 +2686,128 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 66e209d (crear_orden rechaza trabajo_inicial en Cliente Externo; tests/test_ux_recepcion.py y tests/test_alta_requiere_agregar_trabajos.py) y eaec9aa (Nueva Orden sin trabajo inicial, precio manual ni canal), local"
 
+  - id: DEC-AJ-31
+    block: AJ
+    title: Tipo de Reparacion -> Variante de Reparacion -> Modelo de Equipo, sobre el catalogo existente; cada Tipo + Variante es una fila de Tipo de Reparacion con su precio, puntaje, garantias, insumos y Mesas
+    status: CONFIRMADA
+    rules: [BR-REP-015, BR-REP-040, BR-REP-048]
+    nodes: [PROC-REP-070, PROC-REP-075, PROC-REP-127, PROC-REP-128]
+    features: [FEAT-REP-002, FEAT-REP-010]
+    notes: >
+      Aprobada el 27/11/2026 (relevamiento de Tipos de Reparacion). (1) Nivel
+      1, Tipo de Reparacion: que trabajo se hace («Cambio de bateria»),
+      entidad nueva con codigo CR-NNN. (2) Nivel 2, Variante: la modalidad y
+      su familia de equipos; las iniciales son Apple, Apple-express (solo
+      equipos Apple) y Multimarca (equipos no Apple). No todos los Tipos
+      tienen todas las variantes; la disponibilidad sale del listado de
+      origen aprobado. (3) Sin entidades duplicadas: cada combinacion Tipo +
+      Variante es una fila del Tipo de Reparacion existente (TR-NNN), con
+      clase y variante, unica por (Tipo, Variante). Asi el precio unico o por
+      modelo (DEC-AJ-12), la importacion de precios (DEC-AJ-13), los insumos
+      necesarios (DEC-AJ-14), las Mesas, el puntaje, las garantias, las
+      reservas y la copia del Detalle (BR-REP-015) siguen igual. (4) Los
+      Tipos anteriores quedan sin clasificar y se ofrecen como antes; ninguna
+      Orden, Detalle, precio ni reserva cambia. (5) Una variante nueva nace
+      sin precio (precio por modelo, pendiente), sin puntaje (0) y con los
+      plazos generales de garantia: no se inventan valores. (6) Un Tipo de
+      nivel 1 desactivado deja de ofrecer sus variantes. (7) Apple-express no
+      cambia la prioridad ni la cola: es una variante con su propio precio.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 51dfea8 (migracion 20261127000100: variante_reparacion, clase_reparacion y tipo_reparacion con clase y variante; application/catalogo_reparaciones.py; tests/postgres/test_catalogo_reparaciones_postgres.py) y f1d71d0 (Configuracion por Tipo), local"
+
+  - id: DEC-AJ-32
+    block: AJ
+    title: La compatibilidad reparacion-modelo (Tipo + Variante + Modelo) es explicita, editable y desactivable, e independiente de la compatibilidad de los insumos y del stock; Apple por producto, Multimarca solo desde los catalogos reales
+    status: CONFIRMADA
+    rules: [BR-REP-002, BR-REP-015, BR-REP-040, BR-REP-048]
+    nodes: [PROC-REP-070, PROC-REP-075, PROC-REP-127, PROC-REP-128, PROC-REP-183]
+    features: [FEAT-REP-002, FEAT-REP-010]
+    notes: >
+      Aprobada el 27/11/2026. (1) Dos relaciones separadas: reparacion-modelo
+      (si el trabajo se ofrece para el modelo) e insumo-modelo (si la pieza
+      es compatible, DEC-AJ-14). Una reparacion puede ser compatible sin
+      insumos; el stock no decide compatibilidad. (2) La compatibilidad es
+      unica por (Tipo + Variante, Modelo), no se borra: se desactiva, con
+      auditoria y su origen (catalogo Apple, listado de origen o
+      Configuracion). (3) Apple y Apple-express: el producto de cada Tipo con
+      esa variante por los 27 modelos Apple del catalogo inicial, solo donde
+      el Tipo tiene la variante; las combinaciones quedan editables. (4)
+      Multimarca: solo desde el catalogo real de cada clase (el listado de
+      modulos Samsung, Motorola, Xiaomi y LG es solo de Cambio de modulo -
+      Multimarca), nunca un producto de modelos por Tipos. Las descripciones
+      originales se conservan sin cambios y por separado de los modelos
+      normalizados; un registro puede cubrir varios modelos y dos repuestos
+      del mismo modelo no se fusionan. (5) La variante limita la marca:
+      Apple y Apple-express solo modelos Apple; Multimarca, los demas. (6)
+      Al agregar o redefinir un trabajo (070, 075, 127, 128 y la evaluacion
+      183) el backend exige la compatibilidad del Tipo clasificado con el
+      modelo de la Orden. Sin modelo tecnico identificado no se inventa: se
+      admite por el circuito explicito (precio manual autorizado o
+      pendiente) si la marca del equipo es la de la variante. (7) Lo ya
+      registrado no se revisa: cambiar el modelo de la Orden o excluir un
+      modelo no altera los trabajos existentes.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 51dfea8 (compatibilidad_reparacion; services/compatibilidad.py exigida en 070, 075, 127, 128, 183 y el trabajo de Recepcion; la importacion excluye Multimarca y una variante no lleva precio de otra marca; tests/test_catalogo_reparaciones.py y tests/postgres/test_catalogo_reparaciones_postgres.py) y f1d71d0 (compatibilidad.ts), local"
+
+  - id: DEC-AJ-33
+    block: AJ
+    title: Carga inicial reproducible del catalogo de reparaciones, desde archivos versionados, con validacion previa, vista previa y aplicacion todo o nada, idempotente y sin sobrescribir lo configurado; solo en local
+    status: CONFIRMADA
+    rules: [BR-REP-040]
+    features: [FEAT-REP-010]
+    notes: >
+      Aprobada el 27/11/2026. (1) Archivos: Tipos y variantes (JSON), modelos
+      normalizados, equivalencias entre denominaciones originales y modelos
+      (con estado APROBADA, REVISAR, AMBIGUA o DESCARTADA) y compatibilidades
+      generadas (CSV, con «incluir» editable que se conserva al regenerar).
+      (2) Validacion previa sin conexion: codigos unicos, modelos y
+      combinaciones sin repetir, referencias, registros de origen repetidos,
+      descripciones de repuesto usadas como modelo, marca de la variante y
+      compatibilidades con respaldo (no se inventan); errores, advertencias
+      y denominaciones pendientes en un informe. (3) Las equivalencias solo
+      se proponen (nunca se aprueban solas); las ambiguas se revisan antes de
+      aplicar. (4) La aplicacion va por la API (Administracion), crea solo lo
+      que falta y no modifica lo existente: lo que difiere, o una
+      compatibilidad desactivada a mano, se advierte. Con errores no aplica
+      nada; sin cambios no registra una carga. Cada carga queda registrada
+      con la huella de los archivos. (5) El script rechaza un backend que no
+      sea local: no se aplica sobre UAT, produccion ni Gestion RT. (6)
+      Faltan los precios, puntajes, garantias particulares, insumos por
+      reparacion, los catalogos Multimarca (baterias y demas) y la
+      disponibilidad de variantes de 11 de los 15 Tipos: quedan para una
+      segunda carga, sin valores inventados.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 51dfea8 (app/datos/catalogo_reparaciones y scripts/catalogo_reparaciones.py: validar, generar, proponer y cargar; POST /api/admin/repair-catalog/load y su vista previa; carga_catalogo_reparaciones; 3 variantes, 15 Tipos, 7 Tipos + Variante y 108 compatibilidades Apple), local"
+
+  - id: DEC-AJ-34
+    block: AJ
+    title: Configuracion › Tipos de reparacion se organiza por Tipo con su detalle en secciones, y «+ Trabajo» ofrece solo las reparaciones y variantes compatibles con el modelo de la Orden, con el precio de la combinacion
+    status: CONFIRMADA
+    rules: [BR-REP-015, BR-REP-040]
+    nodes: [PROC-REP-070, PROC-REP-075, PROC-REP-127, PROC-REP-128]
+    features: [FEAT-REP-002, FEAT-REP-010]
+    notes: >
+      Aprobada el 27/11/2026. (1) Vista principal: codigo, Tipo de
+      reparacion, variantes disponibles, cantidad de modelos compatibles,
+      precio (configurado, parcial o pendiente sobre los modelos
+      compatibles), estado y acciones, con busqueda y filtros por variante,
+      precio y estado. Los tipos anteriores, sin clasificar, siguen en su
+      tabla. (2) Detalle: informacion general, variantes, modelos
+      compatibles, precios, insumos necesarios (categoria de pieza o insumo
+      concreto con cantidad, el editor de DEC-AJ-14), Mesas, puntajes y
+      garantias, cada uno por variante y con su permiso. El motor de reservas
+      no cambia. (3) «+ Trabajo» toma el modelo del equipo de la Orden (no
+      lo vuelve a pedir), muestra solo los trabajos compatibles agrupados por
+      Tipo con sus variantes y el precio de la combinacion; sin precio sigue
+      el circuito del precio manual autorizado (DEC-AJ-12). Sin modelo
+      identificado lo avisa y sigue el circuito explicito (DEC-AJ-32, 6).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat f1d71d0 (features/configuracion/CatalogoTiposReparacion.tsx y catalogoReparaciones.ts; «+ Trabajo» con OpcionesTipos y tiposParaElEquipo; tests/catalogo-reparaciones.test.ts) y 51dfea8 (rutas de Configuracion), local"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE

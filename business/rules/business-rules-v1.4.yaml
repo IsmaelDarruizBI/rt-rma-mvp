@@ -569,6 +569,10 @@ rules:
       el circuito de autorizacion y trazabilidad vigente. Los precios por
       modelo pueden importarse en forma masiva (BR-REP-040, DEC-AJ-13) sin
       cambiar los precios registrados en Ordenes.
+      DEC-AJ-31 (27/11/2026): el Tipo de Reparacion que lleva el precio es
+      la combinacion Tipo + Variante (Apple, Apple-express, Multimarca); el
+      precio unico o por modelo y la copia del Detalle no cambian. Una
+      variante nueva nace con el precio pendiente: no se inventa.
     status: approved
 
   - id: BR-REP-016
@@ -1976,6 +1980,12 @@ rules:
       variante y modelos compatibles), sin mover stock, y cada Tipo puede
       declarar sus requisitos de insumos por categoria o subcategoria
       (precision de implementacion).
+      DEC-AJ-31 a 34 (27/11/2026): Administracion administra tambien los
+      Tipos de nivel 1, sus variantes y las compatibilidades Tipo + Variante
+      + Modelo, auditados (CLASE_REPARACION, VARIANTE_REPARACION,
+      COMPATIBILIDAD_REPARACION), y la carga inicial reproducible: vista
+      previa, todo o nada, idempotente, sin sobrescribir lo configurado y
+      solo en local.
     status: approved
 
   - id: BR-REP-041
@@ -2262,6 +2272,11 @@ rules:
       siendo una copia de solo lectura. Se revisa la integracion del catalogo
       tecnico con los modelos de Gestion RT; la carga de la linea iPhone 18
       sigue pendiente (ABI-43).
+      DEC-AJ-32 (27/11/2026): el modelo tecnico decide tambien que trabajos
+      se ofrecen (compatibilidad Tipo + Variante + Modelo), independiente de
+      la compatibilidad de los insumos y del stock. Las descripciones de
+      repuestos del listado de origen no son modelos: se conservan aparte y
+      se normalizan con revision.
     status: approved
 
   - id: BR-REP-049
