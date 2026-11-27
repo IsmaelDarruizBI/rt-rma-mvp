@@ -2712,6 +2712,14 @@ decisions:
       plazos generales de garantia: no se inventan valores. (6) Un Tipo de
       nivel 1 desactivado deja de ofrecer sus variantes. (7) Apple-express no
       cambia la prioridad ni la cola: es una variante con su propio precio.
+      Iteracion 2 (27/11/2026): matriz funcional aprobada de 15 Tipos y 18
+      combinaciones Tipo + Variante (14 Apple, 1 Apple-express en Cambio de
+      bateria y 3 Multimarca: bateria, modulo y placa de carga). Cada Tipo
+      conserva su denominacion de origen sin modificar; «FLEW BOTON VOLUMEN»
+      (error tipografico) se normaliza como el nombre canonico existente
+      «Flex boton volumen». Los Tipos anteriores no se desactivan ni se
+      vinculan automaticamente: el plan de transicion queda pendiente de
+      aprobacion.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 51dfea8 (migracion 20261127000100: variante_reparacion, clase_reparacion y tipo_reparacion con clase y variante; application/catalogo_reparaciones.py; tests/postgres/test_catalogo_reparaciones_postgres.py) y f1d71d0 (Configuracion por Tipo), local"
@@ -2777,10 +2785,17 @@ decisions:
       Faltan los precios, puntajes, garantias particulares, insumos por
       reparacion, los catalogos Multimarca (baterias y demas) y la
       disponibilidad de variantes de 11 de los 15 Tipos: quedan para una
-      segunda carga, sin valores inventados.
+      segunda carga, sin valores inventados. Iteracion 2 (27/11/2026): la
+      disponibilidad de variantes quedo completa (405 compatibilidades
+      Apple); el listado de origen se acepta tal como se recibe (TXT, CSV o
+      XLSX), los repetidos exactos se cuentan, los posibles duplicados se
+      marcan sin fusionarse y los pendientes de revision quedan en un
+      archivo aparte; cada denominacion lleva un vinculo futuro con el
+      catalogo de insumos, vacio (no se crean SKU ni stock). Falta el
+      listado completo de modulos Multimarca.
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 51dfea8 (app/datos/catalogo_reparaciones y scripts/catalogo_reparaciones.py: validar, generar, proponer y cargar; POST /api/admin/repair-catalog/load y su vista previa; carga_catalogo_reparaciones; 3 variantes, 15 Tipos, 7 Tipos + Variante y 108 compatibilidades Apple), local"
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 51dfea8 (app/datos/catalogo_reparaciones y scripts/catalogo_reparaciones.py: validar, generar, proponer y cargar; POST /api/admin/repair-catalog/load y su vista previa; carga_catalogo_reparaciones), 60fac6e (listado de origen en TXT, CSV o XLSX, duplicados y pendientes_revision.csv) y 0c7c2c8 (matriz aprobada: 3 variantes, 15 Tipos, 18 Tipos + Variante y 405 compatibilidades Apple), local"
 
   - id: DEC-AJ-34
     block: AJ
