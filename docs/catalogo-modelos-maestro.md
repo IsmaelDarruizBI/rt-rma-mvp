@@ -1,6 +1,6 @@
 # Catálogo maestro de modelos: diagnóstico e integración
 
-Diagnóstico del 27/11/2026, en la rama `feat/ajustes-funcionales-uat`, con commits locales. No se implementaron cambios estructurales ni se ejecutaron cargas. Las bases solo se leyeron: `rma_validacion` no cambió, y no se tocaron UAT, producción ni Gestión RT. Las decisiones de la sección 7 esperan la revisión de este diagnóstico.
+Diagnóstico del 27/11/2026 e implementación de C1 a C4 el 28/11/2026 (DEC-AJ-35 a 37, sección 10), en la rama `feat/ajustes-funcionales-uat`, con commits locales. No se tocaron UAT, producción ni Gestión RT. C5 y C6 siguen pendientes.
 
 ## 1. Cómo se relacionan hoy los modelos de RT y de RMA
 
@@ -127,3 +127,142 @@ Ninguna etapa ejecuta E2E ni QA integral, y ninguna aplica cargas sin aprobació
 - **Nueve modelos sin reparaciones** (16e, 17, SE, 8): sus equipos no ven las variantes Apple hasta decidir C5.
 - **`TipoProducto` trae precios de reparación** (`tp_reparacion_pantalla`, `tp_reparacion_bateria`, `tp_reparacion_pin`, `tp_descuento_modulo`): RMA no los usa. Usarlos como precios por modelo requiere una decisión. No se toman sin aprobación.
 - **Tipo de Equipo (DC12):** no es el modelo. Sigue pendiente de ABI-42, sin relación con este cambio.
+
+## 10. Implementación de C1 a C4 (28/11/2026)
+
+Decisiones DEC-AJ-35 a 37 en `rt-rma-app`. Rama `feat/ajustes-funcionales-uat`, con commits locales; sin push, integración ni despliegue.
+
+### 10.1 C1: una sola regla de equivalencia
+
+`app/services/equivalencia_modelos.py` es la única fuente de la regla. Tiene tres funciones:
+
+- `tokens_modelo`: la clave de la sección 4. Además distingue 16 de 16e.
+- `clasificar`: los equivalentes y los más o menos específicos.
+- `resolver`: estado, modelo y candidatos.
+
+La usan:
+
+| Quién | Qué hace |
+|---|---|
+| `scripts/conciliar_modelos.py` | Concilia. La salida no cambió |
+| Configuración › Modelos de equipo (`services/configuracion.cambios_de_modelo`) | Rechaza el alta o la edición de un modelo equivalente, aunque esté escrito de otra forma («IPHONE18» si existe «iPhone 18»). Uno distinto («15 Ultra») se crea |
+| Carga del catálogo (`application/catalogo_reparaciones`, con validación sin conexión en `scripts/catalogo_reparaciones.py`) | Reutiliza el único equivalente. Con varios, o con uno ambiguo («Galaxy A14» si existen A14 4G y 5G), es un error de la vista previa y no crea nada |
+| Equivalencias de Ventas (10.3) | Resuelven cada producto |
+
+`generar_modelos_equipo.py` queda como herramienta histórica de una sola vez: la reemplaza la propuesta de 10.3.
+
+### 10.2 C2: tabla de equivalencias
+
+Migración aditiva `supabase/migrations/20261128000100_equivalencia_modelo.sql`, que crea `rma.equivalencia_modelo`:
+
+| Campo | Contenido |
+|---|---|
+| `fuente`, `clave_origen` | `VENTAS_TIPO_PRODUCTO` y el `tp_id`, que comparten la copia del catálogo de Ventas y los Productos RT (`producto_tp`) |
+| `denominacion_original` | `tp_modelo`, sin modificar |
+| `marca_origen`, `modelo_origen`, `variante_origen`, `valores_origen` | Lo identificado en el origen (`tp_number`, `tp_promaxness`, `tp_categoria`). Nunca capacidad ni color |
+| `modelo_equipo_id` | El `MOD-…`. Solo en APROBADA (CHECK) |
+| `estado` | APROBADA (vinculada), PENDIENTE (sin modelo seguro: no existe, está inactivo o falta un dato), AMBIGUA (varias interpretaciones) o DESCARTADA (con motivo obligatorio) |
+| `metodo` | AUTOMATICO (la sincronización) o MANUAL (Administración) |
+| `motivo`, `candidatos` | Por qué, y los `MOD-…` posibles |
+| `vigente`, `reemplaza_a` | Versionado. Un índice único admite una sola vigente por (fuente, producto). Una corrección agrega una fila que reemplaza a la anterior, que queda no vigente. Un trigger impide cualquier otro cambio y el borrado |
+| `usuario_id`, `registrada_en` | Quién y cuándo |
+
+Varios productos pueden apuntar al mismo `MOD-…`. Cada cambio de estado o de modelo se audita también en `cambio_configuracion` (entidad `EQUIVALENCIA_MODELO`, clave «VENTAS_TIPO_PRODUCTO/tp_id»). El esquema queda en 85 tablas.
+
+### 10.3 C3: propuesta en cada sincronización
+
+Al terminar bien una sincronización del catálogo de Ventas o de los Productos RT, `application/equivalencias_modelo.proponer_tras_sincronizar` recorre los productos de las copias. Toma uno por `tp_id`: el de Ventas, que trae marca, modelo y variante ya deducidos; si no está ahí, el de Productos RT, con la marca por su categoría (`RMA_CATALOGO_MARCAS`). Después:
+
+- **A. Un único equivalente activo:** APROBADA automática, con el `MOD-…` existente.
+- **B. Varias interpretaciones:** AMBIGUA, sin modelo y con los candidatos. Por ejemplo, «iPhone SE» sin año: SE 2020 o SE 2022.
+- **C. Ninguno:** PENDIENTE, y el modelo no se crea. También va a PENDIENTE un equivalente inactivo o un producto sin marca o sin `tp_number`.
+
+Repetir la sincronización no duplica nada: solo agrega una versión si cambia la resolución o lo identificado en el origen, y nunca pisa una decisión manual.
+
+Un error en la propuesta no deshace la sincronización, que ya quedó confirmada. Se registra en el log y se vuelve a proponer desde Configuración. Solo se leen las copias: nada se escribe en Gestión RT ni en las copias.
+
+Rutas, con los permisos de Modelos de equipo de la matriz:
+
+| Ruta | Permiso | Qué hace |
+|---|---|---|
+| `GET /api/admin/model-equivalences` | `MODELO_EQUIPO_CONSULTAR` | Vigentes y cantidad por estado |
+| `GET …/{tp_id}/history` | `MODELO_EQUIPO_CONSULTAR` | Todas las versiones |
+| `PUT …/{tp_id}` | `MODELO_EQUIPO_EDITAR` | APROBAR (o corregir) con un modelo activo de la misma marca, o DESCARTAR. Corregir una aprobada y descartar exigen motivo |
+| `POST …/propose` | `MODELO_EQUIPO_EDITAR` | Volver a proponer, por ejemplo después de dar de alta el modelo que faltaba |
+
+Pantalla: **Configuración › Modelos de equipo**, debajo de los modelos y con sus mismos permisos:
+
+- cantidad por estado;
+- filtros por estado y búsqueda;
+- producto, denominación original, lo identificado en origen, estado, método, modelo técnico (o los posibles) y motivo;
+- acciones Aprobar o Corregir, Descartar e Historial;
+- «Volver a proponer».
+
+Un modelo que falta se da de alta arriba, en la misma pantalla (C1 impide duplicarlo), y después se asocia.
+
+### 10.4 C4: Órdenes de Equipos RT
+
+`crear_orden_desde_producto_rt` busca la equivalencia vigente del `tipo_producto_id` del producto. Si está APROBADA y el modelo activo:
+
+- el Equipo lleva `modelo_tecnico_id = MOD-…` y la copia de marca, modelo y variante del catálogo, como en Cliente Externo (sin capacidad, como cualquier Equipo con modelo técnico);
+- «+ Trabajo» filtra por las compatibilidades de ese modelo y toma su precio, sin volver a pedirlo.
+
+El producto de origen sigue en la copia de Gestión RT (descripción, capacidad y color) y en la equivalencia (denominación original), y la Orden queda vinculada a él (`producto_rt_id`).
+
+La ficha de Equipos RT muestra el «Modelo técnico (RMA)»: el `MOD-…`, o «Sin identificar» con el motivo.
+
+Sin equivalencia aprobada, la Orden se crea como antes, con el modelo como texto, y el backend sigue aplicando la compatibilidad (por marca; el precio queda manual o pendiente).
+
+Las Órdenes ya creadas no cambian al aprobar o corregir una equivalencia. Una corrección histórica sería explícita (corrección del equipo de la Orden).
+
+### 10.5 Compatibilidades
+
+Siguen apuntando a `modelo_equipo`. Las 405 Apple no se duplican, y no se tocaron precios, puntajes, insumos, reservas, garantías ni copias de los trabajos. Una Orden de Equipos RT con modelo identificado usa las mismas reglas que una de Cliente Externo: la prueba agrega Cambio de batería · Apple y rechaza la variante Multimarca.
+
+### 10.6 Pruebas
+
+- **Unitarias de la regla y de las propuestas** (`tests/test_equivalencia_modelos.py`), 9:
+  - equivalencias y distinciones (16 y 16e);
+  - los tres casos;
+  - equivalente inactivo;
+  - idempotencia;
+  - decisión manual conservada;
+  - marca por categoría;
+  - alta duplicada rechazada en Configuración.
+- **PostgreSQL** (`tests/postgres/test_equivalencias_modelo_postgres.py`), 10, con origen `archivo` y datos ficticios:
+  - unicidad e inmutabilidad en la base;
+  - dos productos comerciales del iPhone 12 con el mismo `MOD-0006`;
+  - sin modelos nuevos y archivos de origen sin cambios;
+  - ambiguo e inexistente;
+  - sincronización repetida;
+  - aprobar, corregir, descartar e historial con auditoría;
+  - sin permiso;
+  - alta controlada del modelo y asociación;
+  - Orden RT con modelo y «+ Trabajo»;
+  - Orden RT sin equivalencia;
+  - Órdenes anteriores sin cambios.
+- **Frontend:** `tests/equivalencias-modelos.test.ts`, 4.
+
+Resultados del 28/11/2026:
+
+- **Backend completo en JSON:** 2348 pasan y 29 se saltean. Falló una prueba de arquitectura, que reserva el nombre `fuente` para los servicios externos dentro de una transacción. Se corrigió el código y no el test (`tests/test_unidad_de_trabajo.py` pasa).
+- **PostgreSQL de las 14 suites afectadas:** 144 de 144, entre ellas Equipos RT, Productos RT, catálogo de Ventas, catálogo de reparaciones, precio por modelo, configuración, importación y esquema.
+- **Frontend:** 373 de 373.
+- **Typecheck, build, `ruff`, `validate:all` y `validate:v1.4`:** en verde.
+- **No ejecutados:** `tests/postgres` completo, E2E y la pasada en un navegador.
+
+### 10.7 Migrar y probar en local
+
+1. **Migración:** `20261128000100_equivalencia_modelo.sql` ya está aplicada en `rma_validacion` (28/11/2026, en una transacción; los conteos de control no cambiaron). Una base nueva la toma sola.
+2. **Backend:** reiniciar el backend local con el código actual. Uno iniciado antes no tiene las rutas.
+3. **Sincronizar** el catálogo de Ventas o los Productos RT con el origen configurado. `rma_validacion` hoy no tiene copias, así que no hay equivalencias hasta sincronizar.
+4. **Revisar:** en Configuración › Modelos de equipo, los vinculados, ambiguos y pendientes; aprobar o descartar uno, y ver el historial.
+5. **Probar una Orden:** desde Equipos RT, en un producto vinculado, la ficha muestra el `MOD-…`. Al crear la Orden, «+ Trabajo» ofrece solo lo compatible con ese modelo; hace falta el catálogo de reparaciones cargado, que sigue sin aplicar.
+
+### 10.8 Riesgos y decisiones pendientes
+
+- **Productos RT fuera del filtro de Ventas:** se resuelven por el texto del modelo y la categoría, sin `tp_number`. Funciona con el mismo algoritmo, pero un texto raro queda ambiguo o pendiente.
+- **Una equivalencia automática puede pasar a PENDIENTE** si su modelo se desactiva. Queda como versión nueva, sin tocar las Órdenes.
+- **Sin capacidad en el Equipo:** la Orden RT con modelo técnico no copia la capacidad, igual que cualquier Equipo con modelo técnico. La capacidad sigue en la copia del Producto RT.
+- **UAT:** la primera sincronización propondrá unas 1500 equivalencias del catálogo de Ventas (1489 productos), en una transacción y con su auditoría. Hay que revisar las ambiguas y pendientes antes de confiar en las Órdenes RT.
+- **Pendiente:** C5 (los nueve modelos sin compatibilidades) y C6 (Multimarca).

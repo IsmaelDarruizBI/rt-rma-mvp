@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 27/11/2026.
+**Última actualización:** 28/11/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -94,6 +94,21 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### Integración de modelos RT con el catálogo maestro, C1 a C4, en local (28/11/2026)
+
+- **Rama:** `feat/ajustes-funcionales-uat`, commits locales; sin push ni despliegue.
+- **Implementado (DEC-AJ-35 a 37):** `34fdcaa` (backend, migración y pruebas) y `1f798d4` (frontend):
+  - una sola regla de equivalencia de modelos (conciliación, alta en Configuración, carga del catálogo y Ventas);
+  - tabla versionada `equivalencia_modelo` (`tp_id` → `MOD-…`, una vigente por producto);
+  - propuesta automática en cada sincronización (vinculado, ambiguo o pendiente, sin crear modelos);
+  - administración en Configuración › Modelos de equipo;
+  - la Orden de Equipos RT toma el `MOD-…` de la equivalencia aprobada.
+  - Detalle en [`catalogo-modelos-maestro.md`](catalogo-modelos-maestro.md), sección 10.
+- **Migración:** `20261128000100_equivalencia_modelo.sql`, aditiva, aplicada solo a `rma_validacion` (sin cambios en sus datos). Quedan 16 pendientes para el UAT.
+- **`business/`:** sincronizado con `rt-rma-app` `b44488b`.
+- **Pruebas:** backend completo en JSON 2348 pasan y 29 se saltean (la única falla, una prueba de arquitectura por un nombre de variable, se corrigió en el código y su suite pasa); PostgreSQL de las 14 suites afectadas 144 de 144 y, tras la corrección, equivalencias 10 de 10; frontend 373 de 373; typecheck, build, `ruff`, `validate:all` y `validate:v1.4` en verde. Sin `tests/postgres` completo, E2E ni pasada en navegador.
+- **Falta:** sincronizar las copias en `rma_validacion` y revisar las equivalencias, C5 y C6, el QA integral y, con autorización, push, integración y despliegue.
 
 ### Catálogo maestro de modelos: diagnóstico (27/11/2026)
 
