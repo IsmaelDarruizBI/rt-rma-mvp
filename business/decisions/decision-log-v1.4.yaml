@@ -2900,6 +2900,37 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 34fdcaa (crear_orden_desde_producto_rt con el MOD de la equivalencia aprobada; ficha con modelo_tecnico; tests/postgres/test_equivalencias_modelo_postgres.py) y 1f798d4 (ficha de Equipos RT), local"
 
+  - id: DEC-AJ-38
+    block: AJ
+    title: La carga del catalogo reutiliza Tipos de Reparacion existentes con vinculos explicitos por entorno; TR-003 y TR-004 pasan a Cambio de bateria y Cambio de modulo · Apple conservando su configuracion e historial; Boton home solo para el iPhone 8 Plus
+    status: CONFIRMADA
+    rules: [BR-REP-015, BR-REP-040]
+    nodes: [PROC-REP-070]
+    features: [FEAT-REP-010]
+    notes: >
+      Aprobada el 28/11/2026 (cierre de bloqueantes de UAT 1). (1) Un archivo
+      de vinculos propio de cada entorno indica que Tipo existente, sin
+      clasificar, se reutiliza como una combinacion Tipo + Variante: se
+      clasifica en lugar de crear otro y conserva codigo, nombre, precios
+      por modelo, puntaje, garantias, insumos, requisitos, Mesas e
+      historial. Sin vinculos la carga crea cada combinacion, como antes. (2)
+      Solo se vincula un Tipo que existe, no esta clasificado ni es «Otros»,
+      una sola vez y a una combinacion del catalogo sin Tipo propio; con
+      errores no se aplica nada. La vista previa informa lo que conserva cada
+      Tipo y quien lo referencia. (3) En rma_validacion: TR-003 -> Cambio de
+      bateria · Apple y TR-004 -> Cambio de modulo · Apple. TR-001, TR-002,
+      TR-005, TR-006, TR-007 y TR-008 no se desactivan ni se modifican. En el
+      UAT los codigos son otros: su archivo de vinculos sale de su inventario.
+      (4) Desde el vinculo el Tipo se ofrece solo para los modelos
+      compatibles de la combinacion; los trabajos registrados no cambian.
+      (5) Compatibilidades aprobadas: 379 (405 del producto Apple menos 26 de
+      Boton home, que solo tiene el iPhone 8 Plus entre los 27 modelos); Flex
+      proximidad se mantiene, pendiente de validacion con el Taller; no se
+      amplia a los nueve modelos adicionales.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 230bcb7 (PlanCarga.vinculos, clasificar_tipo_reparacion, scripts.catalogo_reparaciones --vinculos y su vista previa; tests/postgres/test_catalogo_reparaciones_postgres.py) y 1766ceb (vinculos/rma_validacion.json y Boton home incluir=no), local"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE
