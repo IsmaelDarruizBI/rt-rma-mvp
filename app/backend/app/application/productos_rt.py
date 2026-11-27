@@ -102,10 +102,15 @@ def sincronizar_productos_rt(
             "No hay un origen de Productos RT configurado "
             "(RMA_PRODUCTOS_RT_ORIGEN): no se puede sincronizar."
         )
-    return ejecutar_sincronizacion(
+    resultado = ejecutar_sincronizacion(
         _CopiaProductosRt(contexto, copia, proveedor, usuario),
         duracion=contexto.reserva_sincronizacion,
     )
+    # DEC-AJ-36: equivalencias de sus TipoProducto con el catalogo maestro.
+    from .equivalencias_modelo import proponer_tras_sincronizar
+
+    proponer_tras_sincronizar(contexto, usuario.id)
+    return resultado
 
 
 class _CopiaProductosRt:
@@ -290,6 +295,8 @@ class FichaProductoRt:
     producto: ProductoRt
     coincidencias: tuple[CoincidenciaSugerida, ...]
     vinculadas: tuple[OrdenVinculadaRt, ...] = ()
+    # DEC-AJ-37: el modelo tecnico que tendra la Orden, o por que no.
+    modelo_tecnico: dict | None = None
 
 
 def ficha_producto_rt(
@@ -302,11 +309,28 @@ def ficha_producto_rt(
             raise ProductoRtNoEncontradoError(
                 f"No hay un producto {producto_id} en la copia de Gestión RT."
             )
+        from .equivalencias_modelo import modelo_de_producto
+
+        identificado = modelo_de_producto(contexto, producto.tipo_producto_id)
         return FichaProductoRt(
             estado=_leer_estado(contexto, copia),
             producto=producto,
             coincidencias=copia.coincidencias(producto_id),
             vinculadas=copia.vinculadas(producto_id),
+            modelo_tecnico={
+                "modelo_equipo_id": (
+                    identificado.modelo.id if identificado.modelo else None
+                ),
+                "nombre": (
+                    identificado.modelo.nombre if identificado.modelo else None
+                ),
+                "estado": (
+                    identificado.equivalencia.estado.value
+                    if identificado.equivalencia
+                    else None
+                ),
+                "motivo": identificado.motivo,
+            },
         )
 
 
@@ -332,6 +356,7 @@ def crear_orden_desde_producto_rt(
       pide confirmarla: no se vincula sola (DEC-RT-04).
     - Nunca escribe en Gestion RT ni en la copia (DEC-RT-01).
     """
+    from .equivalencias_modelo import modelo_de_producto
     from .identidad import nuevo_identificador_provisional
     from .ingreso import crear_orden_rt, exigir_producto_rt_sin_orden_activa
 
@@ -367,6 +392,11 @@ def crear_orden_desde_producto_rt(
         )
 
     imei = imei_utilizable(producto)
+    # DEC-AJ-37: con una equivalencia aprobada, el modelo tecnico del
+    # catalogo maestro (marca, modelo y variante salen de el, como en
+    # Cliente Externo); sin ella, el texto de la copia, como antes. El
+    # producto de origen queda en la copia y en la equivalencia.
+    identificado = modelo_de_producto(contexto, producto.tipo_producto_id)
     equipo = Equipo(
         id=nuevo_id("EQP"),
         marca=marca_de_producto(producto, get_settings().catalogo_marcas),
@@ -377,6 +407,9 @@ def crear_orden_desde_producto_rt(
         color=producto.color,
         identificador_provisional=(
             None if imei else nuevo_identificador_provisional(contexto)
+        ),
+        modelo_tecnico_id=(
+            identificado.modelo.id if identificado.modelo else None
         ),
     )
     datos = DatosRecepcion(

@@ -20,12 +20,14 @@ declare
     'tipo_reparacion_requisito', 'detalle_pieza',
     -- DEC-AJ-31 a 33: catálogo de reparaciones.
     'variante_reparacion', 'clase_reparacion', 'compatibilidad_reparacion',
-    'carga_catalogo_reparaciones'
+    'carga_catalogo_reparaciones',
+    -- DEC-AJ-36: equivalencias de productos de origen con modelos técnicos.
+    'equivalencia_modelo'
   ];
   v_faltan text[];
   v_sobran text[];
 begin
-  perform rma_pruebas.debe_ser(cardinality(v_esperadas), 84, 'el diseño lógico tiene 84 entidades');
+  perform rma_pruebas.debe_ser(cardinality(v_esperadas), 85, 'el diseño lógico tiene 85 entidades');
   select array_agg(t) into v_faltan from unnest(v_esperadas) t
    where not exists (select 1 from information_schema.tables
                       where table_schema = 'rma' and table_name = t and table_type = 'BASE TABLE');

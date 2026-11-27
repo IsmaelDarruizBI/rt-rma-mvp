@@ -84,10 +84,15 @@ def sincronizar_catalogo_equipos(
             "No hay un origen del catálogo configurado "
             "(RMA_CATALOGO_ORIGEN): no se puede sincronizar."
         )
-    return ejecutar_sincronizacion(
+    resultado = ejecutar_sincronizacion(
         _CopiaCatalogoVentas(contexto, copia, proveedor, usuario),
         duracion=contexto.reserva_sincronizacion,
     )
+    # DEC-AJ-36: equivalencias de los productos con el catalogo maestro.
+    from .equivalencias_modelo import proponer_tras_sincronizar
+
+    proponer_tras_sincronizar(contexto, usuario.id)
+    return resultado
 
 
 class _CopiaCatalogoVentas:

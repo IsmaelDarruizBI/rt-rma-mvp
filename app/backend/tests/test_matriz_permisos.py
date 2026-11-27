@@ -326,6 +326,17 @@ MATRIZ = {
     ("POST", "/api/admin/repair-catalog/load"): API(
         "CONFIGURACION_ADMINISTRAR"
     ),
+    # DEC-AJ-36: equivalencias de productos con el catalogo maestro.
+    ("GET", "/api/admin/model-equivalences"): API("MODELO_EQUIPO_CONSULTAR"),
+    ("GET", "/api/admin/model-equivalences/{clave}/history"): API(
+        "MODELO_EQUIPO_CONSULTAR"
+    ),
+    ("PUT", "/api/admin/model-equivalences/{clave}"): API(
+        "MODELO_EQUIPO_EDITAR"
+    ),
+    ("POST", "/api/admin/model-equivalences/propose"): API(
+        "MODELO_EQUIPO_EDITAR"
+    ),
     ("GET", "/api/admin/device-models"): API(
         "MODELO_EQUIPO_CONSULTAR",
         "PRECIOS_GESTIONAR",

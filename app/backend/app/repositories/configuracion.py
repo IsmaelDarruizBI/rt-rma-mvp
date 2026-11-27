@@ -42,6 +42,13 @@ class ConfiguracionRepository(Protocol):
         """Alta o edicion del Tipo, con sus cambios auditados."""
         ...
 
+    def registrar_cambios(
+        self, cambios: Sequence[CambioConfiguracion]
+    ) -> None:
+        """Registra cambios de configuracion en la transaccion en curso
+        (DEC-AJ-36: las equivalencias de modelos)."""
+        ...
+
     def guardar_variante_reparacion(
         self,
         variante: VarianteReparacion,

@@ -46,6 +46,9 @@ from app.repositories import (
 )
 from app.repositories.compras import ComprasRepository
 from app.repositories.configuracion import ConfiguracionRepository
+from app.repositories.equivalencias_modelo import (
+    EquivalenciasModeloRepository,
+)
 from app.repositories.lotes import LotesRepository
 from app.repositories.operativa import (
     ConfiguracionOperativaRepository,
@@ -136,6 +139,9 @@ class ApplicationContext:
     # reparacion. Solo PostgreSQL (como Compras); ``proveedor_productos_rt``
     # es el origen que se lee al sincronizar (sin el, no se sincroniza).
     productos_rt: ProductosRtRepository | None = None
+    # DEC-AJ-36: equivalencias producto de origen -> modelo tecnico. Solo
+    # PostgreSQL (como las copias de Gestion RT).
+    equivalencias_modelo: "EquivalenciasModeloRepository | None" = None
     proveedor_productos_rt: ProveedorProductosRt | None = None
     reglas_productos_rt: ReglasProductosRt = ReglasProductosRt()
     antiguedad_aviso_productos_rt: timedelta = timedelta(hours=24)
@@ -195,6 +201,9 @@ def _contexto_postgres(settings: Settings) -> ApplicationContext:
     )
     from app.storage.postgres.consentimientos import (
         PostgresConsentimientosRepository,
+    )
+    from app.storage.postgres.equivalencias_modelo import (
+        PostgresEquivalenciasModeloRepository,
     )
     from app.storage.postgres.firmas import PostgresFirmasRepository
     from app.storage.postgres.lotes import PostgresLotesRepository
@@ -267,6 +276,7 @@ def _contexto_postgres(settings: Settings) -> ApplicationContext:
         compras=PostgresComprasRepository(unidad),
         # Reparacion RT: la copia de Productos de Gestion RT en la base.
         productos_rt=PostgresProductosRtRepository(unidad),
+        equivalencias_modelo=PostgresEquivalenciasModeloRepository(unidad),
         proveedor_productos_rt=construir_proveedor_productos_rt(settings),
         reglas_productos_rt=reglas_productos_rt(settings),
         antiguedad_aviso_productos_rt=timedelta(

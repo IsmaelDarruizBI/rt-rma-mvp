@@ -24,6 +24,11 @@
                                               modelos compatibles (DEC-AJ-32)
     POST /api/admin/repair-catalog/load/preview
     POST /api/admin/repair-catalog/load       carga inicial (DEC-AJ-33)
+    GET  /api/admin/model-equivalences        equivalencias producto ->
+                                              modelo tecnico (DEC-AJ-36)
+    GET  /api/admin/model-equivalences/{clave}/history
+    PUT  /api/admin/model-equivalences/{clave}       aprobar o descartar
+    POST /api/admin/model-equivalences/propose       volver a proponer
     GET  /api/admin/config-changes?entidad=&clave=   auditoria y precios
     GET  /api/admin/users                     usuarios y sus roles (DC27A)
     PUT  /api/admin/users/{codigo}/roles      roles de un usuario
@@ -94,6 +99,12 @@ from app.application.configuracion import (
     habilitar_tipos_en_mesa,
     historial_de_cambios,
     listar_modelos_administrables,
+)
+from app.application.equivalencias_modelo import (
+    decidir_equivalencia,
+    historial_equivalencia,
+    listar_equivalencias,
+    proponer_equivalencias,
 )
 from app.application.operativa import (
     MANTENER,
@@ -180,6 +191,7 @@ PERMISO_DE_ENTIDAD = {
     EntidadConfiguracion.CLASE_REPARACION: _T.gestion,
     EntidadConfiguracion.VARIANTE_REPARACION: _T.gestion,
     EntidadConfiguracion.COMPATIBILIDAD_REPARACION: _T.gestion,
+    EntidadConfiguracion.EQUIVALENCIA_MODELO: _MOD.gestion,
     EntidadConfiguracion.PRECIO_MODELO: (permisos.PRECIOS_GESTIONAR,),
     EntidadConfiguracion.MOTIVO: (permisos.MOTIVO_GESTIONAR,),
     EntidadConfiguracion.INSUMO: _I.gestion,
@@ -440,6 +452,68 @@ def post_carga(cuerpo: CargaCatalogoIn, contexto: ContextoDep) -> dict:
     """DEC-AJ-33: aplica la carga inicial, todo o nada e idempotente."""
     return aplicar_carga(
         contexto, usuario_id=cuerpo.usuario_id, plan=cuerpo.plan, aplicar=True
+    ).json()
+
+
+# --- Equivalencias de modelos (DEC-AJ-36) ----------------------------------
+
+_equivalencias_ver = [exigir_rol(_MOD.consultar)]
+_equivalencias_edicion = [exigir_rol(_MOD.editar)]
+
+
+class DecisionEquivalenciaIn(BaseModel):
+    usuario_id: str = Field(min_length=1)
+    accion: str = Field(pattern=r"^(APROBAR|DESCARTAR)$")
+    modelo_equipo_id: str | None = None
+    motivo: str | None = Field(default=None, max_length=1000)
+
+
+class PropuestaEquivalenciasIn(BaseModel):
+    usuario_id: str = Field(min_length=1)
+
+
+@router.get("/model-equivalences", dependencies=_equivalencias_ver)
+def get_equivalencias(contexto: ContextoDep) -> dict:
+    """Las equivalencias vigentes de los productos de Ventas con el
+    catalogo maestro, con su modelo, candidatos y estado."""
+    return listar_equivalencias(contexto)
+
+
+@router.get(
+    "/model-equivalences/{clave}/history", dependencies=_equivalencias_ver
+)
+def get_historial_equivalencia(clave: str, contexto: ContextoDep) -> list:
+    return [
+        e.model_dump(mode="json")
+        for e in historial_equivalencia(contexto, clave)
+    ]
+
+
+@router.put("/model-equivalences/{clave}", dependencies=_equivalencias_edicion)
+def put_equivalencia(
+    clave: str, cuerpo: DecisionEquivalenciaIn, contexto: ContextoDep
+) -> dict:
+    """Aprueba (o corrige) con un modelo o descarta; una version nueva."""
+    return decidir_equivalencia(
+        contexto,
+        usuario_id=cuerpo.usuario_id,
+        clave_origen=clave,
+        accion=cuerpo.accion,
+        modelo_equipo_id=cuerpo.modelo_equipo_id,
+        motivo=cuerpo.motivo,
+    ).model_dump(mode="json")
+
+
+@router.post(
+    "/model-equivalences/propose", dependencies=_equivalencias_edicion
+)
+def post_proponer_equivalencias(
+    cuerpo: PropuestaEquivalenciasIn, contexto: ContextoDep
+) -> dict:
+    """Vuelve a proponer las automaticas (por ejemplo, despues de dar de
+    alta un modelo); las decisiones manuales no cambian."""
+    return proponer_equivalencias(
+        contexto, usuario_id=cuerpo.usuario_id
     ).json()
 
 

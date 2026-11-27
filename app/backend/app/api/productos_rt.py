@@ -297,9 +297,20 @@ class ListadoProductosRtOut(BaseModel):
     productos: list[ProductoRtResumenOut]
 
 
+class ModeloTecnicoOut(BaseModel):
+    """DEC-AJ-37: el modelo tecnico que tendra la Orden (por la equivalencia
+    aprobada de su TipoProducto) o por que no se identifica."""
+
+    modelo_equipo_id: str | None = None
+    nombre: str | None = None
+    estado: str | None = None
+    motivo: str
+
+
 class FichaProductoRtOut(BaseModel):
     copia: EstadoCopiaOut
     producto: ProductoRtOut
+    modelo_tecnico: ModeloTecnicoOut | None = None
 
 
 @router.get("", dependencies=_consulta)
@@ -388,6 +399,11 @@ def get_producto_rt(
                 contexto.reglas_productos_rt.sedes,
                 ficha.vinculadas,
             )
+        ),
+        modelo_tecnico=(
+            ModeloTecnicoOut(**ficha.modelo_tecnico)
+            if ficha.modelo_tecnico
+            else None
         ),
     )
 

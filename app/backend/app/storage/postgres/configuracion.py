@@ -479,6 +479,12 @@ class PostgresConfiguracionRepository:
             )
         self._auditar(ejecutor, cambios)
 
+    def registrar_cambios(
+        self, cambios: Sequence[CambioConfiguracion]
+    ) -> None:
+        self._exigir_transaccion()
+        self._auditar(self._unidad.ejecutor(), cambios)
+
     def guardar_variante_reparacion(
         self,
         variante: VarianteReparacion,
