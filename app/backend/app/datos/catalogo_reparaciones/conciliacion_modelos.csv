@@ -1,0 +1,64 @@
+fuente,id_actual,denominacion_original,marca,nombre_normalizado,modelo_equivalente_id,accion,motivo
+CATALOGO_REPARACIONES,,iPhone 8 Plus,Apple,Apple iPhone 8 Plus,MOD-0002,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone X,Apple,Apple iPhone X,MOD-0033,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone XR,Apple,Apple iPhone Xr,MOD-0034,REUTILIZAR,Equivalente normalizado de «Apple iPhone Xr».
+CATALOGO_REPARACIONES,,iPhone XS,Apple,Apple iPhone Xs,MOD-0035,REUTILIZAR,Equivalente normalizado de «Apple iPhone Xs».
+CATALOGO_REPARACIONES,,iPhone XS Max,Apple,Apple iPhone Xs Max,MOD-0036,REUTILIZAR,Equivalente normalizado de «Apple iPhone Xs Max».
+CATALOGO_REPARACIONES,,iPhone 11,Apple,Apple iPhone 11,MOD-0003,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 11 Pro,Apple,Apple iPhone 11 Pro,MOD-0004,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 11 Pro Max,Apple,Apple iPhone 11 Pro Max,MOD-0005,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 12,Apple,Apple iPhone 12,MOD-0006,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 12 Pro,Apple,Apple iPhone 12 Pro,MOD-0008,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 12 Pro Max,Apple,Apple iPhone 12 Pro Max,MOD-0009,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 12 Mini,Apple,Apple iPhone 12 Mini,MOD-0007,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 13,Apple,Apple iPhone 13,MOD-0010,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 13 Pro,Apple,Apple iPhone 13 Pro,MOD-0012,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 13 Pro Max,Apple,Apple iPhone 13 Pro Max,MOD-0013,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 13 Mini,Apple,Apple iPhone 13 Mini,MOD-0011,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 14,Apple,Apple iPhone 14,MOD-0014,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 14 Plus,Apple,Apple iPhone 14 Plus,MOD-0015,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 14 Pro,Apple,Apple iPhone 14 Pro,MOD-0016,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 14 Pro Max,Apple,Apple iPhone 14 Pro Max,MOD-0017,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 15,Apple,Apple iPhone 15,MOD-0018,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 15 Plus,Apple,Apple iPhone 15 Plus,MOD-0019,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 15 Pro,Apple,Apple iPhone 15 Pro,MOD-0020,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 15 Pro Max,Apple,Apple iPhone 15 Pro Max,MOD-0021,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 16,Apple,Apple iPhone 16,MOD-0022,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 16 Pro,Apple,Apple iPhone 16 Pro,MOD-0024,REUTILIZAR,Mismo modelo.
+CATALOGO_REPARACIONES,,iPhone 16 Pro Max,Apple,Apple iPhone 16 Pro Max,MOD-0025,REUTILIZAR,Mismo modelo.
+MAESTRO_MODELO_EQUIPO,MOD-0001,Apple iPhone 8,Apple,Apple iPhone 8,MOD-0001,REVISAR,Modelo del maestro fuera del catálogo inicial de reparaciones: sin compatibilidades (decidir si se agregan).
+MAESTRO_MODELO_EQUIPO,MOD-0002,Apple iPhone 8 Plus,Apple,Apple iPhone 8 Plus,MOD-0002,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0003,Apple iPhone 11,Apple,Apple iPhone 11,MOD-0003,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0004,Apple iPhone 11 Pro,Apple,Apple iPhone 11 Pro,MOD-0004,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0005,Apple iPhone 11 Pro Max,Apple,Apple iPhone 11 Pro Max,MOD-0005,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0006,Apple iPhone 12,Apple,Apple iPhone 12,MOD-0006,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0007,Apple iPhone 12 Mini,Apple,Apple iPhone 12 Mini,MOD-0007,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0008,Apple iPhone 12 Pro,Apple,Apple iPhone 12 Pro,MOD-0008,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0009,Apple iPhone 12 Pro Max,Apple,Apple iPhone 12 Pro Max,MOD-0009,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0010,Apple iPhone 13,Apple,Apple iPhone 13,MOD-0010,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0011,Apple iPhone 13 Mini,Apple,Apple iPhone 13 Mini,MOD-0011,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0012,Apple iPhone 13 Pro,Apple,Apple iPhone 13 Pro,MOD-0012,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0013,Apple iPhone 13 Pro Max,Apple,Apple iPhone 13 Pro Max,MOD-0013,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0014,Apple iPhone 14,Apple,Apple iPhone 14,MOD-0014,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0015,Apple iPhone 14 Plus,Apple,Apple iPhone 14 Plus,MOD-0015,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0016,Apple iPhone 14 Pro,Apple,Apple iPhone 14 Pro,MOD-0016,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0017,Apple iPhone 14 Pro Max,Apple,Apple iPhone 14 Pro Max,MOD-0017,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0018,Apple iPhone 15,Apple,Apple iPhone 15,MOD-0018,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0019,Apple iPhone 15 Plus,Apple,Apple iPhone 15 Plus,MOD-0019,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0020,Apple iPhone 15 Pro,Apple,Apple iPhone 15 Pro,MOD-0020,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0021,Apple iPhone 15 Pro Max,Apple,Apple iPhone 15 Pro Max,MOD-0021,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0022,Apple iPhone 16,Apple,Apple iPhone 16,MOD-0022,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0023,Apple iPhone 16e,Apple,Apple iPhone 16e,MOD-0023,REVISAR,Modelo del maestro fuera del catálogo inicial de reparaciones: sin compatibilidades (decidir si se agregan).
+MAESTRO_MODELO_EQUIPO,MOD-0024,Apple iPhone 16 Pro,Apple,Apple iPhone 16 Pro,MOD-0024,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0025,Apple iPhone 16 Pro Max,Apple,Apple iPhone 16 Pro Max,MOD-0025,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0026,Apple iPhone 17,Apple,Apple iPhone 17,MOD-0026,REVISAR,Modelo del maestro fuera del catálogo inicial de reparaciones: sin compatibilidades (decidir si se agregan).
+MAESTRO_MODELO_EQUIPO,MOD-0027,Apple iPhone 17e,Apple,Apple iPhone 17e,MOD-0027,REVISAR,Modelo del maestro fuera del catálogo inicial de reparaciones: sin compatibilidades (decidir si se agregan).
+MAESTRO_MODELO_EQUIPO,MOD-0028,Apple iPhone 17 Air,Apple,Apple iPhone 17 Air,MOD-0028,REVISAR,Modelo del maestro fuera del catálogo inicial de reparaciones: sin compatibilidades (decidir si se agregan).
+MAESTRO_MODELO_EQUIPO,MOD-0029,Apple iPhone 17 Pro,Apple,Apple iPhone 17 Pro,MOD-0029,REVISAR,Modelo del maestro fuera del catálogo inicial de reparaciones: sin compatibilidades (decidir si se agregan).
+MAESTRO_MODELO_EQUIPO,MOD-0030,Apple iPhone 17 Pro Max,Apple,Apple iPhone 17 Pro Max,MOD-0030,REVISAR,Modelo del maestro fuera del catálogo inicial de reparaciones: sin compatibilidades (decidir si se agregan).
+MAESTRO_MODELO_EQUIPO,MOD-0031,Apple iPhone SE 2020,Apple,Apple iPhone SE 2020,MOD-0031,REVISAR,Modelo del maestro fuera del catálogo inicial de reparaciones: sin compatibilidades (decidir si se agregan).
+MAESTRO_MODELO_EQUIPO,MOD-0032,Apple iPhone SE 2022,Apple,Apple iPhone SE 2022,MOD-0032,REVISAR,Modelo del maestro fuera del catálogo inicial de reparaciones: sin compatibilidades (decidir si se agregan).
+MAESTRO_MODELO_EQUIPO,MOD-0033,Apple iPhone X,Apple,Apple iPhone X,MOD-0033,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0034,Apple iPhone Xr,Apple,Apple iPhone Xr,MOD-0034,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0035,Apple iPhone Xs,Apple,Apple iPhone Xs,MOD-0035,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
+MAESTRO_MODELO_EQUIPO,MOD-0036,Apple iPhone Xs Max,Apple,Apple iPhone Xs Max,MOD-0036,REUTILIZAR,Modelo del maestro usado por el catálogo de reparaciones.
