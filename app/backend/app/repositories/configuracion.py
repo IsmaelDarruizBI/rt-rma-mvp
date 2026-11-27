@@ -42,6 +42,18 @@ class ConfiguracionRepository(Protocol):
         """Alta o edicion del Tipo, con sus cambios auditados."""
         ...
 
+    def clasificar_tipo_reparacion(
+        self,
+        tipo_id: str,
+        *,
+        clase_id: str,
+        variante_id: str,
+        cambios: Sequence[CambioConfiguracion],
+    ) -> None:
+        """DEC-AJ-38: vincula un Tipo existente y sin clasificar a su Tipo
+        de nivel 1 y su Variante. No cambia nada mas del Tipo."""
+        ...
+
     def registrar_cambios(
         self, cambios: Sequence[CambioConfiguracion]
     ) -> None:

@@ -537,6 +537,15 @@ class CompatibilidadCarga(BaseModel):
     origen: OrigenCompatibilidad
 
 
+class VinculoCarga(BaseModel):
+    """Reutilizar un Tipo de Reparacion existente (sin clasificar) como la
+    combinacion Tipo + Variante, en lugar de crear otro (DEC-AJ-38)."""
+
+    clase: str = Field(pattern=r"^CR-\d{3,}$")
+    variante: str = Field(min_length=1)
+    tipo: str = Field(min_length=1)
+
+
 class PlanCarga(BaseModel):
     """Lo que el script de carga valido en los archivos (DEC-AJ-33)."""
 
@@ -545,15 +554,22 @@ class PlanCarga(BaseModel):
     clases: list[ClaseCarga] = Field(default_factory=list)
     modelos: list[ModeloCarga] = Field(default_factory=list)
     compatibilidades: list[CompatibilidadCarga] = Field(default_factory=list)
+    # DEC-AJ-38: opcional y propio de cada entorno; vacio, como antes.
+    vinculos: list[VinculoCarga] = Field(default_factory=list)
 
 
 @dataclass
 class Conteo:
     nuevas: int = 0
     existentes: int = 0
+    # Solo en Tipos + Variante: Tipos existentes reutilizados (DEC-AJ-38).
+    vinculadas: int = 0
 
     def json(self) -> dict:
-        return {"nuevas": self.nuevas, "existentes": self.existentes}
+        datos = {"nuevas": self.nuevas, "existentes": self.existentes}
+        if self.vinculadas:
+            datos["vinculadas"] = self.vinculadas
+        return datos
 
 
 @dataclass
@@ -567,9 +583,14 @@ class ResultadoCarga:
     compatibilidades: Conteo = field(default_factory=Conteo)
     advertencias: list[str] = field(default_factory=list)
     errores: list[str] = field(default_factory=list)
+    # DEC-AJ-38: los Tipos existentes que se reutilizan, con lo que
+    # conservan (vista previa de los registros afectados).
+    vinculos: list[dict] = field(default_factory=list)
 
     @property
     def hay_cambios(self) -> bool:
+        if self.tipos_variante.vinculadas:
+            return True
         return any(
             c.nuevas
             for c in (
@@ -592,6 +613,7 @@ class ResultadoCarga:
             "compatibilidades": self.compatibilidades.json(),
             "advertencias": self.advertencias,
             "errores": self.errores,
+            "vinculos": self.vinculos,
         }
 
 
@@ -601,6 +623,106 @@ class CargaConErroresError(PrecondicionInvalidaError):
 
 def _por_codigo(elementos: Iterable, nombre: str) -> dict:
     return {getattr(e, nombre): e for e in elementos}
+
+
+def _vinculos_validos(
+    plan: PlanCarga,
+    tipos: list[TipoReparacion],
+    por_combinacion: dict,
+    clases: dict,
+    variantes: dict,
+    resultado: "ResultadoCarga",
+) -> dict[tuple[str, str], TipoReparacion]:
+    """DEC-AJ-38: los vinculos del plan que se pueden aplicar. Un Tipo se
+    reutiliza solo si existe, no esta clasificado, no es «Otros» y no se
+    vincula dos veces; la combinacion tiene que estar en el plan y sin un
+    Tipo + Variante propio. Lo demas es un error (no se aplica nada)."""
+    por_codigo = {t.id: t for t in tipos}
+    ofrecidas = {(c.codigo, v) for c in plan.clases for v in c.variantes}
+    validos: dict[tuple[str, str], TipoReparacion] = {}
+    usados: set[str] = set()
+    for v in plan.vinculos:
+        texto = f"Vínculo {v.clase}/{v.variante} → {v.tipo}"
+        tipo = por_codigo.get(v.tipo)
+        combinacion = (v.clase, v.variante)
+        if tipo is None:
+            resultado.errores.append(f"{texto}: el Tipo no existe.")
+        elif v.tipo in usados:
+            resultado.errores.append(
+                f"{texto}: el Tipo ya se vincula a otra combinación."
+            )
+        elif combinacion not in ofrecidas:
+            resultado.errores.append(
+                f"{texto}: la combinación no está en el catálogo."
+            )
+        elif combinacion in validos:
+            resultado.errores.append(
+                f"{texto}: la combinación tiene dos vínculos."
+            )
+        elif tipo.clasificado:
+            if (tipo.clase_id, tipo.variante_id) == combinacion:
+                continue  # ya vinculado: la combinacion ya existe
+            resultado.errores.append(
+                f"{texto}: el Tipo ya es {tipo.clase_id}/{tipo.variante_id}."
+            )
+        elif combinacion in por_combinacion:
+            resultado.errores.append(
+                f"{texto}: la combinación ya tiene su Tipo "
+                f"{por_combinacion[combinacion].id}."
+            )
+        else:
+            validos[combinacion] = tipo
+            usados.add(v.tipo)
+    return validos
+
+
+def _vista_del_vinculo(
+    contexto: ApplicationContext,
+    tipo: TipoReparacion,
+    clase: ClaseReparacion,
+    variante: VarianteReparacion,
+) -> dict:
+    """Lo que conserva el Tipo reutilizado y quien lo referencia."""
+    catalogos = contexto.catalogos
+    relaciones = (
+        contexto.configuracion.relaciones_de_catalogo(
+            "tipo_reparacion", tipo.id
+        )
+        if contexto.configuracion is not None
+        else None
+    )
+    return {
+        "tipo": tipo.id,
+        "nombre": tipo.nombre,
+        "combinacion": f"{clase.id}/{variante.id}",
+        "destino": nombre_tipo_variante(clase.nombre, variante.nombre),
+        "precio_por_modelo": tipo.precio_por_modelo,
+        "precios_modelo": len(tipo.precios_modelo),
+        "puntaje": tipo.puntaje,
+        "garantia_con_checkin": tipo.garantia_con_checkin,
+        "garantia_sin_checkin": tipo.garantia_sin_checkin,
+        "insumos_previstos": sum(
+            1
+            for i in catalogos.listar_tipo_reparacion_insumos()
+            if i.tipo_reparacion_id == tipo.id
+        ),
+        "requisitos": sum(
+            1
+            for r in catalogos.listar_tipo_reparacion_requisitos()
+            if r.tipo_reparacion_id == tipo.id and r.activo
+        ),
+        "mesas": sorted(
+            e.estacion_id
+            for e in catalogos.listar_tipo_reparacion_estaciones()
+            if e.tipo_reparacion_id == tipo.id
+        ),
+        "referencias": dict(relaciones or []),
+        "nota": (
+            "Conserva su código, nombre, precios, puntaje, garantías, "
+            "insumos, Mesas e historial; desde la carga se ofrece solo "
+            "para los modelos compatibles de la combinación."
+        ),
+    }
 
 
 def aplicar_carga(
@@ -707,6 +829,13 @@ def aplicar_carga(
         combinaciones_nuevas: list[
             tuple[ClaseReparacion, VarianteReparacion]
         ] = []
+        # DEC-AJ-38: Tipos existentes a reutilizar, por combinacion.
+        a_vincular = _vinculos_validos(
+            plan, tipos, por_combinacion, clases, variantes, resultado
+        )
+        vinculados: list[
+            tuple[TipoReparacion, ClaseReparacion, VarianteReparacion]
+        ] = []
         for c in plan.clases:
             clase = clases.get(c.codigo)
             for codigo_variante in c.variantes:
@@ -719,6 +848,16 @@ def aplicar_carga(
                     continue
                 if (clase.id, variante.id) in por_combinacion:
                     resultado.tipos_variante.existentes += 1
+                    continue
+                existente = a_vincular.get((clase.id, variante.id))
+                if existente is not None:
+                    vinculados.append((existente, clase, variante))
+                    resultado.tipos_variante.vinculadas += 1
+                    resultado.vinculos.append(
+                        _vista_del_vinculo(
+                            contexto, existente, clase, variante
+                        )
+                    )
                     continue
                 combinaciones_nuevas.append((clase, variante))
                 resultado.tipos_variante.nuevas += 1
@@ -774,9 +913,11 @@ def aplicar_carga(
             resultado.modelos.nuevas += 1
 
         # 5. Compatibilidades (con los modelos nuevos aun sin codigo).
-        ofrecidas = {
-            (clase.id, variante.id) for clase, variante in combinaciones_nuevas
-        } | set(por_combinacion)
+        ofrecidas = (
+            {(c.id, v.id) for c, v in combinaciones_nuevas}
+            | {(c.id, v.id) for _, c, v in vinculados}
+            | set(por_combinacion)
+        )
         compat_nuevas: list[tuple[tuple, tuple, OrigenCompatibilidad]] = []
         vistas: set[tuple] = set()
         for k in plan.compatibilidades:
@@ -862,6 +1003,27 @@ def aplicar_carga(
                     fecha=fecha,
                 ),
             )
+        for existente, clase, variante in vinculados:
+            repositorio.clasificar_tipo_reparacion(
+                existente.id,
+                clase_id=clase.id,
+                variante_id=variante.id,
+                cambios=[
+                    CambioConfiguracion(
+                        entidad=EntidadConfiguracion.TIPO_REPARACION,
+                        clave=existente.id,
+                        campo=campo,
+                        valor_nuevo=valor,
+                        usuario_id=usuario.id,
+                        fecha=fecha,
+                    )
+                    for campo, valor in (
+                        ("clase_id", clase.id),
+                        ("variante_id", variante.id),
+                    )
+                ],
+            )
+            por_combinacion[(clase.id, variante.id)] = existente
         for clase, variante in combinaciones_nuevas:
             tipo = _tipo_variante_nuevo(
                 repositorio.reservar_codigo("TR"), clase, variante

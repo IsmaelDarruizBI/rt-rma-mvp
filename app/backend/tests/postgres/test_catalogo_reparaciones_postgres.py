@@ -163,7 +163,8 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
     assert previa["tipos_variante"] == {"nuevas": 18, "existentes": 0}
     # Los 27 modelos Apple ya estaban en el catalogo tecnico.
     assert previa["modelos"] == {"nuevas": 0, "existentes": 27}
-    assert previa["compatibilidades"] == {"nuevas": 405, "existentes": 0}
+    # 405 menos las 26 de Botón home excluidas (incluir=no).
+    assert previa["compatibilidades"] == {"nuevas": 379, "existentes": 0}
     # La vista previa no escribe.
     assert _sql(base, "select count(*) from rma.clase_reparacion") == [(0,)]
 
@@ -182,7 +183,7 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
                (select count(*) from rma.carga_catalogo_reparaciones),
                (select count(*) from rma.precio_tipo_modelo)
         """,
-    ) == [(3, 15, 18, 405, 36, 1, 0)]
+    ) == [(3, 15, 18, 379, 36, 1, 0)]
     # Sin precios, puntajes ni garantias inventados.
     bateria = _tipo_de(admin, "CR-001", "APPLE_EXPRESS")
     assert bateria["nombre"] == "Cambio de batería · Apple-express"
@@ -217,7 +218,7 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
     )
     assert auditados == [
         ("CLASE_REPARACION", 30),
-        ("COMPATIBILIDAD_REPARACION", 405),
+        ("COMPATIBILIDAD_REPARACION", 379),
         ("VARIANTE_REPARACION", 12),
     ]
 
@@ -225,12 +226,12 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
     otra = f.ok(_cargar(admin))
     assert otra["aplicada"] is False
     assert otra["clases"] == {"nuevas": 0, "existentes": 15}
-    assert otra["compatibilidades"] == {"nuevas": 0, "existentes": 405}
+    assert otra["compatibilidades"] == {"nuevas": 0, "existentes": 379}
     assert _sql(
         base,
         "select (select count(*) from rma.compatibilidad_reparacion), "
         "(select count(*) from rma.carga_catalogo_reparaciones)",
-    ) == [(405, 1)]
+    ) == [(379, 1)]
 
 
 def test_la_carga_no_sobrescribe_lo_configurado_a_mano(admin, base):
@@ -529,3 +530,96 @@ def test_una_variante_no_lleva_precio_de_un_modelo_de_otra_marca(admin):
         },
     )
     assert "es de otra marca" in f.conflicto(respuesta)
+
+
+# --- Reutilizar Tipos existentes (DEC-AJ-38) ---------------------------------
+
+
+def _tipo_anterior(admin, codigo="TR-910"):
+    f.ok(
+        admin.post(
+            "/api/admin/repair-types",
+            json={
+                "usuario_id": f.ADMINISTRADOR,
+                "codigo": codigo,
+                "nombre": "Cambio de batería (anterior)",
+                "precio": "1",
+                "puntaje": 7,
+                "precio_por_modelo": True,
+            },
+        )
+    )
+    f.ok(
+        admin.put(
+            f"/api/admin/repair-types/{codigo}/model-prices",
+            json={
+                "usuario_id": f.ADMINISTRADOR,
+                "precios": [
+                    {"modelo_equipo_id": IPHONE_13, "precio": "50000"},
+                    {"modelo_equipo_id": IPHONE_16E, "precio": "55000"},
+                ],
+            },
+        )
+    )
+    return codigo
+
+
+def test_un_tipo_existente_se_reutiliza_con_su_configuracion(admin, base):
+    anterior = _tipo_anterior(admin)
+    orden_id = _crear(admin, modelo_tecnico_id=IPHONE_16E)
+    f.ok(_trabajo(admin, orden_id, anterior))
+    vinculos = [{"clase": "CR-001", "variante": "APPLE", "tipo": anterior}]
+    plan = carga.construir_plan(carga.leer(), vinculos)
+    previa = f.ok(_cargar(admin, aplicar=False, plan=plan))
+    assert previa["errores"] == []
+    assert previa["tipos_variante"] == {
+        "nuevas": 17,
+        "existentes": 0,
+        "vinculadas": 1,
+    }
+    (vista,) = previa["vinculos"]
+    assert (vista["tipo"], vista["combinacion"], vista["precios_modelo"]) == (
+        anterior,
+        "CR-001/APPLE",
+        2,
+    )
+    assert vista["referencias"]["detalle_version"] == 1
+    f.ok(_cargar(admin, plan=plan))
+    tipo = _tipo_de(admin, "CR-001", "APPLE")
+    # El mismo Tipo, con su nombre, precios y puntaje; no se crea otro.
+    assert tipo["id"] == anterior
+    assert tipo["nombre"] == "Cambio de batería (anterior)"
+    assert tipo["puntaje"] == 7
+    assert tipo["precios_modelo"] == {IPHONE_13: "50000", IPHONE_16E: "55000"}
+    assert len(tipo["modelos_compatibles"]) == 27
+    assert _sql(
+        base,
+        "select count(*) from rma.tipo_reparacion "
+        "where clase_reparacion_id is not null",
+    ) == [(18,)]
+    # El trabajo registrado no cambia; el modelo fuera de los 27 ya no lo
+    # ofrece para trabajos nuevos.
+    orden = f.ok(admin.get(f"/api/orders/{orden_id}"))
+    assert f.detalle(orden, "DET-001")["tipo_reparacion_id"] == anterior
+    assert _trabajo(admin, orden_id, anterior).status_code == 409
+    # Otra vez: sin cambios.
+    assert f.ok(_cargar(admin, plan=plan))["aplicada"] is False
+
+
+def test_un_vinculo_invalido_no_aplica_nada(admin, base):
+    anterior = _tipo_anterior(admin)
+    plan = carga.construir_plan(
+        carga.leer(),
+        [
+            {"clase": "CR-001", "variante": "APPLE", "tipo": anterior},
+            {"clase": "CR-002", "variante": "APPLE", "tipo": anterior},
+            {"clase": "CR-003", "variante": "APPLE", "tipo": "TR-999"},
+        ],
+    )
+    previa = f.ok(_cargar(admin, aplicar=False, plan=plan))
+    assert any("se vincula a otra" in e for e in previa["errores"])
+    assert any("TR-999" in e for e in previa["errores"])
+    assert "no se aplico nada" in f.conflicto(
+        _cargar(admin, plan=plan), "CARGA_CON_ERRORES"
+    )
+    assert _sql(base, "select count(*) from rma.clase_reparacion") == [(0,)]

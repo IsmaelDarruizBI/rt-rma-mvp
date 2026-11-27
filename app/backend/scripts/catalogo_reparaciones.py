@@ -740,10 +740,51 @@ def validar(archivos: Archivos) -> Informe:
 # --- Plan para el backend -----------------------------------------------------
 
 
-def construir_plan(archivos: Archivos) -> dict:
-    """El ``PlanCarga`` que recibe ``/api/admin/repair-catalog/load``."""
+def leer_vinculos(ruta: Path | None) -> list[dict]:
+    """DEC-AJ-38: los Tipos existentes a reutilizar en un entorno, como
+    ``{"vinculos": [{"clase", "variante", "tipo", ...}]}``. Sin archivo,
+    ninguno (la carga crea cada Tipo + Variante, como antes)."""
+    if ruta is None:
+        return []
+    datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
+    return [
+        {"clase": v["clase"], "variante": v["variante"], "tipo": v["tipo"]}
+        for v in datos.get("vinculos", [])
+    ]
+
+
+def validar_vinculos(
+    archivos: Archivos, vinculos: list[dict], informe: Informe
+) -> None:
+    """Sin conexion: la combinacion tiene que estar en el catalogo y cada
+    Tipo y cada combinacion, una sola vez. Que el Tipo exista y no este
+    clasificado lo verifica la vista previa contra la base."""
+    tipos = _tipos(archivos)
+    for clave in _repetidos([(v["clase"], v["variante"]) for v in vinculos]):
+        informe.errores.append(f"Vínculo repetido para {clave[0]}/{clave[1]}.")
+    for tipo in _repetidos([v["tipo"] for v in vinculos]):
+        informe.errores.append(f"El Tipo {tipo} se vincula dos veces.")
+    for v in vinculos:
+        tipo = tipos.get(v["clase"])
+        if tipo is None or v["variante"] not in tipo.get("variantes", []):
+            informe.errores.append(
+                f"Vínculo {v['clase']}/{v['variante']} → {v['tipo']}: la "
+                "combinación no está en el catálogo."
+            )
+    informe.cantidades["vinculos"] = len(vinculos)
+
+
+def construir_plan(archivos: Archivos, vinculos: list[dict] | None = None) -> dict:
+    """El ``PlanCarga`` que recibe ``/api/admin/repair-catalog/load``. La
+    huella incluye los vinculos del entorno, si los hay."""
+    huella = archivos.huella
+    if vinculos:
+        huella = hashlib.sha256(
+            (huella + json.dumps(vinculos, sort_keys=True)).encode()
+        ).hexdigest()
     return {
-        "huella": archivos.huella,
+        "vinculos": list(vinculos or []),
+        "huella": huella,
         "variantes": [
             {
                 "codigo": v["codigo"],
@@ -1081,6 +1122,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="comando", required=True)
     v = sub.add_parser("validar")
     v.add_argument("--informe")
+    v.add_argument("--vinculos", help="Tipos existentes a reutilizar (JSON).")
     sub.add_parser("generar")
     p = sub.add_parser("proponer")
     p.add_argument(
@@ -1096,6 +1138,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--usuario")
     c.add_argument("--aplicar", action="store_true")
     c.add_argument("--informe")
+    c.add_argument("--vinculos", help="Tipos existentes a reutilizar (JSON).")
     args = parser.parse_args(argv)
     directorio = Path(args.dir)
     if hasattr(sys.stdout, "reconfigure"):
@@ -1137,6 +1180,9 @@ def main(argv: list[str] | None = None) -> int:
 
     archivos = leer(directorio)
     informe = validar(archivos)
+    vinculos = leer_vinculos(getattr(args, "vinculos", None))
+    if vinculos:
+        validar_vinculos(archivos, vinculos, informe)
     _imprimir_informe(informe)
     if args.comando == "validar":
         _guardar(args.informe, informe.json())
@@ -1156,7 +1202,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     try:
         usuario = args.usuario or _administrador(args.api)
-        cuerpo = {"usuario_id": usuario, "plan": construir_plan(archivos)}
+        cuerpo = {
+            "usuario_id": usuario,
+            "plan": construir_plan(archivos, vinculos),
+        }
         previa = _pedir(
             args.api, "POST", "/api/admin/repair-catalog/load/preview", cuerpo
         )

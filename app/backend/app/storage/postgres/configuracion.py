@@ -24,6 +24,7 @@ from app.domain.models import (
 )
 from app.repositories.exceptions import (
     CodigoExistenteError,
+    ConflictoDeEscrituraError,
     EntidadPersistidaNoEncontradaError,
     PersistenciaError,
 )
@@ -174,6 +175,22 @@ _FIJAR_COMPATIBILIDADES = consulta(
       JOIN rma.modelo_equipo m ON m.codigo = x.modelo
     ON CONFLICT (tipo_reparacion_id, modelo_equipo_id) DO UPDATE
        SET activo = EXCLUDED.activo
+    """,
+    modo=ESCRITURA,
+)
+# DEC-AJ-38: reutilizar un Tipo existente como Tipo + Variante; solo si
+# todavia no esta clasificado.
+_CLASIFICAR_TIPO = consulta(
+    "configuracion.clasificar_tipo",
+    """
+    UPDATE rma.tipo_reparacion
+       SET clase_reparacion_id =
+               (SELECT id FROM rma.clase_reparacion WHERE codigo = %(clase)s),
+           variante_reparacion_id =
+               (SELECT id FROM rma.variante_reparacion
+                 WHERE codigo = %(variante)s)
+     WHERE codigo = %(codigo)s AND clase_reparacion_id IS NULL
+       AND codigo <> 'TR-OTROS'
     """,
     modo=ESCRITURA,
 )
@@ -476,6 +493,32 @@ class PostgresConfiguracionRepository:
         elif ejecutor.ejecutar(_ACTUALIZAR_TIPO, parametros) != 1:
             raise EntidadPersistidaNoEncontradaError(
                 f"No existe el Tipo de Reparacion {tipo.id}"
+            )
+        self._auditar(ejecutor, cambios)
+
+    def clasificar_tipo_reparacion(
+        self,
+        tipo_id: str,
+        *,
+        clase_id: str,
+        variante_id: str,
+        cambios: Sequence[CambioConfiguracion],
+    ) -> None:
+        self._exigir_transaccion()
+        ejecutor = self._unidad.ejecutor()
+        if (
+            ejecutor.ejecutar(
+                _CLASIFICAR_TIPO,
+                {
+                    "codigo": tipo_id,
+                    "clase": clase_id,
+                    "variante": variante_id,
+                },
+            )
+            != 1
+        ):
+            raise ConflictoDeEscrituraError(
+                f"El Tipo {tipo_id} no existe o ya está clasificado."
             )
         self._auditar(ejecutor, cambios)
 

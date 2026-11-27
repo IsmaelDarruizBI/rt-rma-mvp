@@ -52,9 +52,9 @@ def test_los_archivos_versionados_son_validos():
         "tipos_variante": 18,
         "modelos": 27,
         "modelos_apple_inicial": 27,
-        "compatibilidades": 405,
-        "compatibilidades_excluidas": 0,
-        "compatibilidades_apple": 405,
+        "compatibilidades": 379,
+        "compatibilidades_excluidas": 26,
+        "compatibilidades_apple": 379,
         "compatibilidades_listado": 0,
         "equivalencias": 5,
         "equivalencias_aprobadas": 0,
@@ -133,7 +133,8 @@ def test_el_plan_lleva_solo_lo_incluido():
     plan = carga.construir_plan(carga.leer())
     assert len(plan["clases"]) == 15
     assert sum(len(c["variantes"]) for c in plan["clases"]) == 18
-    assert len(plan["compatibilidades"]) == 405
+    # Botón home: 26 excluidas (solo el iPhone 8 Plus tiene botón home).
+    assert len(plan["compatibilidades"]) == 379
     assert len(plan["huella"]) == 64
 
 
@@ -233,7 +234,7 @@ def test_una_equivalencia_aprobada_genera_sus_compatibilidades(copia):
     informe = carga.validar(carga.leer(copia))
     assert informe.errores == []
     assert informe.cantidades["compatibilidades_listado"] == 4
-    assert informe.cantidades["compatibilidades_excluidas"] == 1
+    assert informe.cantidades["compatibilidades_excluidas"] == 27
     # Un registro con cuatro modelos: cuatro compatibilidades, la misma
     # referencia original.
     listado = [
@@ -465,3 +466,45 @@ def test_la_importacion_de_precios_no_incluye_variantes_multimarca():
     )
     assert es_tipo_importable(apple)
     assert not es_tipo_importable(multimarca)
+
+
+def test_boton_home_solo_para_el_iphone_8_plus():
+    filas = [
+        f
+        for f in carga.leer().compatibilidades
+        if f["tipo"] == "CR-014" and f["variante"] == "APPLE"
+    ]
+    assert len(filas) == 27
+    incluidas = [
+        (f["modelo"], f["variante_modelo"])
+        for f in filas
+        if f["incluir"] == "si"
+    ]
+    assert incluidas == [("iPhone 8", "Plus")]
+
+
+def test_los_vinculos_se_validan_sin_conexion(tmp_path):
+    archivos = carga.leer()
+    vinculos = carga.leer_vinculos(
+        carga.DIRECTORIO / "vinculos" / "rma_validacion.json"
+    )
+    assert vinculos == [
+        {"clase": "CR-001", "variante": "APPLE", "tipo": "TR-003"},
+        {"clase": "CR-002", "variante": "APPLE", "tipo": "TR-004"},
+    ]
+    informe = carga.Informe()
+    carga.validar_vinculos(archivos, vinculos, informe)
+    assert informe.errores == []
+    malos = [
+        *vinculos,
+        {"clase": "CR-003", "variante": "APPLE", "tipo": "TR-003"},
+        {"clase": "CR-015", "variante": "APPLE", "tipo": "TR-009"},
+    ]
+    informe = carga.Informe()
+    carga.validar_vinculos(archivos, malos, informe)
+    assert "El Tipo TR-003 se vincula dos veces." in informe.errores
+    assert any("CR-015/APPLE" in e for e in informe.errores)
+    # La huella cambia con los vinculos del entorno.
+    assert carga.construir_plan(archivos)["huella"] != carga.construir_plan(
+        archivos, vinculos
+    )["huella"]
