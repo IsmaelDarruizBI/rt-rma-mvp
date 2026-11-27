@@ -5,10 +5,12 @@ transaccion del comando: un cambio sin auditoria no queda.
 """
 
 from collections.abc import Collection, Sequence
-from datetime import timezone
+from datetime import datetime, timezone
 
 from app.domain.models import (
     CambioConfiguracion,
+    ClaseReparacion,
+    CompatibilidadReparacion,
     EntidadConfiguracion,
     EstacionTrabajo,
     ImportacionPrecios,
@@ -18,6 +20,7 @@ from app.domain.models import (
     TipoReparacion,
     TipoReparacionInsumos,
     TipoReparacionRequisito,
+    VarianteReparacion,
 )
 from app.repositories.exceptions import (
     CodigoExistenteError,
@@ -35,10 +38,13 @@ _INSERTAR_TIPO = consulta(
     INSERT INTO rma.tipo_reparacion
         (codigo, nombre, precio, puntaje, garantia_dias, activo,
          garantia_con_checkin, garantia_sin_checkin, politica_garantia_rma,
-         precio_por_modelo)
+         precio_por_modelo, clase_reparacion_id, variante_reparacion_id)
     VALUES (%(codigo)s, %(nombre)s, %(precio)s, %(puntaje)s,
             %(garantia_dias)s, %(activo)s, %(con_checkin)s,
-            %(sin_checkin)s, %(politica_rma)s, %(precio_por_modelo)s)
+            %(sin_checkin)s, %(politica_rma)s, %(precio_por_modelo)s,
+            (SELECT id FROM rma.clase_reparacion WHERE codigo = %(clase)s),
+            (SELECT id FROM rma.variante_reparacion
+              WHERE codigo = %(variante)s))
     ON CONFLICT DO NOTHING
     RETURNING id
     """,
@@ -112,6 +118,76 @@ _RETIRAR_PRECIOS_MODELO = consulta(
     """,
     modo=ESCRITURA,
 )
+# DEC-AJ-31 a 33: Tipos de nivel 1, variantes, compatibilidades y cargas.
+_INSERTAR_VARIANTE = consulta(
+    "configuracion.insertar_variante_reparacion",
+    """
+    INSERT INTO rma.variante_reparacion
+        (codigo, nombre, alcance_marca, posicion, activo)
+    VALUES (%(codigo)s, %(nombre)s, %(alcance)s, %(posicion)s, %(activo)s)
+    ON CONFLICT DO NOTHING
+    RETURNING id
+    """,
+    modo=ESCRITURA,
+)
+_ACTUALIZAR_VARIANTE = consulta(
+    "configuracion.actualizar_variante_reparacion",
+    """
+    UPDATE rma.variante_reparacion
+       SET nombre = %(nombre)s, alcance_marca = %(alcance)s,
+           posicion = %(posicion)s, activo = %(activo)s
+     WHERE codigo = %(codigo)s
+    """,
+    modo=ESCRITURA,
+)
+_INSERTAR_CLASE = consulta(
+    "configuracion.insertar_clase_reparacion",
+    """
+    INSERT INTO rma.clase_reparacion (codigo, nombre, descripcion, activo)
+    VALUES (%(codigo)s, %(nombre)s, %(descripcion)s, %(activo)s)
+    ON CONFLICT DO NOTHING
+    RETURNING id
+    """,
+    modo=ESCRITURA,
+)
+_ACTUALIZAR_CLASE = consulta(
+    "configuracion.actualizar_clase_reparacion",
+    """
+    UPDATE rma.clase_reparacion
+       SET nombre = %(nombre)s, descripcion = %(descripcion)s,
+           activo = %(activo)s
+     WHERE codigo = %(codigo)s
+    """,
+    modo=ESCRITURA,
+)
+# Alta o cambio de vigencia en bloque; el origen solo se fija en el alta.
+_FIJAR_COMPATIBILIDADES = consulta(
+    "configuracion.fijar_compatibilidades_reparacion",
+    """
+    INSERT INTO rma.compatibilidad_reparacion
+        (tipo_reparacion_id, modelo_equipo_id, activo, origen)
+    SELECT t.id, m.id, x.activo, x.origen
+      FROM unnest(%(tipos)s::text[], %(modelos)s::text[],
+                  %(activos)s::boolean[], %(origenes)s::text[])
+           AS x (tipo, modelo, activo, origen)
+      JOIN rma.tipo_reparacion t ON t.codigo = x.tipo
+      JOIN rma.modelo_equipo m ON m.codigo = x.modelo
+    ON CONFLICT (tipo_reparacion_id, modelo_equipo_id) DO UPDATE
+       SET activo = EXCLUDED.activo
+    """,
+    modo=ESCRITURA,
+)
+_REGISTRAR_CARGA = consulta(
+    "configuracion.registrar_carga_catalogo",
+    """
+    INSERT INTO rma.carga_catalogo_reparaciones
+        (id, usuario_id, registrado_en, huella, resumen)
+    SELECT %(id)s::uuid, u.id, %(fecha)s, %(huella)s, %(resumen)s::jsonb
+      FROM rma.usuario u WHERE u.codigo = %(usuario)s
+    """,
+    modo=ESCRITURA,
+)
+
 _MESA = consulta(
     "configuracion.mesa",
     "SELECT id FROM rma.mesa_trabajo WHERE codigo = %(codigo)s FOR UPDATE",
@@ -166,6 +242,12 @@ _BORRAR_CONFIGURACION = {
     ("tipo_reparacion", "mesa_tipo_reparacion"): consulta(
         "configuracion.borrar_mesas_del_tipo",
         "DELETE FROM rma.mesa_tipo_reparacion "
+        "WHERE tipo_reparacion_id = %(id)s",
+        modo=ESCRITURA,
+    ),
+    ("tipo_reparacion", "compatibilidad_reparacion"): consulta(
+        "configuracion.borrar_compatibilidades_del_tipo",
+        "DELETE FROM rma.compatibilidad_reparacion "
         "WHERE tipo_reparacion_id = %(id)s",
         modo=ESCRITURA,
     ),
@@ -382,6 +464,9 @@ class PostgresConfiguracionRepository:
             ),
             "activo": tipo.activo,
             "precio_por_modelo": tipo.precio_por_modelo,
+            # DEC-AJ-31: la clasificacion se fija en el alta; no cambia.
+            "clase": tipo.clase_id,
+            "variante": tipo.variante_id,
         }
         if nuevo:
             if ejecutor.fila(_INSERTAR_TIPO, parametros) is None:
@@ -393,6 +478,112 @@ class PostgresConfiguracionRepository:
                 f"No existe el Tipo de Reparacion {tipo.id}"
             )
         self._auditar(ejecutor, cambios)
+
+    def guardar_variante_reparacion(
+        self,
+        variante: VarianteReparacion,
+        *,
+        nuevo: bool,
+        cambios: Sequence[CambioConfiguracion],
+    ) -> None:
+        self._exigir_transaccion()
+        ejecutor = self._unidad.ejecutor()
+        parametros = {
+            "codigo": variante.id,
+            "nombre": variante.nombre,
+            "alcance": variante.alcance_marca.value,
+            "posicion": variante.posicion,
+            "activo": variante.activo,
+        }
+        if nuevo:
+            if ejecutor.fila(_INSERTAR_VARIANTE, parametros) is None:
+                raise CodigoExistenteError(
+                    f"Ya existe la variante {variante.id} o una con el "
+                    "mismo nombre."
+                )
+        elif ejecutor.ejecutar(_ACTUALIZAR_VARIANTE, parametros) != 1:
+            raise EntidadPersistidaNoEncontradaError(
+                f"No existe la variante de reparacion {variante.id}"
+            )
+        self._auditar(ejecutor, cambios)
+
+    def guardar_clase_reparacion(
+        self,
+        clase: ClaseReparacion,
+        *,
+        nuevo: bool,
+        cambios: Sequence[CambioConfiguracion],
+    ) -> None:
+        self._exigir_transaccion()
+        ejecutor = self._unidad.ejecutor()
+        parametros = {
+            "codigo": clase.id,
+            "nombre": clase.nombre,
+            "descripcion": clase.descripcion,
+            "activo": clase.activo,
+        }
+        if nuevo:
+            if ejecutor.fila(_INSERTAR_CLASE, parametros) is None:
+                raise CodigoExistenteError(
+                    f"Ya existe el Tipo de Reparacion {clase.id} o uno con "
+                    "el mismo nombre."
+                )
+        elif ejecutor.ejecutar(_ACTUALIZAR_CLASE, parametros) != 1:
+            raise EntidadPersistidaNoEncontradaError(
+                f"No existe el Tipo de Reparacion {clase.id}"
+            )
+        self._auditar(ejecutor, cambios)
+
+    def guardar_compatibilidades(
+        self,
+        compatibilidades: Sequence[CompatibilidadReparacion],
+        cambios: Sequence[CambioConfiguracion],
+    ) -> None:
+        """Alta o cambio de vigencia de compatibilidades, en bloque y con
+        su auditoria: todo o nada. Tipo y modelo tienen que existir."""
+        self._exigir_transaccion()
+        ejecutor = self._unidad.ejecutor()
+        if compatibilidades:
+            escritas = ejecutor.ejecutar(
+                _FIJAR_COMPATIBILIDADES,
+                {
+                    "tipos": [c.tipo_reparacion_id for c in compatibilidades],
+                    "modelos": [c.modelo_equipo_id for c in compatibilidades],
+                    "activos": [c.activo for c in compatibilidades],
+                    "origenes": [c.origen.value for c in compatibilidades],
+                },
+            )
+            if escritas != len(compatibilidades):
+                raise EntidadPersistidaNoEncontradaError(
+                    "Algun Tipo de Reparacion o modelo de equipo no existe."
+                )
+        self._auditar(ejecutor, cambios)
+
+    def registrar_carga_catalogo(
+        self,
+        *,
+        carga_id: str,
+        usuario_id: str,
+        fecha: datetime,
+        huella: str,
+        resumen: str,
+    ) -> None:
+        self._exigir_transaccion()
+        ejecutor = self._unidad.ejecutor()
+        registradas = ejecutor.ejecutar(
+            _REGISTRAR_CARGA,
+            {
+                "id": carga_id,
+                "usuario": usuario_id,
+                "fecha": fecha,
+                "huella": huella,
+                "resumen": resumen,
+            },
+        )
+        if registradas != 1:
+            raise PersistenciaError(
+                f"El usuario {usuario_id} no existe en la base."
+            )
 
     def guardar_modelo_equipo(
         self,

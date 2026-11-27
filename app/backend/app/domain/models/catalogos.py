@@ -6,8 +6,9 @@ reescriba historia ya registrada.
 """
 
 from decimal import Decimal
+from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .enums import PoliticaGarantiaRma
 from .lotes import ControlInsumo
@@ -46,6 +47,105 @@ class TipoReparacion(BaseModel):
     # precio unico: los tipos existentes (y el modo JSON) no cambian.
     precio_por_modelo: bool = False
     precios_modelo: dict[str, Decimal] = Field(default_factory=dict)
+    # DEC-AJ-31: el Tipo de Reparacion de nivel 1 (``CR-…``) y la Variante
+    # (``APPLE``, ``APPLE_EXPRESS``, ``MULTIMARCA``) de esta fila: con ambos,
+    # la fila es la combinacion Tipo + Variante. Sin ninguno, un tipo sin
+    # clasificar (los anteriores y el modo JSON), que no cambia.
+    clase_id: str | None = None
+    variante_id: str | None = None
+    # DEC-AJ-32: codigos de los modelos compatibles vigentes, ordenados.
+    # ``None`` en los tipos sin clasificar: se ofrecen para cualquier modelo,
+    # como antes. En un tipo clasificado, una tupla (vacia: ningun modelo).
+    modelos_compatibles: tuple[str, ...] | None = None
+    # La marca que admite su Variante (copia de lectura): sirve para el
+    # equipo sin modelo tecnico identificado.
+    alcance_marca: "AlcanceMarca | None" = None
+    # Copia de lectura: un Tipo de nivel 1 desactivado deja de ofrecer sus
+    # variantes sin cambiar la vigencia propia de cada una.
+    clase_activa: bool = True
+    # Copias de lectura para agrupar en «+ Trabajo» y en Configuracion.
+    clase_nombre: str | None = None
+    variante_nombre: str | None = None
+
+    @model_validator(mode="after")
+    def _clasificacion_completa(self) -> "TipoReparacion":
+        if (self.clase_id is None) != (self.variante_id is None):
+            raise ValueError(
+                "Un Tipo clasificado lleva su Tipo de nivel 1 y su Variante."
+            )
+        return self
+
+    @property
+    def clasificado(self) -> bool:
+        """Si la fila es una combinacion Tipo + Variante (DEC-AJ-31)."""
+        return self.clase_id is not None
+
+
+class AlcanceMarca(str, Enum):
+    """Que equipos admite una Variante de Reparacion (DEC-AJ-31)."""
+
+    APPLE = "APPLE"
+    OTRAS_MARCAS = "OTRAS_MARCAS"
+
+
+MARCA_APPLE = "apple"
+
+
+def es_marca_apple(marca: str) -> bool:
+    return marca.strip().casefold() == MARCA_APPLE
+
+
+class VarianteReparacion(BaseModel):
+    """Modalidad del trabajo y su familia de equipos (DEC-AJ-31).
+
+    ``id`` es el codigo estable (``APPLE_EXPRESS``). ``alcance_marca``
+    limita los modelos compatibles: Apple y Apple-express, solo equipos
+    Apple; Multimarca, solo los que no son Apple.
+    """
+
+    id: str = Field(pattern=r"^[A-Z][A-Z0-9_]*$")
+    nombre: str = Field(min_length=1)
+    alcance_marca: AlcanceMarca
+    posicion: int = Field(default=1, ge=1)
+    activo: bool = True
+
+    def admite_marca(self, marca: str) -> bool:
+        apple = es_marca_apple(marca)
+        return apple if self.alcance_marca is AlcanceMarca.APPLE else not apple
+
+
+class ClaseReparacion(BaseModel):
+    """Tipo de Reparacion de nivel 1: que trabajo se hace (DEC-AJ-31).
+
+    Sus variantes son las filas de ``TipoReparacion`` con este
+    ``clase_id``; cada una tiene su precio, puntaje, garantias, insumos y
+    Mesas. No se borra: se desactiva.
+    """
+
+    id: str = Field(pattern=r"^CR-\d{3,}$")
+    nombre: str = Field(min_length=1)
+    descripcion: str | None = None
+    activo: bool = True
+
+
+class OrigenCompatibilidad(str, Enum):
+    """De donde salio una compatibilidad (DEC-AJ-32)."""
+
+    GENERADA_APPLE = "GENERADA_APPLE"
+    LISTADO_ORIGEN = "LISTADO_ORIGEN"
+    MANUAL = "MANUAL"
+
+
+class CompatibilidadReparacion(BaseModel):
+    """Tipo + Variante (``TR-…`` clasificado) compatible con un Modelo
+    (``MOD-…``), DEC-AJ-32. Independiente de la compatibilidad de los
+    insumos y del stock. No se borra: ``activo`` en falso excluye el
+    modelo."""
+
+    tipo_reparacion_id: str = Field(min_length=1)
+    modelo_equipo_id: str = Field(pattern=r"^MOD-\d{4,}$")
+    activo: bool = True
+    origen: OrigenCompatibilidad = OrigenCompatibilidad.MANUAL
 
 
 class PrecioTipoModelo(BaseModel):
@@ -238,3 +338,6 @@ MEDIOS_PAGO_PREDETERMINADOS = (
 
 # Se usa mientras el directorio de catalogos no traiga ``empresa.json``.
 DATOS_EMPRESA_PREDETERMINADOS = DatosEmpresa(nombre="Rosario Tecno")
+
+
+TipoReparacion.model_rebuild()

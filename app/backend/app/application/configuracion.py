@@ -65,6 +65,15 @@ class _Conservar:
 
 CONSERVAR = _Conservar()
 GARANTIA_CON_CHECKIN_INICIAL = 90
+CAMPOS_CLASIFICACION = (
+    "clase_id",
+    "variante_id",
+    "modelos_compatibles",
+    "alcance_marca",
+    "clase_activa",
+    "clase_nombre",
+    "variante_nombre",
+)
 GARANTIA_SIN_CHECKIN_INICIAL = 30
 
 
@@ -172,6 +181,16 @@ def guardar_tipo_reparacion(
                     precio_por_modelo, "precio_por_modelo", False
                 ),
                 precios_modelo=anterior.precios_modelo if anterior else {},
+                # DEC-AJ-31: la clasificacion y las compatibilidades no se
+                # editan aqui; se conservan.
+                **(
+                    {
+                        campo: getattr(anterior, campo)
+                        for campo in CAMPOS_CLASIFICACION
+                    }
+                    if anterior
+                    else {}
+                ),
             )
             cambios = cambios_de_tipo(
                 anterior, tipo, usuario=usuario, fecha=fecha

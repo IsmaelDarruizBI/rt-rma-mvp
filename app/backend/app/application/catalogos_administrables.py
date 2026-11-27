@@ -63,7 +63,9 @@ CATALOGOS = {
         "Tipo de reparación",
         EntidadConfiguracion.TIPO_REPARACION,
         permisos.TIPOS_REPARACION,
-        ("mesa_tipo_reparacion",),
+        # DEC-AJ-32: sus compatibilidades con modelos son configuracion
+        # propia (un Tipo con trabajos o precios no se elimina igual).
+        ("mesa_tipo_reparacion", "compatibilidad_reparacion"),
     ),
     "stations": CatalogoAdministrable(
         "mesa_trabajo",
@@ -126,6 +128,7 @@ ETIQUETAS = {
     "insumo_compatibilidad": "compatibilidades de insumos",
     "categoria_insumo": "subcategorías",
     "mesa_tipo_reparacion": "mesas que lo tienen habilitado",
+    "compatibilidad_reparacion": "compatibilidades de tipos de reparación",
     "orden_compra": "órdenes de compra",
     "linea_orden_compra": "líneas de órdenes de compra",
     "solicitud_compra": "solicitudes de compra",

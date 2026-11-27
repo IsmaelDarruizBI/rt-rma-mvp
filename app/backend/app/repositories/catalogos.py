@@ -15,6 +15,8 @@ from decimal import Decimal
 from typing import Protocol, runtime_checkable
 
 from app.domain.models import (
+    ClaseReparacion,
+    CompatibilidadReparacion,
     DatosEmpresa,
     EstacionTrabajo,
     Insumo,
@@ -27,6 +29,7 @@ from app.domain.models import (
     TipoReparacionRequisito,
     TipoTextoLegal,
     Usuario,
+    VarianteReparacion,
 )
 
 
@@ -120,6 +123,21 @@ class CatalogosRepository(Protocol):
     ) -> list[TipoReparacionRequisito]: ...
 
     # --- Estaciones de trabajo ---
+
+    def listar_clases_reparacion(self) -> list[ClaseReparacion]:
+        """DEC-AJ-31: los Tipos de Reparacion de nivel 1, activos o no."""
+        ...
+
+    def listar_variantes_reparacion(self) -> list[VarianteReparacion]:
+        """DEC-AJ-31: las Variantes de Reparacion, activas o no."""
+        ...
+
+    def listar_compatibilidades_reparacion(
+        self,
+    ) -> list[CompatibilidadReparacion]:
+        """DEC-AJ-32: las compatibilidades Tipo + Variante + Modelo, tambien
+        las desactivadas."""
+        ...
 
     def obtener_estacion(self, estacion_id: str) -> EstacionTrabajo:
         """Lanza ``EntidadPersistidaNoEncontradaError`` si no existe."""

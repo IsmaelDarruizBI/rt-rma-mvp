@@ -14,6 +14,16 @@
     POST /api/admin/device-models    alta de un modelo (MOD-NNNN)
     PUT  /api/admin/device-models/{codigo}           edicion o baja
     PUT  /api/admin/stations/{codigo}/repair-types   habilitados de la Mesa
+    GET  /api/admin/repair-catalog            Tipos de nivel 1, variantes y
+                                              compatibilidades (DEC-AJ-31)
+    POST /api/admin/repair-classes            alta de un Tipo de nivel 1
+    PUT  /api/admin/repair-classes/{codigo}   edicion o baja
+    POST /api/admin/repair-classes/{codigo}/variants
+                                              Tipo + Variante (TR-NNN)
+    PUT  /api/admin/repair-types/{codigo}/compatible-models
+                                              modelos compatibles (DEC-AJ-32)
+    POST /api/admin/repair-catalog/load/preview
+    POST /api/admin/repair-catalog/load       carga inicial (DEC-AJ-33)
     GET  /api/admin/config-changes?entidad=&clave=   auditoria y precios
     GET  /api/admin/users                     usuarios y sus roles (DC27A)
     PUT  /api/admin/users/{codigo}/roles      roles de un usuario
@@ -42,6 +52,15 @@ from decimal import Decimal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
+from app.application.catalogo_reparaciones import (
+    CambioCompatibilidad,
+    PlanCarga,
+    agregar_variante,
+    aplicar_carga,
+    guardar_clase_reparacion,
+    guardar_compatibilidades,
+    vista_catalogo,
+)
 from app.application.catalogos_administrables import (
     catalogo as catalogo_administrable,
 )
@@ -158,6 +177,9 @@ PERMISO_DE_ENTIDAD = {
     EntidadConfiguracion.TIPO_REPARACION: _T.gestion,
     EntidadConfiguracion.MESA_TRABAJO: _M.gestion,
     EntidadConfiguracion.MODELO_EQUIPO: _MOD.gestion,
+    EntidadConfiguracion.CLASE_REPARACION: _T.gestion,
+    EntidadConfiguracion.VARIANTE_REPARACION: _T.gestion,
+    EntidadConfiguracion.COMPATIBILIDAD_REPARACION: _T.gestion,
     EntidadConfiguracion.PRECIO_MODELO: (permisos.PRECIOS_GESTIONAR,),
     EntidadConfiguracion.MOTIVO: (permisos.MOTIVO_GESTIONAR,),
     EntidadConfiguracion.INSUMO: _I.gestion,
@@ -304,6 +326,121 @@ def put_precios_modelo(
         "tipo": tipo.model_dump(mode="json"),
         "cambios": [c.model_dump(mode="json") for c in cambios],
     }
+
+
+# --- Catalogo de reparaciones (DEC-AJ-31 a 33) -------------------------------
+
+
+class ClaseReparacionIn(BaseModel):
+    usuario_id: str = Field(min_length=1)
+    nombre: str = Field(min_length=1, max_length=200)
+    descripcion: str | None = Field(default=None, max_length=1000)
+    activo: bool = True
+
+
+class VarianteDeClaseIn(BaseModel):
+    usuario_id: str = Field(min_length=1)
+    variante_id: str = Field(min_length=1)
+
+
+class CompatibilidadIn(BaseModel):
+    modelo_equipo_id: str = Field(min_length=1)
+    activo: bool
+
+
+class CompatibilidadesIn(BaseModel):
+    usuario_id: str = Field(min_length=1)
+    cambios: list[CompatibilidadIn] = Field(min_length=1, max_length=2000)
+
+
+class CargaCatalogoIn(BaseModel):
+    usuario_id: str = Field(min_length=1)
+    plan: PlanCarga
+
+
+@router.get("/repair-catalog", dependencies=_tipos_ver)
+def get_catalogo_reparaciones(contexto: ContextoDep) -> dict:
+    """Tipos de nivel 1, variantes y compatibilidades (tambien las
+    desactivadas). Los Tipos + Variante vienen en ``/catalog``."""
+    return vista_catalogo(contexto)
+
+
+@router.post("/repair-classes", dependencies=_tipos_alta)
+def post_clase(cuerpo: ClaseReparacionIn, contexto: ContextoDep) -> dict:
+    clase = guardar_clase_reparacion(
+        contexto, **cuerpo.model_dump(), nuevo=True
+    )
+    return clase.model_dump(mode="json")
+
+
+@router.put("/repair-classes/{codigo}", dependencies=_tipos_edicion)
+def put_clase(
+    codigo: str, cuerpo: ClaseReparacionIn, contexto: ContextoDep
+) -> dict:
+    clase = guardar_clase_reparacion(
+        contexto, codigo=codigo, **cuerpo.model_dump(), nuevo=False
+    )
+    return clase.model_dump(mode="json")
+
+
+@router.post("/repair-classes/{codigo}/variants", dependencies=_tipos_alta)
+def post_variante_de_clase(
+    codigo: str, cuerpo: VarianteDeClaseIn, contexto: ContextoDep
+) -> dict:
+    """Ofrece el Tipo en una Variante: crea el Tipo + Variante (TR-NNN)
+    con el precio pendiente y sin modelos compatibles."""
+    tipo = agregar_variante(
+        contexto,
+        usuario_id=cuerpo.usuario_id,
+        clase_id=codigo,
+        variante_id=cuerpo.variante_id,
+    )
+    return contexto.catalogos.obtener_tipo_reparacion(tipo.id).model_dump(
+        mode="json"
+    )
+
+
+@router.put(
+    "/repair-types/{codigo}/compatible-models", dependencies=_tipos_insumos
+)
+def put_compatibilidades(
+    codigo: str, cuerpo: CompatibilidadesIn, contexto: ContextoDep
+) -> dict:
+    """DEC-AJ-32: incluye o excluye modelos del Tipo + Variante, todo o
+    nada y con auditoria. Devuelve el Tipo y los cambios."""
+    cambios = guardar_compatibilidades(
+        contexto,
+        usuario_id=cuerpo.usuario_id,
+        tipo_id=codigo,
+        cambios=[
+            CambioCompatibilidad(c.modelo_equipo_id, c.activo)
+            for c in cuerpo.cambios
+        ],
+    )
+    return {
+        "tipo": contexto.catalogos.obtener_tipo_reparacion(codigo).model_dump(
+            mode="json"
+        ),
+        "cambios": [c.model_dump(mode="json") for c in cambios],
+    }
+
+
+@router.post("/repair-catalog/load/preview", dependencies=_sistema)
+def post_vista_previa_carga(
+    cuerpo: CargaCatalogoIn, contexto: ContextoDep
+) -> dict:
+    """DEC-AJ-33: que crearia la carga inicial, sin escribir nada."""
+    return aplicar_carga(
+        contexto, usuario_id=cuerpo.usuario_id, plan=cuerpo.plan, aplicar=False
+    ).json()
+
+
+@router.post("/repair-catalog/load", dependencies=_sistema)
+def post_carga(cuerpo: CargaCatalogoIn, contexto: ContextoDep) -> dict:
+    """DEC-AJ-33: aplica la carga inicial, todo o nada e idempotente."""
+    return aplicar_carga(
+        contexto, usuario_id=cuerpo.usuario_id, plan=cuerpo.plan, aplicar=True
+    ).json()
 
 
 class PrevistoIn(BaseModel):

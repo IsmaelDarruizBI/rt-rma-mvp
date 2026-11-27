@@ -156,6 +156,15 @@ class TipoReparacionOut(BaseModel):
     # modelo de la Orden, «Sin precio para este modelo».
     precio_por_modelo: bool = False
     precios_modelo: dict[str, Decimal] = Field(default_factory=dict)
+    # DEC-AJ-31 y 32: Tipo de nivel 1 y Variante de la fila, y los modelos
+    # compatibles vigentes (``None``: sin clasificar, cualquier modelo).
+    clase_id: str | None = None
+    variante_id: str | None = None
+    modelos_compatibles: list[str] | None = None
+    alcance_marca: str | None = None
+    clase_activa: bool = True
+    clase_nombre: str | None = None
+    variante_nombre: str | None = None
 
     @classmethod
     def desde_dominio(cls, tipo: TipoReparacion) -> "TipoReparacionOut":

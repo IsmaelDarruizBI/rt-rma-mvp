@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "descripcion": "Tipos de Reparación (nivel 1) y sus Variantes (nivel 2). DEC-AJ-31. Los códigos CR-NNN son estables: no se reutilizan ni se cambian. Las variantes de cada Tipo salen del listado de origen aprobado; un Tipo sin variantes queda cargado pero no se ofrece en las Órdenes hasta completarlas.",
+  "variantes": [
+    {
+      "codigo": "APPLE",
+      "nombre": "Apple",
+      "alcance_marca": "APPLE",
+      "posicion": 1,
+      "descripcion": "Reparación estándar de equipos Apple."
+    },
+    {
+      "codigo": "APPLE_EXPRESS",
+      "nombre": "Apple-express",
+      "alcance_marca": "APPLE",
+      "posicion": 2,
+      "descripcion": "Modalidad express, exclusivamente para equipos Apple."
+    },
+    {
+      "codigo": "MULTIMARCA",
+      "nombre": "Multimarca",
+      "alcance_marca": "OTRAS_MARCAS",
+      "posicion": 3,
+      "descripcion": "Reparaciones de equipos no Apple."
+    }
+  ],
+  "tipos": [
+    {
+      "codigo": "CR-001",
+      "nombre": "Cambio de batería",
+      "variantes": ["APPLE", "APPLE_EXPRESS", "MULTIMARCA"],
+      "variantes_confirmadas": true,
+      "fuente": "Pedido del 27/11/2026 (sección 2)"
+    },
+    {
+      "codigo": "CR-002",
+      "nombre": "Cambio de módulo",
+      "variantes": ["APPLE", "MULTIMARCA"],
+      "variantes_confirmadas": true,
+      "fuente": "Pedido del 27/11/2026 (sección 2)"
+    },
+    {
+      "codigo": "CR-003",
+      "nombre": "Tapa trasera",
+      "variantes": ["APPLE"],
+      "variantes_confirmadas": true,
+      "fuente": "Pedido del 27/11/2026 (sección 2)"
+    },
+    {
+      "codigo": "CR-004",
+      "nombre": "Cámara principal",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-005",
+      "nombre": "Cámara frontal",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-006",
+      "nombre": "Limpieza externa",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-007",
+      "nombre": "Limpieza interna",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-008",
+      "nombre": "Pin de carga",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-009",
+      "nombre": "Parlante auricular",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-010",
+      "nombre": "Vidrio de cámara",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-011",
+      "nombre": "Flex power",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-012",
+      "nombre": "Flex botón volumen",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-013",
+      "nombre": "Flex proximidad",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-014",
+      "nombre": "Botón home",
+      "variantes": [],
+      "variantes_confirmadas": false,
+      "fuente": "Pendiente del listado de origen aprobado"
+    },
+    {
+      "codigo": "CR-015",
+      "nombre": "Placa de carga",
+      "variantes": ["MULTIMARCA"],
+      "variantes_confirmadas": true,
+      "fuente": "Pedido del 27/11/2026 (sección 2)"
+    }
+  ]
+}

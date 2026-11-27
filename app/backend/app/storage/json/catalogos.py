@@ -34,6 +34,8 @@ from app.domain.models import (
     DATOS_EMPRESA_PREDETERMINADOS,
     MEDIOS_PAGO_PREDETERMINADOS,
     TERMINOS_INICIALES,
+    ClaseReparacion,
+    CompatibilidadReparacion,
     DatosEmpresa,
     EstacionTrabajo,
     Insumo,
@@ -46,6 +48,7 @@ from app.domain.models import (
     TipoReparacionRequisito,
     TipoTextoLegal,
     Usuario,
+    VarianteReparacion,
 )
 from app.repositories.exceptions import (
     ConflictoDeEscrituraError,
@@ -202,6 +205,21 @@ class JsonCatalogosRepository:
         return self._listar(
             ARCHIVO_TIPO_REPARACION_REQUISITOS, TipoReparacionRequisito
         )
+
+    # --- Catalogo de reparaciones (DEC-AJ-31 y 32) ---
+    # Su administracion y su carga son de PostgreSQL: en JSON no hay
+    # Tipos de nivel 1 ni variantes, y los tipos quedan sin clasificar.
+
+    def listar_clases_reparacion(self) -> list[ClaseReparacion]:
+        return []
+
+    def listar_variantes_reparacion(self) -> list[VarianteReparacion]:
+        return []
+
+    def listar_compatibilidades_reparacion(
+        self,
+    ) -> list[CompatibilidadReparacion]:
+        return []
 
     # --- Estaciones de trabajo ---
 

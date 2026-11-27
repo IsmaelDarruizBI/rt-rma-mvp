@@ -55,6 +55,7 @@ from .autorizacion_cliente import (
     es_trabajable,
     pendiente_de_autorizacion,
 )
+from .compatibilidad import exigir_compatible
 from .custodia import checkin_de
 from .exceptions import EntidadNoEncontradaError, PrecondicionInvalidaError
 from .piezas import RequisitosInsumo, faltantes_con_requisitos
@@ -350,6 +351,8 @@ def definir_reparacion_detail(
         raise PrecondicionInvalidaError(
             f"El Tipo de Reparacion {tipo_reparacion.id} no esta activo."
         )
+    # DEC-AJ-32: solo un trabajo que se ofrece para el equipo.
+    exigir_compatible(tipo_reparacion, orden)
     if any(detalle.id == detalle_id for detalle in orden.reparaciones_detail):
         raise PrecondicionInvalidaError(
             f"La Orden ya tiene un Detalle con id {detalle_id}."
@@ -527,6 +530,8 @@ def definir_reparacion_detail_luego_revision(
         raise PrecondicionInvalidaError(
             f"El Tipo de Reparacion {tipo_reparacion.id} no esta activo."
         )
+    # DEC-AJ-32: solo un trabajo que se ofrece para el equipo.
+    exigir_compatible(tipo_reparacion, orden)
     if any(detalle.id == detalle_id for detalle in orden.reparaciones_detail):
         raise PrecondicionInvalidaError(
             f"La Orden ya tiene un Detalle con id {detalle_id}."
@@ -629,6 +634,8 @@ def agregar_detalle_adicional(
         raise PrecondicionInvalidaError(
             f"El Tipo de Reparacion {tipo_reparacion.id} no esta activo."
         )
+    # DEC-AJ-32: solo un trabajo que se ofrece para el equipo.
+    exigir_compatible(tipo_reparacion, orden)
     if any(detalle.id == detalle_id for detalle in orden.reparaciones_detail):
         raise PrecondicionInvalidaError(
             f"La Orden ya tiene un Detalle con id {detalle_id}."
@@ -773,6 +780,8 @@ def agregar_trabajo_recepcion(
         raise PrecondicionInvalidaError(
             f"El Tipo de Reparacion {tipo_reparacion.id} no esta activo."
         )
+    # DEC-AJ-32: solo un trabajo que se ofrece para el equipo.
+    exigir_compatible(tipo_reparacion, orden)
     if any(detalle.id == detalle_id for detalle in orden.reparaciones_detail):
         raise PrecondicionInvalidaError(
             f"La Orden ya tiene un Detalle con id {detalle_id}."

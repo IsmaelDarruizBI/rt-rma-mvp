@@ -6,10 +6,13 @@ la administracion sobre la persistencia definitiva, no sobre los JSON.
 """
 
 from collections.abc import Collection, Sequence
+from datetime import datetime
 from typing import Protocol
 
 from app.domain.models import (
     CambioConfiguracion,
+    ClaseReparacion,
+    CompatibilidadReparacion,
     EntidadConfiguracion,
     EstacionTrabajo,
     ImportacionPrecios,
@@ -19,6 +22,7 @@ from app.domain.models import (
     TipoReparacion,
     TipoReparacionInsumos,
     TipoReparacionRequisito,
+    VarianteReparacion,
 )
 
 
@@ -36,6 +40,47 @@ class ConfiguracionRepository(Protocol):
         cambios: Sequence[CambioConfiguracion],
     ) -> None:
         """Alta o edicion del Tipo, con sus cambios auditados."""
+        ...
+
+    def guardar_variante_reparacion(
+        self,
+        variante: VarianteReparacion,
+        *,
+        nuevo: bool,
+        cambios: Sequence[CambioConfiguracion],
+    ) -> None:
+        """DEC-AJ-31: alta o edicion de una Variante de Reparacion."""
+        ...
+
+    def guardar_clase_reparacion(
+        self,
+        clase: ClaseReparacion,
+        *,
+        nuevo: bool,
+        cambios: Sequence[CambioConfiguracion],
+    ) -> None:
+        """DEC-AJ-31: alta o edicion de un Tipo de Reparacion de nivel 1."""
+        ...
+
+    def guardar_compatibilidades(
+        self,
+        compatibilidades: Sequence[CompatibilidadReparacion],
+        cambios: Sequence[CambioConfiguracion],
+    ) -> None:
+        """DEC-AJ-32: alta o cambio de vigencia de compatibilidades Tipo +
+        Variante + Modelo, en bloque, con su auditoria."""
+        ...
+
+    def registrar_carga_catalogo(
+        self,
+        *,
+        carga_id: str,
+        usuario_id: str,
+        fecha: datetime,
+        huella: str,
+        resumen: str,
+    ) -> None:
+        """DEC-AJ-33: registra una carga inicial aplicada (resumen JSON)."""
         ...
 
     def guardar_modelo_equipo(

@@ -414,10 +414,19 @@ def test_todo_el_sql_registrado_de_los_repositories_es_valido():
     assert propias["catalogos.textos_legales"].modo is LECTURA
     # Los requisitos de insumo de los Tipos (DEC-AJ-14) son una lectura.
     assert propias["catalogos.tipo_reparacion_requisitos"].modo is LECTURA
+    # Los Tipos de nivel 1, las variantes y las compatibilidades
+    # (DEC-AJ-31 y 32) tambien se leen.
+    for nombre in (
+        "catalogos.clases_reparacion",
+        "catalogos.variantes_reparacion",
+        "catalogos.compatibilidades_reparacion",
+    ):
+        assert propias[nombre].modo is LECTURA
     # 12 de catalogos, el historial de stock (A7), 2 de modelos, la
     # identidad, los terminos versionados (DEC-AJ-09), los requisitos
-    # (DEC-AJ-14) y el stock.
-    assert len(propias) == 18 + len(del_stock)
+    # (DEC-AJ-14), las tres del catalogo de reparaciones (DEC-AJ-31) y el
+    # stock.
+    assert len(propias) == 21 + len(del_stock)
 
 
 def test_solo_la_unidad_de_trabajo_toca_la_conexion_y_la_transaccion():

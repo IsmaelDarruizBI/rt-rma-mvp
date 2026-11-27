@@ -34,6 +34,11 @@ class EntidadConfiguracion(str, Enum):
     # clasificacion y la compatibilidad de un insumo van en INSUMO.
     CATEGORIA_INSUMO = "CATEGORIA_INSUMO"
     FABRICANTE_REPUESTO = "FABRICANTE_REPUESTO"
+    # DEC-AJ-31 y 32: Tipos de nivel 1, variantes y compatibilidades (clave
+    # «TR-010/MOD-0012», campo «compatible»).
+    CLASE_REPARACION = "CLASE_REPARACION"
+    VARIANTE_REPARACION = "VARIANTE_REPARACION"
+    COMPATIBILIDAD_REPARACION = "COMPATIBILIDAD_REPARACION"
 
 
 class CambioConfiguracion(BaseModel):

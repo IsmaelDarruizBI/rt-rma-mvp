@@ -51,6 +51,7 @@ from enum import Enum
 from pydantic import BaseModel
 
 from app.domain.models import (
+    AlcanceMarca,
     FormatoImportacion,
     ModeloEquipo,
     PrecioTipoModelo,
@@ -268,11 +269,14 @@ def es_modelo_importable(modelo: ModeloEquipo) -> bool:
 
 
 def es_tipo_importable(tipo: TipoReparacion) -> bool:
-    """Tipos vigentes con precio por modelo («Otros» nunca)."""
+    """Tipos vigentes con precio por modelo («Otros» nunca). DEC-AJ-31: una
+    variante Multimarca tampoco, porque la importacion es solo de modelos
+    Apple (D-13.2)."""
     return (
         tipo.precio_por_modelo
         and tipo.activo
         and tipo.id.upper() != TIPO_REPARACION_OTROS
+        and tipo.alcance_marca is not AlcanceMarca.OTRAS_MARCAS
     )
 
 
@@ -446,6 +450,12 @@ def previsualizar(
                 coordenada,
                 f"El Tipo {codigo} ({tipo.nombre}) tiene precio unico: "
                 "marcalo con precio por modelo en Tipos de reparacion.",
+            )
+        elif tipo.alcance_marca is AlcanceMarca.OTRAS_MARCAS:
+            analisis.error(
+                coordenada,
+                f"El Tipo {codigo} ({tipo.nombre}) es Multimarca: sus precios "
+                "no se importan (solo modelos Apple).",
             )
         else:
             validas[indice] = tipo

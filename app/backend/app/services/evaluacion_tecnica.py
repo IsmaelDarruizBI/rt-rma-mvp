@@ -40,6 +40,7 @@ from app.domain.models import (
 from . import permisos
 from .autorizacion import validar_actor
 from .cancelaciones import cancelar_detalle
+from .compatibilidad import exigir_compatible
 from .exceptions import PrecondicionInvalidaError
 from .precio_trabajo import PrecioManual, definiciones_tecnicas_iguales_desde
 from .redefinicion import aplicar_redefinicion
@@ -185,6 +186,8 @@ def evaluar_detalle(
             raise PrecondicionInvalidaError(
                 f"El Tipo de Reparacion {tipo_reparacion.id} no esta activo."
             )
+        # DEC-AJ-32: solo un trabajo que se ofrece para el equipo.
+        exigir_compatible(tipo_reparacion, orden)
     elif tipo_reparacion is not None:
         raise PrecondicionInvalidaError(
             "Solo REQUIERE_REDEFINICION registra una definicion nueva."

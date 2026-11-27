@@ -40,6 +40,7 @@ from app.domain.models import (
 
 from . import permisos
 from .autorizacion import validar_alguno_de, validar_cambio_de_catalogo
+from .compatibilidad import admite_marca
 from .exceptions import PrecondicionInvalidaError
 
 ROLES_ADMINISTRACION_CONFIGURACION = permisos.CONFIGURACION_ADMINISTRAR
@@ -346,6 +347,15 @@ def cambios_de_precios_modelo(
         if pedido.modelo_equipo_id not in modelos:
             raise PrecondicionInvalidaError(
                 f"No existe el modelo de equipo {pedido.modelo_equipo_id}."
+            )
+        # DEC-AJ-32: un Tipo + Variante no lleva precio para un modelo de
+        # otra marca (Apple-express de un Samsung, Multimarca de un iPhone).
+        if pedido.precio is not None and not admite_marca(
+            tipo, modelos[pedido.modelo_equipo_id].marca
+        ):
+            raise PrecondicionInvalidaError(
+                f"{pedido.modelo_equipo_id} es de otra marca que la variante "
+                f"de «{tipo.nombre}»: no lleva precio."
             )
         if pedido.precio is not None and (
             pedido.precio < 0

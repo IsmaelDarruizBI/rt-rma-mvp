@@ -307,6 +307,25 @@ MATRIZ = {
     ("PUT", "/api/admin/repair-types/{codigo}/model-prices"): API(
         "PRECIOS_GESTIONAR"
     ),
+    # DEC-AJ-31 a 33: Tipos de nivel 1, variantes, compatibilidades y la
+    # carga inicial (solo Administracion).
+    ("GET", "/api/admin/repair-catalog"): API("TIPO_REPARACION_CONSULTAR"),
+    ("POST", "/api/admin/repair-classes"): API("TIPO_REPARACION_CREAR"),
+    ("PUT", "/api/admin/repair-classes/{codigo}"): API(
+        "TIPO_REPARACION_EDITAR", "TIPO_REPARACION_DESACTIVAR"
+    ),
+    ("POST", "/api/admin/repair-classes/{codigo}/variants"): API(
+        "TIPO_REPARACION_CREAR"
+    ),
+    ("PUT", "/api/admin/repair-types/{codigo}/compatible-models"): API(
+        "TIPO_REPARACION_EDITAR"
+    ),
+    ("POST", "/api/admin/repair-catalog/load/preview"): API(
+        "CONFIGURACION_ADMINISTRAR"
+    ),
+    ("POST", "/api/admin/repair-catalog/load"): API(
+        "CONFIGURACION_ADMINISTRAR"
+    ),
     ("GET", "/api/admin/device-models"): API(
         "MODELO_EQUIPO_CONSULTAR",
         "PRECIOS_GESTIONAR",

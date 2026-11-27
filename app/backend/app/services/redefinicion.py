@@ -43,6 +43,7 @@ from app.domain.models import (
 from . import permisos
 from .autorizacion import validar_actor
 from .autorizacion_cliente import situacion_de_la_orden
+from .compatibilidad import exigir_compatible
 from .custodia import checkin_de
 from .descuentos import registrar_recalculos
 from .exceptions import EntidadNoEncontradaError, PrecondicionInvalidaError
@@ -230,6 +231,8 @@ def redefinir_detalle(
         raise PrecondicionInvalidaError(
             f"El Tipo de Reparacion {tipo_reparacion.id} no esta activo."
         )
+    # DEC-AJ-32: solo un trabajo que se ofrece para el equipo.
+    exigir_compatible(tipo_reparacion, orden)
     return aplicar_redefinicion(
         orden,
         detalle_id=detalle_id,

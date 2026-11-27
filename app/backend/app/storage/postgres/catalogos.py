@@ -41,6 +41,8 @@ from app.domain.models import (
     DATOS_EMPRESA_PREDETERMINADOS,
     MEDIOS_PAGO_PREDETERMINADOS,
     TIPO_REPARACION_OTROS,
+    ClaseReparacion,
+    CompatibilidadReparacion,
     DatosEmpresa,
     EstacionTrabajo,
     Insumo,
@@ -54,6 +56,7 @@ from app.domain.models import (
     TipoReparacionRequisito,
     TipoTextoLegal,
     Usuario,
+    VarianteReparacion,
 )
 from app.repositories.exceptions import (
     EntidadPersistidaNoEncontradaError,
@@ -76,9 +79,51 @@ _COLUMNAS_TIPO = """
                        json_object_agg(m.codigo, p.precio::text), '{}'::json)
               FROM rma.precio_tipo_modelo p
               JOIN rma.modelo_equipo m ON m.id = p.modelo_equipo_id
-             WHERE p.tipo_reparacion_id = t.id AND p.activo) AS precios_modelo
+             WHERE p.tipo_reparacion_id = t.id AND p.activo) AS precios_modelo,
+           c.codigo AS clase, v.codigo AS variante, v.alcance_marca,
+           coalesce(c.activo, true) AS clase_activa,
+           c.nombre AS clase_nombre, v.nombre AS variante_nombre,
+           CASE WHEN t.clase_reparacion_id IS NOT NULL THEN ARRAY(
+               SELECT m.codigo
+                 FROM rma.compatibilidad_reparacion k
+                 JOIN rma.modelo_equipo m ON m.id = k.modelo_equipo_id
+                WHERE k.tipo_reparacion_id = t.id AND k.activo
+                ORDER BY m.codigo COLLATE "C") END AS modelos_compatibles
     FROM rma.tipo_reparacion t
+    LEFT JOIN rma.clase_reparacion c ON c.id = t.clase_reparacion_id
+    LEFT JOIN rma.variante_reparacion v ON v.id = t.variante_reparacion_id
 """
+# DEC-AJ-31 y 32: Tipos de nivel 1, variantes y compatibilidades (todas,
+# tambien las desactivadas, para Configuracion).
+_CLASES = consulta(
+    "catalogos.clases_reparacion",
+    """
+    SELECT codigo, nombre, descripcion, activo
+      FROM rma.clase_reparacion
+     ORDER BY codigo COLLATE "C"
+    """,
+    modo=LECTURA,
+)
+_VARIANTES = consulta(
+    "catalogos.variantes_reparacion",
+    """
+    SELECT codigo, nombre, alcance_marca, posicion, activo
+      FROM rma.variante_reparacion
+     ORDER BY posicion, codigo COLLATE "C"
+    """,
+    modo=LECTURA,
+)
+_COMPATIBILIDADES = consulta(
+    "catalogos.compatibilidades_reparacion",
+    """
+    SELECT t.codigo AS tipo, m.codigo AS modelo, k.activo, k.origen
+      FROM rma.compatibilidad_reparacion k
+      JOIN rma.tipo_reparacion t ON t.id = k.tipo_reparacion_id
+      JOIN rma.modelo_equipo m ON m.id = k.modelo_equipo_id
+     ORDER BY t.codigo COLLATE "C", m.codigo COLLATE "C"
+    """,
+    modo=LECTURA,
+)
 _TIPOS = consulta(
     "catalogos.tipos_reparacion",
     _COLUMNAS_TIPO
@@ -397,6 +442,44 @@ class PostgresCatalogosRepository:
         )
         return _tipo(_existente(fila, "Tipo de Reparacion", tipo_id))
 
+    # --- Catalogo de reparaciones (DEC-AJ-31 y 32) ---
+
+    def listar_clases_reparacion(self) -> list[ClaseReparacion]:
+        return [
+            ClaseReparacion(
+                id=f.codigo,
+                nombre=f.nombre,
+                descripcion=f.descripcion,
+                activo=f.activo,
+            )
+            for f in self._filas(_CLASES)
+        ]
+
+    def listar_variantes_reparacion(self) -> list[VarianteReparacion]:
+        return [
+            VarianteReparacion(
+                id=f.codigo,
+                nombre=f.nombre,
+                alcance_marca=f.alcance_marca,
+                posicion=f.posicion,
+                activo=f.activo,
+            )
+            for f in self._filas(_VARIANTES)
+        ]
+
+    def listar_compatibilidades_reparacion(
+        self,
+    ) -> list[CompatibilidadReparacion]:
+        return [
+            CompatibilidadReparacion(
+                tipo_reparacion_id=f.tipo,
+                modelo_equipo_id=f.modelo,
+                activo=f.activo,
+                origen=f.origen,
+            )
+            for f in self._filas(_COMPATIBILIDADES)
+        ]
+
     # --- Insumos ---
 
     def listar_insumos(self) -> list[Insumo]:
@@ -648,6 +731,17 @@ def _tipo(f) -> TipoReparacion:
             modelo: decimal_sin_ceros(Decimal(precio))
             for modelo, precio in (f.precios_modelo or {}).items()
         },
+        clase_id=f.clase,
+        variante_id=f.variante,
+        alcance_marca=f.alcance_marca,
+        clase_activa=f.clase_activa,
+        clase_nombre=f.clase_nombre,
+        variante_nombre=f.variante_nombre,
+        modelos_compatibles=(
+            tuple(f.modelos_compatibles)
+            if f.modelos_compatibles is not None
+            else None
+        ),
     )
 
 

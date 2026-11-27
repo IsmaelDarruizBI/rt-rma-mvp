@@ -23,3 +23,6 @@ app/backend/app/datos/*.crt text eol=lf
 *.sh text eol=lf
 scripts/ci/** text eol=lf
 .github/** text eol=lf
+
+# DEC-AJ-33: la huella de la carga inicial se calcula sobre estos bytes.
+app/backend/app/datos/catalogo_reparaciones/** text eol=lf
