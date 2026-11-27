@@ -264,7 +264,7 @@ def decidir_equivalencia(
     accion: str,
     modelo_equipo_id: str | None = None,
     motivo: str | None = None,
-    fuente: FuenteEquivalencia = FUENTE,
+    sistema: FuenteEquivalencia = FUENTE,
 ) -> EquivalenciaModelo:
     """Administracion aprueba con un modelo (o corrige el aprobado) o
     descarta. Exige editar modelos de equipo. El modelo tiene que existir,
@@ -275,7 +275,7 @@ def decidir_equivalencia(
     validar_alguno_de(usuario, permisos.MODELOS_EQUIPO.editar)
     motivo = (motivo or "").strip() or None
     with contexto.transaccion():
-        actual = repositorio.vigente(fuente, clave_origen)
+        actual = repositorio.vigente(sistema, clave_origen)
         if actual is None:
             raise EntidadNoEncontradaError(
                 f"No hay una equivalencia para {clave_origen}."
