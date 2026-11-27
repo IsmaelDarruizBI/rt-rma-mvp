@@ -2277,7 +2277,7 @@ rules:
       la compatibilidad de los insumos y del stock. Las descripciones de
       repuestos del listado de origen no son modelos: se conservan aparte y
       se normalizan con revision.
-      DEC-AJ-35 a 37 (28/11/2026): cada TipoProducto (tp_id) se vincula al
+      DEC-AJ-35 a 37 (27/11/2026): cada TipoProducto (tp_id) se vincula al
       modelo tecnico equivalente del catalogo maestro con una equivalencia
       versionada (propuesta por la sincronizacion, aprobada o corregida por
       Administracion); capacidad y color no son parte del modelo. Una sola
@@ -2408,7 +2408,7 @@ rules:
       se mantiene y su referencia no vincula. Una sincronizacion posterior no
       reescribe Ordenes, Equipos, vinculos ni documentos. RMA nunca escribe en
       Gestion RT.
-      DEC-AJ-37 (28/11/2026): la Orden creada desde un Producto RT toma el
+      DEC-AJ-37 (27/11/2026): la Orden creada desde un Producto RT toma el
       modelo tecnico de la equivalencia aprobada de su TipoProducto; sin ella
       sigue con el modelo como texto. Las Ordenes ya creadas no cambian.
     status: approved

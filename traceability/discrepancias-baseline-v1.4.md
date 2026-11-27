@@ -2,7 +2,7 @@
 
 La baseline funcional vigente es PROC-REP V1.4, aprobada en DC01 y sincronizada desde `rt-rma-app` (DC02):
 
-- Commit de origen: `eb0bfbc201fe413bbe45f7cf9392be476de471d9` (rama `spec/ajustes-funcionales`, local, sin publicar: DEC-AJ-01 a 38, ajustes funcionales del feedback de UAT, las treinta y cuatro implementadas en las iteraciones 1, 2 y 3, en las correcciones VAL-12 a VAL-21 y en el catálogo de reparaciones, sobre `spec/configuracion-v2` `7fb75cd`, publicada, con DEC-CFG-01 a 08 y ABI-53, Configuración v2, y el estado de implementación de la etapa 1 de Reparación RT, sobre `spec/reparacion-rt` `168618a`, con DEC-RT-01 a 07 y BR-REP-050, sobre `spec/ux-recepcion` `ebd0840`, con DEC-UX-01 a 14, DEC-MI-01 a 16, DC31, DEC-IT1-01 a 05 y la etiqueta `v1.4-baseline`).
+- Commit de origen: `09d59f245df16c73dd7fa948a63d08b9eb3d3c20` (rama `spec/ajustes-funcionales`, local, sin publicar: DEC-AJ-01 a 38, ajustes funcionales del feedback de UAT, las treinta y cuatro implementadas en las iteraciones 1, 2 y 3, en las correcciones VAL-12 a VAL-21 y en el catálogo de reparaciones, sobre `spec/configuracion-v2` `7fb75cd`, publicada, con DEC-CFG-01 a 08 y ABI-53, Configuración v2, y el estado de implementación de la etapa 1 de Reparación RT, sobre `spec/reparacion-rt` `168618a`, con DEC-RT-01 a 07 y BR-REP-050, sobre `spec/ux-recepcion` `ebd0840`, con DEC-UX-01 a 14, DEC-MI-01 a 16, DC31, DEC-IT1-01 a 05 y la etiqueta `v1.4-baseline`).
 - Contenido funcional aprobado en `b6cc3a5`.
 - Manifiesto de procedencia: `business/FUNCTIONAL_SOURCE.json`.
 

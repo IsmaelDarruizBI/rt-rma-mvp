@@ -2830,7 +2830,7 @@ decisions:
     rules: [BR-REP-040, BR-REP-048]
     features: [FEAT-REP-010]
     notes: >
-      Aprobada el 28/11/2026 (C1 del diagnostico del catalogo maestro). (1) Dos
+      Aprobada el 27/11/2026 (C1 del diagnostico del catalogo maestro). (1) Dos
       modelos son equivalentes si coinciden sus tokens: sin marca ni serie
       (iPhone, Galaxy, Moto), sin mayusculas, acentos ni capacidad, con letras
       y numeros separados y «+» como «Plus» («IPHONE 15 PRO» = «Iphone 15Pro» =
@@ -2854,7 +2854,7 @@ decisions:
     rules: [BR-REP-040, BR-REP-048, BR-REP-050]
     features: [FEAT-REP-010]
     notes: >
-      Aprobada el 28/11/2026 (C2 y C3). (1) No hay un catalogo nuevo: el
+      Aprobada el 27/11/2026 (C2 y C3). (1) No hay un catalogo nuevo: el
       maestro es modelo_equipo; capacidad y color no se guardan en el. (2)
       La equivalencia guarda la fuente (TipoProducto de Ventas), el tp_id, la
       denominacion original, la marca, el modelo y la variante identificados
@@ -2884,7 +2884,7 @@ decisions:
     nodes: [PROC-REP-010, PROC-REP-070]
     features: [FEAT-REP-001, FEAT-REP-002]
     notes: >
-      Aprobada el 28/11/2026 (C4). (1) Al crear la Orden desde un Producto RT
+      Aprobada el 27/11/2026 (C4). (1) Al crear la Orden desde un Producto RT
       se busca la equivalencia vigente de su TipoProducto; si esta aprobada
       y el modelo esta activo, el Equipo lleva ese MOD y la copia de marca,
       modelo y variante del catalogo, como en Cliente Externo; el producto de
@@ -2908,7 +2908,7 @@ decisions:
     nodes: [PROC-REP-070]
     features: [FEAT-REP-010]
     notes: >
-      Aprobada el 28/11/2026 (cierre de bloqueantes de UAT 1). (1) Un archivo
+      Aprobada el 27/11/2026 (cierre de bloqueantes de UAT 1). (1) Un archivo
       de vinculos propio de cada entorno indica que Tipo existente, sin
       clasificar, se reutiliza como una combinacion Tipo + Variante: se
       clasifica en lugar de crear otro y conserva codigo, nombre, precios
