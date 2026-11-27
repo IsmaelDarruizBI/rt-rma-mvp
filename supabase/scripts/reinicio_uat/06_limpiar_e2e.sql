@@ -74,7 +74,10 @@ declare
     'consentimiento_comunicacion', 'correccion_vinculo_equipo', 'firma_documento',
     'informacion_faltante_confirmacion', 'lote_insumo', 'orden_compra',
     'orden_compra_item', 'recepcion_compra', 'recepcion_compra_linea',
-    'reclamo_garantia', 'seguimiento_retiro', 'solicitud_compra'
+    'reclamo_garantia', 'seguimiento_retiro', 'solicitud_compra',
+    -- Ajustes funcionales: piezas elegidas, recálculos de descuento e
+    -- importaciones de precios (auditoría, como cambio_configuracion).
+    'descuento_recalculo', 'detalle_pieza', 'importacion_precio'
   ];
   c_maestras constant text[] := array[
     'empresa', 'equivalencia_historial', 'insumo', 'medio_pago',
@@ -86,7 +89,15 @@ declare
     'plantilla_mensaje', 'proveedor', 'tipo_equipo',
     -- Copias de orígenes externos (bloque C y Reparación RT): se conservan
     -- como las maestras.
-    'catalogo_producto', 'sincronizacion_origen', 'producto_rt'
+    'catalogo_producto', 'sincronizacion_origen', 'producto_rt',
+    -- Ajustes funcionales: categorías y fabricantes de insumos, requisitos,
+    -- compatibilidad de insumos y precios por modelo; catálogo de
+    -- reparaciones (Tipo, Variante, compatibilidades y el registro de cada
+    -- carga) y equivalencias de modelos.
+    'categoria_insumo', 'fabricante_repuesto', 'tipo_reparacion_requisito',
+    'insumo_compatibilidad', 'precio_tipo_modelo', 'clase_reparacion',
+    'variante_reparacion', 'compatibilidad_reparacion',
+    'carga_catalogo_reparaciones', 'equivalencia_modelo'
   ];
 
   v_tabla text;
