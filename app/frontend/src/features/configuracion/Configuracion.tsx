@@ -38,6 +38,7 @@ import {
   seccionesPermitidas,
 } from "./secciones";
 import { ImportarPrecios } from "./ImportarPrecios";
+import { EquivalenciasModelos } from "./EquivalenciasModelos";
 import { ModelosEquipoAdmin } from "./ModelosEquipo";
 import { MesasTrabajo, TiposReparacion } from "./TiposReparacion";
 import { UsuariosYPermisos } from "./UsuariosRoles";
@@ -241,7 +242,16 @@ export function ConfiguracionPanel({
       ) : (
         <div style={{ minWidth: 0 }}>
           {actual === "tipos-reparacion" && <TiposReparacion actor={actor} onCambio={alCambiar} />}
-          {actual === "modelos-equipo" && <ModelosEquipoAdmin actor={actor} />}
+          {/* DEC-AJ-36: las equivalencias de los productos de Ventas, con los
+              mismos permisos que los modelos. */}
+          {actual === "modelos-equipo" && (
+            <>
+              <ModelosEquipoAdmin actor={actor} />
+              <div style={{ marginTop: "1.5rem" }}>
+                <EquivalenciasModelos actor={actor} />
+              </div>
+            </>
+          )}
           {actual === "importar-precios" && <ImportarPrecios actor={actor} />}
           {actual === "mesas" && <MesasTrabajo actor={actor} />}
           {actual === "motivos" && <MotivosOperativos actor={actor} />}

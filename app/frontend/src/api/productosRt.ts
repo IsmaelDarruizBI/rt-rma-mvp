@@ -142,9 +142,18 @@ export interface ListadoProductosRt {
   productos: ProductoRtResumen[];
 }
 
+/** DEC-AJ-37: el modelo técnico que tendrá la Orden, o por qué no. */
+export interface ModeloTecnicoRt {
+  modelo_equipo_id: string | null;
+  nombre: string | null;
+  estado: string | null;
+  motivo: string;
+}
+
 export interface FichaProductoRt {
   copia: EstadoCopiaRt;
   producto: ProductoRt;
+  modelo_tecnico?: ModeloTecnicoRt | null;
 }
 
 const RUTA = "/api/rt-products";

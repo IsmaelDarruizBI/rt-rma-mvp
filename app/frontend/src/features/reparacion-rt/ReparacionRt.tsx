@@ -861,6 +861,16 @@ function DatosTecnicos({ ficha }: { ficha: Ficha }) {
         <Dato etiqueta="ID RT" valor={p.producto_id} />
         <Dato etiqueta="IMEI" valor={imei} />
         <Dato etiqueta="Equipo" valor={etiquetaEquipo(p)} />
+        {ficha.modelo_tecnico && (
+          <Dato
+            etiqueta="Modelo técnico (RMA)"
+            valor={
+              ficha.modelo_tecnico.modelo_equipo_id
+                ? `${ficha.modelo_tecnico.modelo_equipo_id} · ${ficha.modelo_tecnico.nombre ?? ""}`
+                : `Sin identificar: ${ficha.modelo_tecnico.motivo}`
+            }
+          />
+        )}
         <Dato etiqueta="Capacidad" valor={p.capacidad} />
         <Dato etiqueta="Color" valor={p.color} />
         <Dato

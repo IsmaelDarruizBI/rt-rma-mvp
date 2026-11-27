@@ -18,6 +18,10 @@ import type {
 } from "../types/api";
 import type { CategoriaInsumo } from "../features/inventario/clasificacion";
 import type {
+  EquivalenciaModelo,
+  ListadoEquivalencias,
+} from "../features/configuracion/equivalencias";
+import type {
   RelacionCatalogo,
   SegmentoCatalogo,
 } from "../features/configuracion/catalogos";
@@ -67,7 +71,9 @@ export type EntidadConfiguracion =
   // DEC-AJ-31 y 32: Tipos de nivel 1, variantes y compatibilidades.
   | "CLASE_REPARACION"
   | "VARIANTE_REPARACION"
-  | "COMPATIBILIDAD_REPARACION";
+  | "COMPATIBILIDAD_REPARACION"
+  // DEC-AJ-36: equivalencias de productos de Ventas con modelos técnicos.
+  | "EQUIVALENCIA_MODELO";
 
 export interface CambioConfiguracion {
   entidad: EntidadConfiguracion;
@@ -188,6 +194,35 @@ export function guardarCompatibilidades(
     usuario_id: usuarioId,
     cambios,
   });
+}
+
+// --- Equivalencias de modelos (DEC-AJ-36) ---------------------------------
+
+export function obtenerEquivalencias(): Promise<ListadoEquivalencias> {
+  return get<ListadoEquivalencias>("/api/admin/model-equivalences");
+}
+
+export function historialEquivalencia(clave: string): Promise<EquivalenciaModelo[]> {
+  return get<EquivalenciaModelo[]>(
+    `/api/admin/model-equivalences/${encodeURIComponent(clave)}/history`,
+  );
+}
+
+/** Aprueba (o corrige) con un modelo, o descarta: una versión nueva. */
+export function decidirEquivalencia(
+  usuarioId: string,
+  clave: string,
+  decision: { accion: "APROBAR" | "DESCARTAR"; modelo_equipo_id?: string | null; motivo?: string | null },
+): Promise<EquivalenciaModelo> {
+  return put<EquivalenciaModelo>(`/api/admin/model-equivalences/${encodeURIComponent(clave)}`, {
+    usuario_id: usuarioId,
+    ...decision,
+  });
+}
+
+/** Vuelve a proponer las automáticas; las manuales no cambian. */
+export function proponerEquivalencias(usuarioId: string): Promise<Record<string, number>> {
+  return post("/api/admin/model-equivalences/propose", { usuario_id: usuarioId });
 }
 
 // --- Precios por modelo y modelos de equipo (DEC-AJ-12) -----------------
