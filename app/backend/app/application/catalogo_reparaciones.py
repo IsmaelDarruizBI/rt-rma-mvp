@@ -17,6 +17,7 @@
 Solo PostgreSQL (DC23): en JSON los catalogos son de solo lectura.
 """
 
+import hashlib
 import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -621,6 +622,29 @@ class CargaConErroresError(PrecondicionInvalidaError):
     codigo = "CARGA_CON_ERRORES"
 
 
+class VistaPreviaDistintaError(PrecondicionInvalidaError):
+    """Lo que se aplicaria ya no es lo que mostro la vista previa
+    aprobada (cambio la base o el plan): no se escribe nada."""
+
+    codigo = "VISTA_PREVIA_DISTINTA"
+
+
+def huella_vista_previa(plan: PlanCarga, resultado: ResultadoCarga) -> str:
+    """La huella de una vista previa: el plan (archivos y vinculos) y todo
+    lo que la carga haria en la base (conteos, vinculos con lo que
+    conservan, advertencias y errores). Dos vistas previas con la misma
+    huella aplican exactamente lo mismo."""
+    datos = resultado.json()
+    datos.pop("aplicada")
+    datos.pop("carga_id")
+    contenido = json.dumps(
+        {"plan": plan.huella, "vista_previa": datos},
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(contenido.encode("utf-8")).hexdigest()
+
+
 def _por_codigo(elementos: Iterable, nombre: str) -> dict:
     return {getattr(e, nombre): e for e in elementos}
 
@@ -685,8 +709,10 @@ def _vista_del_vinculo(
     """Lo que conserva el Tipo reutilizado y quien lo referencia."""
     catalogos = contexto.catalogos
     relaciones = (
+        # Solo se muestran: sin bloquear la fila (la vista previa puede
+        # correr en una transaccion READ ONLY).
         contexto.configuracion.relaciones_de_catalogo(
-            "tipo_reparacion", tipo.id
+            "tipo_reparacion", tipo.id, bloquear=False
         )
         if contexto.configuracion is not None
         else None
@@ -731,8 +757,17 @@ def aplicar_carga(
     usuario_id: str,
     plan: PlanCarga,
     aplicar: bool,
+    vista_previa_aprobada: str | None = None,
+    ejecucion: dict | None = None,
 ) -> ResultadoCarga:
     """Vista previa (``aplicar`` falso) o aplicacion de la carga inicial.
+
+    ``vista_previa_aprobada`` (la herramienta de carga en un entorno,
+    ``scripts.catalogo_reparaciones cargar-base``): la huella de la vista
+    previa que se autorizo. Antes de escribir se recalcula dentro de la
+    misma transaccion; si no coincide, ``VistaPreviaDistintaError`` y no se
+    escribe nada. ``ejecucion`` (autorizacion, respaldo, entorno) queda en
+    el registro inmutable de la carga.
 
     Compara con la base y crea solo lo que falta: variantes y Tipos por
     codigo, Tipos + Variante por (Tipo, Variante), modelos por (marca,
@@ -973,6 +1008,15 @@ def aplicar_carga(
                     f"aplico nada. Primero: {resultado.errores[0]}"
                 )
             return resultado
+        if aplicar and vista_previa_aprobada is not None:
+            calculada = huella_vista_previa(plan, resultado)
+            if calculada != vista_previa_aprobada:
+                raise VistaPreviaDistintaError(
+                    "La carga ya no es la de la vista previa aprobada "
+                    f"(huella {calculada[:12]}…, aprobada "
+                    f"{vista_previa_aprobada[:12]}…): cambio la base o el "
+                    "plan. No se aplico nada; repetir la vista previa."
+                )
         if not aplicar or not resultado.hay_cambios:
             return resultado
 
@@ -1090,6 +1134,10 @@ def aplicar_carga(
             usuario_id=usuario.id,
             fecha=fecha,
             huella=plan.huella,
-            resumen=json.dumps(resultado.json(), ensure_ascii=False),
+            resumen=json.dumps(
+                resultado.json()
+                | ({"ejecucion": ejecucion} if ejecucion else {}),
+                ensure_ascii=False,
+            ),
         )
     return resultado

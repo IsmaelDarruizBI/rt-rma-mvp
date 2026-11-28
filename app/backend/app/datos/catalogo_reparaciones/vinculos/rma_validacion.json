@@ -1,6 +1,11 @@
 {
-  "entorno": "rma_validacion (local, datos ficticios)",
-  "descripcion": "DEC-AJ-38: Tipos de Reparación existentes que la carga reutiliza como Tipo + Variante en lugar de crear otros. Conservan código, nombre, precios por modelo, puntaje, garantías, insumos, Mesas e historial. Propio de este entorno: en el UAT los códigos y la configuración son otros y se preparan después de su inventario. Pendiente de aprobación: no se aplicó.",
+  "entorno": "rma_validacion",
+  "descripcion": "DEC-AJ-38: Tipos de Reparación existentes que la carga reutiliza como Tipo + Variante en lugar de crear otros. Conservan código, nombre, precios por modelo, puntaje, garantías, insumos, Mesas e historial. Propio de este entorno (local, datos ficticios): en el UAT los códigos y la configuración son otros y se preparan después de su inventario. Aplicado en rma_validacion el 27/11/2026 (carga 8c45c023-c474-462e-9310-1c0afe3817f9).",
+  "aprobacion": {
+    "referencia": "DEC-AJ-38",
+    "fecha": "2026-11-27",
+    "detalle": "Aprobado por el usuario en el cierre de bloqueantes de UAT 1: TR-003 y TR-004, conservando todo."
+  },
   "vinculos": [
     {
       "clase": "CR-001",

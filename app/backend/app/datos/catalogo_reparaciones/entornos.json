@@ -1,0 +1,44 @@
+{
+  "descripcion": "Entornos a los que se pueden conectar el inventario y la carga aislada del catálogo de reparaciones (scripts.catalogo_reparaciones inventario y cargar-base; docs/catalogo-reparaciones.md, sección 13). Cualquier otro destino se rechaza antes de conectarse. La URL debe coincidir en host, puerto, base y usuario, y el servidor tiene que responder con la base y el rol esperados. Producción no está: agregarla exige una decisión aparte.",
+  "entornos": [
+    {
+      "nombre": "rma_validacion",
+      "descripcion": "Base local de la validación manual (datos ficticios).",
+      "host": "127.0.0.1",
+      "puerto": 54329,
+      "base": "rma_validacion",
+      "usuario_db": null,
+      "rol_servidor": null,
+      "remoto": false,
+      "exige_respaldo": false,
+      "exige_usuario_vinculado": false,
+      "solo_lectura": false
+    },
+    {
+      "nombre": "uat",
+      "descripcion": "UAT: Supabase São Paulo (db-rt-rma, ref pcdnmhzwhzymznojndrn), por el pooler en modo transacción con rma_api, la credencial del backend del UAT.",
+      "host": "aws-0-sa-east-1.pooler.supabase.com",
+      "puerto": 6543,
+      "base": "postgres",
+      "usuario_db": "rma_api.pcdnmhzwhzymznojndrn",
+      "rol_servidor": "rma_api",
+      "remoto": true,
+      "exige_respaldo": true,
+      "exige_usuario_vinculado": true,
+      "solo_lectura": false
+    },
+    {
+      "nombre": "uat-lectura",
+      "descripcion": "UAT, solo para el inventario: el rol de respaldo rma_respaldo (pg_read_all_data, default_transaction_read_only, sin escritura) por el pooler en modo sesión. La carga lo rechaza.",
+      "host": "aws-0-sa-east-1.pooler.supabase.com",
+      "puerto": 5432,
+      "base": "postgres",
+      "usuario_db": "rma_respaldo.pcdnmhzwhzymznojndrn",
+      "rol_servidor": "rma_respaldo",
+      "remoto": true,
+      "exige_respaldo": true,
+      "exige_usuario_vinculado": true,
+      "solo_lectura": true
+    }
+  ]
+}

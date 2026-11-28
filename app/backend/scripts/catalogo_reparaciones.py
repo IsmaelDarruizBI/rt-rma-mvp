@@ -9,6 +9,10 @@ Desde ``app/backend``::
         --variante MULTIMARCA --repuesto Modulo [--columna COL] [--escribir]
     python -m scripts.catalogo_reparaciones cargar [--api URL] \\
         [--usuario USR-…] [--aplicar] [--informe ARCHIVO]
+    python -m scripts.catalogo_reparaciones inventario --entorno NOMBRE
+    python -m scripts.catalogo_reparaciones cargar-base --entorno NOMBRE \\
+        --usuario USR-… [--vinculos ARCHIVO] [--aplicar --huella H \\
+        --autorizacion REF --respaldo REF]
 
 Archivos (``app/datos/catalogo_reparaciones``, versionados):
 
@@ -37,6 +41,11 @@ las aprueba. ``cargar`` valida, pide la vista previa al
 backend y, con ``--aplicar``, aplica la carga (todo o nada, idempotente:
 crea solo lo que falta y no sobrescribe nada). Solo contra un backend
 LOCAL: se rechaza cualquier otro host.
+
+``inventario`` y ``cargar-base`` son la ejecucion administrativa aislada
+para un entorno de ``entornos.json`` (el UAT): sin HTTP, con la URL de
+``RMA_CARGA_DATABASE_URL``, vista previa obligatoria, huella, autorizacion
+y verificacion posterior (``scripts/carga_entorno.py``).
 """
 
 from __future__ import annotations
@@ -1116,6 +1125,70 @@ def _guardar(ruta: str | None, contenido: dict) -> None:
         print(f"Informe: {ruta}")
 
 
+def _entorno(args, directorio: Path) -> int:
+    """``inventario`` y ``cargar-base`` (scripts/carga_entorno.py)."""
+    from app.repositories.exceptions import RepositoryError
+    from app.services.exceptions import DomainError
+    from scripts import carga_entorno as ce
+
+    try:
+        entorno = ce.entorno_permitido(args.entorno, ce.leer_entornos())
+        url = ce.url_del_entorno()
+        archivos = leer(directorio)
+        print(f"Entorno: {entorno.nombre} — {entorno.descripcion}")
+        print(f"Destino: {ce.describir(url)}")
+        if args.comando == "inventario":
+            resultado = ce.inventario(entorno, url, archivos)
+            print(f"Migraciones: {resultado['migraciones']}; Órdenes: {resultado['ordenes']}; Tipos: {len(resultado['tipos'])}; modelos: {len(resultado['modelos'])}")
+            for fila in resultado["analisis"]:
+                candidatos = ", ".join(f"{c['clase']}/{c['variante']}" for c in fila["candidatos"]) or "—"
+                print(f"  [{fila['estado']}] {fila['codigo']} {fila['nombre']} → {candidatos}")
+                for conflicto in fila["conflictos"]:
+                    print(f"      - {conflicto}")
+            if args.propuesta:
+                _guardar(args.propuesta, ce.propuesta_de_vinculos(entorno, resultado["analisis"]))
+                print("Propuesta SIN aprobar: revisarla y agregarle «aprobacion» antes de usarla.")
+            _guardar(args.informe, resultado)
+            return 0
+        resultado = ce.cargar_base(
+            entorno,
+            url,
+            archivos=archivos,
+            usuario=args.usuario,
+            vinculos=Path(args.vinculos) if args.vinculos else None,
+            aplicar=args.aplicar,
+            huella=args.huella,
+            autorizacion=args.autorizacion,
+            respaldo=args.respaldo,
+        )
+    except ce.Rechazo as error:
+        print(f"RECHAZADO: {error}", file=sys.stderr)
+        return 2
+    except (DomainError, RepositoryError) as error:
+        print(f"ERROR (no se aplicó nada): {error}", file=sys.stderr)
+        return 1
+    previa = resultado["vista_previa"]
+    print(json.dumps({k: previa[k] for k in ("variantes", "clases", "tipos_variante", "modelos", "compatibilidades")}, ensure_ascii=False))
+    for titulo in ("vinculos", "advertencias", "errores"):
+        print(f"{titulo}: {len(previa[titulo])}")
+        for linea in previa[titulo]:
+            print(f"  - {linea}")
+    print(f"Huella de la vista previa: {resultado['huella_vista_previa']}")
+    _guardar(args.informe, resultado)
+    if "carga" not in resultado:
+        print(
+            "No se aplicó nada. Para aplicar, con la autorización explícita: "
+            f"--aplicar --huella {resultado['huella_vista_previa']} --autorizacion <referencia>"
+            + (" --respaldo <copia previa>" if entorno.exige_respaldo else "")
+        )
+        return 1 if previa["errores"] else 0
+    carga = resultado["carga"]
+    print(("Aplicada: carga " + str(carga["carga_id"])) if carga["aplicada"] else "Sin cambios: no se registró otra carga.")
+    verificacion = resultado["verificacion"]
+    print(f"Verificación posterior: {'CORRECTA' if verificacion['correcta'] else 'CON DIFERENCIAS'} {json.dumps(verificacion, ensure_ascii=False)}")
+    return 0 if verificacion["correcta"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dir", default=str(DIRECTORIO))
@@ -1139,6 +1212,19 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--aplicar", action="store_true")
     c.add_argument("--informe")
     c.add_argument("--vinculos", help="Tipos existentes a reutilizar (JSON).")
+    i = sub.add_parser("inventario", help="Solo lectura: Tipos del entorno y su conciliación.")
+    i.add_argument("--entorno", required=True)
+    i.add_argument("--informe")
+    i.add_argument("--propuesta", help="Escribe una propuesta de vínculos SIN aprobar.")
+    b = sub.add_parser("cargar-base", help="Carga aislada en un entorno permitido, sin HTTP.")
+    b.add_argument("--entorno", required=True)
+    b.add_argument("--usuario", required=True, help="Código de un usuario de Administración del entorno.")
+    b.add_argument("--vinculos", help="Archivo de vínculos APROBADO del mismo entorno.")
+    b.add_argument("--aplicar", action="store_true")
+    b.add_argument("--huella", help="Huella de la vista previa autorizada.")
+    b.add_argument("--autorizacion", help="Referencia de la autorización explícita.")
+    b.add_argument("--respaldo", help="Copia previa (obligatoria donde el entorno lo exige).")
+    b.add_argument("--informe")
     args = parser.parse_args(argv)
     directorio = Path(args.dir)
     if hasattr(sys.stdout, "reconfigure"):
@@ -1177,6 +1263,9 @@ def main(argv: list[str] | None = None) -> int:
                 "Revisar, aprobar a mano y correr «generar»."
             )
         return 0
+
+    if args.comando in ("inventario", "cargar-base"):
+        return _entorno(args, directorio)
 
     archivos = leer(directorio)
     informe = validar(archivos)

@@ -243,6 +243,18 @@ _ID_DE_CATALOGO = {
     )
     for tabla, columna in _COLUMNA_CODIGO.items()
 }
+# Sin bloquear la fila: para mostrar referencias sin escribir (la vista
+# previa de la carga del catalogo corre en una transaccion READ ONLY, que
+# rechaza FOR UPDATE).
+_ID_DE_CATALOGO_SIN_BLOQUEO = {
+    tabla: consulta(
+        f"configuracion.id_{tabla}_sin_bloqueo",
+        f"SELECT id FROM rma.{tabla} "
+        f"WHERE upper({columna}) = upper(%(codigo)s)",
+        modo=LECTURA,
+    )
+    for tabla, columna in _COLUMNA_CODIGO.items()
+}
 # Solo con la funcion de la base: el backend no tiene DELETE en estas tablas.
 _ELIMINAR_DE_CATALOGO = consulta(
     "configuracion.eliminar_de_catalogo",
@@ -819,11 +831,12 @@ class PostgresConfiguracionRepository:
         self._auditar(ejecutor, cambios)
 
     def relaciones_de_catalogo(
-        self, tabla: str, codigo: str
+        self, tabla: str, codigo: str, *, bloquear: bool = True
     ) -> list[tuple[str, int]] | None:
         self._exigir_transaccion()
         ejecutor = self._unidad.ejecutor()
-        fila = ejecutor.fila(_ID_DE_CATALOGO[tabla], {"codigo": codigo})
+        ids = _ID_DE_CATALOGO if bloquear else _ID_DE_CATALOGO_SIN_BLOQUEO
+        fila = ejecutor.fila(ids[tabla], {"codigo": codigo})
         if fila is None:
             return None
         return [

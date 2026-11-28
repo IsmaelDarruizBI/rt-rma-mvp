@@ -320,6 +320,27 @@ class UnidadDeTrabajoPostgres:
             )
         return _Ejecutor(actual)
 
+    def restringir_transaccion(
+        self, *, solo_lectura: bool = False, serializable: bool = False
+    ) -> None:
+        """Marca la transaccion en curso, antes de su primera consulta,
+        como ``READ ONLY`` y/o ``SERIALIZABLE`` (``SET TRANSACTION``).
+
+        Solo para herramientas administrativas (la carga del catalogo en un
+        entorno): la vista previa no puede escribir aunque el codigo lo
+        intente, y la aplicacion falla entera ante una escritura
+        concurrente. Con una consulta ya ejecutada, PostgreSQL lo rechaza.
+        """
+        actual = self._vigente()
+        self._exigir_propia(actual)
+        partes = []
+        if serializable:
+            partes.append("ISOLATION LEVEL SERIALIZABLE")
+        if solo_lectura:
+            partes.append("READ ONLY")
+        if partes:
+            actual.conexion.execute("SET TRANSACTION " + " ".join(partes))
+
     @contextmanager
     def lectura(self) -> Iterator[LectorSql]:
         """Un lector: el de la transaccion en curso de este flujo o, si no

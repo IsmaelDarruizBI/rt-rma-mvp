@@ -165,10 +165,11 @@ class ConfiguracionRepository(Protocol):
         ...
 
     def relaciones_de_catalogo(
-        self, tabla: str, codigo: str
+        self, tabla: str, codigo: str, *, bloquear: bool = True
     ) -> list[tuple[str, int]] | None:
         """VAL-11: por tabla, cuantas filas referencian la fila del catalogo
-        (``None`` si no existe)."""
+        (``None`` si no existe). Bloquea la fila (para eliminarla despues)
+        salvo con ``bloquear=False``, que solo lee."""
         ...
 
     def eliminar_de_catalogo(

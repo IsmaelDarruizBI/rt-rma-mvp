@@ -3,8 +3,9 @@
 -- antes de la vista previa.
 --
 -- Una sola consulta SELECT: no escribe nada. «listo» es verdadero solo si:
---   - están las dos migraciones del catálogo (20261127000100 y
---     20261128000100);
+--   - están las tablas de las dos migraciones del catálogo
+--     (20261127000100 y 20261128000100; el conteo de migraciones se informa
+--     cuando existe supabase_migrations, que una base local no tiene);
 --   - no hay ninguna carga anterior, Tipo de nivel 1, variante ni
 --     compatibilidad (la primera carga; si no, revisar con la vista previa);
 --   - ningún Tipo existente está clasificado;
@@ -19,9 +20,12 @@
 
 with control as (
   select
-    (select count(*) from supabase_migrations.schema_migrations) as migraciones,
-    (select count(*) from supabase_migrations.schema_migrations
-      where version in ('20261127000100', '20261128000100')) as migraciones_catalogo,
+    case when to_regclass('supabase_migrations.schema_migrations') is not null then
+      (xpath('/row/n/text()', query_to_xml(
+        'select count(*) as n from supabase_migrations.schema_migrations', false, true, '')))[1]::text::int
+    end as migraciones,
+    (to_regclass('rma.carga_catalogo_reparaciones') is not null)::int
+      + (to_regclass('rma.equivalencia_modelo') is not null)::int as migraciones_catalogo,
     (select count(*) from rma.carga_catalogo_reparaciones) as cargas,
     (select count(*) from rma.clase_reparacion) as clases,
     (select count(*) from rma.variante_reparacion) as variantes,
