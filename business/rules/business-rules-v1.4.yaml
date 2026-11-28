@@ -2137,6 +2137,15 @@ rules:
       las funcionalidades del equipo es informativa: no es este check-in ni
       lo reemplaza, anticipa o condiciona; al registrar el check-in se
       muestra su respuesta como referencia.
+      DEC-AJ-39 (28/11/2026, VAL-30): «Registrar Check-in» esta junto al
+      Equipo de la Orden y se registra en cualquier momento despues del alta
+      y antes de la entrega (ya no espera a la reparacion lista), con
+      resultado Verificado o No verificable, usuario, fecha y hora y una
+      observacion opcional; sin registro esta Pendiente. Los efectos sobre
+      la garantia, la correccion con motivo y la exigencia para entregar no
+      cambian. El alta ya no hace la pregunta informativa de DEC-AJ-07.
+      Pendiente de aprobacion: si un check-in registrado antes de que la
+      reparacion este lista debe reconfirmarse al entregar (hoy vale).
     status: approved
 
   - id: BR-REP-046
@@ -2192,7 +2201,9 @@ rules:
       (PROC-REP-075) y el cliente los autoriza (PROC-REP-046/047). DEC-AJ-06:
       un boton marca IMEI no disponible y el IMEI real se registra despues,
       hasta la entrega, con motivo y auditoria; hasta cuando se corrigen los
-      demas datos del ingreso sigue pendiente. DEC-AJ-07: el ingreso pregunta,
+      demas datos del ingreso sigue pendiente. DEC-AJ-39 (28/11/2026): el
+      alta ya no pregunta si se pudieron verificar las funcionalidades y el
+      comprobante no lo exige; lo ya respondido se conserva. DEC-AJ-07: el ingreso pregunta,
       con respuesta obligatoria, si se pudieron verificar las funcionalidades
       del equipo (Si o No, con observaciones opcionales); es informativa y no
       es el check-in de entrega (BR-REP-045). DEC-AJ-08: "Crear y generar el

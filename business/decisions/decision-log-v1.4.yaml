@@ -2931,6 +2931,88 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 230bcb7 (PlanCarga.vinculos, clasificar_tipo_reparacion, scripts.catalogo_reparaciones --vinculos y su vista previa; tests/postgres/test_catalogo_reparaciones_postgres.py) y 1766ceb (vinculos/rma_validacion.json y Boton home incluir=no), local"
 
+  - id: DEC-AJ-39
+    block: AJ
+    title: El check-in se registra desde el Equipo de la Orden despues del alta y antes de la entrega (Pendiente, Verificado o No verificable, con observacion); el alta deja de preguntar si se pudieron verificar las funcionalidades
+    status: CONFIRMADA
+    rules: [BR-REP-045, BR-REP-046, BR-REP-041]
+    nodes: [PROC-REP-032, PROC-REP-265, PROC-REP-269, PROC-REP-270]
+    features: [FEAT-REP-001, FEAT-REP-008]
+    notes: >
+      Aprobada el 28/11/2026 (VAL-30, prueba manual A de UAT 1). (1) «Nueva
+      orden» ya no pregunta si se pudieron verificar las funcionalidades del
+      equipo y el comprobante de recepcion o de ingreso no lo exige:
+      reemplaza el punto (1) de DEC-AJ-07. Lo ya respondido se conserva como
+      dato del ingreso, se sigue mostrando y no se convierte en un check-in
+      (no cambia ninguna garantia). (2) La accion «Registrar Check-in» esta
+      junto al Equipo de la Orden, en Cliente Externo, en cualquier momento
+      despues del alta y antes de la entrega (UAT-009 la habia llevado al
+      cierre, con la reparacion lista). Registra el resultado (Verificado:
+      se pudieron comprobar las funcionalidades; No verificable: no fue
+      posible), quien, fecha y hora y una observacion opcional; sin registro
+      el estado es Pendiente. (3) Los efectos no cambian (BR-REP-041,
+      DEC-MI-01, DEC-CFG-06): Verificado asigna a cada trabajo la garantia
+      con check-in de su Tipo y No verificable la sin check-in, sin pisar los
+      ajustes manuales; los trabajos que se agregan despues toman la del
+      check-in vigente; mientras esta Pendiente rige el plazo del Tipo (ABI-39
+      sigue abierto). (4) Corregirlo exige motivo y conserva los registros
+      anteriores; rige el ultimo (DEC-MI-05). (5) La entrega lo sigue
+      exigiendo en Cliente Externo con trabajos realizados con garantia
+      mayor a cero, y lo registra en el mismo formulario si falta (DEC-AJ-04);
+      un check-in ya registrado cumple. Despues de entregar no se registra
+      ni se corrige. (6) Pendiente de aprobacion del negocio, solo esto: si
+      un check-in registrado antes de que la reparacion este lista debe
+      volver a confirmarse al entregar. Mientras no se decida, vale.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat c87a0ba (migracion 20261129000100_checkin_observaciones: rma.checkin.observaciones; services/garantias.py checkin_registrable y checkin_exigible_para_entrega; el comprobante no exige la verificacion; «Registrar Check-in» en Cliente y equipo; tests/test_garantia_checkin.py y tests/postgres/test_checkin_orden_postgres.py), local"
+
+  - id: DEC-AJ-40
+    block: AJ
+    title: El precio aplicado a cada trabajo es una copia historica en el Detalle; un cambio del catalogo (edicion o importacion de precios) nunca recalcula los trabajos, comprobantes ni cobros existentes
+    status: CONFIRMADA
+    rules: [BR-REP-047, BR-REP-048, BR-REP-016]
+    nodes: [PROC-REP-070, PROC-REP-075, PROC-REP-127]
+    features: [FEAT-REP-002, FEAT-REP-011]
+    notes: >
+      Aprobada el 28/11/2026 (VAL-31). Confirma lo vigente desde DEC-AJ-12
+      (D-12.4) sin cambiarlo: (1) el precio del Tipo + Variante + Modelo se
+      copia en la version del Detalle al definir el trabajo, junto con el
+      modelo, el origen del precio y quien lo definio; (2) cambiar el precio
+      del catalogo, por la edicion o por la importacion de una planilla, no
+      cambia los trabajos existentes ni los comprobantes emitidos, los pagos
+      o el saldo; un trabajo nuevo toma el precio vigente; (3) el precio
+      pendiente y el manual (con motivo y autorizacion) agregan una version
+      nueva y conservan la anterior; (4) la unica redeterminacion es la de
+      D-12.6 (correccion del modelo del equipo antes de la autorizacion del
+      cliente), que tampoco depende de un cambio del catalogo.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 059eeef (tests/postgres/test_precio_historico_postgres.py: precio por modelo editado e importado; regresion, sin cambios de codigo), local"
+
+  - id: DEC-AJ-41
+    block: AJ
+    title: «+ Trabajo» y cada Detalle muestran la combinacion Tipo + Variante + Modelo tecnico que fija el precio, con el precio de esa combinacion o «Pendiente de definicion»
+    status: CONFIRMADA
+    rules: [BR-REP-015, BR-REP-040, BR-REP-048]
+    nodes: [PROC-REP-070, PROC-REP-075, PROC-REP-127]
+    features: [FEAT-REP-002, FEAT-REP-010]
+    notes: >
+      Aprobada el 28/11/2026 (VAL-32, prueba manual A de UAT 1). (1) En «+
+      Trabajo», la opcion elegida muestra el Tipo, la Variante, el Modelo
+      tecnico del equipo y el precio de esa combinacion, o «Pendiente de
+      definicion» si no tiene. (2) El trabajo creado muestra el Tipo y,
+      debajo, la Variante y el Modelo con los que se fijo su precio (el
+      modelo de la copia del trabajo); el precio sigue donde estaba. (3) El
+      modelo es el tecnico (catalogo de RMA), nunca el nombre comercial de
+      un Equipo RT; sin modelo identificado se dice expresamente. No se pide
+      otra vez el modelo ni cambian las compatibilidades (DEC-AJ-31 a 34):
+      Multimarca sigue sin ofrecerse para Apple y Apple-express sigue
+      separado de Apple. Ningun precio se inventa.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat fd67e40 (DetalleOut tipo_nombre, variante_nombre y modelo_equipo_nombre; EquipoOut modelo_tecnico_nombre; combinacionTrabajo.ts; tests/postgres/test_catalogo_reparaciones_postgres.py y tests/combinacion-trabajo.test.ts), local"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE

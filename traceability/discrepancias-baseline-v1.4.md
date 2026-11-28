@@ -2,7 +2,7 @@
 
 La baseline funcional vigente es PROC-REP V1.4, aprobada en DC01 y sincronizada desde `rt-rma-app` (DC02):
 
-- Commit de origen: `09d59f245df16c73dd7fa948a63d08b9eb3d3c20` (rama `spec/ajustes-funcionales`, local, sin publicar: DEC-AJ-01 a 38, ajustes funcionales del feedback de UAT, las treinta y cuatro implementadas en las iteraciones 1, 2 y 3, en las correcciones VAL-12 a VAL-21 y en el catálogo de reparaciones, sobre `spec/configuracion-v2` `7fb75cd`, publicada, con DEC-CFG-01 a 08 y ABI-53, Configuración v2, y el estado de implementación de la etapa 1 de Reparación RT, sobre `spec/reparacion-rt` `168618a`, con DEC-RT-01 a 07 y BR-REP-050, sobre `spec/ux-recepcion` `ebd0840`, con DEC-UX-01 a 14, DEC-MI-01 a 16, DC31, DEC-IT1-01 a 05 y la etiqueta `v1.4-baseline`).
+- Commit de origen: `dc3ff68524fc0bab816e017ed0886c101f6c3947` (rama `spec/ajustes-funcionales`, local, sin publicar: DEC-AJ-01 a 41, ajustes funcionales del feedback de UAT, las treinta y cuatro implementadas en las iteraciones 1, 2 y 3, en las correcciones VAL-12 a VAL-21 y en el catálogo de reparaciones, sobre `spec/configuracion-v2` `7fb75cd`, publicada, con DEC-CFG-01 a 08 y ABI-53, Configuración v2, y el estado de implementación de la etapa 1 de Reparación RT, sobre `spec/reparacion-rt` `168618a`, con DEC-RT-01 a 07 y BR-REP-050, sobre `spec/ux-recepcion` `ebd0840`, con DEC-UX-01 a 14, DEC-MI-01 a 16, DC31, DEC-IT1-01 a 05 y la etiqueta `v1.4-baseline`).
 - Contenido funcional aprobado en `b6cc3a5`.
 - Manifiesto de procedencia: `business/FUNCTIONAL_SOURCE.json`.
 
@@ -177,3 +177,6 @@ Iteración 1 (bloques 1 a 4) e iteración 2 (bloques 5 a 8), 23/11/2026, iteraci
 | DEC-AJ-36 | Equivalencias versionadas tp_id → modelo técnico, propuestas por cada sincronización y administradas. La baseline no vincula los productos de Ventas con un catálogo técnico | `34fdcaa`, `1f798d4` | Revisar las ambiguas y pendientes al sincronizar en cada entorno |
 | DEC-AJ-37 | La Orden de Equipos RT toma el modelo técnico de la equivalencia aprobada | `34fdcaa`, `1f798d4` | - |
 | DEC-AJ-38 | La carga reutiliza Tipos existentes con vínculos explícitos por entorno (TR-003 y TR-004 en `rma_validacion`); Botón home solo para el iPhone 8 Plus (379 compatibilidades) | `230bcb7`, `1766ceb` | Vínculos del UAT, según su inventario |
+| DEC-AJ-39 | VAL-30: «Registrar Check-in» junto al Equipo después del alta y antes de la entrega (Pendiente, Verificado, No verificable, con observación); el alta ya no pregunta por la verificación | `c87a0ba` | Si un check-in temprano debe reconfirmarse al entregar (hoy vale) |
+| DEC-AJ-40 | VAL-31: el precio de cada trabajo es una copia histórica; un cambio del catálogo no recalcula trabajos, comprobantes ni cobros | `059eeef` (regresión, sin código) | — |
+| DEC-AJ-41 | VAL-32: «+ Trabajo» y cada Detalle muestran Tipo, Variante y Modelo técnico con el precio de la combinación o pendiente | `fd67e40` | — |
