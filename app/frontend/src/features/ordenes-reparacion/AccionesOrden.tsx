@@ -69,6 +69,7 @@ import {
   FormularioDefinirPrecio,
   opcionDeTipo,
   OpcionesTipos,
+  ResumenCombinacion,
   usePrecioManual,
 } from "./PrecioTrabajo";
 import { precioDelTipo, textoPrecioDelDetalle } from "./precioModelo";
@@ -409,6 +410,8 @@ function FormularioAccion({
 }) {
   // DEC-AJ-12: los selectores muestran el precio para el modelo de la Orden.
   const modeloId = orden.equipo.modelo_tecnico_id ?? null;
+  // VAL-32: el nombre del modelo técnico (no el comercial de un Equipo RT).
+  const modeloNombre = orden.equipo.modelo_tecnico_nombre ?? null;
   // DEC-AJ-34: solo los trabajos compatibles con el equipo (el backend lo
   // valida igual); los nombres de lo ya cargado salen de `tipos`.
   const ofrecidos = tiposParaElEquipo(tipos, orden.equipo);
@@ -420,6 +423,7 @@ function FormularioAccion({
           tipos={ofrecidos}
           aviso={aviso}
           modeloId={modeloId}
+          modeloNombre={modeloNombre}
           actor={actor}
           cantidadDetallesActual={orden.reparaciones_detail.length}
           detallesOrigen={[]}
@@ -443,6 +447,7 @@ function FormularioAccion({
             tipos={ofrecidos}
             aviso={aviso}
             modeloId={modeloId}
+            modeloNombre={modeloNombre}
             actor={actor}
             cantidadDetallesActual={orden.reparaciones_detail.length}
             detallesOrigen={[]}
@@ -532,6 +537,7 @@ function FormularioAccion({
           tipos={ofrecidos}
           aviso={aviso}
           modeloId={modeloId}
+          modeloNombre={modeloNombre}
           actor={actor}
           cantidadDetallesActual={orden.reparaciones_detail.length}
           detallesOrigen={orden.detalles_origen}
@@ -711,6 +717,7 @@ function FormularioAccion({
         <FormularioTrabajoAdicional
           tipos={ofrecidos}
           modeloId={modeloId}
+          modeloNombre={modeloNombre}
           actor={actor}
           deshabilitado={deshabilitado}
           onConfirmar={ejecutar.agregarTrabajoAdicional}
@@ -1463,6 +1470,7 @@ function FormularioAgregarDetalle({
   tipos,
   aviso = null,
   modeloId,
+  modeloNombre = null,
   actor,
   cantidadDetallesActual,
   detallesOrigen,
@@ -1473,6 +1481,8 @@ function FormularioAgregarDetalle({
   /** DEC-AJ-34: modelo sin identificar o sin trabajos compatibles. */
   aviso?: string | null;
   modeloId: string | null;
+  /** VAL-32: el nombre del modelo técnico del equipo. */
+  modeloNombre?: string | null;
   actor: Usuario | null;
   cantidadDetallesActual: number;
   detallesOrigen: DetalleOrigen[];
@@ -1560,6 +1570,13 @@ function FormularioAgregarDetalle({
           </div>
         )}
       </div>
+      {!esOtros && (
+        <ResumenCombinacion
+          tipo={tipos.find((tipo) => tipo.id === tipoId)}
+          modeloId={modeloId}
+          modeloNombre={modeloNombre}
+        />
+      )}
       {!esOtros && (
         <CamposPrecioManual
           tipo={tipos.find((tipo) => tipo.id === tipoId)}
@@ -3088,12 +3105,14 @@ function FormularioEvaluacionTecnica({
 function FormularioTrabajoAdicional({
   tipos,
   modeloId,
+  modeloNombre = null,
   actor,
   deshabilitado,
   onConfirmar,
 }: {
   tipos: TipoReparacion[];
   modeloId: string | null;
+  modeloNombre?: string | null;
   actor: Usuario | null;
   deshabilitado: boolean;
   onConfirmar: (
@@ -3123,6 +3142,7 @@ function FormularioTrabajoAdicional({
           <OpcionesTipos tipos={tipos} modeloId={modeloId} />
         </select>
       </Campo>
+      <ResumenCombinacion tipo={elegido} modeloId={modeloId} modeloNombre={modeloNombre} />
       <CamposPrecioManual
         tipo={elegido}
         modeloId={modeloId}

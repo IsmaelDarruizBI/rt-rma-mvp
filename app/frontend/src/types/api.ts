@@ -799,6 +799,11 @@ export interface Equipo {
   tipo_producto_id?: string | null;
   /** Modelo del catálogo técnico de RMA; `null` en carga manual. */
   modelo_tecnico_id?: string | null;
+  /**
+   * VAL-32: nombre del modelo técnico («Apple iPhone 15»), resuelto por la
+   * API. En un Equipo RT, `marca`/`modelo` son el nombre comercial.
+   */
+  modelo_tecnico_nombre?: string | null;
   /** `null`: la versión estándar del modelo. */
   variante?: string | null;
   /** Solo Órdenes anteriores: ya no identifica el tipo de equipo. */
@@ -1002,6 +1007,14 @@ export interface Detalle {
   tipo_reparacion_id: string;
   /** Nombre del catálogo, resuelto por la API. No se persiste. */
   tipo_reparacion_nombre: string;
+  /**
+   * VAL-32: la combinación que fijó el precio, resuelta por la API: Tipo y
+   * Variante del Tipo de Reparación (`null` sin clasificar) y el modelo
+   * técnico de la copia del precio (`null` sin modelo identificado).
+   */
+  tipo_nombre?: string | null;
+  variante_nombre?: string | null;
+  modelo_equipo_nombre?: string | null;
   precio: string;
   puntaje: number;
   garantia_dias: number;

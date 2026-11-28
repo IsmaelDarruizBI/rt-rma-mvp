@@ -201,6 +201,78 @@ def nombres_de_tipo_por_detalle(
     }
 
 
+@dataclass(frozen=True)
+class CombinacionTrabajo:
+    """VAL-32: la combinacion que fijo el precio de un trabajo.
+
+    ``tipo`` y ``variante``: los del Tipo de Reparacion del trabajo (su
+    clasificacion en el catalogo; ``None`` si no esta clasificado).
+    ``modelo``: el nombre del modelo tecnico de la copia del precio
+    (``modelo_equipo_id`` del trabajo), aunque el modelo ya no se ofrezca;
+    ``None`` si el equipo no tenia modelo identificado.
+    """
+
+    tipo: str | None
+    variante: str | None
+    modelo: str | None
+
+
+def _nombres_de_modelos(
+    contexto: ApplicationContext, codigos: set[str]
+) -> dict[str, str]:
+    if not codigos or contexto.modelos_equipo is None:
+        return {}
+    return {
+        modelo.id: modelo.nombre
+        for modelo in contexto.modelos_equipo.listar_modelos()
+        if modelo.id in codigos
+    }
+
+
+def combinaciones_por_detalle(
+    contexto: ApplicationContext,
+    orden: OrdenReparacion,
+) -> tuple[dict[str, CombinacionTrabajo], str | None]:
+    """VAL-32: por trabajo, Tipo, Variante y Modelo tecnico; y el nombre
+    del modelo tecnico del equipo (no el nombre comercial del producto).
+
+    Se resuelve al leer, como el nombre del Tipo: la clasificacion del Tipo
+    no cambia una vez hecha y el modelo es la copia guardada en el trabajo,
+    asi que muestra la combinacion que efectivamente se uso.
+    """
+    codigos = {
+        detalle.modelo_equipo_id
+        for detalle in orden.reparaciones_detail
+        if detalle.modelo_equipo_id
+    }
+    if orden.equipo.modelo_tecnico_id:
+        codigos.add(orden.equipo.modelo_tecnico_id)
+    modelos = _nombres_de_modelos(contexto, codigos)
+    modelo_equipo = (
+        modelos.get(orden.equipo.modelo_tecnico_id)
+        if orden.equipo.modelo_tecnico_id
+        else None
+    )
+    if not orden.reparaciones_detail:
+        return {}, modelo_equipo
+    tipos = {
+        tipo.id: tipo for tipo in contexto.catalogos.listar_tipos_reparacion()
+    }
+    combinaciones = {}
+    for detalle in orden.reparaciones_detail:
+        tipo = tipos.get(detalle.tipo_reparacion_id)
+        combinaciones[detalle.id] = CombinacionTrabajo(
+            tipo=tipo.clase_nombre if tipo is not None else None,
+            variante=tipo.variante_nombre if tipo is not None else None,
+            modelo=(
+                modelos.get(detalle.modelo_equipo_id, detalle.modelo_equipo_id)
+                if detalle.modelo_equipo_id
+                else None
+            ),
+        )
+    return combinaciones, modelo_equipo
+
+
 def detalles_origen_de(
     contexto: ApplicationContext,
     orden: OrdenReparacion,

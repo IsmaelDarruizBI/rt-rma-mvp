@@ -350,6 +350,41 @@ def test_el_trabajo_toma_el_precio_de_la_combinacion(admin):
     )
 
 
+def test_el_trabajo_informa_tipo_variante_y_modelo(admin):
+    """VAL-32: el trabajo muestra la combinacion que fijo su precio (Tipo,
+    Variante y el modelo tecnico de su copia); el equipo, el nombre de su
+    modelo tecnico. Sin modelo identificado, el modelo queda vacio."""
+    f.ok(_cargar(admin))
+    bateria = _tipo_de(admin, "CR-001", "APPLE")
+    express = _tipo_de(admin, "CR-001", "APPLE_EXPRESS")
+    orden_id = _crear(admin, modelo_tecnico_id=IPHONE_13)
+    f.ok(_trabajo(admin, orden_id, bateria["id"]))
+    orden = f.ok(_trabajo(admin, orden_id, express["id"]))
+    assert orden["equipo"]["modelo_tecnico_nombre"] == "Apple iPhone 13"
+    combinaciones = [
+        (
+            d["tipo_nombre"],
+            d["variante_nombre"],
+            d["modelo_equipo_id"],
+            d["modelo_equipo_nombre"],
+        )
+        for d in orden["reparaciones_detail"]
+    ]
+    assert combinaciones == [
+        ("Cambio de batería", "Apple", IPHONE_13, "Apple iPhone 13"),
+        ("Cambio de batería", "Apple-express", IPHONE_13, "Apple iPhone 13"),
+    ]
+    # Sin modelo identificado: se admite por marca y el modelo queda vacio.
+    manual = _crear(admin, marca="Apple", modelo="iPhone Sin Catalogo")
+    orden = f.ok(_trabajo(admin, manual, bateria["id"]))
+    assert orden["equipo"]["modelo_tecnico_nombre"] is None
+    (detalle,) = orden["reparaciones_detail"]
+    assert (detalle["variante_nombre"], detalle["modelo_equipo_nombre"]) == (
+        "Apple",
+        None,
+    )
+
+
 def test_lo_registrado_no_cambia_al_excluir_un_modelo(admin):
     f.ok(_cargar(admin))
     bateria = _tipo_de(admin, "CR-001", "APPLE")

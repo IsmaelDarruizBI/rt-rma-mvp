@@ -32,6 +32,7 @@ from app.application import (
     AccionDisponible,
     AutorizacionDetalle,
     AutorizacionesOrden,
+    CombinacionTrabajo,
     DetalleOrigen,
     ImpactoOverride,
     InsumoPrevisto,
@@ -1341,6 +1342,9 @@ class EquipoOut(BaseModel):
     # Lo que se muestra: el IMEI real si lo hay; si no, el provisional.
     identificador_principal: str | None = None
     identificado_por_provisional: bool = False
+    # VAL-32: el nombre del modelo tecnico (``modelo_tecnico_id``), que en
+    # un Equipo RT no es el nombre comercial de ``marca``/``modelo``.
+    modelo_tecnico_nombre: str | None = None
 
 
 class InsumoPrevistoOut(BaseModel):
@@ -1486,6 +1490,12 @@ class DetalleOut(BaseModel):
     id: str
     tipo_reparacion_id: str
     tipo_reparacion_nombre: str
+    # VAL-32: la combinacion que fijo el precio: Tipo y Variante del Tipo
+    # de Reparacion (``None`` sin clasificar) y el modelo tecnico de la
+    # copia del precio (``None`` con el modelo sin identificar).
+    tipo_nombre: str | None = None
+    variante_nombre: str | None = None
+    modelo_equipo_nombre: str | None = None
     precio: Decimal
     puntaje: int
     garantia_dias: int
@@ -1564,9 +1574,13 @@ class DetalleOut(BaseModel):
         autorizado_en_ingreso: bool = False,
         precio_de_otro_modelo: bool = False,
         requisitos_insumo: Sequence[PiezaDelRequisito] = (),
+        combinacion: CombinacionTrabajo | None = None,
     ) -> "DetalleOut":
         return cls(
             **detalle.model_dump(),
+            tipo_nombre=combinacion.tipo if combinacion else None,
+            variante_nombre=combinacion.variante if combinacion else None,
+            modelo_equipo_nombre=combinacion.modelo if combinacion else None,
             precio_pendiente=detalle.precio_pendiente,
             precio_de_otro_modelo=precio_de_otro_modelo,
             version_definicion=detalle.version_definicion,
@@ -2635,6 +2649,8 @@ class OrdenOut(BaseModel):
         checklist_disponible: bool = True,
         piezas_por_detalle: Mapping[str, Sequence[PiezaDelRequisito]]
         | None = None,
+        combinaciones: Mapping[str, CombinacionTrabajo] | None = None,
+        modelo_tecnico_nombre: str | None = None,
     ) -> "OrdenOut":
         vigentes = _vigentes(orden)
         en_ingreso = es_ingreso_inicial(orden)
@@ -2657,6 +2673,7 @@ class OrdenOut(BaseModel):
                 identificado_por_provisional=(
                     orden.equipo.identificado_por_provisional
                 ),
+                modelo_tecnico_nombre=modelo_tecnico_nombre,
             ),
             producto_rt_id=orden.producto_rt_id,
             referencia_rt=orden.referencia_rt,
@@ -2695,6 +2712,7 @@ class OrdenOut(BaseModel):
                     requisitos_insumo=(piezas_por_detalle or {}).get(
                         detalle.id, ()
                     ),
+                    combinacion=(combinaciones or {}).get(detalle.id),
                 )
                 for detalle in orden.reparaciones_detail
             ],

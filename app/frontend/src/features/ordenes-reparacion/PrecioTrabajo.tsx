@@ -28,6 +28,72 @@ import {
   type PedidoPrecioManual,
 } from "./precioModelo";
 import { gruposDeTipos, nombreEnGrupo, SIN_CLASIFICAR } from "./compatibilidad";
+import {
+  combinacionDeLaOpcion,
+  combinacionDelTrabajo,
+  PRECIO_PENDIENTE_DE_DEFINICION,
+  textoCombinacion,
+  type DetalleDeLaCombinacion,
+} from "./combinacionTrabajo";
+
+/**
+ * VAL-32: en «+ Trabajo», la combinación de la opción elegida (Tipo,
+ * Variante, Modelo técnico y precio, o «Pendiente de definición»).
+ */
+export function ResumenCombinacion({
+  tipo,
+  modeloId,
+  modeloNombre,
+}: {
+  tipo: TipoReparacion | undefined;
+  modeloId: string | null | undefined;
+  modeloNombre: string | null | undefined;
+}) {
+  if (!tipo) return null;
+  const filas = combinacionDeLaOpcion(tipo, { id: modeloId, nombre: modeloNombre }, importe);
+  return (
+    <dl
+      aria-label="Combinación del trabajo"
+      style={{
+        display: "grid",
+        gridTemplateColumns: "auto 1fr",
+        gap: "0.15rem 0.6rem",
+        margin: "0 0 0.6rem",
+        padding: "0.45rem 0.6rem",
+        border: `1px solid ${colores.borde}`,
+        borderRadius: 6,
+        fontSize: "0.85rem",
+      }}
+    >
+      {filas.map((fila) => (
+        <div key={fila.etiqueta} style={{ display: "contents" }}>
+          <dt style={{ color: colores.suave }}>{fila.etiqueta}</dt>
+          <dd
+            style={{
+              margin: 0,
+              fontWeight: fila.etiqueta === "Tipo" || fila.etiqueta === "Precio" ? 600 : 400,
+              color:
+                fila.etiqueta === "Precio" && fila.valor === PRECIO_PENDIENTE_DE_DEFINICION
+                  ? colores.alerta
+                  : undefined,
+            }}
+          >
+            {fila.valor}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** VAL-32: «Variante: Apple · Modelo: Apple iPhone 15» del trabajo creado. */
+export function CombinacionDelTrabajo({ detalle }: { detalle: DetalleDeLaCombinacion }) {
+  const filas = combinacionDelTrabajo(detalle);
+  if (filas.length === 0) return null;
+  return (
+    <div style={{ fontSize: "0.8rem", color: colores.suave }}>{textoCombinacion(filas)}</div>
+  );
+}
 
 const POR_DEFECTO = ["COORDINADOR_RMA", "ADMINISTRADOR"];
 

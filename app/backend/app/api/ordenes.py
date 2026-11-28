@@ -37,6 +37,7 @@ from app.application import (
     cambiar_prioridad_de_orden,
     cancelar_detalle,
     cancelar_orden,
+    combinaciones_por_detalle,
     completar_ejecucion,
     confirmar_recepcion,
     corregir_ajuste_de_orden,
@@ -235,6 +236,9 @@ def _salida(orden: OrdenReparacion, contexto: ApplicationContext) -> OrdenOut:
             tipo.activo for tipo in contexto.operativa.listar_tipos_equipo()
         )
         nombres = nombres_de_tipo_por_detalle(contexto, orden)
+        combinaciones, modelo_tecnico = combinaciones_por_detalle(
+            contexto, orden
+        )
         previstos = insumos_previstos_por_detalle(contexto, orden)
         piezas = piezas_por_detalle(contexto, orden)
         origen = detalles_origen_de(contexto, orden)
@@ -269,6 +273,8 @@ def _salida(orden: OrdenReparacion, contexto: ApplicationContext) -> OrdenOut:
         garantia_por_detalle=garantia,
         checklist_disponible=checklist_disponible,
         piezas_por_detalle=piezas,
+        combinaciones=combinaciones,
+        modelo_tecnico_nombre=modelo_tecnico,
     )
     salida.retiro_demorado_dias = dias_de_retiro_demorado(
         orden, contexto.ahora(), plazo_retiro_dias(contexto)

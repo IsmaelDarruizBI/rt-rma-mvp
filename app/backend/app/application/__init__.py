@@ -83,8 +83,10 @@ from .concurrencia import (
     UnidadDeTrabajoJson,
 )
 from .consultas import (
+    CombinacionTrabajo,
     DetalleOrigen,
     InsumoPrevisto,
+    combinaciones_por_detalle,
     detalles_origen_de,
     insumos_previstos_por_detalle,
     listar_estaciones,
@@ -218,6 +220,8 @@ __all__ = [
     "listar_usuarios",
     "nombres_de_tipo_por_detalle",
     "obtener_orden",
+    "CombinacionTrabajo",
+    "combinaciones_por_detalle",
     "AutorizacionDetalle",
     "AutorizacionesOrden",
     "PendienteAutorizacion",

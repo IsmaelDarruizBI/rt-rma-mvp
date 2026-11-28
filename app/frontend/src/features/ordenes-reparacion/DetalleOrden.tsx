@@ -18,7 +18,8 @@ import {
 import type { Detalle, Estacion, Orden, Usuario } from "../../types/api";
 import { descripcionEquipo } from "./catalogoEquipos";
 import { EtapasNegocio } from "./ProximoPaso";
-import { MarcaPrecio } from "./PrecioTrabajo";
+import { CombinacionDelTrabajo, MarcaPrecio } from "./PrecioTrabajo";
+import { tipoDelTrabajo } from "./combinacionTrabajo";
 import { RequisitosTrabajo } from "./PiezasTrabajo";
 import { type PedidoPieza, previstosConcretos } from "./piezas";
 import { textoPrecioDelDetalle } from "./precioModelo";
@@ -438,9 +439,11 @@ function Trabajo({
           flexWrap: "wrap",
         }}
       >
-        <strong style={{ fontSize: "1rem" }}>
-          {detalle.tipo_reparacion_nombre}
-        </strong>
+        {/* VAL-32: el Tipo y, debajo, la Variante y el Modelo que fijaron el precio. */}
+        <div>
+          <strong style={{ fontSize: "1rem" }}>{tipoDelTrabajo(detalle)}</strong>
+          <CombinacionDelTrabajo detalle={detalle} />
+        </div>
         <span
           style={{
             ...(cancelado
