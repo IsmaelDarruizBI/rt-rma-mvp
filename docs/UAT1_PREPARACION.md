@@ -1,6 +1,6 @@
 # UAT 1: catálogo comercial RT → modelo técnico → reparaciones compatibles
 
-Preparación y cierre de bloqueantes del 27/11/2026 y cierre técnico del 28/11/2026, en la rama `feat/ajustes-funcionales-uat` de `rt-rma-mvp` (y `spec/ajustes-funcionales` de `rt-rma-app`), con commits locales. Versión candidata: **`uat1-rc2`** (etiqueta local en los dos repositorios, sección 8). `uat1-rc1` queda como la anterior: no incluye la herramienta de carga ni la estrategia de recuperación.
+Preparación y cierre de bloqueantes del 27/11/2026, cierre técnico y correcciones VAL-30 a VAL-32 del 28/11/2026, en la rama `feat/ajustes-funcionales-uat` de `rt-rma-mvp` (y `spec/ajustes-funcionales` de `rt-rma-app`), con commits locales. Versión candidata: **`uat1-rc3`** (etiqueta local en los dos repositorios, sección 8). Las anteriores no cambian: `uat1-rc2` no incluye VAL-30 a VAL-32, y `uat1-rc1` tampoco la herramienta de carga ni la estrategia de recuperación.
 
 - **No se desplegó:** sin push ni merge, y sin tocar UAT, producción ni Gestión RT.
 - **La carga del catálogo se aplicó solo en `rma_validacion`,** después de un respaldo recuperable.
@@ -11,6 +11,26 @@ Preparación y cierre de bloqueantes del 27/11/2026 y cierre técnico del 28/11/
 - **dos pasos que necesitan autorización:** el inventario del UAT (no hubo un acceso seguro en esta sesión) y la carga del catálogo en el UAT, con sus vínculos aprobados;
 - **una aceptación:** después de la pasada manual, la única vuelta atrás a `00042-suw` es restaurar el punto de recuperación, perdiendo lo posterior (sección 9).
 
+### Correcciones VAL-30 a VAL-32 (28/11/2026), de la prueba manual A
+
+| VAL | Qué | Ya existía | Qué cambió |
+|---|---|---|---|
+| VAL-32 | En «+ Trabajo», la opción elegida muestra Tipo, Variante, Modelo técnico y precio (o «Pendiente de definición»). El trabajo creado muestra el Tipo y, debajo, Variante y Modelo | La compatibilidad, el precio por modelo y su copia en el trabajo (`modelo_equipo_id`) | La API informa `tipo_nombre`, `variante_nombre` y `modelo_equipo_nombre` por trabajo y `modelo_tecnico_nombre` del equipo (campos de la salida, sin migración). El resumen se ve en el formulario y en el trabajo. La compatibilidad no se tocó (DEC-AJ-41) |
+| VAL-31 | El precio aplicado se conserva aunque cambie el catálogo | Todo: la copia en la versión del Detalle (DEC-AJ-12), versiones inmutables, documentos con su propio contenido | Solo pruebas de regresión: el precio por modelo editado o importado no cambia el trabajo, el comprobante, el pago ni el saldo, y un trabajo nuevo toma el precio nuevo (DEC-AJ-40) |
+| VAL-30 | «Registrar Check-in» junto al Equipo, desde el alta hasta la entrega: Pendiente, Verificado o No verificable, con observación. «Nueva Orden» ya no pregunta por la verificación | La acción de check-in (con la reparación lista), sus efectos sobre la garantía y la corrección con motivo y versiones (DEC-MI-01, 05, DEC-AJ-04) | Disponible desde el alta; una columna `rma.checkin.observaciones` (migración aditiva `20261129000100`, la 17 pendiente en el UAT); el comprobante ya no exige la pregunta del alta (DEC-AJ-39) |
+
+**Reglas de garantía identificadas (sin cambios):**
+
+- Verificado: la garantía con check-in del Tipo; No verificable: la sin check-in. Por defecto son 90 y 30 días (DEC-MI-01, DEC-CFG-06).
+- Registrarlo reasigna la garantía sugerida de cada trabajo no cancelado, sin pisar un ajuste manual; los trabajos agregados después toman la del check-in vigente.
+- Pendiente: rige el plazo del Tipo (ABI-39, abierto).
+- La entrega lo exige en Cliente Externo con trabajos realizados con garantía mayor a cero y lo registra si falta (DEC-AJ-04). Corregirlo exige motivo y conserva las versiones (DEC-MI-05). El plazo corre desde la entrega.
+- Las garantías ya registradas no cambian: la respuesta anterior del alta no se convierte en check-in.
+
+**Pendiente de aprobación (solo esto):** si un check-in registrado antes de que la reparación esté lista debe volver a confirmarse al entregar. Hoy vale, como cualquier check-in registrado.
+
+**Prueba A repetida por API** (no en el navegador): Cliente Externo → iPhone 15 → «+ Trabajo» → Cambio de batería · Apple. La API devuelve Tipo «Cambio de batería», Variante «Apple», Modelo «Apple iPhone 15» y el precio del modelo, copiado en el trabajo. La pasada en el navegador sigue PENDIENTE.
+
 ### Cierre técnico (28/11/2026)
 
 | # | Punto | Estado | Resultado |
@@ -20,7 +40,7 @@ Preparación y cierre de bloqueantes del 27/11/2026 y cierre técnico del 28/11/
 | 3 | Riesgos y recuperación | LISTO | Dos incompatibilidades de `00042-suw` con VAL-15: la autorización y el comprobante emitido, inmutable. Ninguna tercera. Estrategia: corrección hacia adelante, o restauración del punto de recuperación (el respaldo posterior al despliegue, con 58 migraciones), con lo que se pierde y la verificación. Ensayo 32 de 32 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13) |
 | 4 | Pruebas | LISTO | Sección 7 |
 | 5 | Bloqueantes restantes | — | Sección 9 |
-| 6 | Versión candidata | LISTO | `uat1-rc2` (sección 8) |
+| 6 | Versión candidata | LISTO | `uat1-rc2` (sección 8); después, `uat1-rc3` con VAL-30 a VAL-32 |
 
 ### Cierre de bloqueantes (27/11/2026)
 
@@ -133,10 +153,12 @@ Lista para el navegador:
 
 ### A. Cliente Externo (Recepción, después Técnico)
 
-- [ ] Nueva orden: cliente ficticio y equipo **iPhone 15 (MOD-0018)** elegido del catálogo técnico.
-- [ ] Se abre la Orden en «Requiere agregar trabajos», con el modelo técnico iPhone 15.
+- [ ] Nueva orden: cliente ficticio y equipo **iPhone 15 (MOD-0018)** elegido del catálogo técnico. El formulario ya **no** pregunta si se pudieron verificar las funcionalidades (VAL-30).
+- [ ] Se abre la Orden en «Requiere agregar trabajos», con el modelo técnico iPhone 15. En «Cliente y equipo»: «Modelo técnico: Apple iPhone 15» y «Check-in: Pendiente», con el botón «Registrar Check-in».
+- [ ] «Registrar Check-in» (VAL-30): elegir Verificado o No verificable, con una observación opcional. Queda con quién y cuándo. Corregirlo pide motivo y conserva el registro anterior.
 - [ ] «+ Trabajo» muestra solo lo compatible, agrupado por Tipo con sus variantes. Cambio de batería ofrece Apple y Apple-express; no hay variantes Multimarca.
-- [ ] Elegir **Cambio de batería · Apple**. Con precio, toma el del modelo. Sin precio, se ve «Sin precio para este modelo» y un usuario con permiso define el precio manual con motivo.
+- [ ] Elegir **Cambio de batería · Apple** (VAL-32): debajo del selector se ven **Tipo** Cambio de batería, **Variante** Apple, **Modelo** Apple iPhone 15 y **Precio** de esa combinación, o «Pendiente de definición». Con precio, toma el del modelo; sin precio, un usuario con permiso define el precio manual con motivo.
+- [ ] El trabajo creado muestra «Cambio de batería» y, debajo, «Variante: Apple · Modelo: Apple iPhone 15», con el mismo precio. Cambiar después el precio del catálogo no lo modifica (VAL-31).
 - [ ] «Finalizar la definición» emite el comprobante de ingreso y deja la Orden en cola, o en «Esperando repuestos» si no hay la pieza. Con el precio pendiente, se rechaza y lo avisa.
 - [ ] Técnico: la Orden aparece en el Taller y se puede tomar.
 
@@ -213,10 +235,10 @@ Lista para el navegador:
 | | `rt-rma-mvp` | `rt-rma-app` |
 |---|---|---|
 | Rama | `feat/ajustes-funcionales-uat` | `spec/ajustes-funcionales` |
-| Etiqueta local | `uat1-rc2` (`uat1-rc1`, la anterior) | `uat1-rc2` = `uat1-rc1` (`09d59f2`; sin cambios funcionales) |
+| Etiqueta local | `uat1-rc3` (las anteriores, `uat1-rc2` y `uat1-rc1`, sin cambios) | `uat1-rc3` (`dc3ff68`, DEC-AJ-39 a 41); `uat1-rc2` = `uat1-rc1` (`09d59f2`) |
 | Relación con lo publicado | `origin/mvp-v2` (`0b63047`, en el UAT) es ancestro: integración por avance rápido, `merge-tree` sin conflictos | `origin/spec/ajustes-funcionales` es ancestro: publicación por avance rápido |
-| Copia funcional | `business/` = `rt-rma-app` `09d59f2`, verificada por `validate:all` | — |
-| Migraciones | 16 aditivas pendientes en el UAT, ensayadas en orden sobre las 42 | — |
+| Copia funcional | `business/` = `rt-rma-app` `dc3ff68`, verificada por `validate:all` | — |
+| Migraciones | 17 aditivas pendientes en el UAT, ensayadas en orden sobre las 42 (49 de 49) | — |
 
 - **Fetch:** el último es del 24/11/2026. Antes de integrar hay que repetir `git fetch` y esta revisión.
 - **`main` de `rt-rma-app` diverge (PENDIENTE, anterior a esta etapa):**

@@ -96,6 +96,26 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
+### Correcciones VAL-30 a VAL-32 (28/11/2026): candidata `uat1-rc3`; UAT 1 sin habilitar
+
+- **Estado:** [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «Correcciones VAL-30 a VAL-32». Sin push, merge ni despliegue; nada en el UAT.
+- **Terminado:**
+  - **VAL-32 (DEC-AJ-41):** «+ Trabajo» y cada trabajo muestran Tipo, Variante, Modelo técnico y precio (o «Pendiente de definición»), sin cambios en la compatibilidad. Commit `fd67e40`.
+  - **VAL-31 (DEC-AJ-40):** el precio histórico ya se cumplía. Se agregaron pruebas de regresión con el precio por modelo editado e importado. Commit `059eeef`.
+  - **VAL-30 (DEC-AJ-39):** «Registrar Check-in» junto al Equipo, desde el alta hasta la entrega, con observación. «Nueva Orden» ya no pregunta por la verificación. Las reglas de garantía no cambian. Migración aditiva `20261129000100`, la 17 pendiente en el UAT. Commits `c87a0ba` y `f320eea`.
+  - `business/` sincronizado con `rt-rma-app` `dc3ff68`.
+- **Pruebas:**
+  - backend en JSON: 2369 pasan, 29 se saltean;
+  - PostgreSQL focalizado: 115 de 115;
+  - frontend 383 de 383;
+  - typecheck, build, `ruff` y `validate:all` en verde;
+  - ensayo del despliegue con las 17 migraciones 49 de 49 (UX 47, V1.4 60, integral 63) y de la recuperación 32 de 32.
+- **Falta:**
+  - BLOQUEANTE: la pasada en el navegador;
+  - PENDIENTE (negocio): si un check-in temprano debe reconfirmarse al entregar;
+  - lo de la sección siguiente (inventario, carga en el UAT, aceptación de la vuelta atrás, push e integración).
+- **Próximo paso:** la prueba A en el navegador sobre `rma_validacion` (levantar el frontend en `5173`).
+
 ### Cierre técnico para UAT 1 (28/11/2026): candidata `uat1-rc2`; UAT 1 sin habilitar
 
 - **Estado:** [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «Cierre técnico» y sección 9. Sin push, merge ni despliegue; UAT, producción y Gestión RT sin tocar. Nada se ejecutó contra el UAT.
