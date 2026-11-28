@@ -277,59 +277,96 @@ Todos tienen garantías 90/30 y ninguno está clasificado. Lo que se perdería s
 4. TR-002, TR-007 y TR-008: decidir si siguen como tipos sin clasificar, si TR-008 pasa a Limpieza externa o interna, o si TR-002 y TR-007 se eliminan. Se pueden eliminar porque no tienen historial (VAL-11).
 5. Ninguna Orden histórica cambia de Tipo ni pierde información, con cualquiera de las opciones.
 
-## 13. Carga en el UAT (procedimiento diseñado, sin ejecutar)
+## 13. Carga en el UAT: herramienta aislada (implementada; nunca ejecutada en el UAT)
 
-Ninguno de estos pasos se ejecutó. Cada uno requiere una autorización explícita. **No se asume que los Tipos del UAT coinciden con los de `rma_validacion`:** en el UAT, TR-001 a TR-003 vienen de la carga de desarrollo, TR-004 a TR-009 son catálogos «Ficticio E2E» inactivos y existe TR-OTROS ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 12.1).
+La herramienta está implementada y probada en local (28/11/2026). **No se ejecutó contra el UAT:** ni el inventario ni la carga. Cada ejecución en el UAT requiere una autorización explícita, que la de implementar no da. **No se asume que los Tipos del UAT coinciden con los de `rma_validacion`:** según el registro del despliegue del 20/11/2026, en el UAT TR-001 a TR-003 vienen de la carga de desarrollo, TR-004 a TR-009 son catálogos «Ficticio E2E» inactivos y existe TR-OTROS ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 12.1).
 
-### 13.1 Por qué no alcanza el script actual
+### 13.1 Por qué no alcanza `cargar`
 
 - `cargar` solo admite un backend local (DEC-AJ-33) y no envía sesión.
-- Un backend local apuntado a la base del UAT necesita `RMA_DB_REMOTO_HABILITADO=true`, y con una base remota la app solo arranca con autenticación `supabase` ([`autenticacion.md`](autenticacion.md)). `cargar` recibiría 401.
-- Se descarta un importador remoto general: un token de Administración enviado por HTTP a Cloud Run deja una vía de carga reutilizable que no hace falta.
+- Un backend local apuntado a la base del UAT necesita autenticación `supabase` ([`autenticacion.md`](autenticacion.md)), así que `cargar` recibiría 401.
+- No se agrega un importador remoto: la ruta HTTP de la carga sigue siendo solo la local.
 
-### 13.2 Diseño: ejecución administrativa aislada
+### 13.2 La herramienta
 
-Un subcomando nuevo del mismo script (nombre tentativo `cargar-base`). **No está implementado: requiere aprobación.** Usa la misma aplicación (`aplicar_carga`) sin HTTP:
+`scripts/carga_entorno.py`, con dos subcomandos de `scripts.catalogo_reparaciones`:
+
+```bash
+# Solo lectura: los Tipos del entorno y su conciliación con el catálogo.
+python -m scripts.catalogo_reparaciones inventario --entorno uat-lectura --informe inventario.json [--propuesta vinculos-propuestos.json]
+
+# Vista previa (no escribe) y, con la autorización explícita, la carga.
+python -m scripts.catalogo_reparaciones cargar-base --entorno uat --usuario <USR-…> [--vinculos vinculos/uat.json] --informe previa.json
+python -m scripts.catalogo_reparaciones cargar-base --entorno uat --usuario <USR-…> [--vinculos vinculos/uat.json] --aplicar --huella <huella de la vista previa> --autorizacion "<referencia>" --respaldo uat/<marca> --informe carga.json
+```
 
 | Requisito | Cómo se cumple |
 |---|---|
-| Conexión | La URL de la base (la de `rma-uat-database-url`, con `sslmode=verify-full`) se lee de una variable de entorno de la sesión del operador. Nunca en archivos, en la línea de comandos ni en el informe |
-| Verificación del destino | Antes de nada imprime host, base, migraciones y los conteos del preflight. Exige `--destino <ref>`, igual al ref del proyecto de la URL; si no coincide, se niega |
-| Vista previa obligatoria | Sin `--aplicar` solo muestra lo que haría (como hoy) y su huella (archivos + vínculos) |
-| Autorización explícita | `--aplicar` exige `--huella <h>`, igual a la de la vista previa (si cambió un archivo, se niega), y `--autorizacion "<referencia>"`, que queda en el resumen de la carga |
-| Usuario | `--usuario <código>` de Administración del UAT: `aplicar_carga` exige `CONFIGURACION_ADMINISTRAR` |
-| Transacción e idempotencia | `aplicar_carga` ya es todo o nada; repetida, responde «Sin cambios» y no registra otra carga |
-| Registro | `carga_catalogo_reparaciones` (inmutable: huella, usuario y resumen) y un `cambio_configuracion` por cada alta y vínculo |
-| Informe | JSON con cantidades y códigos, sin datos personales |
+| Sin endpoint HTTP | Usa la aplicación (`aplicar_carga`) con una conexión directa. No agrega rutas |
+| Entornos permitidos | Solo los de [`entornos.json`](../app/backend/app/datos/catalogo_reparaciones/entornos.json): `rma_validacion` (local), `uat` (carga, con `rma_api` por el pooler en modo transacción) y `uat-lectura` (solo inventario, con `rma_respaldo`, rol sin escritura). Producción no está. Cualquier otro nombre se rechaza sin conectarse |
+| Identificación del destino | La URL sale **solo** de `RMA_CARGA_DATABASE_URL` (nunca de un argumento ni de un archivo). Tiene que coincidir con el entorno en host, puerto, base y usuario; el usuario del pooler lleva el ref del proyecto. Después el servidor tiene que responder con la base y el rol esperados. Remoto, solo con TLS `verify-full`. Ningún mensaje ni informe incluye la contraseña |
+| Autenticación y autorización | Credencial de la base (la del entorno) más un usuario de Administración del entorno, activo, con `CONFIGURACION_ADMINISTRAR` y, en el UAT, con su cuenta vinculada |
+| Vista previa obligatoria | Sin `--aplicar` solo muestra. Corre en una transacción `READ ONLY` que además se revierte: la base rechaza cualquier escritura, incluido un bloqueo de filas |
+| Huella verificable | La huella de la vista previa cubre el plan (archivos y vínculos) y todo lo que la carga haría en la base. `--aplicar` exige esa huella; si la vista previa actual no coincide, no aplica. Se vuelve a comprobar dentro de la transacción, antes de escribir (`VISTA_PREVIA_DISTINTA`) |
+| Referencia de autorización | `--autorizacion` es obligatoria. `--respaldo` es obligatorio donde el entorno lo exige (el UAT) |
+| Transaccional | Todo en una transacción `SERIALIZABLE`: ante una falla o una escritura concurrente no queda nada. Las secuencias de códigos sí pueden avanzar (no son transaccionales): esos códigos se saltean y no se reutilizan |
+| Idempotencia | Repetida, responde «Sin cambios» y no registra otra carga |
+| Auditoría | `carga_catalogo_reparaciones` (inmutable) guarda la huella del plan, el usuario y un resumen con la herramienta, el entorno, el destino (sin contraseña), la autorización, el respaldo, la huella de la vista previa y el archivo de vínculos. Cada alta y cada vínculo, en `cambio_configuracion` |
+| Verificación posterior | Una vista previa repetida sin cambios; conteos de control iguales a los previos (Órdenes, versiones de trabajos, precios por modelo, integridad); [`03_verificacion_carga.sql`](../supabase/scripts/catalogo_uat/03_verificacion_carga.sql) `correcta` |
+| No sobrescribir lo manual | La carga solo crea lo que falta. Lo existente que difiere se advierte y no se toca: la advertencia es parte de la huella que se autoriza. Un Tipo existente solo se reutiliza desde un archivo de vínculos **aprobado** (`aprobacion.referencia`) y del **mismo entorno**. La propuesta del inventario no está aprobada, y la carga la rechaza |
 
-Implementación estimada: el subcomando y sus pruebas contra PostgreSQL local (destino distinto, huella distinta, sin autorización, usuario sin permiso, repetición), sin cambios en la aplicación.
+**Hallazgo corregido al implementarla:** la vista previa de los vínculos (DEC-AJ-38) consultaba las referencias del Tipo con `SELECT … FOR UPDATE`, la consulta de la eliminación de catálogos. En una transacción de solo lectura eso falla, y en la ruta HTTP la vista previa tomaba un bloqueo innecesario. Ahora usa una consulta sin bloqueo; la eliminación sigue bloqueando.
 
-### 13.3 Procedimiento
+### 13.3 Inventario (solo lectura)
+
+[`01_inventario_tipos.sql`](../supabase/scripts/catalogo_uat/01_inventario_tipos.sql) sirve con las 42 migraciones de hoy y con las 58. Devuelve:
+
+- cada Tipo con su uso (Órdenes y versiones), precio, precio por modelo y los modelos con precio, insumos previstos, requisitos, Mesas y clasificación (cuando existen);
+- los modelos y los códigos de Administración, sin datos personales.
+
+La herramienta lo corre en una transacción `READ ONLY` y le agrega, por Tipo, las **correspondencias posibles** (por nombre, contra los 15 Tipos del catálogo) y los **conflictos de reutilización**:
+
+- del sistema («Otros»);
+- inactivo;
+- catálogo de prueba del E2E;
+- ya clasificado;
+- la combinación ya tiene su Tipo (después de una carga);
+- corresponde a varios Tipos del catálogo;
+- dos Tipos para la misma combinación;
+- nombra un modelo;
+- precio único;
+- precios de modelos fuera de los compatibles.
+
+Estados posibles: `POSIBLE`, `REVISAR`, `NO_VINCULAR` y `SIN_CORRESPONDENCIA`. Probado sobre una base con 42 migraciones (los Tipos de desarrollo: TR-001 → CR-001/APPLE para revisar, porque nombra el iPhone 14 y tiene precio único) y sobre una con 58.
+
+**No se obtuvo el inventario del UAT:** en esta sesión no hay un acceso seguro y autorizado. La herramienta necesita la credencial de `rma_respaldo` (o de `rma_api`) en `RMA_CARGA_DATABASE_URL`, y traerla de Secret Manager a esta sesión la expondría. Lo corre la persona responsable, con la credencial solo en su sesión:
+
+```powershell
+$env:RMA_CARGA_DATABASE_URL = (gcloud secrets versions access latest --secret <secreto de rma_respaldo> --project rosariotecno-460217)
+.venv\Scripts\python -m scripts.catalogo_reparaciones inventario --entorno uat-lectura --informe inventario-uat.json --propuesta vinculos-uat-propuesta.json
+Remove-Item Env:RMA_CARGA_DATABASE_URL
+```
+
+### 13.4 Procedimiento en el UAT
 
 1. **Requisito:** UAT 1 desplegado, con las 58 migraciones ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13).
-2. **Inventario de solo lectura:** [`01_inventario_tipos.sql`](../supabase/scripts/catalogo_uat/01_inventario_tipos.sql) (sirve con 42 o 58 migraciones). Devuelve Tipos (uso, insumos, Mesas), modelos y los códigos de Administración, sin datos personales.
-3. **Conciliación propia del UAT:**
-   - proponer `vinculos/uat.json` a partir del inventario;
-   - no vincular Tipos inactivos ni «Ficticio E2E»;
-   - confirmar que los 27 modelos existen (si no, la vista previa los muestra como nuevos);
-   - aprobación del usuario.
+2. **Inventario** (sección 13.3), con autorización.
+3. **Vínculos del UAT:**
+   - revisar el análisis y la propuesta;
+   - escribir `vinculos/uat.json` con `"entorno": "uat"` y, solo después de la aprobación del usuario, `aprobacion.referencia`;
+   - no vincular Tipos inactivos ni «Ficticio E2E».
 4. **Respaldo:** `gcloud run jobs execute rt-rma-respaldo-db … --wait`, anotando la copia `uat/<marca>` ([`RESPALDOS.md`](RESPALDOS.md)).
-5. **Preflight:** [`02_preflight_carga.sql`](../supabase/scripts/catalogo_uat/02_preflight_carga.sql), que debe dar `listo` verdadero. Anotar sus conteos de control.
-6. **Vista previa** con la ejecución aislada:
-   - 15 Tipos, 18 combinaciones (menos las vinculadas) y 379 compatibilidades;
-   - los vínculos con lo que conserva cada Tipo;
-   - 0 errores.
+5. **Vista previa:** `cargar-base` sin `--aplicar`.
+   - Revisar: 15 Tipos, 18 combinaciones (con los vínculos, menos las vinculadas, que se informan aparte), 379 compatibilidades, los vínculos con lo que conserva cada Tipo, las advertencias y 0 errores.
+   - Anotar la huella.
+6. **Autorización explícita** del usuario, con esa huella.
+7. **Aplicar:** el mismo comando con `--aplicar --huella --autorizacion --respaldo`. Con la base o los archivos cambiados, se niega.
+8. **Verificación:** la herramienta la hace sola y termina con `CORRECTA` o `CON DIFERENCIAS`. El informe queda como evidencia.
+9. Entre los pasos 4 y 8: no sincronizar Ventas ni Productos RT y no correr E2E. Nunca cargar entre `05_linea_base_e2e.sql` y `06_limpiar_e2e.sql`: las tablas del catálogo son maestras y la limpieza abortaría.
 
-   Anotar la huella.
-7. **Autorización explícita** del usuario, con la huella.
-8. **Aplicar** con `--huella` y `--autorizacion`.
-9. **Repetir la vista previa:** «Sin cambios».
-10. **Verificación:** [`03_verificacion_carga.sql`](../supabase/scripts/catalogo_uat/03_verificacion_carga.sql), que debe dar `correcta` verdadero, con los conteos de control iguales a los del paso 5. Probada en local: `correcta` sobre `rma_validacion`, y `listo` en una base con las 58 migraciones sin carga.
-11. Entre los pasos 4 y 10: no sincronizar Ventas ni Productos RT, y no correr E2E. Nunca cargar entre `05_linea_base_e2e.sql` y `06_limpiar_e2e.sql`: las tablas del catálogo son maestras y la limpieza abortaría.
-
-### 13.4 Recuperación
+### 13.5 Recuperación de la carga
 
 - **Las filas no se borran** (triggers sin borrado). Sin Órdenes con los Tipos nuevos, la vuelta atrás lógica es desactivarlos desde Configuración, junto con sus compatibilidades.
-- **Los Tipos vinculados** quedan clasificados: no hay una operación para desclasificarlos. Siguen funcionando, pero solo para sus modelos compatibles. Para devolverlos al estado anterior sin restricción, hay que restaurar el respaldo del paso 4, y solo si todavía no hay datos posteriores que conservar.
-- **Con Órdenes que ya usan los Tipos nuevos,** solo cabe la desactivación lógica: los trabajos guardan su propia copia de nombre, precio, puntaje y garantía.
-- **La vuelta atrás del código es independiente:** el backend anterior (`0b63047`) lee y lista los Tipos clasificados (ensayado).
+- **Los Tipos vinculados** quedan clasificados: no hay una operación para desclasificarlos. Siguen funcionando, pero solo para sus modelos compatibles.
+- **Si hace falta volver al estado anterior a la carga:** se restaura el respaldo del paso 4 con la estrategia de [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.2, que dice qué se pierde.
+- **La versión anterior del código** (`0b63047`) lee y lista los Tipos clasificados (ensayado).

@@ -503,9 +503,9 @@ Commit desplegado `0b63047` (`mvp-v2` por avance rápido desde `fd434ef`, CI en 
 
 **Vuelta atrás:** backend `update-traffic --to-revisions rt-rma-uat-api-00039-sen=100` y frontend `vercel promote dpl_Agpv37uP5wG8uXM3rsUaHQLLbpxB`, juntos (P1-17). Las tres migraciones quedan (aditivas); la copia de `producto_rt` queda guardada y la versión anterior no la usa.
 
-## 13. UAT 1: ajustes funcionales, catálogo de reparaciones y catálogo maestro de modelos (preparado el 27/11/2026, sin ejecutar)
+## 13. UAT 1: ajustes funcionales, catálogo de reparaciones y catálogo maestro de modelos (preparado el 27 y 28/11/2026, sin ejecutar)
 
-Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK` la versión candidata `uat1-rc1`: etiqueta local de `rt-rma-mvp` (`feat/ajustes-funcionales-uat`) y de `rt-rma-app` (`spec/ajustes-funcionales`, copia funcional `09d59f2`). Contenido y estado: [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md). Es la sección 12 con estas diferencias.
+Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK` la versión candidata `uat1-rc2`: etiqueta local de `rt-rma-mvp` (`feat/ajustes-funcionales-uat`) y de `rt-rma-app` (`spec/ajustes-funcionales`, copia funcional `09d59f2`). `uat1-rc1` queda como la anterior, sin la herramienta de carga ni la estrategia de recuperación. Contenido y estado: [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md). Es la sección 12 con estas diferencias.
 
 **Requisitos (con autorización para cada uno):**
 
@@ -513,7 +513,7 @@ Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819
    - `rt-rma-mvp`: `origin/mvp-v2` es ancestro de la rama (0 commits detrás, `merge-tree` sin conflictos), así que la integración es un avance rápido.
    - `rt-rma-app`: la rama está 0 commits detrás de su `origin`.
 2. Publicar `spec/ajustes-funcionales` de `rt-rma-app`, publicar `feat/ajustes-funcionales-uat` e integrarla en `mvp-v2` por avance rápido, con los cinco workflows en verde.
-3. Para cargar el catálogo en el UAT: la ejecución administrativa aislada, aprobada e implementada ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13). Sin ella se despliega igual, sin catálogo: las pantallas funcionan con los tipos actuales.
+3. Para cargar el catálogo en el UAT: la ejecución administrativa aislada, ya implementada ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13). Cada ejecución en el UAT (inventario y carga) se autoriza aparte. Sin la carga se despliega igual: las pantallas funcionan con los tipos actuales.
 
 **Procedimiento (cambios respecto de la sección 12):**
 
@@ -543,12 +543,15 @@ Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819
    - Subir las 16 a `_herramientas/migraciones/` (58 archivos, MD5 iguales al repositorio).
 4. **Backend sin tráfico:** igual. Además, sin token: `GET /api/admin/repair-catalog` y `GET /api/admin/model-equivalences` responden 401.
 5. a 7. Como en la sección 12. La primera sincronización de Ventas y de Productos RT, con autorización, propone las equivalencias de modelos. No sincronizar durante los E2E.
-8. **Carga del catálogo,** si está autorizada: [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13.3, con su respaldo, preflight, vista previa, autorización y verificación. Nunca entre la línea de base y la limpieza de un E2E.
+8. **Carga del catálogo,** si está autorizada, con `cargar-base`: [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13.4, con inventario, vínculos aprobados, respaldo, vista previa, huella, autorización y verificación. Nunca entre la línea de base y la limpieza de un E2E.
 9. **E2E de la iteración vigente** con su línea de base y su limpieza: Configuración v2, UX de Recepción (adaptado al alta sin trabajos), V1.4, integral y Reparación RT `--datos reales`.
    - `01_reiniciar.sql` y `06_limpiar_e2e.sql` ya clasifican las 13 tablas nuevas. La versión anterior de los scripts abortaría con «Tablas de rma sin clasificar».
    - Con el catálogo cargado, el escenario 1b de UX prueba la compatibilidad; sin catálogo, lo informa y no falla.
-10. **Pasada en el navegador:** los escenarios A a E de [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), sección 6, y la validación manual pendiente de los ajustes funcionales. **Antes de empezarla,** leer la vuelta atrás de abajo: desde la primera Orden con un trabajo de Recepción, volver a `00042-suw` deja de ser inmediato.
-11. **Respaldo posterior** y ensayo de restauración: 58 migraciones y 85 tablas.
+10. **Punto de recuperación** (antes de la pasada en el navegador), sección 13.2:
+    - respaldo posterior y ensayo de restauración: 58 migraciones y 85 tablas;
+    - la consulta de bloqueo en cero;
+    - anotar la copia `uat/<marca>`.
+11. **Pasada en el navegador:** los escenarios A a E de [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), sección 6, y la validación manual pendiente de los ajustes funcionales. Desde la primera Orden con un trabajo de Recepción, volver a `00042-suw` exige restaurar el punto de recuperación (sección 13.2).
 
 **Ensayo local del 27/11/2026:** [`ensayar_despliegue_uat1.py`](../supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py), **49 de 49**, sobre una base descartable con las 42 migraciones, las cargas y una Orden previa creada con `0b63047`:
 
@@ -557,11 +560,23 @@ Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819
 - E2E con línea de base, limpieza en ensayo y aplicada, y comparación: UX 47 de 47, V1.4 60 de 60 e integral 63 de 63. Cada tabla y secuencia quedó como antes, con la Orden previa y el inventario conciliado;
 - vuelta atrás: ver abajo.
 
-**Vuelta atrás:** backend `update-traffic --to-revisions rt-rma-uat-api-00042-suw=100` y frontend `vercel promote dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK`, juntos (P1-17). Las 16 migraciones quedan: son aditivas y `00042-suw` lee y lista con ellas, también con el catálogo cargado (ensayado). La escritura con `00042-suw` sobre las 58 no se ensayó.
+### 13.1 Incompatibilidad de `00042-suw` con los trabajos de Recepción (VAL-15)
 
-**Restricción nueva:** `00042-suw` no lee una Orden que tenga un trabajo agregado por Recepción y autorizado al definirse. Es la autorización sin canal (`origen = 'TRABAJO_DE_RECEPCION'`, VAL-15, DEC-AJ-23, migración `20261125000100`). Con una sola de esas Órdenes, **no lista ninguna** (500: el enum `CanalComunicacion` de `0b63047` no admite el canal vacío). Toda Orden de Cliente Externo con un trabajo agregado en el ingreso queda así.
+**Qué pasa.** Un trabajo agregado por Recepción en Cliente Externo queda autorizado al definirse, sin canal (`origen = 'TRABAJO_DE_RECEPCION'`, VAL-15, DEC-AJ-23, migración `20261125000100`). Toda Orden de Cliente Externo con un trabajo agregado en el ingreso queda así. `0b63047` exige un canal en dos lugares:
 
-Antes de volver, con la sesión administrativa:
+| Dónde | Efecto en `00042-suw` | ¿Se puede corregir el dato? |
+|---|---|---|
+| La autorización (`rma.decision_cliente.canal` vacío) | No lee la Orden y, con una sola, **no lista ninguna** (500: el enum `CanalComunicacion` no admite el vacío) | No: cambiaría quién autorizó y cómo, y la base lo impide (`decision_cliente_canal_segun_origen`) |
+| El comprobante de ingreso emitido (`rma.documento_emitido.contenido`, trabajos con canal vacío) | No lee la Orden ni sus finanzas (500 en `DocumentoEmitido`) | No: el documento emitido es inmutable |
+
+**Diagnóstico ensayado** ([`ensayar_recuperacion_uat1.py`](../supabase/scripts/validacion_uat/ensayar_recuperacion_uat1.py), paso 4, en copias descartables):
+
+- con el canal de las autorizaciones completado, `00042-suw` sigue sin leer exactamente las Órdenes cuyo comprobante guarda un trabajo sin canal;
+- con las dos cosas completadas, lee todo: no hay una tercera incompatibilidad.
+
+Completar esos datos solo sirvió para el diagnóstico. **No es una vía de recuperación:** altera autorizaciones y documentos emitidos.
+
+**La consulta de bloqueo** (de solo lectura; también en [`04_posteriores_al_respaldo.sql`](../supabase/scripts/catalogo_uat/04_posteriores_al_respaldo.sql)) detecta exactamente las Órdenes que `00042-suw` no lee. En los ensayos dio 5 de 7 después del E2E de UX y 0 después de su limpieza:
 
 ```sql
 select distinct o.codigo
@@ -572,11 +587,59 @@ select distinct o.codigo
  where dc.origen = 'TRABAJO_DE_RECEPCION';
 ```
 
-El ensayo confirmó que esta consulta detecta exactamente las Órdenes que `00042-suw` no lee: 5 de 7 después del E2E de UX, y 0 después de su limpieza.
+**Nunca** se vuelve a `00042-suw` con esa consulta distinta de cero: dejaría Órdenes inaccesibles.
 
-| Situación | Vuelta atrás |
+### 13.2 Estrategia de recuperación
+
+**Por qué el respaldo previo al despliegue no sirve:** `restaurar.sh` solo restaura sobre una base con las mismas migraciones del manifiesto ([`RESPALDOS.md`](RESPALDOS.md), sección 3). El respaldo previo tiene 42 y el UAT desplegado, 58, y no hay migraciones hacia atrás. Restaurarlo exigiría un proyecto nuevo con 42 migraciones: es el caso «proyecto perdido», y queda como último recurso.
+
+**Punto de recuperación:** el respaldo posterior al despliegue (paso 10 del procedimiento). Tiene 58 migraciones, el catálogo cargado y ninguna Orden de Recepción (después de la limpieza de los E2E). Se toma **antes** de la pasada en el navegador, con su ensayo de restauración en la nube.
+
+| Situación | Recuperación |
 |---|---|
-| Solo Órdenes de los E2E | `06_limpiar_e2e.sql` las borra, la consulta da 0 y se vuelve con los dos comandos (ensayado) |
-| Órdenes de la pasada manual o reales | La consulta no da 0 y la vuelta atrás inmediata no es posible. Opciones: corregir hacia adelante con la versión nueva, o restaurar el respaldo previo (se pierde lo posterior). No se corrigen las autorizaciones a mano: cambiaría el registro de quién autorizó y cómo |
+| Solo Órdenes de los E2E (consulta de bloqueo en 0 después de `06_limpiar_e2e.sql`) | Vuelta atrás directa: `update-traffic --to-revisions rt-rma-uat-api-00042-suw=100` y `vercel promote dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK`, juntos (P1-17). Las 16 migraciones quedan: son aditivas y `00042-suw` lee y lista con ellas, con el catálogo cargado (ensayado) |
+| Un error de la versión nueva, con los datos sanos (cualquier momento) | **Corrección hacia adelante:** se corrige y se publica una revisión nueva. Es lo preferido: no se pierde nada. La versión nueva lee todas las Órdenes, incluidas las de Recepción (ensayado) |
+| Datos dañados, o hay que volver a `00042-suw` con la consulta distinta de 0 | **Restauración completa del punto de recuperación** en el mismo proyecto, y después la vuelta atrás. Los pasos están abajo |
+| Proyecto perdido | El recorrido de [`RESPALDOS.md`](RESPALDOS.md), sección 3 |
+
+**Restauración del punto de recuperación** (cada paso con autorización):
+
+1. **Antes de nada, lo que se perdería:** [`04_posteriores_al_respaldo.sql`](../supabase/scripts/catalogo_uat/04_posteriores_al_respaldo.sql), con el corte igual a la hora del manifiesto del punto de recuperación. Devuelve:
+   - por tabla, las filas nuevas y las modificadas después del corte;
+   - las tablas sin columna de tiempo, para comparar su total con el manifiesto;
+   - las Órdenes, las fotos (sus claves) y los usuarios posteriores;
+   - las Órdenes que bloquean la vuelta atrás.
+
+   Guardar además una exportación JSON de esas Órdenes (`reinicio_uat/00_exportar.sql`) como registro.
+2. **Respaldo del estado actual** (el Job), para no perder la evidencia aunque se restaure.
+3. **Backend sin tráfico** durante la restauración, para que nadie escriba.
+4. **`restaurar.sh` `rma`** con la copia del punto de recuperación: primero `ensayo` («ENSAYO OK») y después `aplicar`. Verifica los conteos de cada tabla contra el manifiesto y `verificar_integridad()`.
+5. **Verificación posterior:**
+   - la consulta de bloqueo en 0;
+   - `verificar_integridad()` vacío;
+   - 58 migraciones;
+   - las Órdenes del punto de recuperación;
+   - `02_preflight_carga.sql` con los conteos del manifiesto;
+   - las secuencias de `rma` adelantadas, como mínimo, a los valores del respaldo del paso 2 (`setval`, con autorización), para no reutilizar códigos ya entregados.
+6. **Vuelta atrás** (los dos comandos de arriba). Después, `00042-suw` lista y lee cada Orden y sus finanzas. Si se decide seguir con la versión nueva, esta también lee todo (ensayado).
+7. **Fotos:** las claves posteriores del paso 1 quedan en el bucket sin Orden. Se borran por nombre, nunca por prefijo.
+
+**Qué se pierde al restaurar** (todo lo posterior al punto de recuperación):
+
+- Órdenes, clientes y equipos, con sus trabajos, versiones, autorizaciones, pagos, devoluciones, descuentos, documentos, firmas, comunicaciones, eventos, acciones y movimientos de inventario;
+- cambios de configuración y del catálogo (precios, compatibilidades, Tipos), con su auditoría;
+- equivalencias aprobadas o descartadas;
+- sincronizaciones de Ventas y de Productos RT (se recuperan sincronizando otra vez);
+- usuarios y roles creados después. Las cuentas de Auth no se tocan: una cuenta nueva queda sin su usuario RMA y hay que volver a crearlo;
+- **los códigos:** `restaurar.sh` repone las secuencias del respaldo, así que un código entregado después del corte (una Orden, un comprobante) se volvería a asignar. Por eso el paso 5 adelanta las secuencias y el paso 1 guarda la exportación.
+
+**Ensayo local de la estrategia** ([`ensayar_recuperacion_uat1.py`](../supabase/scripts/validacion_uat/ensayar_recuperacion_uat1.py)). Sobre bases descartables, con una copia completa como punto de recuperación; el respaldo y `restaurar.sh` reales ya están ensayados aparte:
+
+1. despliegue y E2E con limpieza: consulta en 0;
+2. punto de recuperación con 58 migraciones y solo la Orden previa;
+3. uso posterior: la versión nueva lee todo y `00042-suw` no lista ninguna;
+4. diagnóstico (13.1);
+5. `04` informa cada tabla que cambió y las Órdenes posteriores y bloqueantes;
+6. la restauración deja la base idéntica al punto de recuperación, con la consulta en 0 e integridad vacía, y las dos versiones leen todo.
 
 Los controles de la sección 7.8 siguen valiendo.

@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 27/11/2026.
+**Última actualización:** 28/11/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -95,6 +95,28 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### Cierre técnico para UAT 1 (28/11/2026): candidata `uat1-rc2`; UAT 1 sin habilitar
+
+- **Estado:** [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «Cierre técnico» y sección 9. Sin push, merge ni despliegue; UAT, producción y Gestión RT sin tocar. Nada se ejecutó contra el UAT.
+- **Terminado:**
+  - herramienta de carga aislada, `inventario` y `cargar-base` ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13):
+    - sin HTTP y solo hacia los entornos permitidos (`entornos.json`), con el destino identificado por la URL y por el servidor;
+    - vista previa `READ ONLY` con huella verificable (también dentro de la transacción), autorización y respaldo obligatorios;
+    - `SERIALIZABLE`, idempotente, auditada y con verificación posterior;
+    - vínculos solo si están aprobados y son del mismo entorno;
+  - inventario de solo lectura con correspondencias y conflictos de reutilización, probado con 42 y 58 migraciones;
+  - hallazgo corregido: la vista previa de los vínculos bloqueaba la fila del Tipo (`FOR UPDATE`);
+  - recuperación ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 13.1 y 13.2):
+    - `00042-suw` tiene dos incompatibilidades con VAL-15 (la autorización y el comprobante emitido) y ninguna otra;
+    - el punto de recuperación es el respaldo posterior al despliegue;
+    - `04_posteriores_al_respaldo.sql` informa lo que se perdería;
+    - ensayo de recuperación 32 de 32.
+- **Falta:**
+  - BLOQUEANTE: la validación en el navegador;
+  - PENDIENTE (autorización): el inventario del UAT y sus vínculos, la carga en el UAT, push, integración y despliegue;
+  - PENDIENTE (aceptación): perder lo posterior si después de la pasada manual hubiera que volver a `00042-suw`.
+- **Próximo paso:** la pasada en el navegador sobre `rma_validacion`. Después, con autorización: inventario del UAT, push e integración de `uat1-rc2` y despliegue (sección 13 de `DESPLIEGUE_UAT.md`).
 
 ### Cierre de bloqueantes de UAT 1 (27/11/2026): código listo para pedir el despliegue; UAT 1 sin habilitar
 

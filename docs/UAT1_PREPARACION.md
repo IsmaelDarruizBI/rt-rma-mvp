@@ -1,16 +1,28 @@
 # UAT 1: catálogo comercial RT → modelo técnico → reparaciones compatibles
 
-Preparación y cierre de bloqueantes del 27/11/2026, en la rama `feat/ajustes-funcionales-uat` de `rt-rma-mvp` (y `spec/ajustes-funcionales` de `rt-rma-app`), con commits locales. Versión candidata: etiqueta local `uat1-rc1` en los dos repositorios (sección 8).
+Preparación y cierre de bloqueantes del 27/11/2026 y cierre técnico del 28/11/2026, en la rama `feat/ajustes-funcionales-uat` de `rt-rma-mvp` (y `spec/ajustes-funcionales` de `rt-rma-app`), con commits locales. Versión candidata: **`uat1-rc2`** (etiqueta local en los dos repositorios, sección 8). `uat1-rc1` queda como la anterior: no incluye la herramienta de carga ni la estrategia de recuperación.
 
 - **No se desplegó:** sin push ni merge, y sin tocar UAT, producción ni Gestión RT.
 - **La carga del catálogo se aplicó solo en `rma_validacion`,** después de un respaldo recuperable.
 
-**Respuesta:** **el código está listo para pedir la autorización de despliegue, pero UAT 1 todavía no está listo para habilitarse.** Las suites, el ensayo del despliegue completo y la carga local están en verde. Quedan:
+**Respuesta (28/11/2026):** **UAT 1 no está listo.** El código está listo para pedir la autorización de despliegue: están implementadas y probadas la herramienta de carga aislada y la estrategia de recuperación. Quedan:
 
-- **dos bloqueantes:**
-  - la herramienta para cargar el catálogo en el UAT, diseñada pero sin implementar;
-  - la pasada en un navegador, porque en esta sesión no hubo uno;
-- **una decisión:** la vuelta atrás después de la pasada manual (sección 9).
+- **un bloqueante:** la validación funcional en un navegador (escenarios A a E y validación manual pendiente);
+- **dos pasos que necesitan autorización:** el inventario del UAT (no hubo un acceso seguro en esta sesión) y la carga del catálogo en el UAT, con sus vínculos aprobados;
+- **una aceptación:** después de la pasada manual, la única vuelta atrás a `00042-suw` es restaurar el punto de recuperación, perdiendo lo posterior (sección 9).
+
+### Cierre técnico (28/11/2026)
+
+| # | Punto | Estado | Resultado |
+|---|---|---|---|
+| 1 | Herramienta de carga | LISTO | `inventario` y `cargar-base` ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13). Sin HTTP, entornos permitidos, identificación del destino, vista previa `READ ONLY` con huella, autorización, respaldo, `SERIALIZABLE`, idempotente, auditada y con verificación posterior. Nunca ejecutada en el UAT |
+| 2 | Inventario del UAT | PENDIENTE | No se obtuvo: en esta sesión no hay un acceso seguro y autorizado, y traer la credencial la expondría. La consulta es de solo lectura (transacción `READ ONLY` y rol `rma_respaldo`, sin escritura), está restringida a `uat-lectura` y está probada con 42 y 58 migraciones. El comando para la persona responsable está en la sección 13.3 de ese documento |
+| 3 | Riesgos y recuperación | LISTO | Dos incompatibilidades de `00042-suw` con VAL-15: la autorización y el comprobante emitido, inmutable. Ninguna tercera. Estrategia: corrección hacia adelante, o restauración del punto de recuperación (el respaldo posterior al despliegue, con 58 migraciones), con lo que se pierde y la verificación. Ensayo 32 de 32 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13) |
+| 4 | Pruebas | LISTO | Sección 7 |
+| 5 | Bloqueantes restantes | — | Sección 9 |
+| 6 | Versión candidata | LISTO | `uat1-rc2` (sección 8) |
+
+### Cierre de bloqueantes (27/11/2026)
 
 ## 0. Entregable
 
@@ -21,7 +33,7 @@ Preparación y cierre de bloqueantes del 27/11/2026, en la rama `feat/ajustes-fu
 | 3 | Compatibilidades | LISTO | **379**: 405 menos las 26 de Botón home, que queda solo para el iPhone 8 Plus. Sin duplicados. Flex proximidad se mantiene (PENDIENTE de negocio) |
 | 4 | E2E | LISTO en local | UX de Recepción adaptado al alta sin trabajos, 47 de 47, con el catálogo; V1.4 60 de 60; integral 63 de 63. Cada uno con línea de base y limpieza selectiva. En el UAT, después del despliegue |
 | 5 | Escenarios A a E | PENDIENTE | **No hubo navegador** en esta sesión: no hay herramienta de navegador disponible ni Playwright instalado, y no se descargó. No se declaran aprobados. Verificación **por API**, que no los reemplaza: 23 de 23 sobre una copia descartable de `rma_validacion` (sección 6) |
-| 6 | Carga controlada en el UAT | BLOQUEANTE | El procedimiento está diseñado y sus tres SQL de solo lectura, probados en local ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13). Falta aprobar e implementar la ejecución aislada. El inventario del UAT no se hizo: falta la autorización para leerlo |
+| 6 | Carga controlada en el UAT | LISTO (28/11) | Herramienta implementada y probada (arriba). Su ejecución en el UAT, PENDIENTE de autorización |
 | 7 | Plan de despliegue | LISTO | [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13. Ensayo local de las 16 migraciones sobre las 42 del UAT, con la carga, los E2E y la vuelta atrás: 49 de 49 |
 | 8 | Bloqueantes restantes | — | Sección 9 |
 | 9 | Commits y documentación | LISTO | Sección 11 |
@@ -167,7 +179,23 @@ Lista para el navegador:
 | SQL de la carga en el UAT | Inventario con 42 y 58 migraciones, `listo` en una base sin carga, `correcta` en `rma_validacion` |
 | Verificación por API de los escenarios | 23 de 23 |
 
-**Regresiones reales encontradas y corregidas** (solo herramientas, sin cambios en la aplicación):
+**Cierre técnico (28/11/2026):**
+
+| Pruebas | Resultado |
+|---|---|
+| Herramienta, sin base (entornos, URL, análisis del inventario) | 17 de 17 |
+| Herramienta sobre PostgreSQL: destino incorrecto, servidor, solo lectura (vista previa, transacción, conexión e inventario), huella, autorización y respaldo, huella vencida (antes y dentro de la transacción), auditoría y verificación, idempotencia, atomicidad, vínculos aprobados, configuración existente y usuario | 15 de 15 |
+| Catálogo, catálogos administrables y clasificación del reinicio, sobre PostgreSQL | 35 de 35 (con la herramienta) |
+| Catálogo, conciliación, equivalencias, consultas registradas y matriz de permisos | 257 de 257 |
+| CLI contra `rma_validacion` | Inventario y vista previa («Sin cambios», con huella): conteos y huellas de la base iguales antes y después |
+| Inventario sobre una base con 42 migraciones | Correcto (los Tipos de desarrollo, con su análisis) |
+| Ensayo de recuperación ([`ensayar_recuperacion_uat1.py`](../supabase/scripts/validacion_uat/ensayar_recuperacion_uat1.py)) | 32 de 32 |
+| Ensayo del despliegue, repetido con el código de `uat1-rc2` | 49 de 49 (UX 47, V1.4 60 e integral 63) |
+| `ruff check . ../../supabase/scripts` (como el CI) | En verde |
+
+**Hallazgo corregido:** la vista previa de los vínculos bloqueaba la fila del Tipo (`FOR UPDATE`). Ahora lee sin bloquear ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13.2).
+
+**Regresiones reales encontradas y corregidas el 27/11** (solo herramientas, sin cambios en la aplicación):
 
 - **`01_reiniciar.sql` y `06_limpiar_e2e.sql` no clasificaban las 13 tablas** de las 16 migraciones nuevas. En el UAT habrían abortado con «Tablas de rma sin clasificar» y la limpieza del E2E no habría funcionado. La prueba `tests/postgres/test_reinicio_clasificacion.py` lo detectaba, pero no se había corrido completa. Ahora:
   - operativas: `detalle_pieza`, `descuento_recalculo` e `importacion_precio`;
@@ -185,7 +213,7 @@ Lista para el navegador:
 | | `rt-rma-mvp` | `rt-rma-app` |
 |---|---|---|
 | Rama | `feat/ajustes-funcionales-uat` | `spec/ajustes-funcionales` |
-| Etiqueta local | `uat1-rc1` | `uat1-rc1` (`09d59f2`) |
+| Etiqueta local | `uat1-rc2` (`uat1-rc1`, la anterior) | `uat1-rc2` = `uat1-rc1` (`09d59f2`; sin cambios funcionales) |
 | Relación con lo publicado | `origin/mvp-v2` (`0b63047`, en el UAT) es ancestro: integración por avance rápido, `merge-tree` sin conflictos | `origin/spec/ajustes-funcionales` es ancestro: publicación por avance rápido |
 | Copia funcional | `business/` = `rt-rma-app` `09d59f2`, verificada por `validate:all` | — |
 | Migraciones | 16 aditivas pendientes en el UAT, ensayadas en orden sobre las 42 | — |
@@ -202,9 +230,10 @@ Despliegue, orden de ejecución, verificaciones y vuelta atrás: [`DESPLIEGUE_UA
 
 | Punto | Clasificación | Qué falta y acción mínima |
 |---|---|---|
-| Carga del catálogo en el UAT | BLOQUEANTE (para habilitar UAT 1, no para desplegar el código) | Aprobar e implementar la ejecución administrativa aislada ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13.2). Con autorización: inventario de solo lectura del UAT y su archivo de vínculos |
 | Pasada en el navegador | BLOQUEANTE | Escenarios A a E (sección 6) y validación manual pendiente de los ajustes funcionales ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), secciones 12 a 16). En local, sobre `rma_validacion`, ya está todo listo |
-| Vuelta atrás después de la pasada manual | PENDIENTE (decisión) | Desde la primera Orden con un trabajo de Recepción fuera del E2E, `00042-suw` no lista Órdenes ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13). Decidir si se acepta corregir hacia adelante (o restaurar el respaldo) desde ese momento |
+| Inventario del UAT y vínculos aprobados | PENDIENTE (autorización) | La persona responsable corre `inventario --entorno uat-lectura` ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13.3); después se revisa la propuesta y se aprueba `vinculos/uat.json` |
+| Carga del catálogo en el UAT | PENDIENTE (autorización) | Herramienta lista. Con autorización: `cargar-base` (vista previa, huella, autorización, respaldo y verificación) |
+| Vuelta atrás después de la pasada manual | PENDIENTE (aceptación) | Estrategia lista y ensayada ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.2). Con Órdenes de Recepción, la vuelta atrás exige restaurar el punto de recuperación y perder lo posterior; si no, se corrige hacia adelante. Aceptarlo antes de la pasada manual |
 | Push, integración, CI y despliegue | PENDIENTE (autorización) | Sección 8 y [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13 |
 | Precios | PENDIENTE | Las 16 combinaciones nuevas nacen sin precio: el escenario A usa TR-003 (con precio) o un precio manual autorizado |
 | Stock para el escenario A | PENDIENTE | Sin batería del iPhone 15, la Orden espera repuestos (sección 6) |
@@ -224,11 +253,13 @@ Despliegue, orden de ejecución, verificaciones y vuelta atrás: [`DESPLIEGUE_UA
 - [x] Ensayo del despliegue de las 16 migraciones sobre las 42, con carga y vuelta atrás.
 - [x] Suites completas, typecheck, build, lint y `validate:all` en verde.
 - [x] Procedimiento de carga en el UAT diseñado, con sus SQL probados.
-- [ ] Ejecución aislada de la carga en el UAT, aprobada e implementada. **BLOQUEANTE**
+- [x] Ejecución aislada de la carga en el UAT, implementada y probada (28/11).
+- [x] Estrategia de recuperación ensayada, con la consulta de lo que se perdería (28/11).
 - [ ] Escenarios A a E y validación manual en un navegador. **BLOQUEANTE**
-- [ ] Decisión sobre la vuelta atrás después de la pasada manual. PENDIENTE
+- [ ] Aceptación de la vuelta atrás después de la pasada manual (restaurar el punto de recuperación). PENDIENTE
 - [ ] Ramas publicadas e integradas, con el CI en verde. PENDIENTE (autorización)
 - [ ] Inventario de tipos y archivo de vínculos del UAT. PENDIENTE (autorización)
+- [ ] Carga del catálogo en el UAT. PENDIENTE (autorización)
 
 ## 11. Commits
 
