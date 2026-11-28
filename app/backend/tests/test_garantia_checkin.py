@@ -1,12 +1,15 @@
-"""Garantia por Detalle segun el check-in (UAT-009: check-in al cierre).
+"""Garantia por Detalle segun el check-in.
 
-El check-in (si se pudieron verificar las funciones basicas del equipo) ya
-no se pide al ingresar: se registra con la reparacion terminada y aprobada,
-antes de entregar. Con check-in, 90 dias; sin check-in, 30, en cada
-Detalle (sugerida). Recepcion o Coordinacion la pueden ajustar con motivo
-antes de la entrega y el check-in nunca pisa ese ajuste. En Cliente
-Externo con trabajos realizados no se entrega sin check-in. El plazo corre
-desde la entrega y figura en el comprobante final y en la garantia.
+El check-in (si se pudieron verificar las funciones basicas del equipo) no
+se pide al ingresar. VAL-30 (DEC-AJ-39): se registra desde la Orden en
+cualquier momento despues del alta y antes de entregar (UAT-009 lo habia
+llevado al cierre), con observacion opcional; la entrega lo sigue
+exigiendo y lo registra si falta. Con check-in, 90 dias; sin check-in,
+30, en cada Detalle (sugerida). Recepcion o Coordinacion la pueden
+ajustar con motivo antes de la entrega y el check-in nunca pisa ese
+ajuste. En Cliente Externo con trabajos realizados no se entrega sin
+check-in. El plazo corre desde la entrega y figura en el comprobante
+final y en la garantia.
 """
 
 from dataclasses import replace
@@ -149,7 +152,12 @@ def test_el_ingreso_no_pide_checkin_y_rige_el_catalogo(cliente):
     assert orden["estado_workflow"] == "EN_COLA"
     (ingreso,) = del_tipo(cliente, orden_id, "COMPROBANTE_INGRESO")
     assert ingreso["contenido"]["checkin"] is None
+    # VAL-30: pendiente, y ya se puede registrar junto al Equipo (no es
+    # una tarea del proceso hasta que la entrega lo exige).
     assert "REGISTRAR_CHECKIN" not in codigos(orden)
+    assert "REGISTRAR_CHECKIN" in [
+        a["codigo"] for a in orden["acciones_custodia"]
+    ]
 
 
 def test_el_alta_y_la_correccion_ignoran_un_checkin_enviado(cliente):
@@ -236,6 +244,7 @@ def test_el_checkin_antes_de_entregar_asigna_la_garantia(
             "fecha": "2026-10-01T15:00:00Z",
             # DEC-MI-05: el primer registro no lleva motivo.
             "motivo": None,
+            "observaciones": None,
         }
     ]
     # No mueve el proceso.
@@ -285,33 +294,88 @@ def test_un_ajuste_despues_del_checkin_se_conserva(cliente):
     assert _garantias(orden) == {"DET-001": (60, 90)}
 
 
-def test_el_checkin_solo_con_la_reparacion_lista_y_por_quien_entrega(
+def test_el_checkin_se_registra_desde_la_orden_y_por_quien_entrega(
     cliente, tmp_path
 ):
+    """VAL-30: en cola (antes de reparar) ya se registra, con observacion;
+    lo registran Recepcion o Administracion, no el Taller ni Coordinacion.
+    Define la garantia de los trabajos como siempre y no mueve el
+    proceso."""
     orden_id = ingresada(cliente, BATERIA, PANTALLA)
-    antes = archivo(tmp_path, orden_id)
-    # En cola: todavia no.
-    mensaje = conflicto(registrar_checkin(cliente, orden_id))
-    assert "reparacion lista" in mensaje
-    assert archivo(tmp_path, orden_id) == antes
-    tomar(cliente, orden_id, TECNICO)
-    ejecutar(cliente, orden_id, "DET-001", BATERIA)
-    ejecutar(cliente, orden_id, "DET-002", PANTALLA)
-    orden = ok(aprobar(cliente, orden_id, "DET-001"))
-    # Con un trabajo todavia sin aprobar, tampoco.
-    assert "REGISTRAR_CHECKIN" not in codigos(orden)
-    conflicto(registrar_checkin(cliente, orden_id))
-    ok(aprobar(cliente, orden_id, "DET-002"))
+    orden = ok(cliente.get(f"/api/orders/{orden_id}"))
+    assert _accion(orden, "REGISTRAR_CHECKIN") is None
+    (accion,) = [
+        a
+        for a in orden["acciones_custodia"]
+        if a["codigo"] == "REGISTRAR_CHECKIN"
+    ]
+    assert accion["etiqueta"] == "Registrar Check-in"
+    assert set(accion["roles"]) == {"ADMINISTRADOR", "RECEPCION"}
     antes = archivo(tmp_path, orden_id)
 
     # Un tecnico o Coordinacion no lo registran.
     conflicto(registrar_checkin(cliente, orden_id, usuario=TECNICO))
     conflicto(registrar_checkin(cliente, orden_id, usuario=COORDINADOR))
     assert archivo(tmp_path, orden_id) == antes
-    # Administracion si.
-    orden = ok(registrar_checkin(cliente, orden_id, usuario=ADMINISTRADOR))
+    # Administracion si: No verificable, con su observacion.
+    orden = ok(
+        registrar_checkin(
+            cliente,
+            orden_id,
+            False,
+            usuario=ADMINISTRADOR,
+            observaciones="La pantalla no enciende.",
+        )
+    )
     (registro,) = orden["recepcion"]["registros_checkin"]
     assert registro["usuario_id"] == ADMINISTRADOR
+    assert registro["observaciones"] == "La pantalla no enciende."
+    assert registro["motivo"] is None
+    assert _garantias(orden) == {"DET-001": (30, 30), "DET-002": (30, 30)}
+    assert orden["estado_workflow"] == "EN_COLA"
+
+    # Corregirlo exige motivo y conserva el registro anterior (DEC-MI-05).
+    conflicto(registrar_checkin(cliente, orden_id, True))
+    orden = ok(
+        registrar_checkin(
+            cliente,
+            orden_id,
+            True,
+            motivo="Con el cargador correcto enciende y funciona.",
+        )
+    )
+    registros = orden["recepcion"]["registros_checkin"]
+    assert [(r["realizado"], r["usuario_id"]) for r in registros] == [
+        (False, ADMINISTRADOR),
+        (True, RECEPCION),
+    ]
+    assert registros[0]["observaciones"] == "La pantalla no enciende."
+    assert _garantias(orden) == {"DET-001": (90, 90), "DET-002": (90, 90)}
+
+
+def test_un_checkin_registrado_antes_vale_para_la_entrega(cliente):
+    """VAL-30: registrado en cola, la entrega no lo vuelve a pedir; despues
+    de entregar ya no se registra ni se corrige."""
+    orden_id = ingresada(cliente, BATERIA)
+    ok(registrar_checkin(cliente, orden_id, True, observaciones="Todo OK."))
+    _lista(cliente, orden_id, BATERIA)
+    _notificar_y_pagar(cliente, orden_id)
+
+    entregada = ok(
+        cliente.post(
+            f"/api/orders/{orden_id}/deliver",
+            json={"usuario_id": ADMINISTRADOR, **RECEPTOR},
+        )
+    )
+
+    assert entregada["estado_workflow"] == "ENTREGADA"
+    assert len(entregada["recepcion"]["registros_checkin"]) == 1
+    assert _garantias(entregada) == {"DET-001": (90, 90)}
+    assert "REGISTRAR_CHECKIN" not in codigos(entregada)
+    # Entregada, la Orden esta cerrada: no se registra ni se corrige.
+    tarde = registrar_checkin(cliente, orden_id, False, motivo="Tarde.")
+    assert tarde.status_code == 409
+    assert tarde.json()["error"]["codigo"] == "ORDEN_CERRADA"
 
 
 def test_sin_checkin_no_se_entrega(cliente, tmp_path):

@@ -95,6 +95,8 @@ class RegistroCheckin(BaseModel):
     fecha: datetime
     # DEC-MI-05: motivo de una correccion (vacio en el primer registro).
     motivo: str | None = None
+    # VAL-30: observacion opcional del registro.
+    observaciones: str | None = None
 
 
 class CambioDatoIngreso(BaseModel):

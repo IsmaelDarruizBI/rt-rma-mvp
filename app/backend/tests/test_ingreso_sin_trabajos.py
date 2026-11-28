@@ -187,9 +187,10 @@ def test_el_comprobante_de_recepcion_confirma_la_custodia(cliente, tmp_path):
     assert f.archivo(tmp_path, orden_id) == antes
 
 
-def test_sin_estado_ni_verificacion_no_se_recibe_ni_queda_nada(
-    cliente, tmp_path
-):
+def test_sin_estado_fisico_no_se_recibe_ni_queda_nada(cliente, tmp_path):
+    """VAL-30 (DEC-AJ-39): recibir el equipo exige el estado fisico; la
+    verificacion de funcionalidades ya no (es el check-in, desde la
+    Orden)."""
     orden_id = f.crear(cliente)  # sin datos del ingreso (cliente de la API)
     orden = _orden(cliente, orden_id)
     (enviar,) = [
@@ -198,12 +199,13 @@ def test_sin_estado_ni_verificacion_no_se_recibe_ni_queda_nada(
         if a["codigo"] == "ENVIAR_A_REVISION"
     ]
     assert "estado fisico" in enviar["bloqueo"]
-    assert "verificar las funcionalidades" in enviar["bloqueo"]
+    assert "verificar las funcionalidades" not in enviar["bloqueo"]
     antes = f.archivo(tmp_path, orden_id)
 
     mensaje = f.conflicto(_enviar(cliente, orden_id))
 
-    assert "verificar las funcionalidades" in mensaje
+    assert "estado fisico" in mensaje
+    assert "verificar las funcionalidades" not in mensaje
     assert f.archivo(tmp_path, orden_id) == antes
 
 
@@ -287,24 +289,31 @@ def test_crear_y_generar_sin_trabajos_es_idempotente(cliente):
     assert len(_emitidos(cliente, orden_id, "COMPROBANTE_RECEPCION")) == 1
 
 
-def test_si_falla_el_comprobante_la_orden_queda_creada(cliente):
-    """Creada sin la verificacion (por la API): el comprobante se rechaza
-    y la Orden queda para completarlo despues."""
+def test_sin_la_verificacion_el_comprobante_se_emite(cliente):
+    """VAL-30 (DEC-AJ-39): «Nueva orden» ya no pregunta si se pudieron
+    verificar las funcionalidades; el comprobante no la exige y no la
+    muestra. El check-in queda pendiente, para registrarlo desde la
+    Orden."""
     orden_id = f.ok(_crear(cliente, verificadas=None))["id"]
-    assert "verificar las funcionalidades" in f.conflicto(
-        _enviar(cliente, orden_id)
-    )
-    orden = _orden(cliente, orden_id)
-    assert orden["estado_workflow"] == "REQUERIMIENTO"
-    assert _emitidos(cliente, orden_id) == []
+    orden = f.ok(_enviar(cliente, orden_id))
+    assert orden["estado_workflow"] == "EN_REVISION"
+    (recepcion,) = _emitidos(cliente, orden_id, "COMPROBANTE_RECEPCION")
+    assert recepcion["contenido"]["funcionalidades_verificadas"] is None
+    assert orden["recepcion"]["datos"]["checkin"] is None
+    assert "REGISTRAR_CHECKIN" in [
+        a["codigo"] for a in orden["acciones_custodia"]
+    ]
 
 
 # --- DEC-AJ-07: verificacion de funcionalidades al ingresar ------------------
 
 
-def test_la_verificacion_es_obligatoria_para_el_comprobante_de_ingreso(
-    cliente, tmp_path
+def test_la_verificacion_anterior_se_conserva_y_se_corrige_con_motivo(
+    cliente,
 ):
+    """VAL-30 (DEC-AJ-39): el comprobante de ingreso ya no exige la
+    respuesta; la API la sigue aceptando (clientes anteriores) y una
+    correccion exige motivo y versiona, como cualquier dato del ingreso."""
     orden_id = f.ok(
         _crear(cliente, verificadas=None, trabajo_inicial=f.BATERIA)
     )["id"]
@@ -313,12 +322,7 @@ def test_la_verificacion_es_obligatoria_para_el_comprobante_de_ingreso(
         for a in _orden(cliente, orden_id)["acciones_disponibles"]
         if a["codigo"] == "GENERAR_COMPROBANTE_INGRESO"
     ]
-    assert "verificar las funcionalidades" in generar["bloqueo"]
-    antes = f.archivo(tmp_path, orden_id)
-    assert "verificar las funcionalidades" in f.conflicto(
-        _ingreso(cliente, orden_id)
-    )
-    assert f.archivo(tmp_path, orden_id) == antes
+    assert "verificar las funcionalidades" not in (generar["bloqueo"] or "")
 
     # Responderla por primera vez es registrarla: no pide motivo.
     orden = f.ok(

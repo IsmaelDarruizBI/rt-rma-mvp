@@ -1871,12 +1871,14 @@ def post_registrar_checkin(
     cuerpo: RegistrarCheckinIn,
     contexto: ContextoDep,
 ) -> OrdenOut:
-    """Registrar el check-in antes de entregar (Recepcion o Administracion).
+    """Registrar Check-in (Recepcion o Administracion), VAL-30.
 
-    Con la reparacion lista: si se pudieron verificar las funciones basicas
-    del equipo. Define la garantia de cada trabajo (90 o 30 dias), sin
-    pisar los ajustes manuales. En Cliente Externo con trabajos realizados,
-    la entrega lo exige.
+    Desde el Equipo de la Orden, despues del alta y antes de la entrega:
+    Verificado o No verificable, con observacion opcional; corregirlo exige
+    motivo y conserva los registros anteriores (DEC-MI-05). Define la
+    garantia de cada trabajo (90 o 30 dias), sin pisar los ajustes
+    manuales. En Cliente Externo con trabajos realizados con garantia, la
+    entrega lo exige (y lo puede registrar si falta, DEC-AJ-04).
     """
     orden = registrar_checkin(
         contexto,
@@ -1884,6 +1886,7 @@ def post_registrar_checkin(
         usuario_id=cuerpo.usuario_id,
         realizado=cuerpo.realizado,
         motivo=cuerpo.motivo,
+        observaciones=cuerpo.observaciones,
     )
     return _salida(orden, contexto)
 

@@ -709,21 +709,23 @@ export function descargarFoto(ordenId: string, fotoId: string): Promise<Blob> {
 }
 
 /**
- * Check-in antes de la entrega (Recepción o Administración), con la
- * reparación lista: si se pudieron verificar las funciones básicas del
- * equipo. Define la garantía de cada trabajo (90 o 30 días) sin pisar los
- * plazos ajustados a mano. Se puede volver a registrar hasta entregar.
+ * VAL-30 (DEC-AJ-39): «Registrar Check-in» desde la Orden (Recepción o
+ * Administración), después del alta y antes de la entrega: Verificado o No
+ * verificable, con una observación opcional. Define la garantía de cada
+ * trabajo sin pisar los plazos ajustados a mano. Corregirlo exige motivo.
  */
 export function registrarCheckin(
   ordenId: string,
   usuarioId: string,
   realizado: boolean,
   motivo: string | null = null,
+  observaciones: string | null = null,
 ): Promise<Orden> {
   return post<Orden>(`/api/orders/${ordenId}/checkin`, {
     usuario_id: usuarioId,
     realizado,
     motivo,
+    observaciones,
   });
 }
 

@@ -105,21 +105,28 @@ def registrar_checkin(
     realizado: bool = True,
     usuario=RECEPCION,
     motivo: str | None = None,
+    observaciones: str | None = None,
 ):
     """``POST .../checkin``: si se pudieron verificar las funciones.
 
-    ``motivo``: el de una correccion (DEC-MI-05)."""
+    ``motivo``: el de una correccion (DEC-MI-05). ``observaciones``: la
+    observacion opcional del registro (VAL-30)."""
     return cliente.post(
         f"/api/orders/{orden_id}/checkin",
-        json={"usuario_id": usuario, "realizado": realizado, "motivo": motivo},
+        json={
+            "usuario_id": usuario,
+            "realizado": realizado,
+            "motivo": motivo,
+            "observaciones": observaciones,
+        },
     )
 
 
 def checkin_si_falta(cliente, orden_id: str, usuario=RECEPCION) -> dict:
     """Registra el check-in (realizado) si la Orden lo ofrece y no lo tiene.
 
-    Es el paso previo a la entrega de una Orden de Cliente Externo con
-    trabajos realizados; en las demas no hace nada.
+    VAL-30: la Orden lo ofrece desde el alta; ``entregar`` lo usa solo
+    cuando la entrega lo exige (trabajos realizados con garantia).
     """
     orden = cliente.get(f"/api/orders/{orden_id}").json()
     ofrecido = any(
@@ -164,11 +171,19 @@ def entregar(cliente, orden_id: str, usuario=ADMINISTRADOR):
     """``POST .../deliver`` con la custodia confirmada, el check-in (si
     corresponde) y quien retira."""
     confirmar_recepcion(cliente, orden_id)
-    checkin_si_falta(cliente, orden_id)
-    return cliente.post(
+    respuesta = cliente.post(
         f"/api/orders/{orden_id}/deliver",
         json={"usuario_id": usuario, **RECEPTOR},
     )
+    # VAL-30: el check-in se ofrece desde el alta; se registra solo si la
+    # entrega lo exige (DEC-MI-01), como antes.
+    if respuesta.status_code == 409 and "check-in" in respuesta.text:
+        checkin_si_falta(cliente, orden_id)
+        respuesta = cliente.post(
+            f"/api/orders/{orden_id}/deliver",
+            json={"usuario_id": usuario, **RECEPTOR},
+        )
+    return respuesta
 
 
 def no_recibido(

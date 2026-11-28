@@ -28,6 +28,7 @@ import type {
   Usuario,
 } from "../../types/api";
 import { nombreEquipo } from "./catalogoEquipos";
+import { textoModelo } from "./combinacionTrabajo";
 import { nombreDeUsuario } from "./DetalleOrden";
 import { descripcionQuienRetira } from "./entrega";
 import { CUSTODIA, descripcionCheckin, etiqueta } from "./etiquetas";
@@ -82,7 +83,8 @@ function textoDelCheckin(recepcion: Recepcion, usuarios: Usuario[]): string {
   const registros = recepcion.registros_checkin ?? [];
   const ultimo = registros[registros.length - 1];
   if (ultimo) {
-    return `${texto} · ${nombreDeUsuario(usuarios, ultimo.usuario_id)} · ${fechaCorta(ultimo.fecha)}`;
+    const observacion = ultimo.observaciones ? ` · «${ultimo.observaciones}»` : "";
+    return `${texto} · ${nombreDeUsuario(usuarios, ultimo.usuario_id)} · ${fechaCorta(ultimo.fecha)}${observacion}`;
   }
   if (checkin !== null && checkin !== undefined) {
     return `${texto} · registrado en el ingreso`;
@@ -160,6 +162,13 @@ export function CustodiaOrden(props: Props) {
   const noRecibido = buscar("REGISTRAR_EQUIPO_NO_RECIBIDO");
   const observar = buscar("AGREGAR_OBSERVACION_RECEPCION");
   const registrarImei = buscar("REGISTRAR_IMEI_REAL");
+  // VAL-30: «Registrar Check-in» vive junto al Equipo (la misma ventana que
+  // la barra de acciones). Con la reparación lista el backend lo publica en
+  // las acciones del proceso; antes, en las del equipo.
+  const registrarCheckin =
+    buscar("REGISTRAR_CHECKIN") ??
+    orden.acciones_disponibles.find((accion) => accion.codigo === "REGISTRAR_CHECKIN");
+  const registrosCheckin = recepcion?.registros_checkin ?? [];
   const identificacion = identificacionDelEquipo(
     equipo,
     recepcion?.datos.imei_no_disponible,
@@ -225,6 +234,11 @@ export function CustodiaOrden(props: Props) {
       </p>
 
       <Fila etiqueta="Equipo" valor={nombreEquipo(equipo)} />
+      {/* VAL-32: el modelo técnico (en un Equipo RT, no el nombre comercial). */}
+      <Fila
+        etiqueta="Modelo técnico"
+        valor={textoModelo(equipo.modelo_tecnico_id, equipo.modelo_tecnico_nombre)}
+      />
       {equipo.capacidad && <Fila etiqueta="Capacidad" valor={equipo.capacidad} />}
       {equipo.color && <Fila etiqueta="Color" valor={equipo.color} />}
       {/* VAL-01 (DEC-AJ-15): el identificador principal es el IMEI real o,
@@ -252,14 +266,12 @@ export function CustodiaOrden(props: Props) {
       {recepcion?.datos.trabajo_solicitado && (
         <Fila etiqueta="Trabajo solicitado" valor={recepcion.datos.trabajo_solicitado} />
       )}
-      {recepcion && (
+      {/* VAL-30: ya no se pregunta al ingresar; lo respondido antes se
+          conserva como dato del ingreso (no es el check-in). */}
+      {recepcion && verificacion !== null && (
         <Fila
           etiqueta="Funcionalidades verificadas al ingresar"
-          valor={
-            verificacion === null
-              ? "Sin responder"
-              : `${verificacion} (informativa: no es el check-in de entrega)`
-          }
+          valor={`${verificacion} (dato anterior del ingreso: no es el check-in)`}
         />
       )}
       {recepcion ? (
@@ -281,7 +293,35 @@ export function CustodiaOrden(props: Props) {
             />
           )}
           {orden.origen === "CLIENTE_EXTERNO" && (
-            <Fila etiqueta="Check-in" valor={textoDelCheckin(recepcion, usuarios)} />
+            <>
+              <Fila etiqueta="Check-in" valor={textoDelCheckin(recepcion, usuarios)} />
+              <BotonDeAccion
+                accion={registrarCheckin}
+                etiqueta={
+                  recepcion.datos.checkin === null || recepcion.datos.checkin === undefined
+                    ? "Registrar Check-in"
+                    : "Corregir Check-in"
+                }
+              />
+              {registrosCheckin.length > 1 && (
+                <details style={{ margin: "0.3rem 0", fontSize: "0.8rem" }}>
+                  <summary style={{ cursor: "pointer", color: colores.suave }}>
+                    Registros anteriores del check-in ({registrosCheckin.length - 1})
+                  </summary>
+                  <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.1rem" }}>
+                    {registrosCheckin.slice(0, -1).map((registro) => (
+                      <li key={registro.fecha}>
+                        {descripcionCheckin(registro.realizado)} ·{" "}
+                        {nombreDeUsuario(usuarios, registro.usuario_id)} ·{" "}
+                        {fechaCorta(registro.fecha)}
+                        {registro.observaciones ? ` · «${registro.observaciones}»` : ""}
+                        {registro.motivo ? ` · Motivo: ${registro.motivo}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </>
           )}
           <Fila
             etiqueta={
@@ -538,6 +578,10 @@ function FormularioDatosIngreso({
   const [observacionesVerificacion, setObservacionesVerificacion] = useState(
     recepcion?.datos.observaciones_verificacion ?? "",
   );
+  // VAL-30: solo una Orden anterior que ya respondió la pregunta del ingreso.
+  const tieneVerificacion =
+    recepcion?.datos.funcionalidades_verificadas !== null &&
+    recepcion?.datos.funcionalidades_verificadas !== undefined;
   const [motivo, setMotivo] = useState("");
   // DEC-UX-03: si el ingreso usa el texto único (o se regulariza uno sin
   // datos), se corrige en un solo campo; si no, cada dato por separado.
@@ -629,24 +673,30 @@ function FormularioDatosIngreso({
         trabajoSolicitado,
         setTrabajoSolicitado,
       )}
-      <Campo etiqueta={PREGUNTA_VERIFICACION}>
-        <select
-          value={verificacion}
-          disabled={deshabilitado}
-          onChange={(evento) =>
-            setVerificacion(evento.target.value as RespuestaVerificacion)
-          }
-          style={estiloInput}
-        >
-          <option value="">Sin responder</option>
-          <option value="SI">Sí</option>
-          <option value="NO">No</option>
-        </select>
-      </Campo>
-      {campo(
-        "Observaciones de la verificación (opcional)",
-        observacionesVerificacion,
-        setObservacionesVerificacion,
+      {/* VAL-30: ya no se pregunta al ingresar (es el check-in, desde la
+          Orden). Una Orden anterior que ya la tiene la puede corregir. */}
+      {tieneVerificacion && (
+        <>
+          <Campo etiqueta={PREGUNTA_VERIFICACION}>
+            <select
+              value={verificacion}
+              disabled={deshabilitado}
+              onChange={(evento) =>
+                setVerificacion(evento.target.value as RespuestaVerificacion)
+              }
+              style={estiloInput}
+            >
+              <option value="">Sin responder</option>
+              <option value="SI">Sí</option>
+              <option value="NO">No</option>
+            </select>
+          </Campo>
+          {campo(
+            "Observaciones de la verificación (opcional)",
+            observacionesVerificacion,
+            setObservacionesVerificacion,
+          )}
+        </>
       )}
       {campo(
         "Notas internas (no salen en documentos)",

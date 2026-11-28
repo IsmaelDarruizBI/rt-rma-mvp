@@ -188,7 +188,11 @@ export interface EjecutorAcciones {
   ajustarGarantia: (detalleId: string, dias: number, motivo: string) => void;
   /** Antes de entregar: si se pudieron verificar las funciones básicas. */
   /** DEC-MI-05: `motivo` al corregir un check-in ya registrado. */
-  registrarCheckin: (realizado: boolean, motivo?: string | null) => void;
+  registrarCheckin: (
+    realizado: boolean,
+    motivo?: string | null,
+    observaciones?: string | null,
+  ) => void;
 }
 
 interface Props {
@@ -1345,13 +1349,13 @@ function CampoCheckin({
       }}
     >
       <legend style={{ fontSize: "0.85rem", padding: "0 0.3rem" }}>
-        ¿Se pudieron verificar las funciones básicas del equipo?
+        ¿Se pudieron verificar las funcionalidades del equipo?
       </legend>
       <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
         {(
           [
-            ["si", "Sí — garantía de 90 días"],
-            ["no", "No — garantía de 30 días"],
+            ["si", "Verificado — se pudieron comprobar"],
+            ["no", "No verificable — no fue posible comprobarlas"],
           ] as const
         ).map(([opcion, texto]) => (
           <label
@@ -1369,6 +1373,9 @@ function CampoCheckin({
           </label>
         ))}
       </div>
+      <p style={{ margin: "0.4rem 0 0", fontSize: "0.8rem", color: colores.suave }}>
+        Define la garantía de cada trabajo: el plazo con check-in o sin check-in de su Tipo.
+      </p>
       {referencia && (
         <p style={{ margin: "0.4rem 0 0", fontSize: "0.8rem", color: colores.suave }}>
           {referencia}
@@ -1379,10 +1386,11 @@ function CampoCheckin({
 }
 
 /**
- * Check-in antes de la entrega, con la reparación lista (UAT-009). Define
- * la garantía de cada trabajo sin pisar los plazos ajustados a mano. Se
- * puede volver a registrar hasta entregar; avisar y cobrar no dependen de
- * él, pero en Cliente Externo la entrega lo exige.
+ * VAL-30 (DEC-AJ-39): «Registrar Check-in» desde la Orden, después del alta
+ * y antes de la entrega: Verificado o No verificable, con observación
+ * opcional. Define la garantía de cada trabajo sin pisar los plazos
+ * ajustados a mano. Corregirlo exige motivo y conserva el registro
+ * anterior; en Cliente Externo la entrega lo exige.
  */
 function FormularioCheckin({
   orden,
@@ -1393,10 +1401,15 @@ function FormularioCheckin({
   orden: Orden;
   usuarios: Usuario[];
   deshabilitado: boolean;
-  onConfirmar: (realizado: boolean, motivo?: string | null) => void;
+  onConfirmar: (
+    realizado: boolean,
+    motivo?: string | null,
+    observaciones?: string | null,
+  ) => void;
 }) {
   const actual = orden.recepcion?.datos.checkin ?? null;
   const [motivo, setMotivo] = useState("");
+  const [observaciones, setObservaciones] = useState("");
   const [valor, setValor] = useState<"" | "si" | "no">(
     actual === true ? "si" : actual === false ? "no" : "",
   );
@@ -1406,7 +1419,10 @@ function FormularioCheckin({
     (detalle) =>
       detalle.estado !== "CANCELADO" && (detalle.ajustes_garantia ?? []).length > 0,
   );
-  const sinCambios = valor === "" || (valor === "si") === actual;
+  // Repetir el mismo resultado sin observación nueva no registra nada.
+  const sinCambios =
+    valor === "" || ((valor === "si") === actual && observaciones.trim() === "");
+  const corrige = actual !== null && valor !== "" && (valor === "si") !== actual;
   return (
     <div>
       {actual !== null && (
@@ -1415,7 +1431,8 @@ function FormularioCheckin({
           {ultimo
             ? ` · ${nombreDeUsuario(usuarios, ultimo.usuario_id)}`
             : " · en el ingreso"}
-          . Se puede corregir hasta entregar, con motivo.
+          {ultimo?.observaciones ? ` · «${ultimo.observaciones}»` : ""}. Se puede corregir
+          hasta entregar, con motivo.
         </p>
       )}
       <CampoCheckin
@@ -1433,7 +1450,15 @@ function FormularioCheckin({
           .
         </p>
       )}
-      {actual !== null && !sinCambios && (
+      <Campo etiqueta="Observación (opcional)">
+        <input
+          value={observaciones}
+          onChange={(e) => setObservaciones(e.target.value)}
+          disabled={deshabilitado}
+          style={estiloInput}
+        />
+      </Campo>
+      {corrige && (
         <Campo etiqueta="Motivo de la corrección">
           <input
             value={motivo}
@@ -1443,16 +1468,16 @@ function FormularioCheckin({
         </Campo>
       )}
       <Boton
-        disabled={
-          deshabilitado ||
-          sinCambios ||
-          (actual !== null && motivo.trim() === "")
-        }
+        disabled={deshabilitado || sinCambios || (corrige && motivo.trim() === "")}
         onClick={() =>
-          onConfirmar(valor === "si", actual !== null ? motivo.trim() : null)
+          onConfirmar(
+            valor === "si",
+            corrige ? motivo.trim() : null,
+            observaciones.trim() || null,
+          )
         }
       >
-        Registrar el check-in
+        Registrar Check-in
       </Boton>
     </div>
   );

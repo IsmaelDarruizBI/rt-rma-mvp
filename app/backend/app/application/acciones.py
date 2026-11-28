@@ -48,6 +48,7 @@ from app.services import (
     ROLES_OVERRIDE_RECURSOS,
     ROLES_RECEPCION_EQUIPO,
     bloqueo_de_entrega,
+    checkin_exigible_para_entrega,
     checkin_registrable,
     comprobante_autorizacion_emitible,
     custodia_por_definir,
@@ -759,14 +760,14 @@ def acciones_disponibles(orden: OrdenReparacion) -> list[AccionDisponible]:
             )
         )
 
-    # UAT-009: con la reparacion lista y antes de entregar, el check-in
-    # (si se pudieron verificar las funciones basicas) define la garantia.
-    # No depende del aviso ni del cobro; se puede volver a registrar.
-    if checkin_registrable(orden):
+    # UAT-009: con la reparacion lista y trabajos con garantia, el check-in
+    # es parte del cierre (la entrega lo exige). Antes, VAL-30 lo ofrece
+    # junto al Equipo (``acciones_de_custodia``), no como tarea del proceso.
+    if checkin_exigible_para_entrega(orden):
         acciones.append(
             AccionDisponible(
                 codigo=ACCION_REGISTRAR_CHECKIN,
-                etiqueta="Registrar el check-in",
+                etiqueta="Registrar Check-in",
                 roles=ROLES_CHECKIN,
             )
         )
@@ -1208,6 +1209,19 @@ def acciones_de_custodia(orden: OrdenReparacion) -> list[AccionDisponible]:
                 codigo=ACCION_AGREGAR_OBSERVACION_RECEPCION,
                 etiqueta="Agregar una observacion complementaria",
                 roles=ROLES_RECEPCION_EQUIPO,
+            )
+        )
+    # VAL-30 (DEC-AJ-39): «Registrar Check-in» junto al Equipo, despues del
+    # alta y antes de entregar. Cuando la entrega lo exige ya esta en
+    # ``acciones_disponibles`` (la misma accion: no se publica dos veces).
+    if checkin_registrable(orden) and not checkin_exigible_para_entrega(
+        orden
+    ):
+        acciones.append(
+            AccionDisponible(
+                codigo=ACCION_REGISTRAR_CHECKIN,
+                etiqueta="Registrar Check-in",
+                roles=ROLES_CHECKIN,
             )
         )
     # Con el comprobante de ingreso (que incluye la recepcion) no se emite

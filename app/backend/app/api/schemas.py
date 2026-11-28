@@ -840,15 +840,18 @@ class AjustarGarantiaIn(BaseModel):
 class RegistrarCheckinIn(BaseModel):
     """``POST /api/orders/{id}/checkin`` (Recepcion o Administracion).
 
-    Antes de entregar, con la reparacion lista: ``realizado`` dice si se
-    pudieron verificar las funciones basicas del equipo. Define la garantia
-    de cada trabajo (90 o 30 dias) sin pisar los ajustes manuales.
+    VAL-30 (DEC-AJ-39): «Registrar Check-in» desde el Equipo de la Orden,
+    despues del alta y antes de la entrega. ``realizado``: Verificado (se
+    pudieron comprobar las funcionalidades) o No verificable. Define la
+    garantia de cada trabajo (90 o 30 dias) sin pisar los ajustes manuales.
     """
 
     usuario_id: str = Field(min_length=1)
     realizado: bool
     # DEC-MI-05: obligatorio al corregir un check-in ya registrado.
     motivo: str | None = None
+    # VAL-30: observacion opcional.
+    observaciones: str | None = None
 
 
 class NotificarIn(BaseModel):
@@ -1797,6 +1800,8 @@ class RegistroCheckinOut(BaseModel):
     fecha: datetime
     # DEC-MI-05: motivo de la correccion (vacio en el primer registro).
     motivo: str | None = None
+    # VAL-30: observacion opcional del registro.
+    observaciones: str | None = None
 
 
 class RecepcionOut(BaseModel):

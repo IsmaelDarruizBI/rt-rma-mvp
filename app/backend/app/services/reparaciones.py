@@ -43,7 +43,6 @@ from app.domain.models import (
 )
 from app.domain.models.recepcion import (
     estado_fisico_registrado,
-    verificacion_registrada,
 )
 from app.domain.politicas import politica_de
 
@@ -233,17 +232,16 @@ def faltantes_para_ingreso(orden: OrdenReparacion) -> list[str]:
 def faltantes_para_recepcion(orden: OrdenReparacion) -> list[str]:
     """Lo que exige recibir el equipo en el mostrador (confirmar la
     custodia junto con el comprobante): el estado fisico (DEC-UX-03: en el
-    formato unificado, las observaciones del equipo) y la respuesta a «¿Se
-    pudieron verificar las funcionalidades del equipo?» (DEC-AJ-07,
-    obligatoria e informativa)."""
+    formato unificado, las observaciones del equipo).
+
+    VAL-30 (DEC-AJ-39): la pregunta «¿Se pudieron verificar las
+    funcionalidades del equipo?» ya no se pide en el alta ni la exige el
+    comprobante: la verificacion es el check-in, que se registra desde la
+    Orden. Lo ya respondido se conserva y se sigue mostrando."""
     faltan = []
     datos = orden.recepcion.datos if orden.recepcion else None
     if not estado_fisico_registrado(datos):
         faltan.append("registrar el estado fisico del equipo")
-    if not verificacion_registrada(datos):
-        faltan.append(
-            "responder si se pudieron verificar las funcionalidades del equipo"
-        )
     return faltan
 
 

@@ -74,18 +74,34 @@ def _con_trabajos_con_garantia(orden: OrdenReparacion) -> bool:
     )
 
 
-def checkin_registrable(orden: OrdenReparacion) -> bool:
-    """Se puede registrar (o volver a registrar) el check-in ahora.
+_TERMINADAS = (EstadoWorkflow.ENTREGADA, EstadoWorkflow.CANCELADA)
 
-    En el Origen que lo exige (``requiere_checkin_en_entrega``), con la
-    reparacion lista -los trabajos terminados y aprobados en control- y
-    antes de la entrega. Notificar y cobrar no lo condicionan.
+
+def checkin_registrable(orden: OrdenReparacion) -> bool:
+    """Se puede registrar (o corregir) el check-in ahora.
+
+    VAL-30 (DEC-AJ-39): «Registrar Check-in» desde el Equipo de la Orden,
+    en el Origen que lo usa para la garantia (``requiere_checkin_en_entrega``),
+    en cualquier momento despues del alta y antes de la entrega: ya no
+    espera a que la reparacion este lista (UAT-009 lo habia llevado al
+    cierre). Notificar y cobrar no lo condicionan.
     """
     return (
         politica_de(orden.origen).requiere_checkin_en_entrega
-        and orden.estado_workflow is EstadoWorkflow.REPARACION_LISTA
+        and orden.estado_workflow not in _TERMINADAS
+        and not orden.esta_cerrada
         and orden.entrega is None
         and orden.recepcion is not None
+    )
+
+
+def checkin_exigible_para_entrega(orden: OrdenReparacion) -> bool:
+    """La entrega exige el check-in (DEC-MI-01, sin cambios con VAL-30): en
+    el Origen que lo exige, con la reparacion lista y algun trabajo
+    realizado con garantia mayor a cero."""
+    return (
+        checkin_registrable(orden)
+        and orden.estado_workflow is EstadoWorkflow.REPARACION_LISTA
         and _con_trabajos_realizados(orden)
         and _con_trabajos_con_garantia(orden)
     )
@@ -94,18 +110,18 @@ def checkin_registrable(orden: OrdenReparacion) -> bool:
 def checkin_pendiente_para_entrega(orden: OrdenReparacion) -> bool:
     """Hay trabajos con garantia y todavia no hay check-in: no se entrega.
 
-    Una Orden anterior que ya tiene el check-in del ingreso cumple (se
-    puede volver a registrar antes de entregar). Sin trabajos realizados
-    (sin reparacion) no hay garantia que definir.
+    Un check-in registrado antes (desde la Orden o, en una Orden anterior,
+    el del ingreso) cumple. Sin trabajos realizados (sin reparacion) no hay
+    garantia que definir.
     """
-    return checkin_registrable(orden) and checkin_de(orden) is None
+    return checkin_exigible_para_entrega(orden) and checkin_de(orden) is None
 
 
 def exigir_checkin_para_entrega(orden: OrdenReparacion) -> None:
     if checkin_pendiente_para_entrega(orden):
         raise PrecondicionInvalidaError(
             "Falta registrar el check-in antes de entregar: indica si se "
-            "pudieron verificar las funciones basicas del equipo (define la "
+            "pudieron verificar las funcionalidades del equipo (define la "
             "garantia de cada trabajo)."
         )
 
@@ -117,8 +133,12 @@ def registrar_checkin_de_entrega(
     usuario: Usuario,
     fecha: datetime,
     motivo: str | None = None,
+    observaciones: str | None = None,
 ) -> OrdenReparacion:
     """Registra el check-in antes de la entrega y reasigna la garantia.
+
+    VAL-30: desde la Orden en cualquier momento despues del alta, con una
+    observacion opcional. Los efectos sobre la garantia son los de siempre.
 
     DEC-MI-05 (cierra ABI-32): cambiar un resultado ya registrado es una
     correccion y exige motivo; todos los registros se conservan y rige el
@@ -134,15 +154,16 @@ def registrar_checkin_de_entrega(
     validar_alguno_de(usuario, ROLES_CHECKIN)
     if not checkin_registrable(orden):
         raise PrecondicionInvalidaError(
-            "El check-in se registra en una Orden de Cliente Externo con la "
-            "reparacion lista (trabajos terminados y aprobados en control) y "
+            "El check-in se registra en una Orden de Cliente Externo abierta, "
             "antes de entregar el equipo."
         )
+    observaciones = (observaciones or "").strip() or None
     registros = orden.recepcion.registros_checkin
     if (
         registros
         and registros[-1].realizado is realizado
         and checkin_de(orden) is realizado
+        and observaciones in (None, registros[-1].observaciones)
     ):
         return orden
 
@@ -160,6 +181,7 @@ def registrar_checkin_de_entrega(
             usuario_id=usuario.id,
             fecha=fecha,
             motivo=motivo if anterior is not None else None,
+            observaciones=observaciones,
         )
     )
     nueva_orden.updated_at = fecha

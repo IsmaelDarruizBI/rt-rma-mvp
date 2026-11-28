@@ -241,9 +241,10 @@ _INSERTAR_CHECKIN = consulta(
     "ordenes.insertar_checkin",
     """
     INSERT INTO rma.checkin
-        (orden_id, realizado, usuario_id, registrado_en, posicion, motivo)
+        (orden_id, realizado, usuario_id, registrado_en, posicion, motivo,
+         observaciones)
     VALUES (%(orden)s, %(realizado)s, %(usuario)s, %(fecha)s, %(posicion)s,
-            %(motivo)s)
+            %(motivo)s, %(observaciones)s)
     """,
     modo=ESCRITURA,
 )
@@ -1977,6 +1978,7 @@ class _Guardado:
                     "fecha": registro.fecha,
                     "posicion": posicion,
                     "motivo": registro.motivo,
+                    "observaciones": registro.observaciones,
                 },
             )
 

@@ -95,10 +95,14 @@ def test_recibir_dos_veces_no_duplica_y_sin_datos_no_registra(
     f.ok(_recibir(cliente, orden["id"]))
     assert f.archivo(tmp_path, orden["id"]) == antes
 
+    # VAL-30 (DEC-AJ-39): sin la verificacion de funcionalidades se recibe
+    # (es el check-in, desde la Orden); sin el estado fisico, no.
     sin_verificacion = f.ok(_crear(cliente, verificadas=None))["id"]
-    guardada = f.archivo(tmp_path, sin_verificacion)
-    f.conflicto(_recibir(cliente, sin_verificacion))
-    assert f.archivo(tmp_path, sin_verificacion) == guardada
+    f.ok(_recibir(cliente, sin_verificacion))
+    sin_datos = f.crear(cliente)  # sin datos del ingreso (cliente de la API)
+    guardada = f.archivo(tmp_path, sin_datos)
+    assert "estado fisico" in f.conflicto(_recibir(cliente, sin_datos))
+    assert f.archivo(tmp_path, sin_datos) == guardada
 
 
 def test_camino_a_recepcion_agrega_y_finaliza(cliente):

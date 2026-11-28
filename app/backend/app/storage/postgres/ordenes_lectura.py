@@ -536,7 +536,7 @@ _CHECKINS = consulta(
     "ordenes.checkins",
     """
     SELECT c.orden_id, c.realizado, u.codigo AS usuario, c.registrado_en,
-           c.motivo
+           c.motivo, c.observaciones
     FROM rma.checkin c
     JOIN rma.usuario u ON u.id = c.usuario_id
     WHERE c.orden_id = ANY(ARRAY(
@@ -1106,6 +1106,7 @@ def _recepcion(
             usuario_id=checkin.usuario,
             fecha=utc(checkin.registrado_en),
             motivo=checkin.motivo,
+            observaciones=checkin.observaciones,
         )
         for checkin in hijas["checkins"].get(orden_id, [])
     ]

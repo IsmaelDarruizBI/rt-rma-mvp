@@ -259,6 +259,8 @@ export interface RegistroCheckin {
   fecha: string;
   /** DEC-MI-05: motivo de una corrección. */
   motivo?: string | null;
+  /** VAL-30: observación opcional del registro. */
+  observaciones?: string | null;
 }
 
 /** Datos del ingreso reemplazados por una corrección (antes de confirmar). */

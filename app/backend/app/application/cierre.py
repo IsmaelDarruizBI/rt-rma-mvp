@@ -261,12 +261,13 @@ def registrar_checkin(
     usuario_id: str,
     realizado: bool,
     motivo: str | None = None,
+    observaciones: str | None = None,
 ) -> OrdenReparacion:
-    """Recepcion (o Administracion) registra el check-in antes de entregar.
+    """Recepcion (o Administracion) registra el check-in (VAL-30).
 
-    Con la reparacion lista: si se pudieron verificar las funciones
-    basicas del equipo. Reasigna la garantia de cada Detalle (90 o 30
-    dias) sin pisar los ajustes manuales. No mueve el proceso ni toca la
+    Despues del alta y antes de la entrega: si se pudieron verificar las
+    funcionalidades del equipo. Reasigna la garantia de cada Detalle (90 o
+    30 dias) sin pisar los ajustes manuales. No mueve el proceso ni toca la
     notificacion ni el cobro.
     """
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
@@ -279,6 +280,7 @@ def registrar_checkin(
             usuario=usuario,
             fecha=fecha,
             motivo=motivo,
+            observaciones=observaciones,
         )
         contexto.ordenes.guardar(orden)
     return orden

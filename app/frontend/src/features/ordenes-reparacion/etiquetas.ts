@@ -179,7 +179,7 @@ export const NOMBRE_ACCION: Record<string, string> = {
   CAMBIAR_PRIORIDAD: "Cambiar la prioridad",
   LIBERAR_ORDEN_AJENA: "Liberar la Orden de otro técnico",
   AJUSTAR_GARANTIA: "Ajustar el plazo de garantía",
-  REGISTRAR_CHECKIN: "Registrar el check-in",
+  REGISTRAR_CHECKIN: "Registrar Check-in",
   // DEC-AJ-12: trabajo con el precio pendiente de definir.
   DEFINIR_PRECIO: "Definir el precio del trabajo",
 };
@@ -188,14 +188,34 @@ export const NOMBRE_ACCION: Record<string, string> = {
  * El check-in (verificación de funciones básicas antes de la entrega) en
  * palabras, con la garantía que sugiere. `null`: todavía no se registró.
  */
+/** VAL-30: el estado del check-in de la Orden. */
+export type EstadoCheckin = "PENDIENTE" | "VERIFICADO" | "NO_VERIFICABLE";
+
+export const ESTADO_CHECKIN: Record<EstadoCheckin, string> = {
+  PENDIENTE: "Pendiente",
+  VERIFICADO: "Verificado",
+  NO_VERIFICABLE: "No verificable",
+};
+
+export function estadoCheckin(checkin: boolean | null | undefined): EstadoCheckin {
+  if (checkin === true) return "VERIFICADO";
+  if (checkin === false) return "NO_VERIFICABLE";
+  return "PENDIENTE";
+}
+
+/**
+ * VAL-30: el estado y su efecto. La garantía de cada trabajo es la «con
+ * check-in» o «sin check-in» de su Tipo (por defecto 90 y 30 días).
+ */
 export function descripcionCheckin(checkin: boolean | null | undefined): string {
-  if (checkin === true) {
-    return "Funciones básicas verificadas (garantía sugerida: 90 días)";
+  const estado = estadoCheckin(checkin);
+  if (estado === "VERIFICADO") {
+    return "Verificado: se pudieron comprobar las funcionalidades (garantía con check-in de cada trabajo)";
   }
-  if (checkin === false) {
-    return "No se pudieron verificar las funciones básicas (garantía sugerida: 30 días)";
+  if (estado === "NO_VERIFICABLE") {
+    return "No verificable: no fue posible comprobar las funcionalidades (garantía sin check-in de cada trabajo)";
   }
-  return "Pendiente: se registra antes de entregar el equipo";
+  return "Pendiente: se registra desde la Orden, antes de entregar el equipo";
 }
 
 /** El valor legible, o el original si no hay etiqueta. */

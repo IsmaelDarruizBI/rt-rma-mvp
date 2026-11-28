@@ -24,50 +24,23 @@ import {
   verificacionDe,
 } from "../src/features/ordenes-reparacion/ingresoAjustes.ts";
 
-test("DEC-AJ-05 y 07: lo que el alta agrega a la recepción", () => {
+test("DEC-AJ-05 y VAL-30: lo que el alta agrega a la recepción, sin la verificación", () => {
   assert.deepEqual(
     datosAgregadosDelIngreso({
       trabajoSolicitado: "  Cambiar la batería ",
-      verificacion: "NO",
-      observacionesVerificacion: " No enciende ",
       imeiNoDisponible: true,
     }),
-    {
-      trabajo_solicitado: "Cambiar la batería",
-      funcionalidades_verificadas: false,
-      observaciones_verificacion: "No enciende",
-      imei_no_disponible: true,
-    },
+    { trabajo_solicitado: "Cambiar la batería", imei_no_disponible: true },
   );
   assert.deepEqual(
-    datosAgregadosDelIngreso({
-      trabajoSolicitado: "  ",
-      verificacion: "SI",
-      observacionesVerificacion: "",
-      imeiNoDisponible: false,
-    }),
-    {
-      trabajo_solicitado: null,
-      funcionalidades_verificadas: true,
-      observaciones_verificacion: null,
-      imei_no_disponible: false,
-    },
+    datosAgregadosDelIngreso({ trabajoSolicitado: "  ", imeiNoDisponible: false }),
+    { trabajo_solicitado: null, imei_no_disponible: false },
   );
 });
 
-test("DEC-AJ-07: la verificación es obligatoria para crear", () => {
-  assert.deepEqual(
-    faltantesDelIngreso({ observaciones: "No carga", verificacion: "" }),
-    ["responder si se pudieron verificar las funcionalidades"],
-  );
-  assert.deepEqual(
-    faltantesDelIngreso({ observaciones: "No carga", verificacion: "NO" }),
-    [],
-  );
-  assert.equal(
-    faltantesDelIngreso({ observaciones: " ", verificacion: "SI" }).length,
-    1,
-  );
+test("VAL-30: crear la Orden ya no pide la verificación (es el check-in)", () => {
+  assert.deepEqual(faltantesDelIngreso({ observaciones: "No carga" }), []);
+  assert.equal(faltantesDelIngreso({ observaciones: " " }).length, 1);
 });
 
 test("DEC-AJ-07: Sí o No, y sin responder", () => {

@@ -8,8 +8,9 @@
  * - DEC-AJ-05: «Trabajo solicitado» en texto libre; sin trabajos
  *   estandarizados el ingreso sigue por la revisión técnica y el
  *   comprobante de recepción confirma la custodia.
- * - DEC-AJ-07: «¿Se pudieron verificar las funcionalidades del equipo?»,
- *   obligatoria e informativa (no es el check-in de entrega).
+ * - DEC-AJ-07: «¿Se pudieron verificar las funcionalidades del equipo?».
+ *   VAL-30 (DEC-AJ-39): ya no se pregunta en el alta (es el check-in, que
+ *   se registra desde la Orden); lo respondido antes se sigue mostrando.
  * - DEC-AJ-08: «Crear y generar el comprobante».
  * - DEC-AJ-06: «IMEI no disponible» y el IMEI real registrado después.
  */
@@ -81,20 +82,11 @@ export function referenciaParaCheckin(
 /** Lo que el alta agrega a la recepción (además de las observaciones). */
 export function datosAgregadosDelIngreso(entrada: {
   trabajoSolicitado: string;
-  verificacion: RespuestaVerificacion;
-  observacionesVerificacion: string;
   imeiNoDisponible: boolean;
-}): Pick<
-  DatosRecepcion,
-  | "trabajo_solicitado"
-  | "funcionalidades_verificadas"
-  | "observaciones_verificacion"
-  | "imei_no_disponible"
-> {
+}): Pick<DatosRecepcion, "trabajo_solicitado" | "imei_no_disponible"> {
+  // VAL-30: sin la verificación de funcionalidades (es el check-in).
   return {
     trabajo_solicitado: entrada.trabajoSolicitado.trim() || null,
-    funcionalidades_verificadas: verificacionDe(entrada.verificacion),
-    observaciones_verificacion: entrada.observacionesVerificacion.trim() || null,
     imei_no_disponible: entrada.imeiNoDisponible,
   };
 }

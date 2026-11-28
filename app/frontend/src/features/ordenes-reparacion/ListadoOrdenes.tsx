@@ -53,7 +53,6 @@ import {
 } from "./recepcionUx";
 import {
   CANAL_PREDETERMINADO,
-  PREGUNTA_VERIFICACION,
   type RespuestaVerificacion,
   datosAgregadosDelIngreso,
   faltantesDelIngreso,
@@ -680,55 +679,6 @@ function datosDeIngreso(ingreso: Ingreso) {
   };
 }
 
-/** Sí / No obligatoria (DEC-AJ-07), con observaciones opcionales. */
-function PreguntaVerificacion({
-  ingreso,
-  onCambiar,
-}: {
-  ingreso: Ingreso;
-  onCambiar: (ingreso: Ingreso) => void;
-}) {
-  return (
-    <fieldset
-      style={{
-        border: `1px solid ${colores.borde}`,
-        borderRadius: 6,
-        margin: "0 0 0.6rem",
-        padding: "0.4rem 0.7rem 0.1rem",
-      }}
-    >
-      <legend style={{ fontSize: "0.85rem", padding: "0 0.3rem" }}>
-        {PREGUNTA_VERIFICACION} (obligatoria)
-      </legend>
-      <div style={{ display: "flex", gap: "1rem", margin: "0 0 0.4rem", fontSize: "0.9rem" }}>
-        {(["SI", "NO"] as const).map((valor) => (
-          <label key={valor} style={{ display: "flex", gap: "0.3rem", alignItems: "center" }}>
-            <input
-              type="radio"
-              name="verificacion-ingreso"
-              checked={ingreso.verificacion === valor}
-              onChange={() => onCambiar({ ...ingreso, verificacion: valor })}
-            />
-            {valor === "SI" ? "Sí" : "No"}
-          </label>
-        ))}
-      </div>
-      <Campo etiqueta="Observaciones de la verificación (opcional)">
-        <input
-          value={ingreso.observacionesVerificacion}
-          onChange={(evento) =>
-            onCambiar({ ...ingreso, observacionesVerificacion: evento.target.value })
-          }
-          style={estiloInput}
-        />
-      </Campo>
-      <p style={{ margin: "-0.2rem 0 0.4rem", fontSize: "0.75rem", color: colores.suave }}>
-        Es informativa: no es el check-in de la entrega ni cambia la garantía.
-      </p>
-    </fieldset>
-  );
-}
-
 /**
  * Datos del ingreso. El check-in no se pide acá: se registra antes de la
  * entrega, con la reparación lista (UAT-009).
@@ -905,7 +855,8 @@ function CamposIngreso({
           style={{ ...estiloInput, resize: "vertical" }}
         />
       </Campo>
-      <PreguntaVerificacion ingreso={ingreso} onCambiar={onCambiar} />
+      {/* VAL-30 (DEC-AJ-39): la verificación de funcionalidades ya no se
+          pregunta acá: es el check-in, que se registra desde la Orden. */}
       {/* VAL-21 (DEC-AJ-30): en Cliente Externo los trabajos se agregan
           después de crear la Orden, desde su detalle. */}
       {!clienteExterno && (
