@@ -7,7 +7,7 @@ nunca ``rma_validacion`` ni Supabase):
 
 1. Base «anterior»: las 42 migraciones que tiene São Paulo, las cargas y una
    Orden PREVIA creada con el backend publicado (``0b63047``).
-2. Con el backend anterior en marcha se aplican las 16 migraciones nuevas:
+2. Con el backend anterior en marcha se aplican las 17 migraciones nuevas:
    la Orden previa no cambia y el backend anterior sigue listándola.
 3. Backend nuevo (el árbol actual): la carga del catálogo de reparaciones
    (vista previa, aplicación y repetición sin cambios) y las equivalencias;
@@ -44,7 +44,7 @@ em.PRIMERA_NUEVA = "20261123000100"
 em.BASE = "rma_ensayo_uat1"
 anotar = em.anotar
 PREVIA = el.PREVIA
-NUEVAS = 16
+NUEVAS = 17
 ANTERIORES = 42
 HUELLA_PREVIA = f"select to_jsonb(o) - 'modificado_en' - 'version' from rma.orden o where codigo = '{PREVIA}'"
 # Órdenes que la versión anterior no puede leer (docs/DESPLIEGUE_UAT.md).
@@ -134,7 +134,7 @@ def main() -> int:
             anotar("1", f"Orden previa {PREVIA} con el backend anterior", r.status_code < 300 and r.json().get("id") == PREVIA, r.text[:200])
             ((huella_previa,),) = em.filas(url, HUELLA_PREVIA)
 
-            # 2. Las 16 migraciones, con el backend anterior en marcha.
+            # 2. Las migraciones nuevas, con el backend anterior en marcha.
             for archivo in em.archivos_nuevos():
                 em.ejecutar(url, archivo.read_text(encoding="utf-8"))
             versiones = ", ".join(f"('{x.name.split('_')[0]}')" for x in em.archivos_nuevos())

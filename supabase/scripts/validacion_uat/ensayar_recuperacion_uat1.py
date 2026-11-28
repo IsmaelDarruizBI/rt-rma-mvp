@@ -3,9 +3,9 @@
 sección 13.2), sobre bases descartables (nunca rma_validacion ni Supabase).
 
 1. Despliegue como en el UAT: 42 migraciones y una Orden PREVIA del backend
-   publicado (0b63047); las 16 nuevas; carga del catálogo; E2E de UX con su
+   publicado (0b63047); las 17 nuevas; carga del catálogo; E2E de UX con su
    limpieza. La consulta de bloqueo da cero.
-2. Punto de recuperación: el respaldo POSTERIOR al despliegue (58
+2. Punto de recuperación: el respaldo POSTERIOR al despliegue (59
    migraciones, sin Órdenes de Recepción). Aquí una copia completa de la
    base: el respaldo real lo hace el Job y lo restaura restaurar.sh, ya
    ensayados aparte (docs/RESPALDOS.md).
@@ -133,7 +133,7 @@ def main() -> int:
         copiar(a.admin_url, em.BASE, RESPALDO)
         huella_respaldo = el.huella(url)
         ordenes_respaldo = codigos(url)
-        anotar("2", f"punto de recuperación: 58 migraciones y solo {PREVIA}", em.filas(url, "select count(*) from supabase_migrations.schema_migrations") == [(58,)] and ordenes_respaldo == [PREVIA], str(ordenes_respaldo))
+        anotar("2", f"punto de recuperación: 59 migraciones y solo {PREVIA}", em.filas(url, "select count(*) from supabase_migrations.schema_migrations") == [(59,)] and ordenes_respaldo == [PREVIA], str(ordenes_respaldo))
 
         # 3. Uso posterior.
         with em.servidor(em.BACKEND, url_api, a.puerto, registro) as api:
