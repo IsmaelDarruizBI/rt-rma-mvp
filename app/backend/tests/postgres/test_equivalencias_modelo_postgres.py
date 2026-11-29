@@ -322,7 +322,7 @@ def test_la_orden_rt_identifica_el_modelo_y_sus_reparaciones(entorno):
     assert multimarca.status_code == 409
     assert "TRABAJO_INCOMPATIBLE" in multimarca.text
     # Sin modelos nuevos ni compatibilidades duplicadas.
-    assert _sql(url, "select count(*) from rma.compatibilidad_reparacion") == [(379,)]
+    assert _sql(url, "select count(*) from rma.compatibilidad_reparacion") == [(433,)]
     assert _sql(url, "select count(*) from rma.modelo_equipo") == [(36,)]
 
 

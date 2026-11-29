@@ -162,9 +162,9 @@ def test_la_vista_previa_no_escribe_nada(base):
     informe = _cargar(base)
     assert "carga" not in informe
     previa = informe["vista_previa"]
-    assert previa["clases"]["nuevas"] == 15
-    assert previa["tipos_variante"]["nuevas"] == 18
-    assert previa["compatibilidades"]["nuevas"] == 379
+    assert previa["clases"]["nuevas"] == 17
+    assert previa["tipos_variante"]["nuevas"] == 22
+    assert previa["compatibilidades"]["nuevas"] == 433
     assert previa["errores"] == []
     assert len(informe["huella_vista_previa"]) == 64
     assert informe["identidad"]["solo_lectura"] is True
@@ -330,7 +330,7 @@ def test_aplicar_audita_y_verifica_despues(base):
     assert verificacion["correcta"] is True
     assert verificacion["repeticion_sin_cambios"] is True
     assert verificacion["control_igual"] is True
-    assert verificacion["sql"]["compatibilidades"] == 379
+    assert verificacion["sql"]["compatibilidades"] == 433
     ((resumen, huella_plan, usuario),) = _filas(
         base,
         "select g.resumen, g.huella, u.codigo from rma.carga_catalogo_reparaciones g join rma.usuario u on u.id = g.usuario_id",
@@ -349,7 +349,7 @@ def test_aplicar_audita_y_verifica_despues(base):
         "select count(*) from rma.cambio_configuracion where usuario_id = (select id from rma.usuario where codigo = %s)",
         (ADMIN,),
     )
-    assert cambios > 379
+    assert cambios > 433
 
 
 def test_repetir_la_carga_no_cambia_nada(base):

@@ -174,7 +174,37 @@ def test_el_analisis_propone_correspondencias_sin_aprobarlas():
         {"clase": "CR-001", "variante": "APPLE", "nombre": "Cambio de batería"}
     ]
     assert filas["TR-011"]["candidatos"][0]["variante"] == "APPLE_EXPRESS"
-    assert filas["TR-012"]["estado"] == "SIN_CORRESPONDENCIA"
+    # VAL-35: Diagnostico ya esta en el catalogo (CR-016), pero sin marca
+    # la variante no se elige sola y no se propone (ABI-54).
+    assert filas["TR-012"]["estado"] == "NO_VINCULAR"
+    assert filas["TR-012"]["candidatos"][0]["clase"] == "CR-016"
+    assert any("ABI-54" in c for c in filas["TR-012"]["conflictos"])
+
+
+def test_val35_diagnostico_y_limpieza_solo_con_evidencia_de_marca():
+    filas = _analisis(
+        _tipo("TR-007", "Diagnóstico", precio=15000, precio_por_modelo=False),
+        _tipo("TR-008", "Limpieza y mantenimiento"),
+        _tipo("TR-030", "Diagnóstico iPhone"),
+        _tipo("TR-031", "Diagnóstico multimarca"),
+        _tipo(
+            "TR-032",
+            "Limpieza y mantenimiento",
+            precios_modelo=["MOD-0014"],
+        ),
+    )
+    for codigo, clase in (("TR-007", "CR-016"), ("TR-008", "CR-017")):
+        assert filas[codigo]["estado"] == "NO_VINCULAR"
+        assert filas[codigo]["candidatos"][0]["clase"] == clase
+    assert filas["TR-030"]["candidatos"][0]["variante"] == "APPLE"
+    assert filas["TR-031"]["candidatos"][0]["variante"] == "MULTIMARCA"
+    assert filas["TR-032"]["candidatos"][0]["variante"] == "APPLE"
+    entorno = ce.leer_entornos()["uat"]
+    propuestos = {
+        v["tipo"]
+        for v in ce.propuesta_de_vinculos(entorno, list(filas.values()))["vinculos"]
+    }
+    assert {"TR-007", "TR-008"}.isdisjoint(propuestos)
 
 
 def test_el_analisis_marca_los_conflictos_de_reutilizacion():

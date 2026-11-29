@@ -159,12 +159,13 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
     assert previa["aplicada"] is False
     assert previa["errores"] == []
     assert previa["variantes"] == {"nuevas": 3, "existentes": 0}
-    assert previa["clases"] == {"nuevas": 15, "existentes": 0}
-    assert previa["tipos_variante"] == {"nuevas": 18, "existentes": 0}
+    assert previa["clases"] == {"nuevas": 17, "existentes": 0}
+    assert previa["tipos_variante"] == {"nuevas": 22, "existentes": 0}
     # Los 27 modelos Apple ya estaban en el catalogo tecnico.
     assert previa["modelos"] == {"nuevas": 0, "existentes": 27}
-    # 405 menos las 26 de Botón home excluidas (incluir=no).
-    assert previa["compatibilidades"] == {"nuevas": 379, "existentes": 0}
+    # 459 menos las 26 de Botón home excluidas (incluir=no); VAL-35 suma
+    # las 54 de Diagnóstico y Limpieza y mantenimiento.
+    assert previa["compatibilidades"] == {"nuevas": 433, "existentes": 0}
     # La vista previa no escribe.
     assert _sql(base, "select count(*) from rma.clase_reparacion") == [(0,)]
 
@@ -183,7 +184,7 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
                (select count(*) from rma.carga_catalogo_reparaciones),
                (select count(*) from rma.precio_tipo_modelo)
         """,
-    ) == [(3, 15, 18, 379, 36, 1, 0)]
+    ) == [(3, 17, 22, 433, 36, 1, 0)]
     # Sin precios, puntajes ni garantias inventados.
     bateria = _tipo_de(admin, "CR-001", "APPLE_EXPRESS")
     assert bateria["nombre"] == "Cambio de batería · Apple-express"
@@ -209,6 +210,10 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
         ("CR-002", "MULTIMARCA"),
         *((f"CR-{n:03d}", "APPLE") for n in range(3, 15)),
         ("CR-015", "MULTIMARCA"),
+        ("CR-016", "APPLE"),
+        ("CR-016", "MULTIMARCA"),
+        ("CR-017", "APPLE"),
+        ("CR-017", "MULTIMARCA"),
     ]
     auditados = _sql(
         base,
@@ -217,21 +222,21 @@ def test_carga_vista_previa_aplicacion_e_idempotencia(admin, base):
         "'COMPATIBILIDAD_REPARACION') group by entidad order by entidad",
     )
     assert auditados == [
-        ("CLASE_REPARACION", 30),
-        ("COMPATIBILIDAD_REPARACION", 379),
+        ("CLASE_REPARACION", 34),
+        ("COMPATIBILIDAD_REPARACION", 433),
         ("VARIANTE_REPARACION", 12),
     ]
 
     # Otra vez: nada nuevo, no se duplica ni se registra otra carga.
     otra = f.ok(_cargar(admin))
     assert otra["aplicada"] is False
-    assert otra["clases"] == {"nuevas": 0, "existentes": 15}
-    assert otra["compatibilidades"] == {"nuevas": 0, "existentes": 379}
+    assert otra["clases"] == {"nuevas": 0, "existentes": 17}
+    assert otra["compatibilidades"] == {"nuevas": 0, "existentes": 433}
     assert _sql(
         base,
         "select (select count(*) from rma.compatibilidad_reparacion), "
         "(select count(*) from rma.carga_catalogo_reparaciones)",
-    ) == [(379, 1)]
+    ) == [(433, 1)]
 
 
 def test_la_carga_no_sobrescribe_lo_configurado_a_mano(admin, base):
@@ -420,8 +425,8 @@ def test_tipos_variantes_y_compatibilidades_auditadas(admin, base):
             },
         )
     )
-    assert nueva["id"] == "CR-016"
-    assert "Ya existe el Tipo CR-016" in f.conflicto(
+    assert nueva["id"] == "CR-018"
+    assert "Ya existe el Tipo CR-018" in f.conflicto(
         admin.post(
             "/api/admin/repair-classes",
             json={
@@ -432,15 +437,15 @@ def test_tipos_variantes_y_compatibilidades_auditadas(admin, base):
     )
     tipo = f.ok(
         admin.post(
-            "/api/admin/repair-classes/CR-016/variants",
+            "/api/admin/repair-classes/CR-018/variants",
             json={"usuario_id": f.ADMINISTRADOR, "variante_id": "APPLE"},
         )
     )
-    assert tipo["clase_id"] == "CR-016"
+    assert tipo["clase_id"] == "CR-018"
     assert tipo["modelos_compatibles"] == []
     assert "ya tiene la variante" in f.conflicto(
         admin.post(
-            "/api/admin/repair-classes/CR-016/variants",
+            "/api/admin/repair-classes/CR-018/variants",
             json={"usuario_id": f.ADMINISTRADOR, "variante_id": "APPLE"},
         )
     )
@@ -608,7 +613,7 @@ def test_un_tipo_existente_se_reutiliza_con_su_configuracion(admin, base):
     previa = f.ok(_cargar(admin, aplicar=False, plan=plan))
     assert previa["errores"] == []
     assert previa["tipos_variante"] == {
-        "nuevas": 17,
+        "nuevas": 21,
         "existentes": 0,
         "vinculadas": 1,
     }
@@ -631,7 +636,7 @@ def test_un_tipo_existente_se_reutiliza_con_su_configuracion(admin, base):
         base,
         "select count(*) from rma.tipo_reparacion "
         "where clase_reparacion_id is not null",
-    ) == [(18,)]
+    ) == [(22,)]
     # El trabajo registrado no cambia; el modelo fuera de los 27 ya no lo
     # ofrece para trabajos nuevos.
     orden = f.ok(admin.get(f"/api/orders/{orden_id}"))

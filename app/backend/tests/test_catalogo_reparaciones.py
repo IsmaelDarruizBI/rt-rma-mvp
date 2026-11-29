@@ -47,14 +47,14 @@ def test_los_archivos_versionados_son_validos():
     informe = carga.validar(carga.leer())
     assert informe.errores == []
     assert informe.cantidades == {
-        "tipos": 15,
+        "tipos": 17,
         "variantes": 3,
-        "tipos_variante": 18,
+        "tipos_variante": 22,
         "modelos": 27,
         "modelos_apple_inicial": 27,
-        "compatibilidades": 379,
+        "compatibilidades": 433,
         "compatibilidades_excluidas": 26,
-        "compatibilidades_apple": 379,
+        "compatibilidades_apple": 433,
         "compatibilidades_listado": 0,
         "equivalencias": 5,
         "equivalencias_aprobadas": 0,
@@ -83,10 +83,10 @@ def test_los_archivos_versionados_son_validos():
 
 def test_la_matriz_aprobada_y_su_denominacion_de_origen():
     tipos = carga.leer().tipos["tipos"]
-    assert len(tipos) == 15
+    assert len(tipos) == 17
     combinaciones = [(t["codigo"], v) for t in tipos for v in t["variantes"]]
-    assert len(combinaciones) == 18
-    assert len(set(combinaciones)) == 18
+    assert len(combinaciones) == 22
+    assert len(set(combinaciones)) == 22
     flex = next(t for t in tipos if t["codigo"] == "CR-012")
     # El origen se conserva; el nombre canonico ya existia.
     assert flex["denominacion_origen"] == "FLEW BOTON VOLUMEN"
@@ -99,10 +99,11 @@ def test_apple_express_solo_donde_el_tipo_la_tiene():
     for fila in filas:
         clave = (fila["tipo"], fila["variante"])
         por_combinacion[clave] = por_combinacion.get(clave, 0) + 1
-    # 15 combinaciones Apple o Apple-express por 27 modelos: 405.
-    assert len(por_combinacion) == 15
+    # 17 combinaciones Apple o Apple-express por 27 modelos: 459 (VAL-35
+    # suma Diagnostico y Limpieza y mantenimiento).
+    assert len(por_combinacion) == 17
     assert set(por_combinacion.values()) == {27}
-    assert len(filas) == 405
+    assert len(filas) == 459
     assert ("CR-001", "APPLE_EXPRESS") in por_combinacion
     express = [t for (t, v) in por_combinacion if v == "APPLE_EXPRESS"]
     assert express == ["CR-001"]
@@ -131,10 +132,10 @@ def test_las_descripciones_originales_se_conservan():
 
 def test_el_plan_lleva_solo_lo_incluido():
     plan = carga.construir_plan(carga.leer())
-    assert len(plan["clases"]) == 15
-    assert sum(len(c["variantes"]) for c in plan["clases"]) == 18
+    assert len(plan["clases"]) == 17
+    assert sum(len(c["variantes"]) for c in plan["clases"]) == 22
     # Botón home: 26 excluidas (solo el iPhone 8 Plus tiene botón home).
-    assert len(plan["compatibilidades"]) == 379
+    assert len(plan["compatibilidades"]) == 433
     assert len(plan["huella"]) == 64
 
 
@@ -508,3 +509,50 @@ def test_los_vinculos_se_validan_sin_conexion(tmp_path):
     assert carga.construir_plan(archivos)["huella"] != carga.construir_plan(
         archivos, vinculos
     )["huella"]
+
+
+# --- VAL-35: Diagnostico y Limpieza y mantenimiento --------------------------
+
+
+def test_val35_diagnostico_y_limpieza_con_apple_y_multimarca():
+    tipos = {t["codigo"]: t for t in carga.leer().tipos["tipos"]}
+    for codigo, nombre in (
+        ("CR-016", "Diagnóstico"),
+        ("CR-017", "Limpieza y mantenimiento"),
+    ):
+        assert tipos[codigo]["nombre"] == nombre
+        assert tipos[codigo]["variantes"] == ["APPLE", "MULTIMARCA"]
+        assert tipos[codigo]["variantes_confirmadas"] is True
+
+
+def test_val35_las_27_compatibilidades_apple_de_cada_uno_sin_multimarca():
+    filas = carga.leer().compatibilidades
+    for codigo in ("CR-016", "CR-017"):
+        apple = [
+            f for f in filas if f["tipo"] == codigo and f["incluir"] == "si"
+        ]
+        assert len(apple) == 27
+        assert {f["variante"] for f in apple} == {"APPLE"}
+        assert {f["referencia"] for f in apple} == {"APPLE_INICIAL"}
+        # Multimarca no inventa compatibilidades: sin equivalencias
+        # aprobadas, ninguna fila.
+        assert not any(
+            f["tipo"] == codigo and f["variante"] == "MULTIMARCA"
+            for f in filas
+        )
+
+
+def test_val35_las_379_compatibilidades_anteriores_no_cambian():
+    filas = carga.leer().compatibilidades
+    anteriores = [
+        f
+        for f in filas
+        if f["tipo"] not in ("CR-016", "CR-017") and f["incluir"] == "si"
+    ]
+    assert len(anteriores) == 379
+    # El archivo solo agrega filas al final: las 405 anteriores quedan en el
+    # mismo orden (Cambio de modulo y de bateria incluidos).
+    assert [f["tipo"] for f in filas[:405]] == [
+        f["tipo"] for f in filas[:405] if f["tipo"] < "CR-016"
+    ]
+    assert len(filas) == 459

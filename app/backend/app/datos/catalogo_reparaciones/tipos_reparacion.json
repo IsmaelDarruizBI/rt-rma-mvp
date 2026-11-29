@@ -178,6 +178,30 @@
       ],
       "variantes_confirmadas": true,
       "fuente": "Matriz funcional aprobada, iteración 2 (27/11/2026)"
+    },
+    {
+      "codigo": "CR-016",
+      "nombre": "Diagnóstico",
+      "denominacion_origen": "DIAGNOSTICO",
+      "variantes": [
+        "APPLE",
+        "MULTIMARCA"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "VAL-35 (28/11/2026): servicios sin repuesto específico; Apple con los 27 modelos del catálogo inicial y Multimarca sin modelos todavía",
+      "sin_variante_por_defecto": true
+    },
+    {
+      "codigo": "CR-017",
+      "nombre": "Limpieza y mantenimiento",
+      "denominacion_origen": "LIMPIEZA Y MANTENIMIENTO",
+      "variantes": [
+        "APPLE",
+        "MULTIMARCA"
+      ],
+      "variantes_confirmadas": true,
+      "fuente": "VAL-35 (28/11/2026): servicios sin repuesto específico; Apple con los 27 modelos del catálogo inicial y Multimarca sin modelos todavía",
+      "sin_variante_por_defecto": true
     }
   ]
 }

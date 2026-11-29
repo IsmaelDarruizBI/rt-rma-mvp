@@ -4,9 +4,12 @@
 -- modelo tienen que ser iguales.
 --
 -- Una sola consulta SELECT: no escribe nada. «correcta» es verdadero solo si:
---   - hay exactamente una carga registrada;
---   - 15 Tipos de nivel 1, 3 variantes, 18 Tipos + Variante y 379
---     compatibilidades activas, sin duplicados;
+--   - hay al menos una carga registrada (VAL-35: en una base que ya tenía
+--     el catálogo, la que suma Diagnóstico y Limpieza y mantenimiento es la
+--     segunda; repetirla no registra otra);
+--   - 17 Tipos de nivel 1, 3 variantes, 22 Tipos + Variante y 433
+--     compatibilidades activas, sin duplicados (VAL-35: con Diagnóstico y
+--     Limpieza y mantenimiento);
 --   - Botón home (CR-014) solo es compatible con un modelo (iPhone 8 Plus);
 --   - las combinaciones nuevas no tienen precios por modelo ni puntaje;
 --   - verificar_integridad() está vacío.
@@ -44,8 +47,8 @@ nuevas as (
      and t.creado_en >= (select min(c.creado_en) from rma.clase_reparacion c)
 )
 select jsonb_pretty(to_jsonb(control) || jsonb_build_object(
-  'correcta', cargas = 1 and clases = 15 and variantes = 3 and tipos_variante = 18
-              and compatibilidades = 379 and compatibilidades_duplicadas = 0
+  'correcta', cargas >= 1 and clases = 17 and variantes = 3 and tipos_variante = 22
+              and compatibilidades = 433 and compatibilidades_duplicadas = 0
               and compatibilidades_boton_home = 1 and problemas_integridad = 0
               and (select count(*) from rma.precio_tipo_modelo p join nuevas n on n.id = p.tipo_reparacion_id) = 0
               and (select count(*) from nuevas where puntaje > 0) = 0,

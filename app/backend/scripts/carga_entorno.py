@@ -301,6 +301,7 @@ _NO_VINCULAR = (
     "ambiguo",
     "compartido",
     "ocupada",
+    "variante",
 )
 
 
@@ -313,6 +314,10 @@ def analizar(inventario: dict, archivos: catalogo.Archivos) -> list[dict]:
         (m["codigo"], tokens(m["modelo"]) | tokens(m.get("variante")))
         for m in inventario["modelos"]
     ]
+    marcas = {
+        m["codigo"]: (m.get("marca") or "").strip().lower()
+        for m in inventario["modelos"]
+    }
     # Las combinaciones que ya tienen su Tipo (clasificado): no se vinculan.
     ocupadas = {
         t["combinacion"]: t["codigo"]
@@ -324,6 +329,13 @@ def analizar(inventario: dict, archivos: catalogo.Archivos) -> list[dict]:
         propios = tokens(t["nombre"])
         conflictos: list[tuple[str, str]] = []
         candidatos = []
+        # VAL-35 (ABI-54): en un Tipo «sin variante por defecto» (Diagnostico,
+        # Limpieza y mantenimiento), Apple solo con evidencia: la marca en el
+        # nombre o precios de modelos Apple. Sin ella, no se elige sola.
+        evidencia_apple = bool({"apple", "iphone"} & propios) or any(
+            marcas.get(codigo) == "apple"
+            for codigo in t.get("precios_modelo") or []
+        )
         for c in clases:
             claves = [
                 tokens(c["nombre"]),
@@ -338,6 +350,18 @@ def analizar(inventario: dict, archivos: catalogo.Archivos) -> list[dict]:
                     "variantes", []
                 ):
                     variante = "MULTIMARCA"
+                elif (
+                    c.get("sin_variante_por_defecto")
+                    and "MULTIMARCA" in c.get("variantes", [])
+                    and not evidencia_apple
+                ):
+                    variante = "?"
+                    conflictos.append(
+                        (
+                            "variante",
+                            f"{c['codigo']} se ofrece en Apple y en Multimarca y nada indica la marca: la variante no se elige sola (ABI-54).",
+                        )
+                    )
                 elif "APPLE" in c.get("variantes", []):
                     variante = "APPLE"
                 else:
