@@ -128,6 +128,7 @@ import {
   clavesDeTareas,
   trabajoPrincipal,
   organizarBarra,
+  registradasParaLaBarra,
 } from "./acciones";
 import { IconoCancelar, IconoWhatsapp } from "../../components/iconos";
 import { Layout, MenuAcciones, type Seccion } from "../../components/layout";
@@ -756,10 +757,14 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
   const barraOrden =
     orden && enDetalle
       ? organizarBarra(
-          [...registradas.values()].map(({ clave, accion }) => ({
-            clave,
-            accion,
-          })),
+          // VAL-36: el check-in de la custodia se abre desde «Cliente y equipo».
+          registradasParaLaBarra(
+            [...registradas.values()].map(({ clave, accion }) => ({
+              clave,
+              accion,
+            })),
+            orden,
+          ),
           clavesDeTareas(orden, actor),
           botonesVisibles,
         )

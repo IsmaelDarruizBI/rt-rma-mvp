@@ -139,6 +139,71 @@ export function claveDeAccion(accion: Accion): string {
   ].join("|");
 }
 
+/**
+ * Las acciones de la custodia que tienen su formulario en «Cliente y
+ * equipo» (`CustodiaOrden`) o en «Documentos» (`DocumentosOrden`). Toda
+ * acción que el backend publica en `acciones_custodia` tiene que estar acá
+ * o ser el check-in de `checkinDeCustodia`: si no, su botón no abre nada
+ * (VAL-36).
+ */
+export const FORMULARIOS_DE_CUSTODIA = new Set([
+  "REGISTRAR_DATOS_RECEPCION",
+  "CONFIRMAR_RECEPCION",
+  "REGISTRAR_EQUIPO_NO_RECIBIDO",
+  "REGISTRAR_IMEI_REAL",
+  "AGREGAR_OBSERVACION_RECEPCION",
+  "EMITIR_COMPROBANTE_RECEPCION",
+]);
+
+/**
+ * VAL-36: el check-in que el backend publica con la custodia, desde el alta
+ * hasta que la reparación está lista (VAL-30). Con la reparación lista
+ * llega en las acciones del proceso y esto devuelve `null`: ahí su
+ * formulario ya lo monta «AccionesOrden», como antes.
+ */
+export function checkinDeCustodia(
+  orden: Pick<Orden, "acciones_custodia" | "acciones_disponibles">,
+): Accion | null {
+  if (orden.acciones_disponibles.some((a) => a.codigo === "REGISTRAR_CHECKIN")) {
+    return null;
+  }
+  return orden.acciones_custodia.find((a) => a.codigo === "REGISTRAR_CHECKIN") ?? null;
+}
+
+/**
+ * Las acciones cuyo formulario dibuja «AccionesOrden»: las del proceso
+ * (salvo el pago, en «Cobros», y el comprobante de ingreso, en
+ * «Documentos») y, VAL-36, el check-in de la custodia. Su botón está en
+ * «Cliente y equipo» y abre esta misma ventana: sin el formulario
+ * registrado, el clic no hacía nada.
+ */
+export function accionesConFormularioDelFlujo(
+  orden: Pick<Orden, "acciones_custodia" | "acciones_disponibles">,
+): Accion[] {
+  const flujo = orden.acciones_disponibles.filter(
+    (accion) =>
+      accion.codigo !== "REGISTRAR_PAGO" &&
+      accion.codigo !== "GENERAR_COMPROBANTE_INGRESO",
+  );
+  const checkin = checkinDeCustodia(orden);
+  return checkin ? [...flujo, checkin] : flujo;
+}
+
+/**
+ * Las acciones registradas que van a la barra. El check-in de la custodia
+ * se abre desde «Cliente y equipo» (VAL-30) y desde «Pendientes»; no ocupa
+ * un lugar en la barra antes de que la reparación esté lista.
+ */
+export function registradasParaLaBarra<T extends { accion: Accion }>(
+  registradas: T[],
+  orden: Pick<Orden, "acciones_custodia" | "acciones_disponibles">,
+): T[] {
+  const checkin = checkinDeCustodia(orden);
+  if (!checkin) return registradas;
+  const clave = claveDeAccion(checkin);
+  return registradas.filter((item) => claveDeAccion(item.accion) !== clave);
+}
+
 /** Todas las acciones que la Orden publica, de todos sus grupos. */
 export function accionesDeLaOrden(orden: Orden): Accion[] {
   return [

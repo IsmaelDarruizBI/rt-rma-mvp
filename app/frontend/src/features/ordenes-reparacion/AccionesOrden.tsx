@@ -61,7 +61,7 @@ import {
   nombreAccion,
   nombreTrabajo,
 } from "./etiquetas";
-import { trabajosDeLaAccion } from "./acciones";
+import { accionesConFormularioDelFlujo, trabajosDeLaAccion } from "./acciones";
 import { avisoDeCompatibilidad, tiposParaElEquipo } from "./compatibilidad";
 import { Confirmacion } from "./PagosOrden";
 import {
@@ -216,12 +216,10 @@ interface Props {
  */
 export function AccionesOrden(props: Props) {
   // Registrar un pago vive en «Cobros»; generar el comprobante de ingreso,
-  // en «Documentos» (con su visor, el PDF y WhatsApp).
-  const acciones = props.orden.acciones_disponibles.filter(
-    (accion) =>
-      accion.codigo !== "REGISTRAR_PAGO" &&
-      accion.codigo !== "GENERAR_COMPROBANTE_INGRESO",
-  );
+  // en «Documentos» (con su visor, el PDF y WhatsApp). VAL-36: también el
+  // check-in que llega con la custodia, cuyo botón está en «Cliente y
+  // equipo».
+  const acciones = accionesConFormularioDelFlujo(props.orden);
   return (
     <>
       {acciones.map((accion) => (
@@ -1415,6 +1413,15 @@ function FormularioCheckin({
   );
   const registros = orden.recepcion?.registros_checkin ?? [];
   const ultimo = registros.length ? registros[registros.length - 1] : null;
+  // VAL-36: el formulario queda montado entre aperturas; con un registro
+  // nuevo (guardado) se limpian la observación y el motivo, para que la
+  // próxima corrección no repita los del anterior. Si el envío falla, lo
+  // escrito se conserva.
+  useEffect(() => {
+    setObservaciones("");
+    setMotivo("");
+    setValor(actual === true ? "si" : actual === false ? "no" : "");
+  }, [registros.length]);
   const ajustados = orden.reparaciones_detail.filter(
     (detalle) =>
       detalle.estado !== "CANCELADO" && (detalle.ajustes_garantia ?? []).length > 0,
