@@ -230,4 +230,3 @@ export function ComunicacionesOrden({
     </div>
   );
 }
-

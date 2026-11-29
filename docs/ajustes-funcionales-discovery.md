@@ -1939,7 +1939,7 @@ La suite completa, el resto de `tests/postgres` y los E2E quedan para el QA inte
 - **Por defecto nadie fija un precio manual al cargar el trabajo:**
   - 070 y el alta son de Recepción, que no tiene `PRECIO_MANUAL`;
   - 075, 127 y 128 son del Técnico.
-  
+
   El trabajo queda pendiente y lo define Coordinación o Administración con «Definir precio». Si Administración le da `PRECIO_MANUAL` a otro rol, los formularios ya piden precio y motivo.
 - **Tomar el precio de catálogo:** no fija ningún importe, así que lo puede quien edita los trabajos. El precio manual sigue exigiendo el permiso.
 - **Precios cargados en un Tipo de precio único:** se admiten, pero no se usan hasta marcar «Precio por modelo». Así se puede preparar la grilla y activarla de una vez. La importación (parte B) los limita a los Tipos con precio por modelo.
