@@ -1,6 +1,6 @@
 # UAT 1: catálogo comercial RT → modelo técnico → reparaciones compatibles
 
-Preparación y cierre de bloqueantes del 27/11/2026, cierre técnico y correcciones VAL-30 a VAL-32 del 28/11/2026, en la rama `feat/ajustes-funcionales-uat` de `rt-rma-mvp` (y `spec/ajustes-funcionales` de `rt-rma-app`), con commits locales. Versión candidata: **`uat1-rc3`** (etiqueta local en los dos repositorios, sección 8). Las anteriores no cambian: `uat1-rc2` no incluye VAL-30 a VAL-32, y `uat1-rc1` tampoco la herramienta de carga ni la estrategia de recuperación.
+Preparación y cierre de bloqueantes del 27/11/2026, cierre técnico y correcciones VAL-30 a VAL-32 del 28/11/2026, en la rama `feat/ajustes-funcionales-uat` de `rt-rma-mvp` (y `spec/ajustes-funcionales` de `rt-rma-app`), con commits locales. Versión candidata: **`uat1-rc4`** (etiqueta local en los dos repositorios, sección 8). Las anteriores no cambian: `uat1-rc3` tiene la regresión VAL-34 (no se puede crear una Orden de Cliente Externo), `uat1-rc2` no incluye VAL-30 a VAL-32 y `uat1-rc1` tampoco la herramienta de carga ni la estrategia de recuperación.
 
 - **No se desplegó:** sin push ni merge, y sin tocar UAT, producción ni Gestión RT.
 - **La carga del catálogo se aplicó solo en `rma_validacion`,** después de un respaldo recuperable.
@@ -10,6 +10,29 @@ Preparación y cierre de bloqueantes del 27/11/2026, cierre técnico y correccio
 - **un bloqueante:** la validación funcional en un navegador (escenarios A a E y validación manual pendiente);
 - **dos pasos que necesitan autorización:** el inventario del UAT (no hubo un acceso seguro en esta sesión) y la carga del catálogo en el UAT, con sus vínculos aprobados;
 - **una aceptación:** después de la pasada manual, la única vuelta atrás a `00042-suw` es restaurar el punto de recuperación, perdiendo lo posterior (sección 9).
+
+### VAL-34 y VAL-22 (28/11/2026), de las pruebas manuales de `uat1-rc3`
+
+**VAL-34, regresión de VAL-30:** «Nueva Orden» ya no mostraba la pregunta de la verificación, pero «Crear la orden» quedaba deshabilitado con «Para crear la Orden falta responder si se pudieron verificar las funcionalidades».
+
+- **Causa raíz:** el estado del formulario seguía arrancando con la verificación vacía y `faltantesDelIngreso` la seguía exigiendo. Las dos eliminaciones de `c87a0ba` se aplicaron con un script que saltea un reemplazo si el texto nuevo ya está en el archivo. Al eliminar líneas, el texto nuevo es parte del original, así que el reemplazo no se hizo. La prueba unitaria llamaba a la función sin ese campo y no lo detectó.
+- **Corrección** (`39fd0ac`, solo frontend): el alta ya no lleva ni exige la verificación, y el check-in queda realmente pendiente, sin ningún valor ficticio. El backend nunca la exigió para crear la Orden; desde VAL-30 tampoco el comprobante de ingreso.
+- **Sin cambios:** «Registrar Check-in», las reglas de garantía, el historial y la exigencia en la entrega.
+- **Para que no vuelva:** una prueba con el estado completo del formulario, que falla con el código de `uat1-rc3`, y otra que revisa que «Nueva Orden» no tenga la pregunta. Los demás parches de estas etapas se revisaron: ninguno tenía una eliminación salteada.
+
+**VAL-22:** en Cliente Externo, «Nueva Orden» ya no muestra el párrafo «Crea la Orden sin trabajos…», y no se reemplaza por otro texto. Es solo un texto de pantalla: no estaba en la especificación funcional.
+
+| Prueba | Resultado |
+|---|---|
+| Alta de Cliente Externo sin el campo, con el check-in pendiente, recepción, «+ Trabajo» y comprobante de ingreso; check-in posterior con su garantía (backend) | Pasa |
+| «Crear la orden» con el estado completo del formulario (frontend) | Pasa (fallaba con `uat1-rc3`) |
+| El párrafo de VAL-22 no está | Pasa |
+| Entrega: sigue exigiendo el check-in con trabajos con garantía | Pasa (`test_garantia_checkin.py`) |
+| Backend focalizado (alta, ingreso, check-in, garantía, entrega, documentos) | 123 de 123 |
+| PostgreSQL focalizado | 76 de 76 |
+| Frontend | 385 de 385, con typecheck y build |
+
+La pasada en el navegador sigue PENDIENTE.
 
 ### Correcciones VAL-30 a VAL-32 (28/11/2026), de la prueba manual A
 
@@ -235,7 +258,7 @@ Lista para el navegador:
 | | `rt-rma-mvp` | `rt-rma-app` |
 |---|---|---|
 | Rama | `feat/ajustes-funcionales-uat` | `spec/ajustes-funcionales` |
-| Etiqueta local | `uat1-rc3` (las anteriores, `uat1-rc2` y `uat1-rc1`, sin cambios) | `uat1-rc3` (`dc3ff68`, DEC-AJ-39 a 41); `uat1-rc2` = `uat1-rc1` (`09d59f2`) |
+| Etiqueta local | `uat1-rc4` (las anteriores, `uat1-rc3`, `uat1-rc2` y `uat1-rc1`, sin cambios) | `uat1-rc4` = `uat1-rc3` (`dc3ff68`, DEC-AJ-39 a 41; VAL-34 y VAL-22 no cambian la especificación); `uat1-rc2` = `uat1-rc1` (`09d59f2`) |
 | Relación con lo publicado | `origin/mvp-v2` (`0b63047`, en el UAT) es ancestro: integración por avance rápido, `merge-tree` sin conflictos | `origin/spec/ajustes-funcionales` es ancestro: publicación por avance rápido |
 | Copia funcional | `business/` = `rt-rma-app` `dc3ff68`, verificada por `validate:all` | — |
 | Migraciones | 17 aditivas pendientes en el UAT, ensayadas en orden sobre las 42 (49 de 49) | — |

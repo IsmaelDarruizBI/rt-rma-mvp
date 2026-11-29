@@ -96,6 +96,13 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
+### VAL-34 y VAL-22 (28/11/2026): candidata `uat1-rc4`
+
+- **VAL-34**, regresión de VAL-30 en `uat1-rc3`: «Crear la orden» quedaba deshabilitado porque el estado del formulario seguía exigiendo la verificación del alta. La causa fue un parche que salteó una eliminación. Corregido en `39fd0ac` sin cambiar ninguna regla: el check-in queda pendiente y se registra desde la Orden.
+- **VAL-22:** sin el párrafo explicativo del alta en Cliente Externo.
+- **Pruebas:** backend 123 de 123, PostgreSQL 76 de 76, frontend 385 de 385, typecheck y build. Detalle en [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «VAL-34 y VAL-22».
+- **Próximo paso:** repetir la prueba A en el navegador con `uat1-rc4`.
+
 ### Correcciones VAL-30 a VAL-32 (28/11/2026): candidata `uat1-rc3`; UAT 1 sin habilitar
 
 - **Estado:** [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «Correcciones VAL-30 a VAL-32». Sin push, merge ni despliegue; nada en el UAT.
