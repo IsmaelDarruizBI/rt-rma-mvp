@@ -650,6 +650,25 @@ export interface Usuario {
   activo: boolean;
   /** Códigos de permiso que hoy tiene (DC08). */
   permisos?: string[];
+  /**
+   * VAL-37: estado de su cuenta de acceso (sesión y Configuración →
+   * Usuarios). Nunca hay contraseñas ni hashes.
+   */
+  usuario_acceso?: string | null;
+  con_acceso?: boolean;
+  debe_cambiar_contrasena?: boolean;
+  contrasena_temporal_hasta?: string | null;
+}
+
+/** VAL-37: la contraseña temporal de un alta o un restablecimiento. */
+export type ContrasenaTemporal =
+  | { tipo: "FIJA_UAT" }
+  /** Aleatoria: el valor se muestra una sola vez. */
+  | { tipo: "ALEATORIA"; valor: string };
+
+export interface ResultadoAcceso {
+  usuario: Usuario;
+  contrasena_temporal: ContrasenaTemporal | null;
 }
 
 export interface TipoReparacion {

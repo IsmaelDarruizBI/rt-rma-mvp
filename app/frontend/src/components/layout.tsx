@@ -28,6 +28,7 @@ import {
   IconoMenu,
   IconoOrdenes,
   IconoReparacionRt,
+  IconoLlave,
   IconoSalir,
   IconoTaller,
 } from "./iconos";
@@ -99,6 +100,7 @@ export function Layout({
   onNavegar,
   usuario,
   onCerrarSesion,
+  onCambiarContrasena,
   barra,
   children,
 }: {
@@ -114,6 +116,8 @@ export function Layout({
     puedeConsultarProductosRt?: boolean;
   };
   onCerrarSesion: () => void;
+  /** VAL-37: con sesión real, «Cambiar contraseña». */
+  onCambiarContrasena?: () => void;
   barra: Barra;
   children: ReactNode;
 }) {
@@ -209,6 +213,17 @@ export function Layout({
               <div style={{ fontWeight: 600 }}>{usuario.nombre}</div>
               <div style={{ color: "var(--rt-suave)" }}>{usuario.rol}</div>
             </div>
+            {onCambiarContrasena && (
+              <button
+                type="button"
+                className="rt-btn rt-btn--fantasma rt-btn--icono"
+                aria-label="Cambiar contraseña"
+                title="Cambiar contraseña"
+                onClick={onCambiarContrasena}
+              >
+                <IconoLlave />
+              </button>
+            )}
             <button
               type="button"
               className="rt-btn rt-btn--fantasma rt-btn--icono"

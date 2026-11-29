@@ -161,3 +161,6 @@ export function mensajeDeIngreso(
 
 /** El evento que avisa que la API rechazó la sesión (401). */
 export const EVENTO_SESION_VENCIDA = "rt-sesion-vencida";
+
+/** VAL-37: la API pidió cambiar la contraseña temporal (403). */
+export const EVENTO_CAMBIO_REQUERIDO = "rt-cambio-contrasena-requerido";

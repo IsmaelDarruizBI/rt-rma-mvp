@@ -133,6 +133,10 @@ import {
 import { IconoCancelar, IconoWhatsapp } from "../../components/iconos";
 import { Layout, MenuAcciones, type Seccion } from "../../components/layout";
 import { Modal } from "../../components/Modal";
+import {
+  type CambiarContrasena,
+  VentanaCambioContrasena,
+} from "../../auth/CambioContrasena";
 import { puede, rolesDe } from "../../lib/roles";
 import { veDetalleTecnico as puedeVerDetalleTecnico } from "./detalleTecnico";
 import { mensajeConAyudaPieza, puedeElegirPieza, type PedidoPieza } from "./piezas";
@@ -177,6 +181,9 @@ function guardarFiltros(filtros: FiltrosListado): void {
 export interface SesionReal {
   usuarioId: string;
   cerrar: () => void;
+  /** VAL-37: su usuario de acceso y el cambio de su contraseña. */
+  usuarioAcceso?: string | null;
+  cambiarContrasena?: CambiarContrasena;
 }
 
 export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
@@ -186,6 +193,8 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
   const [medios, setMedios] = useState<MedioPago[]>([]);
   const [prioridades, setPrioridades] = useState<Prioridad[]>([]);
   const [actorId, setActorId] = useState("");
+  // VAL-37: «Cambiar contraseña» desde la barra.
+  const [cambiandoContrasena, setCambiandoContrasena] = useState(false);
 
   const [ordenes, setOrdenes] = useState<OrdenResumen[]>([]);
   const [orden, setOrden] = useState<Orden | null>(null);
@@ -1011,6 +1020,9 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
         ]),
       }}
       onCerrarSesion={cerrarSesion}
+      onCambiarContrasena={
+        sesion?.cambiarContrasena ? () => setCambiandoContrasena(true) : undefined
+      }
       barra={barra}
     >
       {error && !enDetalle && <MensajeDeComando error={error} />}
@@ -1549,6 +1561,16 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
             onCerrar={() => setAbierta(null)}
           />
         </ProveedorPresentacion>
+      )}
+      {cambiandoContrasena && sesion?.cambiarContrasena && (
+        <VentanaCambioContrasena
+          usuarioAcceso={sesion.usuarioAcceso}
+          onCambiar={async (actual, nueva, confirmacion) => {
+            await sesion.cambiarContrasena?.(actual, nueva, confirmacion);
+            setCambiandoContrasena(false);
+          }}
+          onCerrar={() => setCambiandoContrasena(false)}
+        />
       )}
     </Layout>
   );

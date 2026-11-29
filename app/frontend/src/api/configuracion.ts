@@ -10,6 +10,7 @@ import type {
   CompatibilidadReparacion,
   ContenidoTextoLegal,
   EmpresaEnDocumento,
+  ResultadoAcceso,
   RolUsuario,
   TextoLegal,
   TipoReparacion,
@@ -490,6 +491,49 @@ export interface PermisoConfigurable {
 
 export function listarUsuarios(): Promise<Usuario[]> {
   return get<Usuario[]>("/api/admin/users");
+}
+
+/** VAL-37: alta de un usuario con su rol y su acceso. */
+export function crearUsuario(
+  usuarioId: string,
+  datos: { nombre: string; usuario_acceso: string | null; roles: RolUsuario[] },
+): Promise<ResultadoAcceso> {
+  return post<ResultadoAcceso>("/api/admin/users", { usuario_id: usuarioId, ...datos });
+}
+
+/** VAL-37: nombre, activar o desactivar. */
+export function editarUsuario(
+  usuarioId: string,
+  destinoId: string,
+  datos: { nombre?: string; activo?: boolean },
+): Promise<Usuario> {
+  return put<Usuario>(`/api/admin/users/${encodeURIComponent(destinoId)}`, {
+    usuario_id: usuarioId,
+    ...datos,
+  });
+}
+
+/** VAL-37: otra contraseña temporal; la anterior no hace falta. */
+export function restablecerContrasena(
+  usuarioId: string,
+  destinoId: string,
+): Promise<ResultadoAcceso> {
+  return post<ResultadoAcceso>(
+    `/api/admin/users/${encodeURIComponent(destinoId)}/password-reset`,
+    { usuario_id: usuarioId },
+  );
+}
+
+/** VAL-37: la cuenta de acceso de un usuario que no la tiene. */
+export function habilitarAcceso(
+  usuarioId: string,
+  destinoId: string,
+  usuarioAcceso: string,
+): Promise<ResultadoAcceso> {
+  return post<ResultadoAcceso>(
+    `/api/admin/users/${encodeURIComponent(destinoId)}/access`,
+    { usuario_id: usuarioId, usuario_acceso: usuarioAcceso },
+  );
 }
 
 export function guardarRoles(

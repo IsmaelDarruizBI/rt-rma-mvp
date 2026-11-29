@@ -6,7 +6,7 @@
  * acciones son posibles lo dice el backend en cada respuesta.
  */
 
-import { EVENTO_SESION_VENCIDA } from "../auth/sesion";
+import { EVENTO_CAMBIO_REQUERIDO, EVENTO_SESION_VENCIDA } from "../auth/sesion";
 import { ActividadDeRed, LecturasEnCurso } from "./actividad";
 import { ClavesDeEnvio, conClave } from "./idempotencia";
 
@@ -73,6 +73,11 @@ function avisarSiVencio(respuesta: Response): void {
   }
 }
 
+/** VAL-37: con sesión real (Supabase Auth) hay contraseñas que administrar. */
+export function hayAccesoReal(): boolean {
+  return obtenerToken !== null;
+}
+
 function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
   return actividad.seguir(() => enviar<T>(ruta, init));
 }
@@ -107,6 +112,11 @@ async function enviar<T>(ruta: string, init?: RequestInit): Promise<T> {
       datos = { ...(cuerpo.error ?? {}) };
     } catch {
       // La respuesta no traía el cuerpo de error esperado.
+    }
+    // VAL-37: la contraseña es temporal; la app vuelve a la pantalla de
+    // cambio obligatorio (la API ya cortó el pedido).
+    if (respuesta.status === 403 && codigo === "CAMBIO_CONTRASENA_REQUERIDO") {
+      window.dispatchEvent(new Event(EVENTO_CAMBIO_REQUERIDO));
     }
     throw new ApiError(respuesta.status, codigo, mensaje, datos);
   }

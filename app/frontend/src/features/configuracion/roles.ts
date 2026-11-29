@@ -101,3 +101,13 @@ export function accionesQueLoRequieren(
     )
     .map((p) => p.descripcion);
 }
+
+/**
+ * VAL-37: los Administradores activos, sin `excepto` (para no ofrecer
+ * desactivar al último). La API lo valida igual.
+ */
+export function administradoresActivos(usuarios: Usuario[], excepto?: string): Usuario[] {
+  return usuarios.filter(
+    (u) => u.activo && u.id !== excepto && rolesDe(u).includes("ADMINISTRADOR"),
+  );
+}

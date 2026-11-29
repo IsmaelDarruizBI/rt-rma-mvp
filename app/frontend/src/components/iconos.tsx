@@ -132,6 +132,16 @@ export const IconoCancelar = () => (
   </Icono>
 );
 
+/** VAL-37: «Cambiar contraseña». */
+export const IconoLlave = () => (
+  <Icono>
+    <circle cx="8" cy="15" r="4" />
+    <path d="m10.8 12.2 8.7-8.7" />
+    <path d="m17 6 2.5 2.5" />
+    <path d="m14.5 8.5 2 2" />
+  </Icono>
+);
+
 export const IconoSalir = () => (
   <Icono>
     <path d="M15 4h4v16h-4" />
