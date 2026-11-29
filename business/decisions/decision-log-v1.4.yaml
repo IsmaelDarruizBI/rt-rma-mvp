@@ -3046,7 +3046,8 @@ decisions:
       cada depuracion se diagnostica en su entorno y se aprueba por nombre.
       Que hacer con TR-007 y TR-008 (Diagnostico y Limpieza anteriores) esta
       pendiente (ABI-54), igual que la depuracion en cada entorno (ABI-56).
-    open: [ABI-54, ABI-55, ABI-56]
+      Cerrados el 29/11/2026: ABI-54 por DEC-AJ-46, ABI-55 por DEC-AJ-47 y
+      ABI-56 por DEC-AJ-44.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat e1e3bae y 0c73d3e (tipos_reparacion.json con CR-016 y CR-017, compatibilidades.csv con 433 incluidas; migracion 20261130000100_depuracion_tipos_heredados.sql con rma.diagnosticar_tipo_heredado y rma.depurar_tipo_heredado; scripts.catalogo_reparaciones depurar-tipos; tests/postgres/test_depuracion_tipos_postgres.py), local; sin aplicar en rma_validacion ni en el UAT"
@@ -3074,6 +3075,119 @@ decisions:
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 1cff651 (TiposReparacion.tsx, CatalogoTiposReparacion.tsx, tiposHeredados.ts y tests/tipos-heredados.test.ts), local"
+
+  - id: DEC-AJ-44
+    block: AJ
+    title: UAT 1 se inicializa sin Ordenes anteriores ni Tipos heredados y con el catalogo aprobado, en una operacion administrativa verificada; reemplaza en el UAT la reutilizacion de Tipos existentes
+    status: CONFIRMADA
+    rules: [BR-REP-040]
+    nodes: [PROC-REP-127, PROC-REP-128]
+    features: [FEAT-REP-010]
+    notes: >
+      Aprobada el 29/11/2026 (cierre de VAL-35, inicializacion limpia de UAT
+      1 y RC5). (1) Al habilitar UAT 1 se eliminan todas las Ordenes de
+      Reparacion del UAT y todo lo que depende de ellas: Detalles y sus
+      versiones, eventos y acciones de las Ordenes, documentos, pagos y
+      devoluciones, autorizaciones y decisiones, evaluaciones y controles
+      tecnicos, tomas, ejecuciones e insumos usados, reservas y movimientos
+      de stock de esas Ordenes, check-in, recepciones, salidas, fotos,
+      comunicaciones, reclamos y seguimientos (el cierre de claves foraneas
+      desde la Orden, revisado; una tabla dependiente nueva detiene la
+      operacion), y los Equipos que solo esas Ordenes referenciaban. (2) Se
+      conservan los usuarios y permisos, los Clientes (salvo los de prueba
+      que se aprueben por codigo), el catalogo maestro de modelos con sus
+      codigos, marcas y modelos, las copias de Ventas y de Productos RT y
+      sus equivalencias, la configuracion, los insumos, compras y lotes, y
+      los movimientos de stock que no son de las Ordenes; el stock vuelve al
+      libro de esos movimientos. (3) Se eliminan fisicamente todos los Tipos
+      heredados (sin Categoria, salvo TR-OTROS) con su configuracion propia,
+      y se carga el catalogo aprobado sin vinculos: en el UAT no se
+      reutilizan Tipos ni codigos TR anteriores (DEC-AJ-38 sigue como
+      mecanismo, sin uso en el UAT). Un codigo TR eliminado no se vuelve a
+      asignar. (4) Una sola operacion, todo o nada: entorno de la lista y
+      habilitado para inicializar (nunca rma_validacion), vista previa
+      exacta con huella, cantidad de Ordenes descartables confirmada,
+      autorizacion explicita, respaldo completo verificado, verificacion en
+      la misma transaccion, auditoria e idempotencia; sin endpoint HTTP. (5)
+      Se ejecuta solo con una autorizacion posterior, despues del inventario
+      del UAT, del respaldo y del ensayo en una copia descartable. Las
+      secuencias (numero de Orden y codigos) no se reinician. En
+      rma_validacion no hay reinicio: se conservan sus Ordenes.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 9a9405a (scripts/inicializacion_uat.py, subcomando inicializar-uat y entornos uat-inicializacion y ensayo-inicializacion; tests/postgres/test_inicializacion_uat_postgres.py) y 537d4ed (ensayar_despliegue_uat1.py con la inicializacion), local; sin ejecutar en el UAT"
+
+  - id: DEC-AJ-45
+    block: AJ
+    title: Todo Tipo de Reparacion operativo pertenece a una Categoria (CR -> Variante -> Modelo); no se crean Tipos sueltos y los heredados existentes se conservan solo como transicion
+    status: CONFIRMADA
+    rules: [BR-REP-015, BR-REP-040]
+    nodes: [PROC-REP-127, PROC-REP-128]
+    features: [FEAT-REP-010]
+    notes: >
+      Aprobada el 29/11/2026. (1) La estructura es Categoria de Reparacion
+      (CR) -> Variante o Tipo de Reparacion (TR) -> Modelo compatible. Todo
+      TR operativo referencia una Categoria existente; no se crea sin ella
+      ni la pierde al editarse, y una Categoria no se elimina mientras tenga
+      Tipos (desactivarla deja de ofrecerlos). (2) No hay alta de Tipos
+      sueltos en la API, en Configuracion ni en las cargas: un Tipo nace con
+      «+ Variante» de su Categoria o con la carga del catalogo. TR-OTROS
+      (el trabajo «Otros», reservado) no es un Tipo del catalogo y sigue sin
+      Categoria. (3) Transicion: los heredados que ya existen y conservan
+      historial (en rma_validacion, TR-001) se mantienen, inactivos o
+      «Pendientes de migrar», sin crear otros, hasta depurarlos o
+      vincularlos; la base solo admite insertar uno como dato anterior. El
+      cierre de la transicion (una restriccion validada) es posterior,
+      cuando ningun entorno tenga heredados. Reemplaza en DEC-AJ-43 lo que
+      conservaba la ruta de alta de la API.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat d00fb75 (migracion 20261201000100_tipo_reparacion_con_categoria.sql: trigger tipo_reparacion_exige_categoria y vista v_tipo_reparacion_sin_categoria; configuracion.guardar_tipo_reparacion rechaza el alta suelta, TIPO_SIN_CATEGORIA; tests/postgres/datos_anteriores.py y las pruebas ajustadas), local"
+
+  - id: DEC-AJ-46
+    block: AJ
+    title: Diagnostico y Limpieza y mantenimiento son solo las Categorias CR-016 y CR-017 con Apple y Multimarca; los heredados independientes se eliminan (ABI-54, opcion C)
+    status: CONFIRMADA
+    rules: [BR-REP-015, BR-REP-040]
+    nodes: [PROC-REP-070, PROC-REP-127]
+    features: [FEAT-REP-002, FEAT-REP-010]
+    notes: >
+      Aprobada el 29/11/2026 (ABI-54, opcion C). Se conservan o crean CR-016
+      Diagnostico y CR-017 Limpieza y mantenimiento, cada una con Apple y
+      Multimarca. Los Tipos heredados independientes de Diagnostico y de
+      Limpieza (en rma_validacion TR-007 y TR-008) dejan el catalogo
+      operativo: se eliminan si no tienen historial. No se copian precios,
+      puntajes ni insumos anteriores a las combinaciones nuevas, que quedan
+      pendientes de definicion. En el UAT se eliminan con la inicializacion
+      (DEC-AJ-44).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat e1e3bae (CR-016 y CR-017), 0c73d3e (depurar-tipos) y 9a9405a (inicializacion), local"
+
+  - id: DEC-AJ-47
+    block: AJ
+    title: Diagnostico y Limpieza y mantenimiento · Multimarca son compatibles con cualquier modelo no Apple, por una regla general sin filas por modelo (ABI-55)
+    status: CONFIRMADA
+    rules: [BR-REP-048]
+    nodes: [PROC-REP-070, PROC-REP-075]
+    features: [FEAT-REP-002]
+    notes: >
+      Aprobada el 29/11/2026 (ABI-55). (1) Una combinacion Multimarca puede
+      tener la compatibilidad general «cualquier modelo no Apple»: se ofrece
+      para un equipo de marca conocida que no sea Apple, con modelo tecnico
+      identificado o sin el (sin modelo, el precio sigue el circuito del
+      modelo sin identificar). Nunca para Apple ni para un equipo sin marca.
+      (2) Hoy la tienen solo Diagnostico · Multimarca y Limpieza y
+      mantenimiento · Multimarca; no se extiende a bateria, modulo, placa
+      de carga ni a otras combinaciones, que siguen con compatibilidades por
+      modelo. (3) Se representa en la combinacion (TR), no en la Variante ni
+      en filas de compatibilidad; la fija la carga del catalogo y solo es
+      valida en una Variante Multimarca. La misma regla se aplica en el
+      frontend y en el backend. Una restriccion especifica futura (excluir
+      un modelo) cabe como compatibilidad desactivada sin migrar datos.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat dfc3279 (migracion 20261201000200_compatibilidad_general_multimarca.sql; TipoReparacion.compatibilidad_general; services/compatibilidad.py y ordenes-reparacion/compatibilidad.ts con la misma tabla de casos, tests/fixtures/compatibilidad_casos.json; carga y 03_verificacion_carga.sql), local"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
@@ -4079,6 +4193,13 @@ open_items:
   # ---------------------------------------- Depuracion del catalogo (VAL-35, 28/11/2026)
   - id: ABI-54
     title: Que hacer con los Tipos heredados «Diagnostico» (TR-007) y «Limpieza y mantenimiento» (TR-008) frente a CR-016 y CR-017
+    status: CERRADO
+    closed_by: DEC-AJ-46
+    closed_on: "2026-11-29"
+    resolution: >
+      Opcion C: CR-016 y CR-017 con Apple y Multimarca, sin copiar precios,
+      puntajes ni insumos; los heredados independientes se eliminan si no
+      tienen historial (en el UAT, con la inicializacion de DEC-AJ-44).
     impact: BLOQUEA_IMPLEMENTACION
     decisions: [DEC-AJ-42, DEC-AJ-38]
     rules: [BR-REP-015, BR-REP-040]
@@ -4098,6 +4219,14 @@ open_items:
 
   - id: ABI-55
     title: Compatibilidad de las variantes Multimarca con un modelo tecnico no Apple
+    status: CERRADO
+    closed_by: DEC-AJ-47
+    closed_on: "2026-11-29"
+    resolution: >
+      Diagnostico y Limpieza y mantenimiento · Multimarca son compatibles
+      con cualquier modelo no Apple por una regla general de la combinacion,
+      sin filas por modelo; nunca Apple ni marca desconocida; no se extiende
+      a otras combinaciones.
     impact: POSTERIOR
     decisions: [DEC-AJ-32, DEC-AJ-42]
     rules: [BR-REP-048]
@@ -4116,6 +4245,15 @@ open_items:
 
   - id: ABI-56
     title: Depuracion de los Tipos heredados en rma_validacion y en el UAT
+    status: CERRADO
+    closed_by: DEC-AJ-44
+    closed_on: "2026-11-29"
+    resolution: >
+      En el UAT se eliminan fisicamente todos los heredados con la
+      inicializacion de UAT 1, despues de eliminar las Ordenes (DEC-AJ-44).
+      En rma_validacion se conservan las Ordenes y se depuran solo los
+      heredados sin historial (TR-005 a TR-008); TR-001 queda mientras tenga
+      trabajos (transicion de DEC-AJ-45).
     impact: BLOQUEA_IMPLEMENTACION
     decisions: [DEC-AJ-42]
     rules: [BR-REP-040]
