@@ -107,16 +107,8 @@ export function obtenerCatalogo(): Promise<CatalogoConfigurable> {
   return get<CatalogoConfigurable>("/api/admin/catalog");
 }
 
-/** CFG-01: el código lo genera la API (TR-NNN). */
-export function crearTipo(
-  usuarioId: string,
-  datos: DatosTipo,
-): Promise<TipoReparacion> {
-  return post<TipoReparacion>("/api/admin/repair-types", {
-    usuario_id: usuarioId,
-    ...datos,
-  });
-}
+// DEC-AJ-45: no hay alta de Tipos sueltos; un Tipo nace en su Categoría y
+// Variante (`agregarVariante`).
 
 export function editarTipo(
   usuarioId: string,

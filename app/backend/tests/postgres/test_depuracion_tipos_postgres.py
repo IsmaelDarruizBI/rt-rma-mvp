@@ -43,6 +43,7 @@ from tests.fixtures import api_salidas as f  # noqa: E402
 from tests.postgres import test_carga_entorno_postgres as tce  # noqa: E402
 from tests.postgres import test_idempotencia_postgres as idem  # noqa: E402
 from tests.postgres import test_ordenes_postgres as ordenes  # noqa: E402
+from tests.postgres.datos_anteriores import tipo_heredado  # noqa: E402
 from tests.postgres.test_ordenes_postgres import _ejecutar, _sql  # noqa: E402
 
 pytestmark = pytest.mark.postgres
@@ -79,18 +80,13 @@ def admin(api):
 def _heredado(cliente, base, codigo=HEREDADO):
     """Un Tipo sin clasificar con toda su configuracion propia: dos precios
     por modelo, un requisito, un insumo previsto y una Mesa."""
-    f.ok(
-        cliente.post(
-            "/api/admin/repair-types",
-            json={
-                "usuario_id": f.ADMINISTRADOR,
-                "codigo": codigo,
-                "nombre": f"Cambio de flex (anterior {codigo})",
-                "precio": "1",
-                "puntaje": 3,
-                "precio_por_modelo": True,
-            },
-        )
+    # DEC-AJ-45: un heredado es un dato anterior; la aplicacion ya no lo crea.
+    tipo_heredado(
+        base,
+        codigo,
+        f"Cambio de flex (anterior {codigo})",
+        puntaje=3,
+        precio_por_modelo=True,
     )
     f.ok(
         cliente.put(

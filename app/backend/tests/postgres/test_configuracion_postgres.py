@@ -19,6 +19,10 @@ from app.storage.postgres.configuracion import (  # noqa: E402
 from tests.fixtures import api_salidas as f  # noqa: E402
 from tests.postgres import test_idempotencia_postgres as idem  # noqa: E402
 from tests.postgres import test_ordenes_postgres as ordenes  # noqa: E402
+from tests.postgres.datos_anteriores import (  # noqa: E402
+    SIN_CATEGORIA,
+    tipo_heredado,
+)
 from tests.postgres.test_ordenes_postgres import _sql  # noqa: E402
 
 armar = ordenes.armar
@@ -52,21 +56,23 @@ def _tipo(**cambios):
     }
 
 
-def test_alta_y_edicion_de_un_tipo_con_su_auditoria(admin, base):
+def test_alta_suelta_rechazada_y_edicion_de_un_tipo_con_su_auditoria(
+    admin, base
+):
     catalogo = f.ok(admin.get("/api/admin/catalog"))
     assert catalogo["editable"] is True
 
-    f.ok(
-        admin.post(
-            "/api/admin/repair-types",
-            json=_tipo(codigo="TR-900", nombre="Cambio de pin de carga"),
+    # DEC-AJ-45: un Tipo suelto (sin Categoria) no se crea, con codigo o sin.
+    for cuerpo in (_tipo(codigo="TR-900"), _tipo()):
+        f.conflicto(
+            admin.post("/api/admin/repair-types", json=cuerpo), SIN_CATEGORIA
         )
+    assert not _sql(
+        base, "select 1 from rma.tipo_reparacion where codigo = 'TR-900'"
     )
-    f.conflicto(
-        admin.post(
-            "/api/admin/repair-types",
-            json=_tipo(codigo="TR-900", nombre="Duplicado"),
-        )
+    # Un Tipo anterior (heredado) se sigue editando y desactivando.
+    tipo_heredado(
+        base, "TR-900", "Cambio de pin de carga", precio="80000", puntaje=10
     )
     f.ok(
         admin.put(
@@ -93,14 +99,6 @@ def test_alta_y_edicion_de_un_tipo_con_su_auditoria(admin, base):
     assert [
         (c["campo"], c["valor_anterior"], c["valor_nuevo"]) for c in cambios
     ] == [
-        ("nombre", None, "Cambio de pin de carga"),
-        ("precio", None, "80000.00"),
-        ("puntaje", None, "10"),
-        ("garantia_dias", None, "90"),
-        # DEC-MI-01: los plazos segun el check-in.
-        ("garantia_con_checkin", None, "90"),
-        ("garantia_sin_checkin", None, "30"),
-        ("activo", None, "true"),
         ("precio", "80000.00", "45000.00"),
         ("activo", "true", "false"),
     ]
@@ -109,7 +107,7 @@ def test_alta_y_edicion_de_un_tipo_con_su_auditoria(admin, base):
         base,
         "select precio_anterior, precio_nuevo from rma.historial_precio "
         "where tipo_reparacion = 'TR-900' order by secuencia",
-    ) == [(None, "80000.00"), ("80000.00", "45000.00")]
+    ) == [("80000.00", "45000.00")]
     assert _sql(
         base,
         "select precio, activo from rma.tipo_reparacion "

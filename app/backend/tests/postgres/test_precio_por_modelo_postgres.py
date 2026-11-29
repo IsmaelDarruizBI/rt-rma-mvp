@@ -31,6 +31,7 @@ from app.storage.postgres.modelos_equipo import (  # noqa: E402
 from tests.fixtures import api_salidas as f  # noqa: E402
 from tests.postgres import test_idempotencia_postgres as idem  # noqa: E402
 from tests.postgres import test_ordenes_postgres as ordenes  # noqa: E402
+from tests.postgres.datos_anteriores import tipo_heredado  # noqa: E402
 from tests.postgres.test_ordenes_postgres import _ejecutar, _sql  # noqa: E402
 
 armar = ordenes.armar
@@ -229,20 +230,11 @@ def test_alta_y_edicion_de_modelos_con_auditoria(admin, base):
 # --- Precios por modelo ------------------------------------------------------
 
 
-def _tipo_por_modelo(admin):
-    return f.ok(
-        admin.post(
-            "/api/admin/repair-types",
-            json={
-                "usuario_id": f.ADMINISTRADOR,
-                "codigo": TIPO,
-                "nombre": "Cambio de modulo",
-                "precio": "1",
-                "puntaje": 5,
-                "precio_por_modelo": True,
-            },
-        )
-    )
+def _tipo_por_modelo(admin, base):
+    """DEC-AJ-45: un Tipo anterior (heredado), con precio por modelo."""
+    tipo_heredado(base, TIPO, "Cambio de modulo", precio_por_modelo=True)
+    tipos = f.ok(admin.get("/api/admin/catalog"))["tipos"]
+    return next(t for t in tipos if t["id"] == TIPO)
 
 
 def _precios(admin, *pares, usuario=f.ADMINISTRADOR, tipo=TIPO):
@@ -259,7 +251,7 @@ def _precios(admin, *pares, usuario=f.ADMINISTRADOR, tipo=TIPO):
 
 
 def test_precios_por_modelo_auditados_y_su_historial(admin, base):
-    alta = _tipo_por_modelo(admin)
+    alta = _tipo_por_modelo(admin, base)
     assert alta["precio_por_modelo"] is True
 
     resultado = f.ok(
@@ -299,7 +291,7 @@ def test_precios_por_modelo_auditados_y_su_historial(admin, base):
         """,
         (TIPO,),
     ) == [
-        (None, None, "1.00"),
+        # El Tipo es un dato anterior: no tiene la auditoria de un alta.
         (CON_PRECIO, None, "50000.00"),
         (SIN_PRECIO, None, "60000.50"),
         (CON_PRECIO, "50000.00", "55000.00"),
@@ -359,7 +351,7 @@ def _crear(admin, modelo):
 
 
 def test_la_copia_del_trabajo_se_guarda_y_se_relee(admin, base):
-    _tipo_por_modelo(admin)
+    _tipo_por_modelo(admin, base)
     f.ok(_precios(admin, (CON_PRECIO, "50000")))
     orden_id = _crear(admin, SIN_PRECIO)
     orden = f.ok(

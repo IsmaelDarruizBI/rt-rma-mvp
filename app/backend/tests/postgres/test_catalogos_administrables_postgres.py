@@ -29,6 +29,7 @@ from app.storage.postgres.operativa import (  # noqa: E402
 from tests.fixtures import api_salidas as f  # noqa: E402
 from tests.postgres import test_idempotencia_postgres as idem  # noqa: E402
 from tests.postgres import test_ordenes_postgres as ordenes  # noqa: E402
+from tests.postgres.datos_anteriores import SIN_CATEGORIA, variante  # noqa: E402
 from tests.postgres.test_ordenes_postgres import _sql  # noqa: E402
 
 armar = ordenes.armar
@@ -118,27 +119,33 @@ def test_recepcion_crea_tipos_insumos_y_mesas_pero_no_los_edita(admin, base):
             json={"usuario_id": f.RECEPCION, "nombre": "Mesa de Recepción"},
         )
     )
-    # Sin el permiso de precios, el tipo nace con el precio pendiente.
-    sin_precio = admin.post(
-        "/api/admin/repair-types",
-        json={
-            "usuario_id": f.RECEPCION,
-            "nombre": "Cambio de flex",
-            "precio": "80000",
-            "puntaje": 1,
-        },
+    # DEC-AJ-45: un Tipo suelto no se crea, ni con precio ni pendiente.
+    for precio, por_modelo in (("80000", False), ("0", True)):
+        f.conflicto(
+            admin.post(
+                "/api/admin/repair-types",
+                json={
+                    "usuario_id": f.RECEPCION,
+                    "nombre": "Cambio de flex",
+                    "precio": precio,
+                    "precio_por_modelo": por_modelo,
+                    "puntaje": 1,
+                },
+            ),
+            SIN_CATEGORIA,
+        )
+    # Se crea dentro de su Categoria y Variante, con el precio pendiente.
+    variante(base)
+    clase = f.ok(
+        admin.post(
+            "/api/admin/repair-classes",
+            json={"usuario_id": f.RECEPCION, "nombre": "Cambio de flex"},
+        )
     )
-    f.conflicto(sin_precio)
     tipo = f.ok(
         admin.post(
-            "/api/admin/repair-types",
-            json={
-                "usuario_id": f.RECEPCION,
-                "nombre": "Cambio de flex",
-                "precio": "0",
-                "precio_por_modelo": True,
-                "puntaje": 1,
-            },
+            f"/api/admin/repair-classes/{clase['id']}/variants",
+            json={"usuario_id": f.RECEPCION, "variante_id": "APPLE"},
         )
     )
     assert tipo["precio_por_modelo"] is True

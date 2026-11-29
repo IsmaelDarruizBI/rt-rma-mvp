@@ -45,6 +45,12 @@ def sembrar_catalogos(conexion, directorio: Path) -> None:
             "where u.codigo = %s and r.codigo = %s",
             (usuario["id"], ROL_DE[usuario["rol"]]),
         )
+    # DEC-AJ-45: los Tipos de las pruebas JSON son datos anteriores
+    # (heredados, sin Categoria): la base solo los admite con esta marca.
+    conexion.execute(
+        "select set_config('rma.tipo_sin_categoria',"
+        " 'datos_anteriores', false)"
+    )
     for tipo in _leer(directorio, "tipos_reparacion.json"):
         conexion.execute(
             "insert into rma.tipo_reparacion "
@@ -59,6 +65,7 @@ def sembrar_catalogos(conexion, directorio: Path) -> None:
                 tipo.get("activo", True),
             ),
         )
+    conexion.execute("reset rma.tipo_sin_categoria")
     for insumo in _leer(directorio, "insumos.json"):
         conexion.execute(
             "insert into rma.insumo (clave, codigo, nombre, activo) "

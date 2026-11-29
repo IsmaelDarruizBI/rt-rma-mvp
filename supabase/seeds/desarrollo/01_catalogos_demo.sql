@@ -28,11 +28,14 @@ insert into rma.mesa_trabajo (codigo, nombre, activa) values
   ('EST-001', 'Mesa tecnica 1', true)
 on conflict (codigo) do nothing;
 
+-- DEC-AJ-45: Tipos anteriores al catalogo CR -> Variante -> Modelo (heredados).
+select set_config('rma.tipo_sin_categoria', 'datos_anteriores', false);
 insert into rma.tipo_reparacion (codigo, nombre, precio, puntaje, garantia_dias, activo) values
   ('TR-001', 'Cambio bateria iPhone 14', 80000, 10, 90, true),
   ('TR-002', 'Cambio de placa iPhone 14', 120000, 20, 90, true),
   ('TR-OTROS', 'Otros — Reparación no tipificada', 0, 0, 0, true)
 on conflict (codigo) do nothing;
+reset rma.tipo_sin_categoria;
 
 insert into rma.mesa_tipo_reparacion (mesa_trabajo_id, tipo_reparacion_id)
 select m.id, t.id from (values

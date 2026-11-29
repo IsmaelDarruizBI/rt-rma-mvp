@@ -2,12 +2,13 @@
 """Configuracion v2, CFG-06 (DF-1 y DF-2): la pantalla de Tipos muestra solo
 los plazos con y sin check-in.
 
-- Alta sin el plazo generico (el que rige sin check-in registrado: RT
-  interno, garantia RMA y el provisorio): toma el plazo con check-in. Sin
-  plazos: 90 y 30 dias, como antes. La politica RMA queda sin definir.
+- DEC-AJ-45: un Tipo nuevo nace dentro de su Categoria y Variante, con 90 y
+  30 dias y el plazo generico (el que rige sin check-in registrado: RT
+  interno, garantia RMA y el provisorio) igual al de con check-in; la
+  politica RMA queda sin definir. El alta de un Tipo suelto se rechaza.
 - Edicion sin esos campos: se conservan los valores del Tipo (DF-1: no se
   pisan los existentes; DF-2: la politica RMA se conserva).
-- Un cliente anterior que manda todo se respeta.
+- Un cliente anterior que manda todo en la edicion se respeta.
 - Lo historico no cambia: las versiones de definicion guardan su copia.
 """
 
@@ -26,6 +27,11 @@ from app.storage.postgres.configuracion import (  # noqa: E402
 from tests.fixtures import api_salidas as f  # noqa: E402
 from tests.postgres import test_idempotencia_postgres as idem  # noqa: E402
 from tests.postgres import test_ordenes_postgres as ordenes  # noqa: E402
+from tests.postgres.datos_anteriores import (  # noqa: E402
+    SIN_CATEGORIA,
+    tipo_heredado,
+    variante,
+)
 from tests.postgres.test_ordenes_postgres import _sql  # noqa: E402
 
 pytestmark = pytest.mark.postgres
@@ -51,16 +57,31 @@ def cliente(api):
 
 
 def _alta(cliente, **campos):
+    return cliente.post(
+        "/api/admin/repair-types",
+        json={
+            "usuario_id": f.ADMINISTRADOR,
+            "nombre": "Cambio de pin de carga",
+            "precio": "30000",
+            "puntaje": 3,
+            **campos,
+        },
+    )
+
+
+def _nuevo(cliente, base, nombre="Cambio de pin de carga"):
+    """DEC-AJ-45: un Tipo nuevo, dentro de su Categoria (Apple)."""
+    variante(base)
+    clase = f.ok(
+        cliente.post(
+            "/api/admin/repair-classes",
+            json={"usuario_id": f.ADMINISTRADOR, "nombre": nombre},
+        )
+    )
     return f.ok(
         cliente.post(
-            "/api/admin/repair-types",
-            json={
-                "usuario_id": f.ADMINISTRADOR,
-                "nombre": "Cambio de pin de carga",
-                "precio": "30000",
-                "puntaje": 3,
-                **campos,
-            },
+            f"/api/admin/repair-classes/{clase['id']}/variants",
+            json={"usuario_id": f.ADMINISTRADOR, "variante_id": "APPLE"},
         )
     )
 
@@ -74,32 +95,31 @@ def _plazos(base, codigo):
     )[0]
 
 
-def test_alta_sin_el_plazo_generico_toma_el_de_con_checkin(cliente, base):
-    solo_check_in = _alta(
-        cliente, garantia_con_checkin=120, garantia_sin_checkin=45
-    )
-    assert _plazos(base, solo_check_in["id"]) == (120, 120, 45, None)
-    sin_plazos = _alta(cliente)
-    assert _plazos(base, sin_plazos["id"]) == (90, 90, 30, None)
-    # Cliente anterior: manda el plazo generico y la politica.
-    anterior = _alta(
-        cliente,
-        garantia_dias=60,
-        garantia_con_checkin=90,
-        garantia_sin_checkin=30,
-        politica_garantia_rma="PLAZO_RESTANTE",
-    )
-    assert _plazos(base, anterior["id"]) == (60, 90, 30, "PLAZO_RESTANTE")
+def test_un_tipo_nuevo_nace_en_su_categoria_con_90_y_30(cliente, base):
+    tipos = "select count(*) from rma.tipo_reparacion"
+    ((antes,),) = _sql(base, tipos)
+    # DEC-AJ-45: el alta suelta se rechaza, con o sin plazos, sin crear nada.
+    for campos in ({}, {"garantia_con_checkin": 120}, {"codigo": "TR-931"}):
+        assert "Categoria" in f.conflicto(
+            _alta(cliente, **campos), SIN_CATEGORIA
+        )
+    assert _sql(base, tipos) == [(antes,)]
+    nuevo = _nuevo(cliente, base)
+    assert _plazos(base, nuevo["id"]) == (90, 90, 30, None)
 
 
 def test_la_edicion_conserva_lo_que_la_pantalla_no_muestra(cliente, base):
-    tipo = _alta(
-        cliente,
+    tipo = tipo_heredado(
+        base,
+        "TR-930",
+        "Cambio de pin de carga",
+        precio="30000",
+        puntaje=3,
         garantia_dias=60,
         garantia_con_checkin=90,
         garantia_sin_checkin=30,
         politica_garantia_rma="SIN_GARANTIA",
-    )["id"]
+    )
     # La pantalla nueva manda solo los plazos con y sin check-in.
     f.ok(
         cliente.put(
@@ -149,7 +169,7 @@ def test_los_tipos_existentes_no_cambian(cliente, base):
         "select codigo, garantia_dias, garantia_con_checkin, garantia_sin_checkin,"
         " politica_garantia_rma from rma.tipo_reparacion order by codigo",
     )
-    _alta(cliente)
+    _nuevo(cliente, base)
     despues = {
         fila[0]: fila
         for fila in _sql(

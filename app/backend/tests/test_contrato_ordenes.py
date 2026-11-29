@@ -94,6 +94,7 @@ _CATALOGO_POSTGRES = """
 insert into rma.usuario (codigo, nombre, activo, orden) values
   ('RECEP-001', 'Recepcion', true, 1), ('TECH-001', 'Tecnico', true, 2),
   ('ADMIN-001', 'Administracion', true, 3);
+select set_config('rma.tipo_sin_categoria', 'datos_anteriores', true);
 insert into rma.tipo_reparacion
   (codigo, nombre, precio, puntaje, garantia_dias, activo)
   values ('TREP-001', 'Cambio de bateria', 1000, 1, 90, true);

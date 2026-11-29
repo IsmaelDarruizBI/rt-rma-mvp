@@ -53,7 +53,7 @@ from tests.postgres.test_comunicaciones_postgres import (  # noqa: E402,F401
     test_plantilla_comercial_exige_consentimiento,
 )
 from tests.postgres.test_configuracion_postgres import (  # noqa: E402,F401
-    test_alta_y_edicion_de_un_tipo_con_su_auditoria,
+    test_alta_suelta_rechazada_y_edicion_de_un_tipo_con_su_auditoria,
     test_tipos_habilitados_de_una_mesa,
     test_un_cambio_de_precio_no_altera_lo_registrado,
 )

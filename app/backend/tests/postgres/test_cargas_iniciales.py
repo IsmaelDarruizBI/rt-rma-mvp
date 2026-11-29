@@ -150,6 +150,7 @@ def test_a_base_nueva_cada_identidad_y_relacion_de_las_fuentes(base):
 
 
 PREVIOS_A_E3 = """
+select set_config('rma.tipo_sin_categoria', 'datos_anteriores', true);
 insert into rma.tipo_reparacion
   (codigo, nombre, precio, puntaje, garantia_dias, activo)
 values ('TR-001', 'Cambio bateria iPhone 14', 80000, 10, 90, true);

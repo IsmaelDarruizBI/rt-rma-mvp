@@ -29,6 +29,7 @@ from scripts import catalogo_reparaciones as carga  # noqa: E402
 from tests.fixtures import api_salidas as f  # noqa: E402
 from tests.postgres import test_idempotencia_postgres as idem  # noqa: E402
 from tests.postgres import test_ordenes_postgres as ordenes  # noqa: E402
+from tests.postgres.datos_anteriores import tipo_heredado  # noqa: E402
 from tests.postgres.test_ordenes_postgres import _ejecutar, _sql  # noqa: E402
 
 armar = ordenes.armar
@@ -575,19 +576,14 @@ def test_una_variante_no_lleva_precio_de_un_modelo_de_otra_marca(admin):
 # --- Reutilizar Tipos existentes (DEC-AJ-38) ---------------------------------
 
 
-def _tipo_anterior(admin, codigo="TR-910"):
-    f.ok(
-        admin.post(
-            "/api/admin/repair-types",
-            json={
-                "usuario_id": f.ADMINISTRADOR,
-                "codigo": codigo,
-                "nombre": "Cambio de batería (anterior)",
-                "precio": "1",
-                "puntaje": 7,
-                "precio_por_modelo": True,
-            },
-        )
+def _tipo_anterior(admin, base, codigo="TR-910"):
+    # DEC-AJ-45: un Tipo anterior (heredado), como el de una base anterior.
+    tipo_heredado(
+        base,
+        codigo,
+        "Cambio de batería (anterior)",
+        puntaje=7,
+        precio_por_modelo=True,
     )
     f.ok(
         admin.put(
@@ -605,7 +601,7 @@ def _tipo_anterior(admin, codigo="TR-910"):
 
 
 def test_un_tipo_existente_se_reutiliza_con_su_configuracion(admin, base):
-    anterior = _tipo_anterior(admin)
+    anterior = _tipo_anterior(admin, base)
     orden_id = _crear(admin, modelo_tecnico_id=IPHONE_16E)
     f.ok(_trabajo(admin, orden_id, anterior))
     vinculos = [{"clase": "CR-001", "variante": "APPLE", "tipo": anterior}]
@@ -647,7 +643,7 @@ def test_un_tipo_existente_se_reutiliza_con_su_configuracion(admin, base):
 
 
 def test_un_vinculo_invalido_no_aplica_nada(admin, base):
-    anterior = _tipo_anterior(admin)
+    anterior = _tipo_anterior(admin, base)
     plan = carga.construir_plan(
         carga.leer(),
         [

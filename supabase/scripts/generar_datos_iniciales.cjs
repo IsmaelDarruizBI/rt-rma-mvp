@@ -150,7 +150,12 @@ function cargaDesarrollo(datos) {
     `insert into rma.usuario (codigo, nombre, activo, orden) values\n${usuarios.map((u, i) => `  (${q(u.id)}, ${q(u.nombre)}, ${!!u.activo}, ${i + 1})`).join(",\n")}\non conflict (codigo) do update set orden = excluded.orden\n  where rma.usuario.orden is distinct from excluded.orden;\n\n` +
     `insert into rma.usuario_rol (usuario_id, rol_id)\nselect u.id, r.id from (values\n${usuarios.map((u) => `  (${q(u.id)}, ${q(u.rol)})`).join(",\n")}\n) as v (usuario, rol)\njoin rma.usuario u on u.codigo = v.usuario\njoin rma.rol r on r.codigo = v.rol\non conflict do nothing;\n\n` +
     `insert into rma.mesa_trabajo (codigo, nombre, activa) values\n${estaciones.map((e) => `  (${q(e.id)}, ${q(e.nombre)}, ${!!e.activa})`).join(",\n")}\non conflict (codigo) do nothing;\n\n` +
-    `insert into rma.tipo_reparacion (codigo, nombre, precio, puntaje, garantia_dias, activo) values\n${tipos.map((t) => `  (${q(t.id)}, ${q(t.nombre)}, ${t.precio}, ${t.puntaje}, ${t.garantia_dias}, ${!!t.activo})`).join(",\n")}\non conflict (codigo) do nothing;\n\n` +
+    // DEC-AJ-45: los Tipos de la demo son datos anteriores (heredados, sin
+    // Categoria); la base solo los admite con esta marca de la sesion.
+    `-- DEC-AJ-45: Tipos anteriores al catalogo CR -> Variante -> Modelo (heredados).\n` +
+    `select set_config('rma.tipo_sin_categoria', 'datos_anteriores', false);\n` +
+    `insert into rma.tipo_reparacion (codigo, nombre, precio, puntaje, garantia_dias, activo) values\n${tipos.map((t) => `  (${q(t.id)}, ${q(t.nombre)}, ${t.precio}, ${t.puntaje}, ${t.garantia_dias}, ${!!t.activo})`).join(",\n")}\non conflict (codigo) do nothing;\n` +
+    `reset rma.tipo_sin_categoria;\n\n` +
     `insert into rma.mesa_tipo_reparacion (mesa_trabajo_id, tipo_reparacion_id)\nselect m.id, t.id from (values\n${tipoEstaciones.map((x) => `  (${q(x.estacion_id)}, ${q(x.tipo_reparacion_id)})`).join(",\n")}\n) as v (mesa, tipo)\njoin rma.mesa_trabajo m on m.codigo = v.mesa\njoin rma.tipo_reparacion t on t.codigo = v.tipo\non conflict do nothing;\n\n` +
     // clave: el id del dominio (INS-001), distinto del codigo (E3, DE3-1). Solo se
     // completa la clave provisoria de una fila anterior a E3 (clave = codigo): una

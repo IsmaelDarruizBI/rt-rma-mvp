@@ -30,6 +30,7 @@ from app.storage.postgres.modelos_equipo import (  # noqa: E402
 from tests.fixtures import api_salidas as f  # noqa: E402
 from tests.postgres import test_idempotencia_postgres as idem  # noqa: E402
 from tests.postgres import test_ordenes_postgres as ordenes  # noqa: E402
+from tests.postgres.datos_anteriores import tipo_heredado  # noqa: E402
 from tests.postgres.test_ordenes_postgres import _ejecutar, _sql  # noqa: E402
 
 armar = ordenes.armar
@@ -44,7 +45,7 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 @pytest.fixture
-def admin(api):
+def admin(api, base):
     app, cliente = api
     contexto = app.state.contexto
     unidad = contexto.unidad_de_trabajo
@@ -53,20 +54,9 @@ def admin(api):
         configuracion=PostgresConfiguracionRepository(unidad),
         modelos_equipo=PostgresModelosEquipoRepository(unidad),
     )
+    # DEC-AJ-45: Tipos anteriores (heredados), con precio por modelo.
     for codigo, nombre in ((TIPO, "Cambio de modulo"), (OTRO, "Bateria")):
-        f.ok(
-            cliente.post(
-                "/api/admin/repair-types",
-                json={
-                    "usuario_id": f.ADMINISTRADOR,
-                    "codigo": codigo,
-                    "nombre": nombre,
-                    "precio": "1",
-                    "puntaje": 5,
-                    "precio_por_modelo": True,
-                },
-            )
-        )
+        tipo_heredado(base, codigo, nombre, precio_por_modelo=True)
     f.ok(
         cliente.put(
             f"/api/admin/repair-types/{TIPO}/model-prices",
@@ -246,8 +236,9 @@ def test_aplica_todo_con_la_auditoria_agrupada(admin, base):
         ("MOD-0001", "250000.00", importacion["id"]),
         ("MOD-0003", "300000.00", importacion["id"]),
     ]
-    # La edicion individual no lleva importacion.
-    assert historial[1] == ("MOD-0001", "100.00", None)
+    # La edicion individual no lleva importacion (el Tipo es un dato
+    # anterior: no tiene la auditoria de un alta).
+    assert historial[0] == ("MOD-0001", "100.00", None)
     cambios = f.ok(
         admin.get(
             "/api/admin/config-changes", params={"entidad": "PRECIO_MODELO"}

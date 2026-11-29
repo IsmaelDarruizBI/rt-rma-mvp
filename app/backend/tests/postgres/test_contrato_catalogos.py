@@ -292,6 +292,7 @@ def test_numeros_enteros_decimales_y_limites(base_vacia, tmp_path):
     _sql(
         base_vacia,
         """
+        select set_config('rma.tipo_sin_categoria', 'datos_anteriores', true);
         insert into rma.tipo_reparacion
           (codigo, nombre, precio, puntaje, garantia_dias) values
           ('TR-A', 'Cero', 0, 0, 0),

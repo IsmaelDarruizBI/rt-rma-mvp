@@ -29,6 +29,7 @@ from app.storage.postgres.modelos_equipo import (  # noqa: E402
 from tests.fixtures import api_salidas as f  # noqa: E402
 from tests.postgres import test_idempotencia_postgres as idem  # noqa: E402
 from tests.postgres import test_ordenes_postgres as ordenes  # noqa: E402
+from tests.postgres.datos_anteriores import tipo_heredado  # noqa: E402
 from tests.postgres.test_ordenes_postgres import _sql  # noqa: E402
 
 pytestmark = pytest.mark.postgres
@@ -44,7 +45,7 @@ MODELO = "MOD-0001"
 
 
 @pytest.fixture
-def admin(api):
+def admin(api, base):
     app, cliente = api
     contexto = app.state.contexto
     unidad = contexto.unidad_de_trabajo
@@ -53,19 +54,8 @@ def admin(api):
         configuracion=PostgresConfiguracionRepository(unidad),
         modelos_equipo=PostgresModelosEquipoRepository(unidad),
     )
-    f.ok(
-        cliente.post(
-            "/api/admin/repair-types",
-            json={
-                "usuario_id": f.ADMINISTRADOR,
-                "codigo": TIPO,
-                "nombre": "Cambio de bateria",
-                "precio": "1",
-                "puntaje": 5,
-                "precio_por_modelo": True,
-            },
-        )
-    )
+    # DEC-AJ-45: un Tipo anterior (heredado), con precio por modelo.
+    tipo_heredado(base, TIPO, "Cambio de bateria", precio_por_modelo=True)
     _precio_de_catalogo(cliente, "50000")
     return cliente
 

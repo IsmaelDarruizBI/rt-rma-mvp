@@ -14,8 +14,12 @@ prefijo y ``rma.siguiente_codigo(prefijo)``. Se prueba:
   si hay codigos que solo difieren en mayusculas;
 * el codigo de un catalogo no cambia (trigger) y es unico sin distinguir
   mayusculas;
-* la API: altas sin codigo (generado), con codigo informado (respetado,
-  compatibilidad con clientes anteriores) y duplicados como 409, nunca 500.
+* la API: el codigo TR-NNN lo genera la Variante de una Categoria
+  (DEC-AJ-45: un Tipo suelto ya no se crea, ni con codigo informado) y un
+  choque en la base es 409, nunca 500.
+
+Los Tipos que se insertan por SQL son datos anteriores (heredados): la base
+solo los admite con la marca ``rma.tipo_sin_categoria``.
 """
 
 from dataclasses import replace
@@ -46,6 +50,12 @@ from tests.postgres.base_local import (  # noqa: E402
     borrar_base,
     crear_base,
     url_admin_local,
+)
+from tests.postgres.datos_anteriores import (  # noqa: E402
+    MARCA,
+    MARCA_SESION,
+    SIN_CATEGORIA,
+    variante,
 )
 from tests.postgres.test_movimientos_postgres import _en_paralelo  # noqa: E402
 from tests.postgres.test_ordenes_postgres import _sql  # noqa: E402
@@ -149,6 +159,7 @@ def test_altas_concurrentes_por_la_base_no_repiten(base):
 def test_saltea_codigos_cargados_por_fuera_sin_distinguir_mayusculas(base):
     with psycopg.connect(base, autocommit=True) as conexion:
         # Un backend anterior (max+1) o una carga a mano usan los siguientes.
+        conexion.execute(MARCA_SESION)
         conexion.execute(
             "insert into rma.tipo_reparacion (codigo, nombre, precio, puntaje, garantia_dias)"
             " values ('TR-003', 'a', 1, 1, 1), ('tr-004', 'b', 1, 1, 1)"
@@ -183,6 +194,7 @@ def test_el_codigo_de_un_catalogo_no_cambia(base):
 
 def test_unicidad_sin_distinguir_mayusculas(base):
     with psycopg.connect(base, autocommit=True) as conexion:
+        conexion.execute(MARCA_SESION)
         with pytest.raises(psycopg.errors.UniqueViolation):
             conexion.execute(
                 "insert into rma.tipo_reparacion (codigo, nombre, precio, puntaje, garantia_dias)"
@@ -329,23 +341,38 @@ def _tipo(**cambios):
     }
 
 
-def test_alta_de_tipo_sin_codigo_lo_genera_y_el_informado_se_respeta(
+def _variante(
+    cliente, base, nombre="Cambio de pantalla", usuario=f.ADMINISTRADOR
+):
+    """DEC-AJ-45: el Tipo nace en su Categoria y Variante (TR-NNN)."""
+    variante(base)
+    clase = f.ok(
+        cliente.post(
+            "/api/admin/repair-classes",
+            json={"usuario_id": usuario, "nombre": nombre},
+        )
+    )
+    return cliente.post(
+        f"/api/admin/repair-classes/{clase['id']}/variants",
+        json={"usuario_id": usuario, "variante_id": "APPLE"},
+    )
+
+
+def test_la_variante_genera_el_codigo_y_un_tipo_suelto_no_se_crea(
     cliente, base
 ):
-    generado = f.ok(cliente.post("/api/admin/repair-types", json=_tipo()))
+    # DEC-AJ-45: sin codigo, con uno informado o reservado: 409 sin crear.
+    for codigo in (None, "TR-MANUAL", "tr-otros"):
+        cuerpo = _tipo() if codigo is None else _tipo(codigo=codigo)
+        assert "Categoria" in f.conflicto(
+            cliente.post("/api/admin/repair-types", json=cuerpo), SIN_CATEGORIA
+        )
+    assert not _sql(
+        base,
+        "select 1 from rma.tipo_reparacion where upper(codigo) = 'TR-MANUAL'",
+    )
+    generado = f.ok(_variante(cliente, base))
     assert generado["id"] == "TR-003"
-    # Un cliente anterior que manda el codigo: se respeta.
-    informado = f.ok(
-        cliente.post("/api/admin/repair-types", json=_tipo(codigo="TR-MANUAL"))
-    )
-    assert informado["id"] == "TR-MANUAL"
-    # Duplicado sin distinguir mayusculas: 409, como antes de CFG-01.
-    assert "Ya existe" in f.conflicto(
-        cliente.post("/api/admin/repair-types", json=_tipo(codigo="tr-manual"))
-    )
-    assert "reservado" in f.conflicto(
-        cliente.post("/api/admin/repair-types", json=_tipo(codigo="tr-otros"))
-    )
     # La auditoria usa el codigo generado.
     assert ("TR-003", "nombre") in {
         (r[0], r[1])
@@ -356,17 +383,16 @@ def test_alta_de_tipo_sin_codigo_lo_genera_y_el_informado_se_respeta(
     }
 
 
-def test_un_rechazo_por_permiso_no_consume_codigos(cliente):
-    # El servicio valida el permiso antes de reservar el codigo.
-    f.conflicto(
-        cliente.post(
-            "/api/admin/repair-types", json=_tipo(usuario_id=f.RECEPCION)
+def test_un_rechazo_no_consume_codigos(cliente, base):
+    # El servicio rechaza (permiso o Tipo suelto) antes de reservar.
+    for usuario in (f.RECEPCION, f.ADMINISTRADOR):
+        f.conflicto(
+            cliente.post(
+                "/api/admin/repair-types", json=_tipo(usuario_id=usuario)
+            ),
+            SIN_CATEGORIA,
         )
-    )
-    assert (
-        f.ok(cliente.post("/api/admin/repair-types", json=_tipo()))["id"]
-        == "TR-003"
-    )
+    assert f.ok(_variante(cliente, base))["id"] == "TR-003"
 
 
 def test_alta_de_motivos_e_insumos_sin_codigo(cliente):
@@ -499,13 +525,32 @@ def test_alta_de_motivos_e_insumos_sin_codigo(cliente):
     )
 
 
-def test_altas_concurrentes_por_la_api_reciben_codigos_distintos(cliente):
-    def alta():
-        respuesta = cliente.post("/api/admin/repair-types", json=_tipo())
-        assert respuesta.status_code == 200, respuesta.text
-        return respuesta.json()["id"]
+def test_altas_concurrentes_por_la_api_reciben_codigos_distintos(
+    cliente, base
+):
+    variante(base)
+    clases = [
+        f.ok(
+            cliente.post(
+                "/api/admin/repair-classes",
+                json={"usuario_id": f.ADMINISTRADOR, "nombre": f"Tipo {n}"},
+            )
+        )["id"]
+        for n in range(4)
+    ]
 
-    resultados, errores = _en_paralelo(*[alta] * 4)
+    def alta(clase):
+        def ejecutar():
+            respuesta = cliente.post(
+                f"/api/admin/repair-classes/{clase}/variants",
+                json={"usuario_id": f.ADMINISTRADOR, "variante_id": "APPLE"},
+            )
+            assert respuesta.status_code == 200, respuesta.text
+            return respuesta.json()["id"]
+
+        return ejecutar
+
+    resultados, errores = _en_paralelo(*[alta(c) for c in clases])
     assert errores == []
     assert len(set(resultados)) == 4
 
@@ -527,6 +572,8 @@ def test_choque_en_la_base_es_un_conflicto_no_un_fallo(cliente, armar):
     )
     with pytest.raises(CodigoExistenteError):
         with unidad.transaccion():
+            # Un dato anterior (heredado): solo el codigo choca.
+            unidad._conexion_actual().execute(MARCA)
             repositorio.guardar_tipo_reparacion(tipo, nuevo=True, cambios=[])
     assert datetime.now(UTC)  # la transaccion se revirtio sin dejar nada
 

@@ -1,6 +1,6 @@
 """Administracion de catalogos con auditoria (DC23, DC23AUD, BR-REP-040).
 
-Tipos de Reparacion (alta, edicion de precio, puntaje, garantia y nombre,
+Tipos de Reparacion (edicion de precio, puntaje, garantia y nombre y
 desactivacion) y Tipos habilitados de cada Mesa de trabajo. Cada comando
 guarda el cambio y su auditoria en la misma transaccion. Solo con
 PostgreSQL: DC23 pide la administracion sobre la persistencia definitiva.
@@ -75,6 +75,17 @@ CAMPOS_CLASIFICACION = (
     "variante_nombre",
 )
 GARANTIA_SIN_CHECKIN_INICIAL = 30
+TIPO_SIN_CATEGORIA = (
+    "Un Tipo de Reparacion se crea dentro de su Categoria (CR) y su "
+    "Variante: Configuracion > Tipos de reparacion, «+ Variante» de la "
+    "Categoria. No se crean Tipos sueltos (DEC-AJ-45)."
+)
+
+
+class TipoSinCategoriaError(PrecondicionInvalidaError):
+    """DEC-AJ-45: se pidio un Tipo de Reparacion sin Categoria (409)."""
+
+    codigo = "TIPO_SIN_CATEGORIA"
 
 
 def guardar_tipo_reparacion(
@@ -93,27 +104,26 @@ def guardar_tipo_reparacion(
     precio_por_modelo: bool | _Conservar = CONSERVAR,
     nuevo: bool,
 ) -> TipoReparacion:
-    """Alta o edicion de un Tipo, con auditoria.
+    """Edicion de un Tipo, con auditoria. El alta de un Tipo suelto se
+    rechaza.
 
-    CFG-01: en el alta el codigo es opcional. Sin codigo lo genera la base
-    (``TR-NNN``); un codigo informado (clientes anteriores, scripts) se
-    respeta si no existe otro igual sin distinguir mayusculas.
+    DEC-AJ-45: todo Tipo de Reparacion pertenece a una Categoria (CR): se
+    crea con ``agregar_variante`` (Categoria y Variante) o con la carga del
+    catalogo, nunca suelto. ``nuevo=True`` responde 409 sin reservar un
+    codigo (el permiso de alta se valida antes, como siempre). Los Tipos
+    heredados que ya existen se siguen editando y desactivando.
 
     CFG-06 (DF-1 y DF-2): la pantalla solo muestra los plazos con y sin
     check-in. Un campo de garantia que no viene (``CONSERVAR``) conserva
-    el valor del Tipo en la edicion; en el alta, el plazo generico
-    (``garantia_dias``, el que rige sin check-in registrado) toma el plazo
-    con check-in, los plazos 90 y 30 dias y la politica RMA queda sin
-    definir. Lo que manda un cliente anterior se respeta.
+    el valor del Tipo.
 
-    DEC-AJ-12: ``precio_por_modelo`` (un precio) se conserva si no viene;
-    en el alta, precio unico. Los precios por modelo no se pierden al
-    volver al precio unico: dejan de usarse.
+    DEC-AJ-12: ``precio_por_modelo`` (un precio) se conserva si no viene.
+    Los precios por modelo no se pierden al volver al precio unico: dejan
+    de usarse.
     """
     repositorio = _repositorio(contexto)
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
-    # El permiso antes de reservar un codigo: un rechazo no consume numeros.
     # VAL-11: crear en el alta; editar o desactivar en una edicion.
     validar_alguno_de(
         usuario,
@@ -124,85 +134,45 @@ def guardar_tipo_reparacion(
             permisos.TIPOS_REPARACION.desactivar,
         ),
     )
-    if nuevo and not (precio == 0 and precio_por_modelo is True):
-        # D3: el alta fija precio. VAL-11: sin el permiso de precios se crea
-        # con el precio pendiente (por modelo, sin precios cargados).
-        validar_alguno_de(usuario, ROLES_PRECIOS)
+    if nuevo:
+        raise TipoSinCategoriaError(TIPO_SIN_CATEGORIA)
     codigo = (codigo or "").strip() or None
-    if not nuevo and codigo is None:
+    if codigo is None:
         raise PrecondicionInvalidaError("Falta el codigo del Tipo a editar.")
-    codigo_informado = codigo
 
-    def intento():
-        codigo = codigo_informado
-        with contexto.transaccion():
-            anterior = None
-            if not nuevo:
-                anterior = contexto.catalogos.obtener_tipo_reparacion(codigo)
-            elif codigo is None:
-                codigo = repositorio.reservar_codigo("TR")
-            elif any(
-                t.id.upper() == codigo.upper()
-                for t in contexto.catalogos.listar_tipos_reparacion()
-            ):
-                raise CodigoDuplicadoError(
-                    f"Ya existe un Tipo de Reparacion {codigo}."
-                )
+    with contexto.transaccion():
+        anterior = contexto.catalogos.obtener_tipo_reparacion(codigo)
 
-            def elegir(valor, campo, inicial):
-                if valor is not CONSERVAR:
-                    return valor
-                return getattr(anterior, campo) if anterior else inicial
+        def elegir(valor, campo):
+            return getattr(anterior, campo) if valor is CONSERVAR else valor
 
-            con_checkin = elegir(
-                garantia_con_checkin,
-                "garantia_con_checkin",
-                GARANTIA_CON_CHECKIN_INICIAL,
-            )
-            tipo = TipoReparacion(
-                id=codigo,
-                nombre=nombre.strip(),
-                precio=precio,
-                puntaje=puntaje,
-                garantia_dias=elegir(
-                    garantia_dias, "garantia_dias", con_checkin
-                ),
-                garantia_con_checkin=con_checkin,
-                garantia_sin_checkin=elegir(
-                    garantia_sin_checkin,
-                    "garantia_sin_checkin",
-                    GARANTIA_SIN_CHECKIN_INICIAL,
-                ),
-                politica_garantia_rma=elegir(
-                    politica_garantia_rma, "politica_garantia_rma", None
-                ),
-                activo=activo,
-                precio_por_modelo=elegir(
-                    precio_por_modelo, "precio_por_modelo", False
-                ),
-                precios_modelo=anterior.precios_modelo if anterior else {},
-                # DEC-AJ-31: la clasificacion y las compatibilidades no se
-                # editan aqui; se conservan.
-                **(
-                    {
-                        campo: getattr(anterior, campo)
-                        for campo in CAMPOS_CLASIFICACION
-                    }
-                    if anterior
-                    else {}
-                ),
-            )
-            cambios = cambios_de_tipo(
-                anterior, tipo, usuario=usuario, fecha=fecha
-            )
-            repositorio.guardar_tipo_reparacion(
-                tipo, nuevo=nuevo, cambios=cambios
-            )
-        return tipo
-
-    return con_reintento_de_codigo(
-        intento, generado=nuevo and codigo_informado is None
-    )
+        con_checkin = elegir(garantia_con_checkin, "garantia_con_checkin")
+        tipo = TipoReparacion(
+            id=codigo,
+            nombre=nombre.strip(),
+            precio=precio,
+            puntaje=puntaje,
+            garantia_dias=elegir(garantia_dias, "garantia_dias"),
+            garantia_con_checkin=con_checkin,
+            garantia_sin_checkin=elegir(
+                garantia_sin_checkin, "garantia_sin_checkin"
+            ),
+            politica_garantia_rma=elegir(
+                politica_garantia_rma, "politica_garantia_rma"
+            ),
+            activo=activo,
+            precio_por_modelo=elegir(precio_por_modelo, "precio_por_modelo"),
+            precios_modelo=anterior.precios_modelo,
+            # DEC-AJ-31: la clasificacion y las compatibilidades no se
+            # editan aqui; se conservan.
+            **{
+                campo: getattr(anterior, campo)
+                for campo in CAMPOS_CLASIFICACION
+            },
+        )
+        cambios = cambios_de_tipo(anterior, tipo, usuario=usuario, fecha=fecha)
+        repositorio.guardar_tipo_reparacion(tipo, nuevo=False, cambios=cambios)
+    return tipo
 
 
 def habilitar_tipos_en_mesa(
