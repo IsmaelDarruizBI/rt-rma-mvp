@@ -30,8 +30,10 @@
     PUT  /api/admin/model-equivalences/{clave}       aprobar o descartar
     POST /api/admin/model-equivalences/propose       volver a proponer
     GET  /api/admin/config-changes?entidad=&clave=   auditoria y precios
-    GET  /api/admin/users                     usuarios y sus roles (DC27A)
+    GET  /api/admin/users                     usuarios, sus roles y su acceso
+                                              (DC27A, VAL-37)
     PUT  /api/admin/users/{codigo}/roles      roles de un usuario
+    (alta, datos y contrasenas de los usuarios: ``usuarios.py``)
     GET  /api/admin/permissions               permisos, predeterminados y hoy
     PUT  /api/admin/permissions/{codigo}      roles de un permiso (DC08)
     GET  /api/admin/payment-methods           medios de pago y su recargo
@@ -139,7 +141,7 @@ from app.domain.models.operativa import MotivoOperativo, TipoMotivo
 from app.services import permisos
 
 from .dependencias import ContextoDep
-from .schemas import MedioPagoOut, UsuarioOut
+from .schemas import MedioPagoOut, UsuarioAccesoOut
 from .seguridad import exigir_rol, verificar_permiso
 
 router = APIRouter(prefix="/api/admin", tags=["administracion"])
@@ -765,9 +767,10 @@ def get_cambios(
 
 
 @router.get("/users", dependencies=_roles)
-def get_usuarios_y_roles(contexto: ContextoDep) -> list[UsuarioOut]:
+def get_usuarios_y_roles(contexto: ContextoDep) -> list[UsuarioAccesoOut]:
+    """VAL-37: con el estado de su acceso (sin contrasenas ni hashes)."""
     return [
-        UsuarioOut.desde_dominio(u)
+        UsuarioAccesoOut.desde_dominio(u)
         for u in listar_usuarios_con_roles(contexto)
     ]
 
@@ -775,8 +778,8 @@ def get_usuarios_y_roles(contexto: ContextoDep) -> list[UsuarioOut]:
 @router.put("/users/{codigo}/roles", dependencies=_roles)
 def put_roles_de_usuario(
     codigo: str, cuerpo: RolesIn, contexto: ContextoDep
-) -> UsuarioOut:
-    return UsuarioOut.desde_dominio(
+) -> UsuarioAccesoOut:
+    return UsuarioAccesoOut.desde_dominio(
         asignar_roles(
             contexto,
             usuario_id=cuerpo.usuario_id,

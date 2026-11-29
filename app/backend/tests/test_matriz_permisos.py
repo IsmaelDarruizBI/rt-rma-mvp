@@ -53,6 +53,8 @@ EN_LA_RUTA = "EN_LA_RUTA"
 MATRIZ = {
     ("GET", "/health"): PUBLICA,
     ("GET", "/api/me"): SESION,
+    # VAL-37: la propia contrasena (tambien con la temporal).
+    ("POST", "/api/me/password"): SESION,
     ("GET", "/api/catalogs/repair-types"): SESION,
     ("GET", "/api/catalogs/stations"): SESION,
     ("GET", "/api/catalogs/users"): SESION,
@@ -354,6 +356,13 @@ MATRIZ = {
     ("GET", "/api/admin/config-changes"): EN_LA_RUTA,
     ("GET", "/api/admin/users"): API("ROLES_ADMINISTRAR"),
     ("PUT", "/api/admin/users/{codigo}/roles"): API("ROLES_ADMINISTRAR"),
+    # VAL-37: alta, datos, estado y contrasenas de los usuarios.
+    ("POST", "/api/admin/users"): API("ROLES_ADMINISTRAR"),
+    ("PUT", "/api/admin/users/{codigo}"): API("ROLES_ADMINISTRAR"),
+    ("POST", "/api/admin/users/{codigo}/password-reset"): API(
+        "ROLES_ADMINISTRAR"
+    ),
+    ("POST", "/api/admin/users/{codigo}/access"): API("ROLES_ADMINISTRAR"),
     ("GET", "/api/admin/permissions"): API("ROLES_ADMINISTRAR"),
     ("PUT", "/api/admin/permissions/{codigo}"): API("ROLES_ADMINISTRAR"),
     ("GET", "/api/admin/reasons"): API("MOTIVO_GESTIONAR"),

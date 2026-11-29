@@ -32,6 +32,7 @@ from app.integraciones.catalogo import (
     construir_proveedor_catalogo,
     filtro_catalogo,
 )
+from app.integraciones.cuentas_auth import CuentasSupabase, ProveedorCuentas
 from app.integraciones.gestion_rt import (
     ProveedorProductosRt,
     construir_proveedor_productos_rt,
@@ -57,6 +58,8 @@ from app.repositories.operativa import (
 )
 from app.repositories.productos_rt import ProductosRtRepository
 from app.repositories.reclamos import ReclamosRepository
+from app.repositories.usuarios import UsuariosRepository
+from app.services.contrasenas import PoliticaTemporal
 from app.services.productos_rt import ReglasProductosRt
 from app.storage import (
     AlmacenFotos,
@@ -145,6 +148,14 @@ class ApplicationContext:
     proveedor_productos_rt: ProveedorProductosRt | None = None
     reglas_productos_rt: ReglasProductosRt = ReglasProductosRt()
     antiguedad_aviso_productos_rt: timedelta = timedelta(hours=24)
+    # VAL-37: usuarios y contrasenas desde Configuracion. ``usuarios``
+    # solo en PostgreSQL; ``cuentas``, la API de administracion de Supabase
+    # Auth (solo con sesion real y la clave secreta configurada).
+    usuarios: UsuariosRepository | None = None
+    cuentas: ProveedorCuentas | None = None
+    acceso_real: bool = False
+    politica_temporal: PoliticaTemporal = PoliticaTemporal()
+    dominio_usuarios: str = "usuarios.rma.invalid"
     # Cierre de los recursos de la persistencia (el pool de PostgreSQL).
     cerrar: Callable[[], None] | None = None
 
@@ -176,6 +187,25 @@ def _almacen_de_fotos(settings: Settings) -> AlmacenFotos | None:
     if settings.fotos_dir:
         return AlmacenFotosDirectorio(settings.fotos_dir)
     return None
+
+
+def _acceso(settings: Settings) -> dict:
+    """VAL-37: lo que el contexto necesita para administrar cuentas."""
+    cuentas = None
+    real = settings.auth_modo == "supabase"
+    clave = settings.auth_supabase_secret_key
+    if real and clave and settings.auth_supabase_url:
+        cuentas = CuentasSupabase(settings.auth_supabase_url, clave)
+    return {
+        "cuentas": cuentas,
+        "acceso_real": real,
+        "politica_temporal": PoliticaTemporal(
+            fija=settings.contrasena_temporal_fija
+            and settings.entorno == "uat",
+            vigencia=timedelta(hours=settings.contrasena_temporal_horas),
+        ),
+        "dominio_usuarios": settings.auth_dominio_usuarios,
+    }
 
 
 def _contexto_postgres(settings: Settings) -> ApplicationContext:
@@ -223,6 +253,7 @@ def _contexto_postgres(settings: Settings) -> ApplicationContext:
         abrir_pool,
         cerrar_pool,
     )
+    from app.storage.postgres.usuarios import PostgresUsuariosRepository
 
     configuracion = configuracion_postgres(settings)
     ajustes = ajustes_postgres(settings)
@@ -282,6 +313,8 @@ def _contexto_postgres(settings: Settings) -> ApplicationContext:
         antiguedad_aviso_productos_rt=timedelta(
             hours=settings.productos_rt_antiguedad_aviso_h
         ),
+        usuarios=PostgresUsuariosRepository(unidad),
+        **_acceso(settings),
         cerrar=lambda: cerrar_pool(pool),
     )
 
@@ -333,4 +366,5 @@ def construir_contexto(settings: Settings) -> ApplicationContext:
         ),
         firmas=JsonFirmasRepository(settings.data_dir / "firmas"),
         lotes=JsonLotesRepository(settings.data_dir / "lotes"),
+        **_acceso(settings),
     )

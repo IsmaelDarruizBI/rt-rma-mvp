@@ -73,3 +73,10 @@ class GarantiaVencidaError(PrecondicionInvalidaError):
     se autorizo una excepcion. No se crea la Orden de garantia (DC15B)."""
 
     codigo = "GARANTIA_VENCIDA"
+
+
+class DemasiadosIntentosError(DomainError):
+    """VAL-37: el cambio de contrasena quedo bloqueado por intentos
+    fallidos de la actual (429)."""
+
+    codigo = "DEMASIADOS_INTENTOS"

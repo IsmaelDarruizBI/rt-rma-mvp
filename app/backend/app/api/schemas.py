@@ -252,6 +252,32 @@ class UsuarioOut(BaseModel):
         )
 
 
+class UsuarioAccesoOut(UsuarioOut):
+    """VAL-37: el usuario con el estado de su cuenta de acceso, para la
+    sesion (``/api/me``) y para Configuracion -> Usuarios. Nunca lleva
+    contrasenas, hashes ni el detalle de las sesiones."""
+
+    usuario_acceso: str | None
+    con_acceso: bool
+    debe_cambiar_contrasena: bool
+    contrasena_temporal_hasta: datetime | None
+
+    @classmethod
+    def desde_dominio(cls, usuario: Usuario) -> "UsuarioAccesoOut":
+        base = UsuarioOut.desde_dominio(usuario)
+        return cls(
+            **base.model_dump(),
+            usuario_acceso=usuario.usuario_acceso,
+            con_acceso=usuario.con_acceso,
+            debe_cambiar_contrasena=usuario.debe_cambiar_contrasena,
+            contrasena_temporal_hasta=(
+                usuario.contrasena_temporal_hasta
+                if usuario.debe_cambiar_contrasena
+                else None
+            ),
+        )
+
+
 # --- Entrada de comandos -----------------------------------------------------
 
 

@@ -189,6 +189,27 @@ class Settings(BaseSettings):
     # Tolerancia de reloj al validar ``exp``/``iat``, en segundos.
     auth_margen_reloj_s: int = 10
 
+    # VAL-37: gestion de cuentas y contrasenas desde Configuracion. Con
+    # ``supabase``, el backend crea cuentas y fija contrasenas con la API de
+    # administracion de Supabase Auth: necesita la clave secreta del
+    # proyecto (Secret Manager; nunca en el repositorio, el frontend ni los
+    # logs: ``SecretStr``). Sin ella, la app arranca igual y esas funciones
+    # responden 503 CUENTAS_NO_DISPONIBLES.
+    auth_supabase_secret_key: SecretStr | None = None
+    # Entorno declarado: habilita (o no) la contrasena temporal fija de UAT.
+    entorno: Literal["desarrollo", "uat", "produccion"] = "desarrollo"
+    # VAL-37: solo con ``entorno=uat`` la contrasena temporal del alta y del
+    # restablecimiento es la fija de UAT (``123456``); en cualquier otro
+    # entorno la app NO arranca con esto activo. Por defecto, temporal
+    # aleatoria que se muestra una sola vez a Administracion.
+    contrasena_temporal_fija: bool = False
+    # Cuanto sirve una contrasena temporal antes de vencer (horas).
+    contrasena_temporal_horas: int = Field(default=72, ge=1, le=720)
+    # Dominio de las identidades internas de acceso
+    # (``<usuario>@<dominio>``): el mismo que ``VITE_AUTH_DOMINIO_USUARIOS``
+    # y ``RMA_DOMINIO_USUARIOS`` del script de cuentas.
+    auth_dominio_usuarios: str = "usuarios.rma.invalid"
+
     @property
     def ordenes_dir(self) -> Path:
         """Directorio de las Ordenes persistidas."""

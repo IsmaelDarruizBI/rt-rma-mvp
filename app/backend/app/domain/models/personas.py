@@ -1,5 +1,6 @@
 """Personas del dominio: cliente externo y usuario operativo."""
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, model_serializer, model_validator
@@ -42,6 +43,15 @@ class Cliente(BaseModel):
         return datos
 
 
+CAMPOS_ACCESO = (
+    "usuario_acceso",
+    "con_acceso",
+    "debe_cambiar_contrasena",
+    "contrasena_temporal_hasta",
+    "sesiones_desde",
+)
+
+
 class Usuario(BaseModel):
     """Usuario operativo de RMA.
 
@@ -58,6 +68,15 @@ class Usuario(BaseModel):
     rol: RolUsuario
     roles: tuple[RolUsuario, ...] = ()
     activo: bool = True
+    # VAL-37: estado de la cuenta de acceso (PostgreSQL; en JSON, vacio).
+    # ``usuario_acceso`` es el nombre con que inicia sesion (la parte local
+    # de su identidad interna); ``con_acceso``, si tiene cuenta vinculada.
+    # Nunca hay contrasenas ni hashes: son de Supabase Auth.
+    usuario_acceso: str | None = None
+    con_acceso: bool = False
+    debe_cambiar_contrasena: bool = False
+    contrasena_temporal_hasta: datetime | None = None
+    sesiones_desde: datetime | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -89,6 +108,11 @@ class Usuario(BaseModel):
         datos = handler(self)
         if isinstance(datos, dict) and len(self.roles) <= 1:
             datos.pop("roles", None)
+        if isinstance(datos, dict):
+            # VAL-37: sin estado de acceso, la forma de siempre.
+            for campo in CAMPOS_ACCESO:
+                if not datos.get(campo):
+                    datos.pop(campo, None)
         return datos
 
     def tiene_rol(self, rol: RolUsuario) -> bool:

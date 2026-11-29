@@ -228,7 +228,10 @@ _COMPATIBLES = consulta(
     modo=LECTURA,
 )
 _COLUMNAS_USUARIO = """
-    SELECT u.codigo, u.nombre, u.activo,
+    SELECT u.codigo, u.nombre, u.activo, u.email,
+           u.auth_user_id IS NOT NULL AS con_acceso,
+           u.debe_cambiar_contrasena, u.contrasena_temporal_hasta,
+           u.sesiones_desde,
            coalesce(
                array_agg(r.codigo ORDER BY ur.otorgado_en, r.codigo)
                    FILTER (WHERE r.codigo IS NOT NULL),
@@ -785,7 +788,20 @@ def _usuario(f) -> Usuario:
         rol=roles[0],
         roles=roles,
         activo=f.activo,
+        # VAL-37: el usuario de acceso es la parte local de la identidad
+        # interna (``<usuario>@<dominio>``).
+        usuario_acceso=usuario_de_identidad(f.email),
+        con_acceso=f.con_acceso,
+        debe_cambiar_contrasena=f.debe_cambiar_contrasena,
+        contrasena_temporal_hasta=f.contrasena_temporal_hasta,
+        sesiones_desde=f.sesiones_desde,
     )
+
+
+def usuario_de_identidad(email: str | None) -> str | None:
+    if not email or "@" not in email:
+        return None
+    return email.split("@", 1)[0].lower() or None
 
 
 def _movimiento_stock(f) -> MovimientoStock:

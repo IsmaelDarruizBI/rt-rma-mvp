@@ -1,0 +1,22 @@
+{
+  "descripcion": "VAL-37 (DEC-AJ-48): politica de la contrasena personal. La misma tabla la prueban el backend (tests/test_contrasenas.py) y el frontend (tests/contrasena.test.ts). motivos: en el orden en que se informan.",
+  "casos": [
+    {"contrasena": "Taller-2026", "usuario": "jperez", "motivos": []},
+    {"contrasena": "bateria nueva 7", "usuario": "jperez", "motivos": []},
+    {"contrasena": "ñandú-del-río-5", "usuario": "jperez", "motivos": []},
+    {"contrasena": "Recepcion!Rosario", "usuario": "jperez", "motivos": []},
+    {"contrasena": "123456", "usuario": "jperez", "motivos": ["CORTA", "SIN_COMBINACION", "COMUN"]},
+    {"contrasena": "Corta-1", "usuario": "jperez", "motivos": ["CORTA"]},
+    {"contrasena": "soloLetrasLargas", "usuario": "jperez", "motivos": ["SIN_COMBINACION"]},
+    {"contrasena": "12345678901234", "usuario": "jperez", "motivos": ["SIN_COMBINACION"]},
+    {"contrasena": "1234567890", "usuario": "jperez", "motivos": ["SIN_COMBINACION", "COMUN"]},
+    {"contrasena": "Password123", "usuario": "jperez", "motivos": ["COMUN"]},
+    {"contrasena": "Contraseña123", "usuario": "jperez", "motivos": ["COMUN"]},
+    {"contrasena": "qwerty1234", "usuario": "jperez", "motivos": ["COMUN"]},
+    {"contrasena": "aaaaaaaaaaaa", "usuario": "jperez", "motivos": ["SIN_COMBINACION", "COMUN"]},
+    {"contrasena": "jperez-2026!", "usuario": "jperez", "motivos": ["CONTIENE_USUARIO"]},
+    {"contrasena": "Soy-JPerez-99", "usuario": "jperez", "motivos": ["CONTIENE_USUARIO"]},
+    {"contrasena": "Taller-2026", "usuario": null, "motivos": []},
+    {"contrasena": "una contraseña muy larga 1 que pasa de setenta y dos bytes en utf8 ñññ", "usuario": "jperez", "motivos": ["LARGA"]}
+  ]
+}

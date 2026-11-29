@@ -35,6 +35,7 @@ from app.api import (
     reclamos,
     seguridad,
     trabajo,
+    usuarios,
 )
 from app.api.errores import registrar_manejadores_de_error
 from app.api.seguridad import (
@@ -46,6 +47,7 @@ from app.application import construir_contexto
 from app.core.autenticacion import (
     VerificadorDeTokens,
     exigir_modo_seguro,
+    exigir_politica_contrasenas,
     obtener_clave_jwks,
     parametros_de,
 )
@@ -145,6 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         identidad,
         compras,
         productos_rt,
+        usuarios,
     ):
         application.include_router(modulo.router, dependencies=protegido)
 
@@ -162,6 +165,7 @@ def construir_autenticacion(
     exigir_modo_seguro(
         settings, dict(os.environ) if entorno is None else entorno
     )
+    exigir_politica_contrasenas(settings)
     if settings.auth_modo == "demo":
         return Autenticacion(None)
     parametros = parametros_de(settings)

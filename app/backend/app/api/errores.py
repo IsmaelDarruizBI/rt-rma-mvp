@@ -45,6 +45,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.integraciones.catalogo import CatalogoOrigenNoDisponibleError
+from app.integraciones.cuentas_auth import (
+    ContrasenaRechazadaError,
+    CuentaExistenteError,
+    CuentasError,
+    CuentasNoDisponiblesError,
+)
 from app.integraciones.gestion_rt import ProductosRtOrigenNoDisponibleError
 from app.repositories import (
     ClaveReutilizadaError,
@@ -62,6 +68,7 @@ from app.services import (
     PrecondicionInvalidaError,
     RecursoNoDisponibleError,
 )
+from app.services.exceptions import DemasiadosIntentosError
 from app.storage import AlmacenFotosError
 
 logger = logging.getLogger(__name__)
@@ -124,6 +131,47 @@ def registrar_manejadores_de_error(application: FastAPI) -> None:
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
             content={"error": contenido},
+        )
+
+    # VAL-37: cuentas de acceso (Supabase Auth) y cambio de contrasena.
+    @application.exception_handler(CuentasNoDisponiblesError)
+    async def _cuentas_no_disponibles(
+        _: Request, error: CuentasNoDisponiblesError
+    ) -> JSONResponse:
+        return _respuesta(
+            "CUENTAS_NO_DISPONIBLES",
+            str(error),
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    @application.exception_handler(CuentaExistenteError)
+    async def _cuenta_existente(
+        _: Request, error: CuentaExistenteError
+    ) -> JSONResponse:
+        return _respuesta(
+            "USUARIO_ACCESO_EN_USO", str(error), status.HTTP_409_CONFLICT
+        )
+
+    @application.exception_handler(ContrasenaRechazadaError)
+    async def _contrasena_rechazada(
+        _: Request, error: ContrasenaRechazadaError
+    ) -> JSONResponse:
+        return _respuesta(
+            "CONTRASENA_RECHAZADA", str(error), status.HTTP_409_CONFLICT
+        )
+
+    @application.exception_handler(CuentasError)
+    async def _cuentas_error(_: Request, error: CuentasError) -> JSONResponse:
+        return _respuesta(
+            "CUENTAS_ERROR", str(error), status.HTTP_502_BAD_GATEWAY
+        )
+
+    @application.exception_handler(DemasiadosIntentosError)
+    async def _demasiados_intentos(
+        _: Request, error: DemasiadosIntentosError
+    ) -> JSONResponse:
+        return _respuesta(
+            error.codigo, str(error), status.HTTP_429_TOO_MANY_REQUESTS
         )
 
     @application.exception_handler(PrecondicionInvalidaError)

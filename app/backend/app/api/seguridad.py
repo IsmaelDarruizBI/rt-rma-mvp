@@ -16,6 +16,16 @@ es que ese ``usuario_id`` ahora esta probado. Como el alcance de las
 claves de idempotencia es ``(usuario_id, clave)``, cada identidad tiene
 sus propias claves.
 
+VAL-37 (DEC-AJ-48), tambien con sesion real:
+
+- **401** si la sesion se inicio antes de ``rma.usuario.sesiones_desde``
+  (un restablecimiento o un cambio de contrasena cerro las anteriores);
+- **403 CAMBIO_CONTRASENA_REQUERIDO** mientras la contrasena sea temporal:
+  solo ``GET /api/me`` y ``POST /api/me/password`` responden. No alcanza
+  con ocultar pantallas: lo corta la API;
+- **403 CONTRASENA_TEMPORAL_VENCIDA** si la temporal vencio (tambien para
+  cambiarla): la restablece Administracion.
+
 Con ``RMA_AUTH_MODO=demo`` (desarrollo local y tests) nada de esto se
 aplica: la API se comporta como antes.
 """
@@ -24,6 +34,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, Request, status
@@ -38,7 +49,7 @@ from app.core.autenticacion import (
 from app.domain.models import RolUsuario, Usuario
 
 from .dependencias import ContextoDep
-from .schemas import UsuarioOut
+from .schemas import UsuarioAccesoOut
 
 
 class AccesoDenegadoError(Exception):
@@ -47,6 +58,14 @@ class AccesoDenegadoError(Exception):
     def __init__(self, codigo: str, mensaje: str) -> None:
         super().__init__(mensaje)
         self.codigo = codigo
+
+
+class SesionRevocadaError(TokenInvalidoError):
+    """La sesion es anterior a un restablecimiento o cambio (401)."""
+
+
+# Lo unico que responde con una contrasena temporal (VAL-37).
+RUTAS_CON_TEMPORAL = frozenset({"/api/me", "/api/me/password"})
 
 
 class Autenticacion:
@@ -65,15 +84,18 @@ def _usuario_del_token(request: Request, contexto) -> Usuario | None:
     if not autenticacion.activa:
         return None
     if hasattr(request.state, "usuario"):
+        _exigir_credencial_vigente(
+            request, request.state.usuario, contexto.ahora()
+        )
         return request.state.usuario
     encabezado = request.headers.get("authorization", "")
     esquema, _, token = encabezado.partition(" ")
     if esquema.lower() != "bearer" or not token.strip():
         raise TokenInvalidoError("Falta iniciar sesion.")
-    identidad = autenticacion.verificador.identidad(token.strip())
+    identidad = autenticacion.verificador.verificar(token.strip())
     # Sin memoria entre pedidos: desactivar a alguien o cambiarle el rol en
     # la base vale desde el pedido siguiente (el token se verifica local).
-    usuario = contexto.catalogos.obtener_usuario_por_identidad(identidad)
+    usuario = contexto.catalogos.obtener_usuario_por_identidad(identidad.sub)
     if usuario is None:
         raise AccesoDenegadoError(
             "USUARIO_NO_HABILITADO",
@@ -84,8 +106,36 @@ def _usuario_del_token(request: Request, contexto) -> Usuario | None:
         raise AccesoDenegadoError(
             "USUARIO_INACTIVO", "La cuenta esta inactiva en RMA."
         )
+    desde = usuario.sesiones_desde
+    # ``amr`` tiene resolucion de segundos: se compara al segundo.
+    if desde is not None and identidad.autenticado_en < int(desde.timestamp()):
+        raise SesionRevocadaError(
+            "La sesion se cerro porque cambio la contrasena. Volve a "
+            "iniciar sesion."
+        )
     request.state.usuario = usuario
+    _exigir_credencial_vigente(request, usuario, contexto.ahora())
     return usuario
+
+
+def _exigir_credencial_vigente(
+    request: Request, usuario: Usuario, ahora: datetime
+) -> None:
+    """VAL-37: con contrasena temporal, solo la sesion y el cambio."""
+    if not usuario.debe_cambiar_contrasena:
+        return
+    hasta = usuario.contrasena_temporal_hasta
+    if hasta is not None and hasta <= ahora:
+        raise AccesoDenegadoError(
+            "CONTRASENA_TEMPORAL_VENCIDA",
+            "La contraseña temporal venció. Pedile a Administración que la "
+            "restablezca.",
+        )
+    if request.url.path not in RUTAS_CON_TEMPORAL:
+        raise AccesoDenegadoError(
+            "CAMBIO_CONTRASENA_REQUERIDO",
+            "Tenés que cambiar la contraseña temporal antes de seguir.",
+        )
 
 
 async def _usuarios_declarados(request: Request) -> list[str]:
@@ -166,15 +216,16 @@ router = APIRouter(prefix="/api", tags=["sesion"])
 
 
 @router.get("/me")
-def get_me(request: Request, contexto: ContextoDep) -> UsuarioOut:
-    """El usuario de RMA de la sesion actual."""
+def get_me(request: Request, contexto: ContextoDep) -> UsuarioAccesoOut:
+    """El usuario de RMA de la sesion actual, con el estado de su acceso
+    (VAL-37: ``debe_cambiar_contrasena`` decide la pantalla)."""
     usuario = _usuario_del_token(request, contexto)
     if usuario is None:
         raise AccesoDenegadoError(
             "AUTENTICACION_DEMO",
             "La API corre sin autenticacion (modo demo): no hay sesion.",
         )
-    return UsuarioOut.desde_dominio(usuario)
+    return UsuarioAccesoOut.desde_dominio(usuario)
 
 
 def registrar_manejadores_de_seguridad(application: FastAPI) -> None:

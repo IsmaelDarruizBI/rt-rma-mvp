@@ -99,6 +99,19 @@ def exigir_modo_seguro(settings: Settings, entorno: dict[str, str]) -> None:
         )
 
 
+def exigir_politica_contrasenas(settings: Settings) -> None:
+    """VAL-37: la contrasena temporal fija (``123456``) existe solo en UAT.
+
+    Con ``RMA_CONTRASENA_TEMPORAL_FIJA=true`` la app arranca unicamente si
+    ``RMA_ENTORNO=uat``: en produccion o en un entorno sin declarar, no
+    arranca (nunca queda disponible por un olvido de configuracion)."""
+    if settings.contrasena_temporal_fija and settings.entorno != "uat":
+        raise ConfiguracionAutenticacionError(
+            "RMA_CONTRASENA_TEMPORAL_FIJA=true es exclusiva de UAT: exige "
+            "RMA_ENTORNO=uat. En produccion la temporal es aleatoria."
+        )
+
+
 ObtenerClave = Callable[[str], Any]
 """Dado el token, devuelve la clave publica con que se firmo."""
 
@@ -132,6 +145,9 @@ class VerificadorDeTokens:
         self._obtener_clave = obtener_clave
 
     def identidad(self, token: str) -> str:
+        return self.verificar(token).sub
+
+    def verificar(self, token: str) -> "IdentidadToken":
         try:
             encabezado = jwt.get_unverified_header(token)
         except jwt.DecodeError as error:
@@ -159,4 +175,32 @@ class VerificadorDeTokens:
         sub = datos.get("sub")
         if not isinstance(sub, str) or not sub:
             raise TokenInvalidoError("El token no identifica a una persona.")
-        return sub
+        return IdentidadToken(sub=sub, autenticado_en=_autenticado_en(datos))
+
+
+@dataclass(frozen=True)
+class IdentidadToken:
+    """Quien es y cuando inicio la sesion (VAL-37).
+
+    ``autenticado_en`` (segundos desde 1970) es el momento del inicio de
+    sesion: Supabase lo informa en ``amr`` (metodo y momento) y lo conserva
+    al renovar el token. Sin ``amr``, el ``iat`` del token. Con el,
+    ``rma.usuario.sesiones_desde`` cierra las sesiones anteriores a un
+    restablecimiento o a un cambio de contrasena."""
+
+    sub: str
+    autenticado_en: int
+
+
+def _autenticado_en(datos: dict[str, Any]) -> int:
+    momentos = [
+        entrada.get("timestamp")
+        for entrada in datos.get("amr") or ()
+        if isinstance(entrada, dict)
+    ]
+    validos = [
+        int(m) for m in momentos if isinstance(m, int | float) and m > 0
+    ]
+    if validos:
+        return max(validos)
+    return int(datos["iat"])

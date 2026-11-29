@@ -29,6 +29,8 @@ PREFIJOS = frozenset(
         "FAB",
         "EST",
         "CR",
+        # VAL-37: usuarios nuevos.
+        "USR",
     }
 )
 
