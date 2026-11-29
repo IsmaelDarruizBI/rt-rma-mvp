@@ -3,9 +3,9 @@
 sección 13.2), sobre bases descartables (nunca rma_validacion ni Supabase).
 
 1. Despliegue como en el UAT: 42 migraciones y una Orden PREVIA del backend
-   publicado (0b63047); las 17 nuevas; carga del catálogo; E2E de UX con su
+   publicado (0b63047); las 18 nuevas; carga del catálogo; E2E de UX con su
    limpieza. La consulta de bloqueo da cero.
-2. Punto de recuperación: el respaldo POSTERIOR al despliegue (59
+2. Punto de recuperación: el respaldo POSTERIOR al despliegue (60
    migraciones, sin Órdenes de Recepción). Aquí una copia completa de la
    base: el respaldo real lo hace el Job y lo restaura restaurar.sh, ya
    ensayados aparte (docs/RESPALDOS.md).
@@ -124,7 +124,7 @@ def main() -> int:
         em.ejecutar(url, "insert into supabase_migrations.schema_migrations values " + ", ".join(f"('{x.name.split('_')[0]}')" for x in em.archivos_nuevos()))
         with em.servidor(em.BACKEND, url_api, a.puerto, registro) as api:
             uat1.cargar_catalogo(api, "--aplicar")
-            anotar("1", "catálogo cargado", em.filas(url, "select count(*) from rma.compatibilidad_reparacion where activo") == [(379,)])
+            anotar("1", "catálogo cargado", em.filas(url, "select count(*) from rma.compatibilidad_reparacion where activo") == [(433,)])
             eux.ciclo("1", "probar_ux_recepcion.py", url, api, el.huella(url), registro)
         anotar("1", "después del despliegue la consulta de bloqueo da cero", bloquean(url) == set())
 
@@ -133,7 +133,7 @@ def main() -> int:
         copiar(a.admin_url, em.BASE, RESPALDO)
         huella_respaldo = el.huella(url)
         ordenes_respaldo = codigos(url)
-        anotar("2", f"punto de recuperación: 59 migraciones y solo {PREVIA}", em.filas(url, "select count(*) from supabase_migrations.schema_migrations") == [(59,)] and ordenes_respaldo == [PREVIA], str(ordenes_respaldo))
+        anotar("2", f"punto de recuperación: 60 migraciones y solo {PREVIA}", em.filas(url, "select count(*) from supabase_migrations.schema_migrations") == [(60,)] and ordenes_respaldo == [PREVIA], str(ordenes_respaldo))
 
         # 3. Uso posterior.
         with em.servidor(em.BACKEND, url_api, a.puerto, registro) as api:

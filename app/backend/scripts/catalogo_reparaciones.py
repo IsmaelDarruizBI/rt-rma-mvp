@@ -13,6 +13,9 @@ Desde ``app/backend``::
     python -m scripts.catalogo_reparaciones cargar-base --entorno NOMBRE \\
         --usuario USR-… [--vinculos ARCHIVO] [--aplicar --huella H \\
         --autorizacion REF --respaldo REF]
+    python -m scripts.catalogo_reparaciones depurar-tipos --entorno NOMBRE \
+        --usuario USR-… --tipos TR-… [TR-…] [--aplicar --huella H \
+        --autorizacion REF --respaldo REF]
 
 Archivos (``app/datos/catalogo_reparaciones``, versionados):
 
@@ -45,7 +48,10 @@ LOCAL: se rechaza cualquier otro host.
 ``inventario`` y ``cargar-base`` son la ejecucion administrativa aislada
 para un entorno de ``entornos.json`` (el UAT): sin HTTP, con la URL de
 ``RMA_CARGA_DATABASE_URL``, vista previa obligatoria, huella, autorizacion
-y verificacion posterior (``scripts/carga_entorno.py``).
+y verificacion posterior (``scripts/carga_entorno.py``). ``depurar-tipos``
+(VAL-35, DEC-AJ-42) elimina Tipos heredados sin historial con su
+configuracion propia, con las mismas garantias; si alguno pedido esta
+bloqueado no elimina ninguno.
 """
 
 from __future__ import annotations
@@ -1189,6 +1195,57 @@ def _entorno(args, directorio: Path) -> int:
     return 0 if verificacion["correcta"] else 1
 
 
+def _depurar(args) -> int:
+    """``depurar-tipos`` (VAL-35, scripts/carga_entorno.py)."""
+    from scripts import carga_entorno as ce
+
+    try:
+        entorno = ce.entorno_permitido(args.entorno, ce.leer_entornos())
+        url = ce.url_del_entorno()
+        print(f"Entorno: {entorno.nombre} — {entorno.descripcion}")
+        print(f"Destino: {ce.describir(url)}")
+        resultado = ce.depurar_tipos(
+            entorno,
+            url,
+            codigos=args.tipos,
+            usuario=args.usuario,
+            aplicar=args.aplicar,
+            huella=args.huella,
+            autorizacion=args.autorizacion,
+            respaldo=args.respaldo,
+        )
+    except ce.Rechazo as error:
+        print(f"RECHAZADO: {error}", file=sys.stderr)
+        return 2
+    except Exception as error:  # psycopg: la transaccion ya se revirtio
+        print(f"ERROR (no se aplicó nada): {type(error).__name__}: {error}", file=sys.stderr)
+        return 1
+    for tipo in resultado["diagnostico"]:
+        print(f"  [{tipo['estado']}] {tipo['codigo']} {tipo.get('nombre', '')}")
+        for clave in ("configuracion", "historial"):
+            if tipo.get(clave):
+                print(f"      {clave}: {json.dumps(tipo[clave], ensure_ascii=False)}")
+        for motivo in tipo.get("motivos", []):
+            print(f"      - {motivo}")
+    print(f"Huella de la vista previa: {resultado['huella_vista_previa']}")
+    _guardar(args.informe, resultado)
+    if "depuracion" not in resultado:
+        if resultado["por_estado"]["BLOQUEADO"]:
+            print("Hay Tipos BLOQUEADOS: así no se puede aplicar (no se eliminaría ninguno).")
+            return 1
+        print(
+            "No se eliminó nada. Para aplicar, con la autorización explícita: "
+            f"--aplicar --huella {resultado['huella_vista_previa']} --autorizacion <referencia>"
+            + (" --respaldo <copia previa>" if entorno.exige_respaldo else "")
+        )
+        return 0
+    depuracion = resultado["depuracion"]
+    print(("Eliminados: " + ", ".join(depuracion["eliminados"])) if depuracion["aplicada"] else "Sin cambios: ninguno existía.")
+    verificacion = resultado["verificacion"]
+    print(f"Verificación posterior: {'CORRECTA' if verificacion['correcta'] else 'CON DIFERENCIAS'} {json.dumps(verificacion, ensure_ascii=False)}")
+    return 0 if verificacion["correcta"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dir", default=str(DIRECTORIO))
@@ -1225,6 +1282,15 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--autorizacion", help="Referencia de la autorización explícita.")
     b.add_argument("--respaldo", help="Copia previa (obligatoria donde el entorno lo exige).")
     b.add_argument("--informe")
+    d = sub.add_parser("depurar-tipos", help="VAL-35: elimina Tipos heredados sin historial, en un entorno permitido.")
+    d.add_argument("--entorno", required=True)
+    d.add_argument("--usuario", required=True, help="Código de un usuario de Administración del entorno.")
+    d.add_argument("--tipos", nargs="+", required=True, help="Códigos TR del entorno (se verifican por nombre en la vista previa).")
+    d.add_argument("--aplicar", action="store_true")
+    d.add_argument("--huella", help="Huella de la vista previa autorizada.")
+    d.add_argument("--autorizacion", help="Referencia de la autorización explícita.")
+    d.add_argument("--respaldo", help="Copia previa (obligatoria donde el entorno lo exige).")
+    d.add_argument("--informe")
     args = parser.parse_args(argv)
     directorio = Path(args.dir)
     if hasattr(sys.stdout, "reconfigure"):
@@ -1266,6 +1332,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.comando in ("inventario", "cargar-base"):
         return _entorno(args, directorio)
+
+    if args.comando == "depurar-tipos":
+        return _depurar(args)
 
     archivos = leer(directorio)
     informe = validar(archivos)

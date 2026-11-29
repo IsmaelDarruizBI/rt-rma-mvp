@@ -47,6 +47,7 @@ Garantias:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -740,5 +741,219 @@ def cargar_base(
         "correcta": (not repetida.hay_cambios)
         and not iguales
         and verificacion.get("correcta") is True,
+    }
+    return informe
+
+
+# --- VAL-35: depuracion de Tipos heredados -----------------------------------
+
+HERRAMIENTA_DEPURACION = "scripts.catalogo_reparaciones depurar-tipos"
+_CODIGO_TIPO = re.compile(r"^TR-[0-9A-Z]+$")
+
+
+def _codigos_a_depurar(codigos: list[str]) -> list[str]:
+    """Los codigos pedidos, normalizados y sin repetir. Nunca se asume que
+    son los mismos en otro entorno: el diagnostico informa el nombre de
+    cada uno y la huella lo incluye."""
+    vistos: list[str] = []
+    for codigo in codigos:
+        normal = (codigo or "").strip().upper()
+        if not _CODIGO_TIPO.match(normal):
+            raise Rechazo(f"«{codigo}» no es un código de Tipo de Reparación (TR-…).")
+        if normal == "TR-OTROS":
+            raise Rechazo("TR-OTROS está reservado: no se depura.")
+        if normal not in vistos:
+            vistos.append(normal)
+    if not vistos:
+        raise Rechazo("--tipos no nombra ningún Tipo.")
+    return vistos
+
+
+def diagnosticar_tipos(conexion, codigos: list[str]) -> list[dict]:
+    """``rma.diagnosticar_tipo_heredado`` de cada codigo (solo lectura)."""
+    return [
+        conexion.execute(
+            "select rma.diagnosticar_tipo_heredado(%s)", (codigo,)
+        ).fetchone()[0]
+        for codigo in codigos
+    ]
+
+
+def huella_depuracion(entorno: Entorno, diagnostico: list[dict]) -> str:
+    """La huella de lo que se va a borrar: entorno y cada Tipo con su nombre,
+    estado, configuracion e historial. Si cambia algo, cambia la huella."""
+    contenido = json.dumps(
+        {"entorno": entorno.nombre, "tipos": diagnostico},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(contenido.encode("utf-8")).hexdigest()
+
+
+def comprobar_administracion(conexion, usuario: str) -> None:
+    """Como la carga: solo un usuario de Administracion."""
+    (es_admin,) = conexion.execute(
+        "select exists (select 1 from rma.usuario u "
+        "join rma.usuario_rol ur on ur.usuario_id = u.id "
+        "join rma.rol r on r.id = ur.rol_id "
+        "where u.codigo = %s and r.codigo = 'ADMINISTRADOR')",
+        (usuario,),
+    ).fetchone()
+    conexion.rollback()
+    if not es_admin:
+        raise Rechazo(f"El usuario {usuario} no es de Administración.")
+
+
+def _conexion_escritura(entorno: Entorno, url: str):
+    from psycopg import IsolationLevel
+
+    from app.storage.postgres.conexion import conectar, configuracion_postgres
+
+    conexion = conectar(configuracion_postgres(_settings(entorno, url)))
+    conexion.isolation_level = IsolationLevel.SERIALIZABLE
+    return conexion
+
+
+def depurar_tipos(
+    entorno: Entorno,
+    url: str,
+    *,
+    codigos: list[str],
+    usuario: str,
+    aplicar: bool = False,
+    huella: str | None = None,
+    autorizacion: str | None = None,
+    respaldo: str | None = None,
+) -> dict:
+    """VAL-35 (DEC-AJ-42): vista previa (sin ``aplicar``) o depuracion
+    verificada de Tipos heredados. Todo o nada: si alguno de los pedidos
+    esta BLOQUEADO no se borra ninguno. Uno que ya no existe se informa y no
+    cambia nada (idempotente)."""
+    if entorno.solo_lectura:
+        raise Rechazo(
+            f"«{entorno.nombre}» es solo para el inventario: la depuración no se conecta con ese rol."
+        )
+    codigos = _codigos_a_depurar(codigos)
+    verificar_url(entorno, url)
+    if aplicar:
+        if not huella or not _HUELLA.match(huella):
+            raise Rechazo(
+                "--aplicar exige --huella con la huella de la vista previa autorizada (64 hexadecimales)."
+            )
+        if not (autorizacion or "").strip():
+            raise Rechazo(
+                "--aplicar exige --autorizacion con la referencia de la autorización explícita."
+            )
+        if entorno.exige_respaldo and not (respaldo or "").strip():
+            raise Rechazo(
+                f"«{entorno.nombre}» exige --respaldo con la copia previa (por ejemplo uat/<marca>)."
+            )
+
+    # 1. Destino, usuario, control y diagnostico, en solo lectura.
+    with conexion_lectura(entorno, url) as conexion:
+        identidad = identificar(conexion, entorno)
+        comprobar_usuario(conexion, usuario, entorno)
+        comprobar_administracion(conexion, usuario)
+        control_antes = consulta_sql(conexion, "02_preflight_carga.sql")
+        diagnostico = diagnosticar_tipos(conexion, codigos)
+        conexion.rollback()
+    if control_antes["problemas_integridad"]:
+        raise Rechazo(
+            f"verificar_integridad() tiene {control_antes['problemas_integridad']} problemas: no se depura."
+        )
+    huella_actual = huella_depuracion(entorno, diagnostico)
+    por_estado = {
+        estado: [d["codigo"] for d in diagnostico if d["estado"] == estado]
+        for estado in ("ELIMINABLE", "BLOQUEADO", "NO_EXISTE")
+    }
+    informe: dict = {
+        "entorno": entorno.nombre,
+        "destino": describir(url),
+        "identidad": identidad,
+        "control_antes": control_antes,
+        "diagnostico": diagnostico,
+        "por_estado": por_estado,
+        "huella_vista_previa": huella_actual,
+    }
+    if not aplicar:
+        return informe
+    if por_estado["BLOQUEADO"]:
+        raise Rechazo(
+            f"Hay Tipos bloqueados ({', '.join(por_estado['BLOQUEADO'])}): no se elimina ninguno "
+            "(sin borrados parciales). Sacarlos de --tipos o resolver antes su historial."
+        )
+    if huella_actual != huella:
+        raise Rechazo(
+            f"La vista previa actual tiene la huella {huella_actual} y la autorizada es {huella}: "
+            "cambió la base o los Tipos pedidos. No se aplicó nada."
+        )
+
+    # 2. Depuracion: una transaccion SERIALIZABLE que vuelve a diagnosticar
+    #    antes de escribir.
+    motivo = (
+        f"autorización {autorizacion.strip()}; "
+        f"respaldo {(respaldo or '').strip() or 'no exigido'}; "
+        f"huella {huella}; {HERRAMIENTA_DEPURACION} en {entorno.nombre}"
+    )
+    resultados = []
+    conexion = _conexion_escritura(entorno, url)
+    try:
+        actual = diagnosticar_tipos(conexion, codigos)
+        if huella_depuracion(entorno, actual) != huella:
+            raise Rechazo(
+                "La base cambió entre la vista previa y la depuración: no se aplicó nada."
+            )
+        for codigo in por_estado["ELIMINABLE"]:
+            resultados.append(
+                conexion.execute(
+                    "select rma.depurar_tipo_heredado(%s, %s, %s)",
+                    (codigo, usuario, motivo),
+                ).fetchone()[0]
+            )
+        conexion.commit()
+    except BaseException:
+        conexion.rollback()
+        raise
+    finally:
+        conexion.close()
+    informe["depuracion"] = {
+        "aplicada": bool(resultados),
+        "eliminados": [r["codigo"] for r in resultados if r.get("eliminado")],
+        "borradas": {r["codigo"]: r.get("borradas", {}) for r in resultados},
+        "ejecucion": {
+            "herramienta": HERRAMIENTA_DEPURACION,
+            "autorizacion": autorizacion.strip(),
+            "respaldo": (respaldo or "").strip() or None,
+        },
+    }
+
+    # 3. Verificacion posterior.
+    with conexion_lectura(entorno, url) as conexion:
+        control_despues = consulta_sql(conexion, "02_preflight_carga.sql")
+        repetido = diagnosticar_tipos(conexion, codigos)
+        conexion.rollback()
+    precios_borrados = sum(
+        b.get("precio_tipo_modelo", 0)
+        for b in informe["depuracion"]["borradas"].values()
+    )
+    esperados = {
+        "ordenes": control_antes["ordenes"],
+        "versiones_trabajos": control_antes["versiones_trabajos"],
+        "precios_por_modelo": control_antes["precios_por_modelo"] - precios_borrados,
+        "problemas_integridad": 0,
+    }
+    distintos = {
+        k: {"esperado": v, "actual": control_despues[k]}
+        for k, v in esperados.items()
+        if control_despues[k] != v
+    }
+    quedan = [d["codigo"] for d in repetido if d["estado"] != "NO_EXISTE"]
+    informe["verificacion"] = {
+        "control_despues": control_despues,
+        "control_distinto": distintos,
+        "quedan": quedan,
+        "repeticion_sin_cambios": not quedan,
+        "correcta": not distintos and not quedan,
     }
     return informe

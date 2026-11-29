@@ -7,7 +7,7 @@ nunca ``rma_validacion`` ni Supabase):
 
 1. Base «anterior»: las 42 migraciones que tiene São Paulo, las cargas y una
    Orden PREVIA creada con el backend publicado (``0b63047``).
-2. Con el backend anterior en marcha se aplican las 17 migraciones nuevas:
+2. Con el backend anterior en marcha se aplican las 18 migraciones nuevas:
    la Orden previa no cambia y el backend anterior sigue listándola.
 3. Backend nuevo (el árbol actual): la carga del catálogo de reparaciones
    (vista previa, aplicación y repetición sin cambios) y las equivalencias;
@@ -44,7 +44,7 @@ em.PRIMERA_NUEVA = "20261123000100"
 em.BASE = "rma_ensayo_uat1"
 anotar = em.anotar
 PREVIA = el.PREVIA
-NUEVAS = 17
+NUEVAS = 18
 ANTERIORES = 42
 HUELLA_PREVIA = f"select to_jsonb(o) - 'modificado_en' - 'version' from rma.orden o where codigo = '{PREVIA}'"
 # Órdenes que la versión anterior no puede leer (docs/DESPLIEGUE_UAT.md).
@@ -157,10 +157,10 @@ def main() -> int:
             vp = previa.get("vista_previa") or {}
             anotar(
                 "3",
-                "vista previa: 15 Tipos, 18 combinaciones y 379 compatibilidades, sin errores",
-                vp.get("clases", {}).get("nuevas") == 15
-                and vp.get("tipos_variante", {}).get("nuevas") == 18
-                and vp.get("compatibilidades", {}).get("nuevas") == 379
+                "vista previa: 17 Tipos, 22 combinaciones y 433 compatibilidades, sin errores",
+                vp.get("clases", {}).get("nuevas") == 17
+                and vp.get("tipos_variante", {}).get("nuevas") == 22
+                and vp.get("compatibilidades", {}).get("nuevas") == 433
                 and vp.get("errores") == [],
                 str({k: vp.get(k) for k in ("clases", "tipos_variante", "compatibilidades", "errores")}),
             )
@@ -171,7 +171,7 @@ def main() -> int:
             anotar("3", "repetirla no cambia nada", (repetida.get("carga") or {}).get("aplicada") is False, str(repetida.get("carga"))[:300])
             anotar(
                 "3",
-                "en la base: 15, 18 y 379; ningún precio ni puntaje nuevo",
+                "en la base: 17, 22 y 433; ningún precio ni puntaje nuevo",
                 em.filas(
                     url,
                     """select (select count(*) from rma.clase_reparacion),
@@ -180,7 +180,7 @@ def main() -> int:
                               (select count(*) from rma.precio_tipo_modelo p join rma.tipo_reparacion t on t.id = p.tipo_reparacion_id where t.clase_reparacion_id is not null),
                               (select count(*) from rma.tipo_reparacion where clase_reparacion_id is not null and puntaje > 0)""",
                 )
-                == [(15, 18, 379, 0, 0)],
+                == [(17, 22, 433, 0, 0)],
             )
             propuesta = httpx.post(f"{api}/api/admin/model-equivalences/propose", json={"usuario_id": "ADMIN-001"}, timeout=60)
             anotar("3", "las equivalencias se proponen (sin copias: ninguna)", propuesta.status_code == 200 and propuesta.json().get("productos") == 0, propuesta.text[:200])
