@@ -3189,6 +3189,41 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat dfc3279 (migracion 20261201000200_compatibilidad_general_multimarca.sql; TipoReparacion.compatibilidad_general; services/compatibilidad.py y ordenes-reparacion/compatibilidad.ts con la misma tabla de casos, tests/fixtures/compatibilidad_casos.json; carga y 03_verificacion_carga.sql), local"
 
+  - id: DEC-AJ-48
+    block: AJ
+    title: Administracion gestiona usuarios, roles y contrasenas desde Configuracion; cada usuario cambia la suya y una contrasena temporal obliga a cambiarla antes de operar
+    status: CONFIRMADA
+    rules: [BR-REP-039, BR-REP-040]
+    features: [FEAT-REP-011]
+    notes: >
+      Aprobada el 29/11/2026 (VAL-37, antes del despliegue de UAT 1). (1)
+      Desde Configuracion -> Usuarios, quien tiene el permiso de Usuarios y
+      roles (Administracion) crea un usuario con uno de los roles existentes
+      y su usuario de acceso, modifica su nombre y su rol, lo activa o
+      desactiva y restablece su contrasena. Nunca se desactiva el propio
+      usuario ni el ultimo Administrador activo, y un rol sin ese permiso no
+      lo puede hacer ni llamando a la API. (2) El alta y el restablecimiento
+      emiten una contrasena temporal: en UAT, y solo si la configuracion
+      explicita del entorno lo habilita, 123456; en cualquier otro entorno,
+      una aleatoria que Administracion ve una sola vez. Nunca se necesita
+      ni se conoce la contrasena anterior. La temporal vence y queda «Debe
+      cambiar contrasena». (3) Con la temporal, la persona solo puede fijar
+      su contrasena personal: el resto de la aplicacion lo impide tambien el
+      backend. (4) Cada usuario cambia su contrasena desde su perfil (actual,
+      nueva y confirmacion): al menos 10 caracteres, letras con numeros o
+      simbolos, ni comun, ni la temporal, ni con el usuario, distinta de la
+      actual. Los intentos fallidos repetidos bloquean el cambio un tiempo.
+      (5) Un restablecimiento o un cambio cierra las sesiones anteriores.
+      (6) Se auditan el alta, el rol, la activacion y desactivacion, el
+      restablecimiento y el cambio propio, con actor, fecha y usuario
+      afectado, nunca con el secreto. (7) Supabase Auth sigue autenticando
+      y guardando las contrasenas (DC27C); RMA no guarda contrasenas ni
+      hashes. Los usuarios existentes conservan su acceso sin cambio
+      obligatorio.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 9affa65 (migracion 20261202000100_credenciales_usuario.sql; application/usuarios.py, api/usuarios.py, integraciones/cuentas_auth.py con la API de administracion de Supabase Auth, services/contrasenas.py; seguridad.py: 403 CAMBIO_CONTRASENA_REQUERIDO y sesiones_desde; tests/test_contrasenas.py y tests/postgres/test_usuarios_postgres.py) y c92b26b (Configuracion -> Usuarios, «Cambiar contrasena» y la pantalla de cambio obligatorio; auth/contrasena.ts con la misma tabla de casos tests/fixtures/contrasenas_casos.json), local"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE
