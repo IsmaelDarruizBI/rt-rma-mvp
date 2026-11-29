@@ -2,7 +2,7 @@
 
 La baseline funcional vigente es PROC-REP V1.4, aprobada en DC01 y sincronizada desde `rt-rma-app` (DC02):
 
-- Commit de origen: `dc3ff68524fc0bab816e017ed0886c101f6c3947` (rama `spec/ajustes-funcionales`, local, sin publicar: DEC-AJ-01 a 41, ajustes funcionales del feedback de UAT, las treinta y cuatro implementadas en las iteraciones 1, 2 y 3, en las correcciones VAL-12 a VAL-21 y en el catálogo de reparaciones, sobre `spec/configuracion-v2` `7fb75cd`, publicada, con DEC-CFG-01 a 08 y ABI-53, Configuración v2, y el estado de implementación de la etapa 1 de Reparación RT, sobre `spec/reparacion-rt` `168618a`, con DEC-RT-01 a 07 y BR-REP-050, sobre `spec/ux-recepcion` `ebd0840`, con DEC-UX-01 a 14, DEC-MI-01 a 16, DC31, DEC-IT1-01 a 05 y la etiqueta `v1.4-baseline`).
+- Commit de origen: `ae1bd8ac4c4cd7522de47803b691f2ef650661d8` (rama `spec/ajustes-funcionales`, local, sin publicar: DEC-AJ-01 a 43, ajustes funcionales del feedback de UAT, las treinta y cuatro implementadas en las iteraciones 1, 2 y 3, en las correcciones VAL-12 a VAL-21 y en el catálogo de reparaciones, sobre `spec/configuracion-v2` `7fb75cd`, publicada, con DEC-CFG-01 a 08 y ABI-53, Configuración v2, y el estado de implementación de la etapa 1 de Reparación RT, sobre `spec/reparacion-rt` `168618a`, con DEC-RT-01 a 07 y BR-REP-050, sobre `spec/ux-recepcion` `ebd0840`, con DEC-UX-01 a 14, DEC-MI-01 a 16, DC31, DEC-IT1-01 a 05 y la etiqueta `v1.4-baseline`).
 - Contenido funcional aprobado en `b6cc3a5`.
 - Manifiesto de procedencia: `business/FUNCTIONAL_SOURCE.json`.
 
@@ -180,3 +180,5 @@ Iteración 1 (bloques 1 a 4) e iteración 2 (bloques 5 a 8), 23/11/2026, iteraci
 | DEC-AJ-39 | VAL-30: «Registrar Check-in» junto al Equipo después del alta y antes de la entrega (Pendiente, Verificado, No verificable, con observación); el alta ya no pregunta por la verificación | `c87a0ba` | Si un check-in temprano debe reconfirmarse al entregar (hoy vale) |
 | DEC-AJ-40 | VAL-31: el precio de cada trabajo es una copia histórica; un cambio del catálogo no recalcula trabajos, comprobantes ni cobros | `059eeef` (regresión, sin código) | — |
 | DEC-AJ-41 | VAL-32: «+ Trabajo» y cada Detalle muestran Tipo, Variante y Modelo técnico con el precio de la combinación o pendiente | `fd67e40` | — |
+| DEC-AJ-42 | VAL-35: Diagnóstico (CR-016) y Limpieza y mantenimiento (CR-017) con Apple y Multimarca (433 compatibilidades); los Tipos heredados sin historial se eliminan físicamente con su configuración propia, todo o nada. La baseline no elimina Tipos de Reparación: los desactiva | `e1e3bae`, `0c73d3e` | TR-007 y TR-008 (ABI-54); Multimarca con modelo no Apple (ABI-55); depuración por entorno (ABI-56) |
+| DEC-AJ-43 | VAL-35: Configuración sin «Tipos sin clasificar» ni alta de tipos sueltos; heredados activos «Pendientes de migrar» | `1cff651` | — |

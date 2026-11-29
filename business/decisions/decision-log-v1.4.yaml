@@ -3013,6 +3013,68 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat fd67e40 (DetalleOut tipo_nombre, variante_nombre y modelo_equipo_nombre; EquipoOut modelo_tecnico_nombre; combinacionTrabajo.ts; tests/postgres/test_catalogo_reparaciones_postgres.py y tests/combinacion-trabajo.test.ts), local"
 
+  - id: DEC-AJ-42
+    block: AJ
+    title: Diagnostico y Limpieza y mantenimiento son Tipos de Reparacion del catalogo (Apple y Multimarca) y los Tipos heredados sin historial se eliminan con su configuracion propia, todo o nada
+    status: CONFIRMADA
+    rules: [BR-REP-015, BR-REP-040, BR-REP-048]
+    nodes: [PROC-REP-070, PROC-REP-075, PROC-REP-127, PROC-REP-128]
+    features: [FEAT-REP-002, FEAT-REP-010]
+    notes: >
+      Aprobada el 28/11/2026 (VAL-35, depuracion del catalogo de
+      reparaciones). (1) El catalogo operativo es solo Tipo de Reparacion ->
+      Variante -> Modelo (DEC-AJ-31). Se agregan dos Tipos de nivel 1:
+      «Diagnostico» (CR-016) y «Limpieza y mantenimiento» (CR-017), cada uno
+      con las variantes Apple y Multimarca. Apple es compatible con los 27
+      modelos del catalogo inicial (54 compatibilidades nuevas); Multimarca
+      queda sin modelos hasta que haya equivalencias aprobadas o una regla
+      por marca (ABI-55). Las 379 compatibilidades anteriores no cambian. Las
+      combinaciones nuevas nacen sin precio, puntaje, insumos ni garantias
+      inventados: el precio queda «Pendiente de definicion». (2) Un Tipo
+      heredado (sin Tipo de nivel 1 ni Variante) se elimina fisicamente solo
+      si no tiene historial: ningun trabajo de una Orden, ninguna pieza
+      elegida ni otra referencia. Su configuracion propia (Mesas que lo
+      habilitan, compatibilidades, precios por modelo, requisitos e insumos
+      previstos) se borra con el. Con historial queda BLOQUEADO: no se borra
+      ni se modifica la Orden para forzarlo; se desactiva y se consulta. (3)
+      La depuracion es una operacion administrativa reproducible: vista
+      previa con huella, autorizacion explicita, respaldo donde se exige,
+      todo o nada (si un Tipo pedido esta bloqueado no se elimina ninguno),
+      sin cascada, auditada e idempotente. La auditoria y el historial de
+      precios se conservan; un codigo eliminado no se vuelve a asignar.
+      (4) Los codigos TR de un entorno no se suponen iguales a los de otro:
+      cada depuracion se diagnostica en su entorno y se aprueba por nombre.
+      Que hacer con TR-007 y TR-008 (Diagnostico y Limpieza anteriores) esta
+      pendiente (ABI-54), igual que la depuracion en cada entorno (ABI-56).
+    open: [ABI-54, ABI-55, ABI-56]
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat e1e3bae y 0c73d3e (tipos_reparacion.json con CR-016 y CR-017, compatibilidades.csv con 433 incluidas; migracion 20261130000100_depuracion_tipos_heredados.sql con rma.diagnosticar_tipo_heredado y rma.depurar_tipo_heredado; scripts.catalogo_reparaciones depurar-tipos; tests/postgres/test_depuracion_tipos_postgres.py), local; sin aplicar en rma_validacion ni en el UAT"
+
+  - id: DEC-AJ-43
+    block: AJ
+    title: Configuracion administra los Tipos de Reparacion solo por Tipo de nivel 1 y Variante; los heredados activos quedan «Pendientes de migrar» y los inactivos y «Otros», en una consulta
+    status: CONFIRMADA
+    rules: [BR-REP-040]
+    nodes: [PROC-REP-127, PROC-REP-128]
+    features: [FEAT-REP-010]
+    notes: >
+      Aprobada el 28/11/2026 (VAL-35). (1) Se quita la seccion «Tipos sin
+      clasificar» y el alta de tipos sueltos: un trabajo nuevo se define
+      como Tipo de nivel 1 y Variante (DEC-AJ-34). (2) Un Tipo heredado
+      activo no se oculta: aparece en «Pendientes de migrar», con sus
+      acciones (editar, precios, insumos, desactivar, eliminar sin
+      historial), hasta que se migre, se desactive o se depure. (3) Los
+      inactivos y «Otros» (TR-OTROS, reservado) se ven en una consulta
+      administrativa; los trabajos ya registrados conservan su tipo, precio
+      y garantia. (4) Eliminar un Tipo lo quita tambien de los Tipos
+      habilitados de cada Mesa, y una Mesa nunca envia un Tipo que ya no
+      existe (corrige el error de Mesas despues de eliminar TR-002). La ruta
+      de alta de la API se conserva: la usan las pruebas de punta a punta.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 1cff651 (TiposReparacion.tsx, CatalogoTiposReparacion.tsx, tiposHeredados.ts y tests/tipos-heredados.test.ts), local"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE
@@ -4012,6 +4074,61 @@ open_items:
       salen los modelos (por ejemplo, el catalogo tecnico de Ventas,
       BR-REP-048) y para que se usa la compatibilidad. El identificador del
       insumo se conserva (DEC-CFG-01), de modo que no la impide.
+
+
+  # ---------------------------------------- Depuracion del catalogo (VAL-35, 28/11/2026)
+  - id: ABI-54
+    title: Que hacer con los Tipos heredados «Diagnostico» (TR-007) y «Limpieza y mantenimiento» (TR-008) frente a CR-016 y CR-017
+    impact: BLOQUEA_IMPLEMENTACION
+    decisions: [DEC-AJ-42, DEC-AJ-38]
+    rules: [BR-REP-015, BR-REP-040]
+    features: [FEAT-REP-002, FEAT-REP-010]
+    needed: >
+      En rma_validacion son Tipos sin clasificar, activos, con una Mesa, un
+      precio unico y ningun trabajo. No se asignan a Apple ni a Multimarca
+      sin una decision. Alternativas: (A) vincularlos a la variante Apple
+      (conservan codigo, precio, puntaje y garantias; Multimarca nace
+      vacio); (B) vincularlos a Multimarca; (C) crear las cuatro
+      combinaciones nuevas y depurar TR-007 y TR-008 (sin historial se
+      pueden eliminar); (D) copiar su configuracion a las dos variantes, que
+      exige definir que precio y garantia valen para cada una. Mientras no
+      se decida, siguen en «Pendientes de migrar» y la carga crea las
+      combinaciones nuevas sin precio. En el UAT hay que inventariar
+      primero sus propios codigos.
+
+  - id: ABI-55
+    title: Compatibilidad de las variantes Multimarca con un modelo tecnico no Apple
+    impact: POSTERIOR
+    decisions: [DEC-AJ-32, DEC-AJ-42]
+    rules: [BR-REP-048]
+    features: [FEAT-REP-002]
+    needed: >
+      Un equipo no Apple sin modelo tecnico admite Multimarca por su marca;
+      con modelo tecnico (por ejemplo Samsung Galaxy A54) solo con
+      compatibilidades explicitas, que hoy salen de equivalencias aprobadas.
+      Diagnostico y Limpieza y mantenimiento no dependen de un repuesto, asi
+      que una compatibilidad por marca bastaria. Propuesta minima: que una
+      variante Multimarca pueda marcarse «compatible con cualquier modelo no
+      Apple» (un indicador en la variante o en el Tipo + Variante), sin
+      generar filas por modelo. No se implementa sin aprobacion; mientras
+      tanto Multimarca de estos dos Tipos no se ofrece para un equipo no
+      Apple con modelo tecnico.
+
+  - id: ABI-56
+    title: Depuracion de los Tipos heredados en rma_validacion y en el UAT
+    impact: BLOQUEA_IMPLEMENTACION
+    decisions: [DEC-AJ-42]
+    rules: [BR-REP-040]
+    features: [FEAT-REP-010]
+    needed: >
+      Ensayada solo en copias descartables. En rma_validacion: TR-005 y
+      TR-006 se pueden eliminar (configuracion: 1 Mesa, 36 y 19 precios por
+      modelo, 1 requisito cada uno); TR-001 esta BLOQUEADO (6 versiones de
+      trabajos en 5 Ordenes; inactivo, se conserva en la consulta); TR-002 ya
+      no existe. Falta la autorizacion para aplicarla en rma_validacion. En
+      el UAT los codigos son otros (TR-001 a TR-003 de desarrollo y TR-004 a
+      TR-009 «Ficticio E2E», inactivos): falta su inventario de solo lectura
+      y una lista aprobada por nombre antes de cualquier vista previa.
 
 improvements:
 
