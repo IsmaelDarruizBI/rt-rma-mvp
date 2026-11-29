@@ -10,8 +10,10 @@ nunca ``rma_validacion`` ni Supabase):
    cargas, Tipos heredados (los de desarrollo y los «Ficticio E2E»,
    inactivos) y una Orden PREVIA creada con el backend publicado
    (``0b63047``).
-2. Con el backend anterior en marcha se aplican las 20 migraciones nuevas:
-   la Orden previa no cambia y el backend anterior sigue listándola.
+2. Con el backend anterior en marcha se aplican las 21 migraciones nuevas
+   (la 21, VAL-37: el estado de la credencial de los usuarios): la Orden
+   previa no cambia, el backend anterior sigue listándola y los usuarios
+   existentes quedan sin cambio obligatorio ni sesiones cerradas.
 3. Backend nuevo (el árbol actual) sobre los datos anteriores, sin el
    catálogo: ``probar_ux_recepcion.py``, ``probar_macro_v14.py`` y
    ``probar_macro_integral.py`` (usan TR-001 y TR-002, que la
@@ -59,7 +61,7 @@ em.PRIMERA_NUEVA = "20261123000100"
 em.BASE = "rma_ensayo_inicializacion"
 anotar = em.anotar
 PREVIA = el.PREVIA
-NUEVAS = 20
+NUEVAS = 21
 ANTERIORES = 42
 ENTORNO = "ensayo-inicializacion"
 # La vista previa ejecuta la depuracion y la revierte: solo la secuencia de
@@ -224,6 +226,16 @@ def main() -> int:
                 str({k: (v, ahora.get(k)) for k, v in huella_previa.items() if ahora.get(k) != v})[:300],
             )
             anotar("2", "verificar_integridad() vacío", em.filas(url, "select * from rma.verificar_integridad()") == [])
+            # VAL-37: la migración de usuarios no exige cambio ni cierra sesiones.
+            anotar(
+                "2",
+                "los usuarios existentes, sin cambio obligatorio ni sesiones cerradas",
+                em.filas(
+                    url,
+                    "select count(*) from rma.usuario where debe_cambiar_contrasena "
+                    "or sesiones_desde is not null or contrasena_temporal_hasta is not null",
+                ) == [(0,)],
+            )
             leer_todo(api_anterior, "2", "el backend anterior, con el esquema nuevo,")
 
         # 3. Backend nuevo, sobre los datos anteriores (sin el catálogo).
