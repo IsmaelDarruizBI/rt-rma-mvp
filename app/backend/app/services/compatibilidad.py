@@ -15,6 +15,12 @@ compatible aunque no haya piezas.
   autorizado o pendiente, DEC-AJ-12), siempre que la marca del equipo sea
   la de la Variante (Apple y Apple-express, solo Apple; Multimarca, el
   resto).
+- DEC-AJ-47 (ABI-55): una combinacion con compatibilidad general
+  ``MARCAS_NO_APPLE`` (hoy Diagnostico y Limpieza y mantenimiento ·
+  Multimarca) se ofrece para cualquier equipo de marca conocida que no sea
+  Apple, con modelo tecnico o sin el, sin filas por modelo. Nunca para
+  Apple ni para un equipo sin marca. Sin modelo tecnico el precio sigue
+  el circuito del modelo sin identificar, como cualquier otra.
 
 Lo ya registrado no se revisa: cambiar el modelo de la Orden o desactivar
 una compatibilidad no altera los trabajos existentes.
@@ -24,6 +30,7 @@ from collections.abc import Iterable
 
 from app.domain.models import (
     AlcanceMarca,
+    CompatibilidadGeneral,
     OrdenReparacion,
     TipoReparacion,
     es_marca_apple,
@@ -46,6 +53,12 @@ def admite_marca(tipo: TipoReparacion, marca: str | None) -> bool:
     return apple if tipo.alcance_marca is AlcanceMarca.APPLE else not apple
 
 
+def marca_no_apple_conocida(marca: str | None) -> bool:
+    """DEC-AJ-47: una marca informada que no es Apple."""
+    limpia = (marca or "").strip()
+    return bool(limpia) and not es_marca_apple(limpia)
+
+
 def es_compatible(
     tipo: TipoReparacion,
     *,
@@ -53,6 +66,8 @@ def es_compatible(
     marca: str | None = None,
 ) -> bool:
     """La regla del modulo para un Tipo y un equipo."""
+    if tipo.compatibilidad_general is CompatibilidadGeneral.MARCAS_NO_APPLE:
+        return marca_no_apple_conocida(marca)
     if not tipo.clasificado or tipo.modelos_compatibles is None:
         return True
     if modelo_equipo_id is None:
@@ -77,6 +92,11 @@ def exigir_compatible(tipo: TipoReparacion, orden: OrdenReparacion) -> None:
     modelo = equipo.modelo_tecnico_id
     if es_compatible(tipo, modelo_equipo_id=modelo, marca=equipo.marca):
         return
+    if tipo.compatibilidad_general is CompatibilidadGeneral.MARCAS_NO_APPLE:
+        raise TrabajoIncompatibleError(
+            f"«{tipo.nombre}» es para equipos de una marca conocida que no "
+            f"sea Apple: no se ofrece para «{equipo.marca or 'sin marca'}»."
+        )
     if modelo is None:
         raise TrabajoIncompatibleError(
             f"«{tipo.nombre}» es para otra marca de equipo: no se ofrece "

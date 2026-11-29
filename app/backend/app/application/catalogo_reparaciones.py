@@ -29,6 +29,7 @@ from app.domain.models import (
     AlcanceMarca,
     CambioConfiguracion,
     ClaseReparacion,
+    CompatibilidadGeneral,
     CompatibilidadReparacion,
     EntidadConfiguracion,
     ModeloEquipo,
@@ -290,6 +291,7 @@ def _cambios_alta_tipo(
         "garantia_sin_checkin",
         "clase_id",
         "variante_id",
+        "compatibilidad_general",
     )
     return [
         CambioConfiguracion(
@@ -301,6 +303,8 @@ def _cambios_alta_tipo(
             fecha=fecha,
         )
         for campo in campos
+        # DEC-AJ-47: la compatibilidad general, solo si la tiene.
+        if getattr(tipo, campo) is not None
     ]
 
 
@@ -521,6 +525,11 @@ class ClaseCarga(BaseModel):
     # Codigos de las variantes en las que se ofrece (puede no tener
     # ninguna todavia: queda pendiente del listado de origen).
     variantes: list[str] = Field(default_factory=list)
+    # DEC-AJ-47 (ABI-55): variante -> compatibilidad general (solo
+    # Multimarca). Hoy, Diagnostico y Limpieza y mantenimiento.
+    compatibilidad_general: dict[str, CompatibilidadGeneral] = Field(
+        default_factory=dict
+    )
 
 
 class ModeloCarga(BaseModel):
@@ -582,6 +591,9 @@ class ResultadoCarga:
     tipos_variante: Conteo = field(default_factory=Conteo)
     modelos: Conteo = field(default_factory=Conteo)
     compatibilidades: Conteo = field(default_factory=Conteo)
+    # DEC-AJ-47: combinaciones con compatibilidad general (nuevas: las que
+    # la reciben en esta carga; existentes: las que ya la tienen).
+    compatibilidad_general: Conteo = field(default_factory=Conteo)
     advertencias: list[str] = field(default_factory=list)
     errores: list[str] = field(default_factory=list)
     # DEC-AJ-38: los Tipos existentes que se reutilizan, con lo que
@@ -600,6 +612,7 @@ class ResultadoCarga:
                 self.tipos_variante,
                 self.modelos,
                 self.compatibilidades,
+                self.compatibilidad_general,
             )
         )
 
@@ -612,6 +625,7 @@ class ResultadoCarga:
             "tipos_variante": self.tipos_variante.json(),
             "modelos": self.modelos.json(),
             "compatibilidades": self.compatibilidades.json(),
+            "compatibilidad_general": self.compatibilidad_general.json(),
             "advertencias": self.advertencias,
             "errores": self.errores,
             "vinculos": self.vinculos,
@@ -871,6 +885,10 @@ def aplicar_carga(
         vinculados: list[
             tuple[TipoReparacion, ClaseReparacion, VarianteReparacion]
         ] = []
+        # DEC-AJ-47: la compatibilidad general de cada combinacion del plan
+        # y las combinaciones existentes que todavia no la tienen.
+        generales: dict[tuple[str, str], CompatibilidadGeneral] = {}
+        a_completar: list[tuple[tuple[str, str], CompatibilidadGeneral]] = []
         for c in plan.clases:
             clase = clases.get(c.codigo)
             for codigo_variante in c.variantes:
@@ -881,11 +899,34 @@ def aplicar_carga(
                         "falta el Tipo o la variante."
                     )
                     continue
+                general = c.compatibilidad_general.get(codigo_variante)
+                if general is not None:
+                    if variante.alcance_marca is not AlcanceMarca.OTRAS_MARCAS:
+                        resultado.errores.append(
+                            f"{c.codigo}/{codigo_variante}: la "
+                            "compatibilidad general es solo de una "
+                            "variante Multimarca."
+                        )
+                        continue
+                    generales[(clase.id, variante.id)] = general
                 if (clase.id, variante.id) in por_combinacion:
                     resultado.tipos_variante.existentes += 1
+                    actual = por_combinacion[(clase.id, variante.id)]
+                    if general is not None:
+                        if actual.compatibilidad_general is general:
+                            resultado.compatibilidad_general.existentes += 1
+                        elif actual.compatibilidad_general is None:
+                            a_completar.append(
+                                ((clase.id, variante.id), general)
+                            )
+                            resultado.compatibilidad_general.nuevas += 1
                     continue
+                if general is not None:
+                    resultado.compatibilidad_general.nuevas += 1
                 existente = a_vincular.get((clase.id, variante.id))
                 if existente is not None:
+                    if general is not None:
+                        a_completar.append(((clase.id, variante.id), general))
                     vinculados.append((existente, clase, variante))
                     resultado.tipos_variante.vinculadas += 1
                     resultado.vinculos.append(
@@ -1071,6 +1112,12 @@ def aplicar_carga(
         for clase, variante in combinaciones_nuevas:
             tipo = _tipo_variante_nuevo(
                 repositorio.reservar_codigo("TR"), clase, variante
+            ).model_copy(
+                update={
+                    "compatibilidad_general": generales.get(
+                        (clase.id, variante.id)
+                    )
+                }
             )
             repositorio.guardar_tipo_reparacion(
                 tipo,
@@ -1078,6 +1125,24 @@ def aplicar_carga(
                 cambios=_cambios_alta_tipo(tipo, usuario=usuario, fecha=fecha),
             )
             por_combinacion[(clase.id, variante.id)] = tipo
+        # DEC-AJ-47: una combinacion existente (o recien vinculada) sin su
+        # compatibilidad general la recibe; nada mas del Tipo cambia.
+        for combinacion, general in a_completar:
+            actual = por_combinacion[combinacion]
+            repositorio.guardar_tipo_reparacion(
+                actual.model_copy(update={"compatibilidad_general": general}),
+                nuevo=False,
+                cambios=[
+                    CambioConfiguracion(
+                        entidad=EntidadConfiguracion.TIPO_REPARACION,
+                        clave=actual.id,
+                        campo="compatibilidad_general",
+                        valor_nuevo=general.value,
+                        usuario_id=usuario.id,
+                        fecha=fecha,
+                    )
+                ],
+            )
         for m in modelos_nuevos:
             modelo = ModeloEquipo(
                 id=repositorio.reservar_codigo("MOD"),

@@ -125,6 +125,8 @@ GRUPO_APPLE = "APPLE_INICIAL"
 GRUPOS = {GRUPO_APPLE, "MULTIMARCA", ""}
 ESTADOS = {"APROBADA", "REVISAR", "AMBIGUA", "DESCARTADA"}
 ALCANCES = {"APPLE", "OTRAS_MARCAS"}
+# DEC-AJ-47 (ABI-55): la unica compatibilidad general, solo en Multimarca.
+COMPATIBILIDADES_GENERALES = {"MARCAS_NO_APPLE"}
 ORIGEN_APPLE = "GENERADA_APPLE"
 ORIGEN_LISTADO = "LISTADO_ORIGEN"
 SEPARADOR_MODELOS = "|"
@@ -488,6 +490,23 @@ def _validar_tipos(archivos: Archivos, informe: Informe) -> None:
                 informe.errores.append(
                     f"{codigo}: la variante {codigo_variante} no existe."
                 )
+        alcances = {v.get("codigo"): v.get("alcance_marca") for v in variantes}
+        for codigo_variante, regla in (t.get("compatibilidad_general") or {}).items():
+            if regla not in COMPATIBILIDADES_GENERALES:
+                informe.errores.append(
+                    f"{codigo}/{codigo_variante}: compatibilidad general "
+                    f"«{regla}» desconocida ({sorted(COMPATIBILIDADES_GENERALES)})."
+                )
+            if codigo_variante not in propias:
+                informe.errores.append(
+                    f"{codigo}: la compatibilidad general es de "
+                    f"{codigo_variante}, que no es una de sus variantes."
+                )
+            elif alcances.get(codigo_variante) != "OTRAS_MARCAS":
+                informe.errores.append(
+                    f"{codigo}/{codigo_variante}: la compatibilidad general "
+                    "es solo de una variante Multimarca (otras marcas)."
+                )
         if not propias:
             informe.advertencias.append(
                 f"{codigo} «{t.get('nombre')}» no tiene variantes: queda "
@@ -815,6 +834,12 @@ def construir_plan(archivos: Archivos, vinculos: list[dict] | None = None) -> di
                 "nombre": t["nombre"],
                 "descripcion": t.get("descripcion"),
                 "variantes": list(t.get("variantes", [])),
+                # DEC-AJ-47: solo si el Tipo la declara (variante -> regla).
+                **(
+                    {"compatibilidad_general": dict(t["compatibilidad_general"])}
+                    if t.get("compatibilidad_general")
+                    else {}
+                ),
             }
             for t in archivos.tipos.get("tipos", [])
         ],

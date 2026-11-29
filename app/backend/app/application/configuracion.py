@@ -73,6 +73,8 @@ CAMPOS_CLASIFICACION = (
     "clase_activa",
     "clase_nombre",
     "variante_nombre",
+    # DEC-AJ-47: la fija la carga del catalogo; la edicion la conserva.
+    "compatibilidad_general",
 )
 GARANTIA_SIN_CHECKIN_INICIAL = 30
 TIPO_SIN_CATEGORIA = (

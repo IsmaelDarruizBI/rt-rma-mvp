@@ -455,7 +455,11 @@ function DetalleTipo({
                 <tr key={tipo.id}>
                   <td style={celda}>{tipo.variante_nombre}</td>
                   <td style={{ ...celda, color: colores.suave }}>{tipo.id}</td>
-                  <td style={celda}>{(tipo.modelos_compatibles ?? []).length} modelos</td>
+                  <td style={celda}>
+                    {tipo.compatibilidad_general === "MARCAS_NO_APPLE"
+                      ? "Todos los modelos no Apple"
+                      : `${(tipo.modelos_compatibles ?? []).length} modelos`}
+                  </td>
                   <td style={celda}>
                     <TextoVigente activo={tipo.activo !== false} />
                   </td>

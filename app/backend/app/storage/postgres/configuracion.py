@@ -39,13 +39,15 @@ _INSERTAR_TIPO = consulta(
     INSERT INTO rma.tipo_reparacion
         (codigo, nombre, precio, puntaje, garantia_dias, activo,
          garantia_con_checkin, garantia_sin_checkin, politica_garantia_rma,
-         precio_por_modelo, clase_reparacion_id, variante_reparacion_id)
+         precio_por_modelo, clase_reparacion_id, variante_reparacion_id,
+         compatibilidad_general)
     VALUES (%(codigo)s, %(nombre)s, %(precio)s, %(puntaje)s,
             %(garantia_dias)s, %(activo)s, %(con_checkin)s,
             %(sin_checkin)s, %(politica_rma)s, %(precio_por_modelo)s,
             (SELECT id FROM rma.clase_reparacion WHERE codigo = %(clase)s),
             (SELECT id FROM rma.variante_reparacion
-              WHERE codigo = %(variante)s))
+              WHERE codigo = %(variante)s),
+            %(compatibilidad_general)s)
     ON CONFLICT DO NOTHING
     RETURNING id
     """,
@@ -60,7 +62,8 @@ _ACTUALIZAR_TIPO = consulta(
            garantia_con_checkin = %(con_checkin)s,
            garantia_sin_checkin = %(sin_checkin)s,
            politica_garantia_rma = %(politica_rma)s,
-           precio_por_modelo = %(precio_por_modelo)s
+           precio_por_modelo = %(precio_por_modelo)s,
+           compatibilidad_general = %(compatibilidad_general)s
      WHERE codigo = %(codigo)s
     """,
     modo=ESCRITURA,
@@ -496,6 +499,13 @@ class PostgresConfiguracionRepository:
             # DEC-AJ-31: la clasificacion se fija en el alta; no cambia.
             "clase": tipo.clase_id,
             "variante": tipo.variante_id,
+            # DEC-AJ-47: la fija la carga del catalogo; la edicion la
+            # conserva (CAMPOS_CLASIFICACION).
+            "compatibilidad_general": (
+                tipo.compatibilidad_general.value
+                if tipo.compatibilidad_general
+                else None
+            ),
         }
         if nuevo:
             if ejecutor.fila(_INSERTAR_TIPO, parametros) is None:

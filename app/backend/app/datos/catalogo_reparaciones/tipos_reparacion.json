@@ -188,8 +188,11 @@
         "MULTIMARCA"
       ],
       "variantes_confirmadas": true,
-      "fuente": "VAL-35 (28/11/2026): servicios sin repuesto específico; Apple con los 27 modelos del catálogo inicial y Multimarca sin modelos todavía",
-      "sin_variante_por_defecto": true
+      "fuente": "VAL-35 (28/11/2026): servicios sin repuesto específico; Apple con los 27 modelos del catálogo inicial. DEC-AJ-47 (29/11/2026, ABI-55): Multimarca, compatible con cualquier modelo no Apple, sin filas por modelo",
+      "sin_variante_por_defecto": true,
+      "compatibilidad_general": {
+        "MULTIMARCA": "MARCAS_NO_APPLE"
+      }
     },
     {
       "codigo": "CR-017",
@@ -200,8 +203,11 @@
         "MULTIMARCA"
       ],
       "variantes_confirmadas": true,
-      "fuente": "VAL-35 (28/11/2026): servicios sin repuesto específico; Apple con los 27 modelos del catálogo inicial y Multimarca sin modelos todavía",
-      "sin_variante_por_defecto": true
+      "fuente": "VAL-35 (28/11/2026): servicios sin repuesto específico; Apple con los 27 modelos del catálogo inicial. DEC-AJ-47 (29/11/2026, ABI-55): Multimarca, compatible con cualquier modelo no Apple, sin filas por modelo",
+      "sin_variante_por_defecto": true,
+      "compatibilidad_general": {
+        "MULTIMARCA": "MARCAS_NO_APPLE"
+      }
     }
   ]
 }

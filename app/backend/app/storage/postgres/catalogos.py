@@ -83,6 +83,7 @@ _COLUMNAS_TIPO = """
            c.codigo AS clase, v.codigo AS variante, v.alcance_marca,
            coalesce(c.activo, true) AS clase_activa,
            c.nombre AS clase_nombre, v.nombre AS variante_nombre,
+           t.compatibilidad_general,
            CASE WHEN t.clase_reparacion_id IS NOT NULL THEN ARRAY(
                SELECT m.codigo
                  FROM rma.compatibilidad_reparacion k
@@ -737,6 +738,7 @@ def _tipo(f) -> TipoReparacion:
         clase_activa=f.clase_activa,
         clase_nombre=f.clase_nombre,
         variante_nombre=f.variante_nombre,
+        compatibilidad_general=f.compatibilidad_general,
         modelos_compatibles=(
             tuple(f.modelos_compatibles)
             if f.modelos_compatibles is not None

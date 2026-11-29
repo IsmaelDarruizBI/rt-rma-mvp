@@ -166,6 +166,9 @@ class TipoReparacionOut(BaseModel):
     clase_activa: bool = True
     clase_nombre: str | None = None
     variante_nombre: str | None = None
+    # DEC-AJ-47: MARCAS_NO_APPLE = cualquier equipo de marca conocida que no
+    # sea Apple (la misma regla que aplica «+ Trabajo» en el frontend).
+    compatibilidad_general: str | None = None
 
     @classmethod
     def desde_dominio(cls, tipo: TipoReparacion) -> "TipoReparacionOut":

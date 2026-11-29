@@ -683,7 +683,15 @@ export interface TipoReparacion {
   /** La marca que admite la Variante: APPLE u OTRAS_MARCAS. */
   alcance_marca?: AlcanceMarca | null;
   clase_activa?: boolean;
+  /**
+   * DEC-AJ-47 (ABI-55): `MARCAS_NO_APPLE` = la combinación Multimarca se
+   * ofrece para cualquier equipo de marca conocida que no sea Apple, sin
+   * filas por modelo (hoy, Diagnóstico y Limpieza y mantenimiento).
+   */
+  compatibilidad_general?: CompatibilidadGeneral | null;
 }
+
+export type CompatibilidadGeneral = "MARCAS_NO_APPLE";
 
 export type AlcanceMarca = "APPLE" | "OTRAS_MARCAS";
 

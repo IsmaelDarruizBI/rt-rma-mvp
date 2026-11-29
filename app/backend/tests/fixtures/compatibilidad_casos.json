@@ -1,0 +1,58 @@
+{
+  "descripcion": "DEC-AJ-47 (ABI-55): la misma tabla de casos para services/compatibilidad.py (tests/test_compatibilidad_general.py) y ordenes-reparacion/compatibilidad.ts (tests/compatibilidad-general.test.ts). Si cambia la regla, cambia aquí y las dos pruebas lo exigen.",
+  "tipos": {
+    "DIAGNOSTICO_MULTIMARCA": {
+      "id": "TR-950",
+      "nombre": "Diagnóstico · Multimarca",
+      "clase_id": "CR-016",
+      "variante_id": "MULTIMARCA",
+      "alcance_marca": "OTRAS_MARCAS",
+      "modelos_compatibles": [],
+      "compatibilidad_general": "MARCAS_NO_APPLE"
+    },
+    "DIAGNOSTICO_APPLE": {
+      "id": "TR-951",
+      "nombre": "Diagnóstico · Apple",
+      "clase_id": "CR-016",
+      "variante_id": "APPLE",
+      "alcance_marca": "APPLE",
+      "modelos_compatibles": ["MOD-0001"],
+      "compatibilidad_general": null
+    },
+    "BATERIA_MULTIMARCA": {
+      "id": "TR-952",
+      "nombre": "Cambio de batería · Multimarca",
+      "clase_id": "CR-001",
+      "variante_id": "MULTIMARCA",
+      "alcance_marca": "OTRAS_MARCAS",
+      "modelos_compatibles": [],
+      "compatibilidad_general": null
+    },
+    "HEREDADO": {
+      "id": "TR-953",
+      "nombre": "Tipo anterior sin categoría",
+      "clase_id": null,
+      "variante_id": null,
+      "alcance_marca": null,
+      "modelos_compatibles": null,
+      "compatibilidad_general": null
+    }
+  },
+  "casos": [
+    {"tipo": "DIAGNOSTICO_MULTIMARCA", "marca": "Samsung", "modelo": "MOD-0900", "compatible": true, "motivo": "modelo técnico no Apple"},
+    {"tipo": "DIAGNOSTICO_MULTIMARCA", "marca": "Samsung", "modelo": null, "compatible": true, "motivo": "sin modelo técnico, marca no Apple conocida"},
+    {"tipo": "DIAGNOSTICO_MULTIMARCA", "marca": "  motorola ", "modelo": null, "compatible": true, "motivo": "la marca se compara sin espacios ni mayúsculas"},
+    {"tipo": "DIAGNOSTICO_MULTIMARCA", "marca": "Apple", "modelo": "MOD-0001", "compatible": false, "motivo": "Apple con modelo: nunca Multimarca"},
+    {"tipo": "DIAGNOSTICO_MULTIMARCA", "marca": "APPLE", "modelo": null, "compatible": false, "motivo": "Apple sin modelo: nunca Multimarca"},
+    {"tipo": "DIAGNOSTICO_MULTIMARCA", "marca": "", "modelo": null, "compatible": false, "motivo": "marca desconocida"},
+    {"tipo": "DIAGNOSTICO_MULTIMARCA", "marca": "   ", "modelo": "MOD-0900", "compatible": false, "motivo": "marca en blanco: desconocida"},
+    {"tipo": "DIAGNOSTICO_APPLE", "marca": "Apple", "modelo": "MOD-0001", "compatible": true, "motivo": "Apple por modelo, como antes"},
+    {"tipo": "DIAGNOSTICO_APPLE", "marca": "Apple", "modelo": "MOD-0002", "compatible": false, "motivo": "modelo Apple fuera de sus compatibilidades"},
+    {"tipo": "DIAGNOSTICO_APPLE", "marca": "Samsung", "modelo": null, "compatible": false, "motivo": "Apple no se ofrece para otra marca"},
+    {"tipo": "DIAGNOSTICO_APPLE", "marca": "Samsung", "modelo": "MOD-0900", "compatible": false, "motivo": "Apple no se ofrece para un modelo no Apple"},
+    {"tipo": "BATERIA_MULTIMARCA", "marca": "Samsung", "modelo": "MOD-0900", "compatible": false, "motivo": "sin compatibilidad general: solo por modelo (no se extiende a batería)"},
+    {"tipo": "BATERIA_MULTIMARCA", "marca": "Samsung", "modelo": null, "compatible": true, "motivo": "sin modelo técnico: por la marca de la Variante, como antes"},
+    {"tipo": "BATERIA_MULTIMARCA", "marca": "Apple", "modelo": null, "compatible": false, "motivo": "Multimarca no se ofrece para Apple"},
+    {"tipo": "HEREDADO", "marca": "Apple", "modelo": "MOD-0001", "compatible": true, "motivo": "un heredado se ofrece para cualquier equipo, como antes"}
+  ]
+}

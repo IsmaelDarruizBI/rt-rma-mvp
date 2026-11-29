@@ -7,7 +7,11 @@
  * - un Tipo + Variante, solo para sus modelos compatibles vigentes;
  * - sin modelo técnico identificado no hay compatibilidad que verificar:
  *   se ofrece según la marca de la Variante (Apple y Apple-express, solo
- *   Apple; Multimarca, el resto) y el precio queda manual o pendiente.
+ *   Apple; Multimarca, el resto) y el precio queda manual o pendiente;
+ * - DEC-AJ-47 (ABI-55): con compatibilidad general `MARCAS_NO_APPLE` (hoy
+ *   Diagnóstico y Limpieza y mantenimiento · Multimarca), para cualquier
+ *   equipo de marca conocida que no sea Apple, con modelo técnico o sin él;
+ *   nunca para Apple ni para un equipo sin marca.
  *
  * Módulo puro (sin React): se prueba con `node --test`.
  */
@@ -27,7 +31,14 @@ export function clasificado(tipo: TipoReparacion): boolean {
   return Boolean(tipo.clase_id) && Array.isArray(tipo.modelos_compatibles);
 }
 
+/** DEC-AJ-47: una marca informada que no es Apple. */
+export function marcaNoAppleConocida(marca: string): boolean {
+  const limpia = marca.trim();
+  return limpia !== "" && !esApple(limpia);
+}
+
 export function esCompatible(tipo: TipoReparacion, equipo: EquipoDeLaOrden): boolean {
+  if (tipo.compatibilidad_general === "MARCAS_NO_APPLE") return marcaNoAppleConocida(equipo.marca);
   if (!clasificado(tipo)) return true;
   const modelo = equipo.modelo_tecnico_id ?? null;
   if (modelo === null) {

@@ -66,12 +66,22 @@ class TipoReparacion(BaseModel):
     # Copias de lectura para agrupar en «+ Trabajo» y en Configuracion.
     clase_nombre: str | None = None
     variante_nombre: str | None = None
+    # DEC-AJ-47 (ABI-55): compatibilidad general de una combinacion
+    # Multimarca. ``MARCAS_NO_APPLE``: se ofrece para cualquier equipo de
+    # marca conocida que no sea Apple, con modelo tecnico o sin el, sin
+    # filas por modelo. ``None``: solo sus compatibilidades por modelo.
+    compatibilidad_general: "CompatibilidadGeneral | None" = None
 
     @model_validator(mode="after")
     def _clasificacion_completa(self) -> "TipoReparacion":
         if (self.clase_id is None) != (self.variante_id is None):
             raise ValueError(
                 "Un Tipo clasificado lleva su Tipo de nivel 1 y su Variante."
+            )
+        if self.compatibilidad_general is not None and not self.clasificado:
+            raise ValueError(
+                "La compatibilidad general es de una combinacion Tipo + "
+                "Variante."
             )
         return self
 
@@ -86,6 +96,13 @@ class AlcanceMarca(str, Enum):
 
     APPLE = "APPLE"
     OTRAS_MARCAS = "OTRAS_MARCAS"
+
+
+class CompatibilidadGeneral(str, Enum):
+    """DEC-AJ-47: compatibilidad de una combinacion sin filas por modelo."""
+
+    # Cualquier equipo de marca conocida que no sea Apple (Multimarca).
+    MARCAS_NO_APPLE = "MARCAS_NO_APPLE"
 
 
 MARCA_APPLE = "apple"
