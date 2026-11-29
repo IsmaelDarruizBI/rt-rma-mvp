@@ -2,20 +2,33 @@
 """Ensayo LOCAL del despliegue de UAT 1 (ajustes funcionales, catálogo de
 reparaciones y catálogo maestro de modelos).
 
-Solo contra un PostgreSQL local y descartable (la base ``rma_ensayo_uat1``;
+Solo contra un PostgreSQL local y descartable (la base
+``rma_ensayo_inicializacion``, la del entorno ``ensayo-inicializacion``;
 nunca ``rma_validacion`` ni Supabase):
 
-1. Base «anterior»: las 42 migraciones que tiene São Paulo, las cargas y una
-   Orden PREVIA creada con el backend publicado (``0b63047``).
-2. Con el backend anterior en marcha se aplican las 18 migraciones nuevas:
+1. Base «anterior», como el UAT: las 42 migraciones que tiene São Paulo, las
+   cargas, Tipos heredados (los de desarrollo y los «Ficticio E2E»,
+   inactivos) y una Orden PREVIA creada con el backend publicado
+   (``0b63047``).
+2. Con el backend anterior en marcha se aplican las 20 migraciones nuevas:
    la Orden previa no cambia y el backend anterior sigue listándola.
-3. Backend nuevo (el árbol actual): la carga del catálogo de reparaciones
-   (vista previa, aplicación y repetición sin cambios) y las equivalencias;
-   después ``probar_ux_recepcion.py``, ``probar_macro_v14.py`` y
-   ``probar_macro_integral.py``, cada uno con su línea de base, limpieza en
-   ensayo y aplicada, y comparación.
-4. Vuelta atrás: el backend anterior lista y lee las Órdenes que crea la
-   versión nueva, con el catálogo ya cargado.
+3. Backend nuevo (el árbol actual) sobre los datos anteriores, sin el
+   catálogo: ``probar_ux_recepcion.py``, ``probar_macro_v14.py`` y
+   ``probar_macro_integral.py`` (usan TR-001 y TR-002, que la
+   inicialización elimina), cada uno con su línea de base, limpieza en
+   ensayo y aplicada, y comparación; la vuelta atrás con lo que crea la
+   versión nueva.
+5. DEC-AJ-44: ``inicializar-uat`` (la CLI, con el backend detenido): vista
+   previa sin escribir, aplicación con la huella y la cantidad de Órdenes
+   confirmada, verificación y repetición sin cambios. Cero Órdenes, cero
+   Tipos sin Categoría, 17 Categorías, 22 combinaciones, 433
+   compatibilidades, la compatibilidad general y lo demás conservado.
+6. Vuelta atrás inmediatamente después: el backend anterior lista las
+   Órdenes (ninguna) y los Tipos.
+7. Backend nuevo después de inicializar: Órdenes nuevas con trabajos
+   compatibles (Apple por modelo; Diagnóstico y Limpieza Multimarca para un
+   Samsung con modelo técnico y uno sin modelo), el Check-in, una Mesa
+   editada con los Tipos nuevos y el catálogo cargado otra vez sin cambios.
 
     app/backend/.venv/Scripts/python supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py --admin-url postgresql://postgres@127.0.0.1:54329/postgres --anterior 0b63047
 
@@ -27,6 +40,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -41,11 +55,23 @@ import ensayar_migracion_integral as em  # noqa: E402
 from probar_macro_v14 import EQUIPO  # noqa: E402
 
 em.PRIMERA_NUEVA = "20261123000100"
-em.BASE = "rma_ensayo_uat1"
+# DEC-AJ-44: la base del entorno ``ensayo-inicializacion`` (entornos.json).
+em.BASE = "rma_ensayo_inicializacion"
 anotar = em.anotar
 PREVIA = el.PREVIA
-NUEVAS = 18
+NUEVAS = 20
 ANTERIORES = 42
+ENTORNO = "ensayo-inicializacion"
+# La vista previa ejecuta la depuracion y la revierte: solo la secuencia de
+# la auditoria (no transaccional) queda adelantada, con huecos sin efecto.
+SECUENCIA_AUDITORIA = "secuencia cambio_configuracion_secuencia_seq"
+# Como el UAT: Tipos «Ficticio E2E» inactivos de pruebas anteriores.
+HEREDADOS_E2E = """
+insert into rma.tipo_reparacion (codigo, nombre, precio, puntaje, garantia_dias, activo) values
+  ('TR-004', 'Ficticio E2E 1', 1000, 1, 30, false),
+  ('TR-005', 'Ficticio E2E 2', 1000, 1, 30, false)
+on conflict (codigo) do nothing
+"""
 HUELLA_PREVIA = f"select to_jsonb(o) - 'modificado_en' - 'version' from rma.orden o where codigo = '{PREVIA}'"
 # Órdenes que la versión anterior no puede leer (docs/DESPLIEGUE_UAT.md).
 BLOQUEAN_VUELTA_ATRAS = """
@@ -82,6 +108,54 @@ def cargar_catalogo(api: str, *extra: str) -> dict:
     return json.loads(informe.read_text(encoding="utf-8"))
 
 
+def inicializar(url: str, *extra: str) -> tuple[int, dict, str]:
+    """``scripts.catalogo_reparaciones inicializar-uat`` (la CLI) contra la
+    base del ensayo; la URL, solo en la variable de la sesión."""
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as archivo:
+        informe = Path(archivo.name)
+    informe.unlink()
+    r = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "scripts.catalogo_reparaciones",
+            "inicializar-uat",
+            "--entorno",
+            ENTORNO,
+            "--usuario",
+            "ADMIN-001",
+            "--informe",
+            str(informe),
+            *extra,
+        ],
+        cwd=em.BACKEND,
+        env={**os.environ, "RMA_CARGA_DATABASE_URL": url},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    datos = json.loads(informe.read_text(encoding="utf-8")) if informe.exists() else {}
+    return r.returncode, datos, (r.stdout + r.stderr)[-1500:]
+
+
+def _sin_auditoria(huella: dict) -> dict:
+    return {k: v for k, v in huella.items() if k != SECUENCIA_AUDITORIA}
+
+
+def _buscar(valor, clave):
+    """Los valores de ``clave`` en cualquier nivel de una respuesta JSON."""
+    if isinstance(valor, dict):
+        for k, v in valor.items():
+            if k == clave:
+                yield v
+            yield from _buscar(v, clave)
+    elif isinstance(valor, list):
+        for v in valor:
+            yield from _buscar(v, clave)
+
+
 def leer_todo(api: str, paso: str, que: str) -> None:
     """El backend indicado lista las Órdenes y lee cada una y sus finanzas."""
     import httpx
@@ -113,6 +187,7 @@ def main() -> int:
     try:
         anterior = eux.exportar(a.anterior, carpeta / "anterior")
         url = em.preparar_base(a.admin_url)
+        em.ejecutar(url, HEREDADOS_E2E)
         v = el.verificar(url)
         anotar("1", f"base anterior con {ANTERIORES} migraciones", v["migraciones"] == ANTERIORES and v["ordenes"] == 0, str(v))
         nuevas = [x.name for x in em.archivos_nuevos()]
@@ -151,37 +226,9 @@ def main() -> int:
             anotar("2", "verificar_integridad() vacío", em.filas(url, "select * from rma.verificar_integridad()") == [])
             leer_todo(api_anterior, "2", "el backend anterior, con el esquema nuevo,")
 
-        # 3. Backend nuevo.
+        # 3. Backend nuevo, sobre los datos anteriores (sin el catálogo).
         with em.servidor(em.BACKEND, url_api, a.puerto, registro) as api:
-            previa = cargar_catalogo(api)
-            vp = previa.get("vista_previa") or {}
-            anotar(
-                "3",
-                "vista previa: 17 Tipos, 22 combinaciones y 433 compatibilidades, sin errores",
-                vp.get("clases", {}).get("nuevas") == 17
-                and vp.get("tipos_variante", {}).get("nuevas") == 22
-                and vp.get("compatibilidades", {}).get("nuevas") == 433
-                and vp.get("errores") == [],
-                str({k: vp.get(k) for k in ("clases", "tipos_variante", "compatibilidades", "errores")}),
-            )
-            anotar("3", "la vista previa no escribe", em.filas(url, "select count(*) from rma.clase_reparacion") == [(0,)])
-            aplicada = cargar_catalogo(api, "--aplicar")
-            anotar("3", "carga aplicada", (aplicada.get("carga") or {}).get("aplicada") is True, str(aplicada.get("carga"))[:300])
-            repetida = cargar_catalogo(api, "--aplicar")
-            anotar("3", "repetirla no cambia nada", (repetida.get("carga") or {}).get("aplicada") is False, str(repetida.get("carga"))[:300])
-            anotar(
-                "3",
-                "en la base: 17, 22 y 433; ningún precio ni puntaje nuevo",
-                em.filas(
-                    url,
-                    """select (select count(*) from rma.clase_reparacion),
-                              (select count(*) from rma.tipo_reparacion where clase_reparacion_id is not null),
-                              (select count(*) from rma.compatibilidad_reparacion where activo),
-                              (select count(*) from rma.precio_tipo_modelo p join rma.tipo_reparacion t on t.id = p.tipo_reparacion_id where t.clase_reparacion_id is not null),
-                              (select count(*) from rma.tipo_reparacion where clase_reparacion_id is not null and puntaje > 0)""",
-                )
-                == [(17, 22, 433, 0, 0)],
-            )
+            anotar("3", "el catálogo todavía no está cargado", em.filas(url, "select count(*) from rma.clase_reparacion") == [(0,)])
             propuesta = httpx.post(f"{api}/api/admin/model-equivalences/propose", json={"usuario_id": "ADMIN-001"}, timeout=60)
             anotar("3", "las equivalencias se proponen (sin copias: ninguna)", propuesta.status_code == 200 and propuesta.json().get("productos") == 0, propuesta.text[:200])
             antes = el.huella(url)
@@ -213,9 +260,123 @@ def main() -> int:
             anotar("3", "al final: la Orden previa y el stock conciliado", v["ordenes"] == 1 and all("concilia" in s for s in v["stock"]), str(v))
             anotar("4", "después de la limpieza, la consulta previa da cero", em.filas(url, BLOQUEAN_VUELTA_ATRAS) == [])
 
-        # 4. Vuelta atrás después de la limpieza, con el catálogo cargado.
+        # 4. Vuelta atrás después de la limpieza de los E2E.
         with em.servidor(anterior, url_api, a.puerto + 2, registro) as viejo:
-            leer_todo(viejo, "4", "el backend anterior, después de la limpieza y con el catálogo,")
+            leer_todo(viejo, "4", "el backend anterior, después de la limpieza,")
+
+        # 5. DEC-AJ-44: la inicialización de UAT 1 (backend detenido).
+        url_admin = em.url_base(a.admin_url, em.BASE)
+        tipos_antes = {c for (c,) in em.filas(url, "select codigo from rma.v_tipo_reparacion_sin_categoria")}
+        clientes_antes = em.filas(url, "select codigo from rma.cliente order by codigo")
+        modelos_antes = em.filas(url, "select id::text, codigo from rma.modelo_equipo order by codigo")
+        usuarios_antes = em.filas(url, "select codigo, activo from rma.usuario order by codigo")
+        ordenes_antes = em.filas(url, "select count(*) from rma.orden")[0][0]
+        huella_base = el.huella(url)
+        codigo, previa, salida = inicializar(url_admin)
+        informe = previa.get("informe") or {}
+        cat = (informe.get("catalogo") or {}).get("vista_previa") or {}
+        anotar("5", "vista previa: termina bien", codigo == 0 and previa.get("aplicada") is False, salida)
+        anotar("5", f"vista previa: las {ordenes_antes} Órdenes y sus datos", (informe.get("ordenes") or {}).get("cantidad") == ordenes_antes and (informe.get("eliminadas") or {}).get("orden") == ordenes_antes, str(informe.get("eliminadas"))[:300])
+        anotar("5", f"vista previa: los {len(tipos_antes)} Tipos heredados, todos eliminables", {d["codigo"] for d in informe.get("tipos_heredados", [])} == tipos_antes and not informe.get("bloqueados"), str([(d["codigo"], d["estado"]) for d in informe.get("tipos_heredados", [])]))
+        anotar(
+            "5",
+            "vista previa del catálogo: 17, 22, 433 y 2 generales, sin vínculos ni errores",
+            cat.get("clases", {}).get("nuevas") == 17
+            and cat.get("tipos_variante", {}).get("nuevas") == 22
+            and cat.get("compatibilidades", {}).get("nuevas") == 433
+            and cat.get("compatibilidad_general", {}).get("nuevas") == 2
+            and cat.get("vinculos") == []
+            and cat.get("errores") == [],
+            str({k: cat.get(k) for k in ("clases", "tipos_variante", "compatibilidades", "compatibilidad_general", "errores")}),
+        )
+        despues_previa = el.huella(url)
+        anotar("5", "la vista previa no escribe (solo adelanta la secuencia de la auditoría)", _sin_auditoria(despues_previa) == _sin_auditoria(huella_base) and em.filas(url, "select count(*) from rma.orden")[0][0] == ordenes_antes, str(el.diferencias(huella_base, despues_previa)))
+        huella_base = _sin_auditoria(despues_previa)
+        codigo, sin_huella, salida = inicializar(url_admin, "--aplicar", "--ordenes-descartables", str(ordenes_antes), "--autorizacion", "ENSAYO-DEC-AJ-44", "--respaldo", "local/ensayo")
+        anotar("5", "sin la huella no se aplica", codigo == 2 and _sin_auditoria(el.huella(url)) == huella_base, salida[-300:])
+        codigo, mal_contada, salida = inicializar(url_admin, "--aplicar", "--huella", previa.get("huella", ""), "--ordenes-descartables", str(ordenes_antes + 1), "--autorizacion", "ENSAYO-DEC-AJ-44", "--respaldo", "local/ensayo")
+        anotar("5", "con otra cantidad de Órdenes no se aplica", codigo == 2 and _sin_auditoria(el.huella(url)) == huella_base, salida[-300:])
+        codigo, aplicada, salida = inicializar(url_admin, "--aplicar", "--huella", previa.get("huella", ""), "--ordenes-descartables", str(ordenes_antes), "--autorizacion", "ENSAYO-DEC-AJ-44", "--respaldo", "local/ensayo")
+        anotar("5", "aplicada, verificada en la transacción y repetida sin cambios", codigo == 0 and aplicada.get("aplicada") is True and (aplicada.get("verificacion") or {}).get("correcta") is True and aplicada.get("repeticion_sin_cambios") is True, salida)
+        anotar(
+            "5",
+            "en la base: 0 Órdenes, 0 sin Categoría (solo TR-OTROS), 17, 3, 22, 433 y 2 generales",
+            em.filas(
+                url,
+                """select (select count(*) from rma.orden), (select count(*) from rma.v_tipo_reparacion_sin_categoria),
+                          (select string_agg(codigo, ',') from rma.tipo_reparacion where clase_reparacion_id is null),
+                          (select count(*) from rma.clase_reparacion), (select count(*) from rma.variante_reparacion),
+                          (select count(*) from rma.tipo_reparacion where clase_reparacion_id is not null),
+                          (select count(*) from rma.compatibilidad_reparacion where activo),
+                          (select count(*) from rma.tipo_reparacion where compatibilidad_general = 'MARCAS_NO_APPLE')""",
+            )
+            == [(0, 0, "TR-OTROS", 17, 3, 22, 433, 2)],
+        )
+        anotar(
+            "5",
+            "sin precios, puntajes ni insumos en las combinaciones nuevas",
+            em.filas(
+                url,
+                """select (select count(*) from rma.precio_tipo_modelo p join rma.tipo_reparacion t on t.id = p.tipo_reparacion_id where t.clase_reparacion_id is not null),
+                          (select count(*) from rma.tipo_reparacion where clase_reparacion_id is not null and puntaje > 0),
+                          (select count(*) from rma.tipo_reparacion_insumo x join rma.tipo_reparacion t on t.id = x.tipo_reparacion_id where t.clase_reparacion_id is not null),
+                          (select count(*) from rma.tipo_reparacion_requisito x join rma.tipo_reparacion t on t.id = x.tipo_reparacion_id where t.clase_reparacion_id is not null)""",
+            )
+            == [(0, 0, 0, 0)],
+        )
+        anotar("5", "Clientes, usuarios y modelos (con sus códigos) conservados", em.filas(url, "select codigo from rma.cliente order by codigo") == clientes_antes and em.filas(url, "select codigo, activo from rma.usuario order by codigo") == usuarios_antes and set(modelos_antes) <= set(em.filas(url, "select id::text, codigo from rma.modelo_equipo order by codigo")))
+        nuevos = {c for (c,) in em.filas(url, "select codigo from rma.tipo_reparacion where clase_reparacion_id is not null")}
+        anotar("5", "los códigos TR depurados no se reutilizan", not nuevos & tipos_antes, str(sorted(nuevos & tipos_antes)))
+        anotar("5", "integridad y stock conciliado", em.filas(url, "select count(*) from rma.verificar_integridad()") == [(0,)] and all("concilia" in s for s in el.verificar(url)["stock"]))
+        anotar("5", "auditada: una acción, la depuración de cada Tipo y la carga", em.filas(url, "select count(*) from rma.accion_usuario where operacion = 'INICIALIZACION_UAT1'") == [(1,)] and em.filas(url, "select count(*) from rma.cambio_configuracion where valor_nuevo like '%INICIALIZACION_UAT1%'") == [(len(tipos_antes),)] and em.filas(url, "select count(*) from rma.carga_catalogo_reparaciones") == [(1,)])
+        codigo, otra, salida = inicializar(url_admin)
+        anotar("5", "repetida: sin cambios", codigo == 0 and (otra.get("informe") or {}).get("sin_cambios") is True, salida[-300:])
+
+        # 6. Vuelta atrás inmediatamente después de inicializar.
+        with em.servidor(anterior, url_api, a.puerto + 2, registro) as viejo:
+            listado = httpx.get(f"{viejo}/api/orders", timeout=60)
+            anotar("6", "el backend anterior lista las Órdenes (ninguna)", listado.status_code == 200 and listado.json() == [], f"HTTP {listado.status_code}")
+            tipos_viejo = httpx.get(f"{viejo}/api/catalogs/repair-types", timeout=60)
+            listados = {t["id"] for t in tipos_viejo.json()} if tipos_viejo.status_code == 200 else set()
+            anotar("6", "y los Tipos: las 22 combinaciones nuevas", tipos_viejo.status_code == 200 and nuevos <= listados, f"HTTP {tipos_viejo.status_code}; faltan {sorted(nuevos - listados)}")
+
+        # 7. Backend nuevo después de inicializar.
+        with em.servidor(em.BACKEND, url_api, a.puerto, registro) as api:
+            tipos = {(t["clase_id"], t["variante_id"]): t for t in httpx.get(f"{api}/api/catalogs/repair-types", timeout=60).json() if t.get("clase_id")}
+            anotar("7", "22 combinaciones; Diagnóstico y Limpieza Multimarca, generales", len(tipos) == 22 and tipos[("CR-016", "MULTIMARCA")]["compatibilidad_general"] == "MARCAS_NO_APPLE" and tipos[("CR-017", "MULTIMARCA")]["compatibilidad_general"] == "MARCAS_NO_APPLE")
+
+            def orden(**equipo) -> str:
+                r = httpx.post(
+                    f"{api}/api/orders",
+                    json={"usuario_id": "RECEP-001", "cliente": {"nombre_apellido": "Persona Ensayo", "telefono": "341-0000001"}, "equipo": {"falla_reportada": "No enciende.", **equipo}},
+                    timeout=60,
+                )
+                anotar("7", f"Orden nueva de Cliente Externo ({equipo.get('marca') or equipo.get('modelo_tecnico_id')})", r.status_code < 300, r.text[:200])
+                return r.json().get("id", "")
+
+            def trabajo(orden_id: str, clave: tuple) -> int:
+                return httpx.post(f"{api}/api/orders/{orden_id}/details", json={"usuario_id": "RECEP-001", "tipo_reparacion_id": tipos[clave]["id"]}, timeout=60).status_code
+
+            iphone = orden(marca="Apple", modelo="iPhone 13", modelo_tecnico_id="MOD-0010")
+            anotar("7", "iPhone 13: Batería y Diagnóstico Apple sí, Diagnóstico Multimarca no", trabajo(iphone, ("CR-001", "APPLE")) == 200 and trabajo(iphone, ("CR-016", "APPLE")) == 200 and trabajo(iphone, ("CR-016", "MULTIMARCA")) == 409)
+            modelo = httpx.post(f"{api}/api/admin/device-models", json={"usuario_id": "ADMIN-001", "marca": "Samsung", "modelo": "Galaxy A54"}, timeout=60)
+            anotar("7", "Administración da de alta un modelo Samsung", modelo.status_code == 200, modelo.text[:200])
+            samsung = orden(marca="Samsung", modelo="Galaxy A54", modelo_tecnico_id=modelo.json().get("id"))
+            anotar("7", "Samsung con modelo: Diagnóstico y Limpieza Multimarca sí, Batería Multimarca no", trabajo(samsung, ("CR-016", "MULTIMARCA")) == 200 and trabajo(samsung, ("CR-017", "MULTIMARCA")) == 200 and trabajo(samsung, ("CR-001", "MULTIMARCA")) == 409)
+            motorola = orden(marca="Motorola", modelo="Moto sin catalogar")
+            anotar("7", "Motorola sin modelo: Diagnóstico Multimarca sí, Diagnóstico Apple no", trabajo(motorola, ("CR-016", "MULTIMARCA")) == 200 and trabajo(motorola, ("CR-016", "APPLE")) == 409)
+            checkin = httpx.post(f"{api}/api/orders/{iphone}/checkin", json={"usuario_id": "RECEP-001", "realizado": True, "observaciones": "Enciende (ensayo)."}, timeout=60)
+            registros = [r for v in _buscar(checkin.json() if checkin.status_code == 200 else {}, "registros_checkin") for r in v]
+            anotar("7", "el Check-in se registra con usuario y fecha", checkin.status_code == 200 and len(registros) == 1, checkin.text[:200])
+            catalogo = httpx.get(f"{api}/api/admin/catalog", timeout=60).json()
+            mesa = next(m for m in catalogo["mesas"] if m["id"] == "EST-001")
+            nuevos_mesa = sorted({*mesa["tipos"], tipos[("CR-001", "APPLE")]["id"], tipos[("CR-016", "MULTIMARCA")]["id"]})
+            r = httpx.put(f"{api}/api/admin/stations/EST-001/repair-types", json={"usuario_id": "ADMIN-001", "tipos": nuevos_mesa}, timeout=60)
+            existentes = {t["id"] for t in httpx.get(f"{api}/api/catalogs/repair-types", timeout=60).json()}
+            anotar("7", "la Mesa se edita con los Tipos nuevos, sin referencias inválidas", r.status_code == 200 and set(mesa["tipos"]) <= existentes, f"HTTP {r.status_code} {r.text[:200]}")
+            otra_vez = cargar_catalogo(api)
+            vp = otra_vez.get("vista_previa") or {}
+            anotar("7", "el catálogo se carga otra vez sin duplicados ni cambios", vp.get("errores") == [] and not any((vp.get(k) or {}).get("nuevas") for k in ("clases", "variantes", "tipos_variante", "modelos", "compatibilidades", "compatibilidad_general")), str({k: vp.get(k) for k in ("tipos_variante", "compatibilidades", "compatibilidad_general")}))
     except Exception:
         anotar("x", "excepción", False, traceback.format_exc())
     fallas = [x for x in em.resultados if not x["ok"]]
