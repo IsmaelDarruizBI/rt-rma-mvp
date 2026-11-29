@@ -11,6 +11,35 @@ Preparación y cierre de bloqueantes del 27/11/2026, cierre técnico y correccio
 - **dos pasos que necesitan autorización:** el inventario del UAT (no hubo un acceso seguro en esta sesión) y la carga del catálogo en el UAT, con sus vínculos aprobados;
 - **una aceptación:** después de la pasada manual, la única vuelta atrás a `00042-suw` es restaurar el punto de recuperación, perdiendo lo posterior (sección 9).
 
+### VAL-36 (29/11/2026): «Registrar Check-in» no respondía al clic
+
+Regresión de VAL-30 encontrada en la validación manual. En una Orden de Cliente Externo sin check-in, «Cliente y equipo» mostraba «Registrar Check-in», pero el clic no abría nada.
+
+- **Causa raíz:**
+  - Antes de que la reparación esté lista, el backend publica la acción en `acciones_custodia` (VAL-30).
+  - El botón de «Cliente y equipo» (`BotonDeAccion`) solo pide abrir la ventana de la acción por su clave. La ventana existe si algún componente registró el formulario.
+  - Nadie lo registraba: `CustodiaOrden` monta solo los de recepción, IMEI y nota, y `AccionesOrden` recorría solo `acciones_disponibles`. El panel buscaba la clave, no la encontraba y no mostraba nada, sin ningún error.
+  - Con la reparación lista la acción llega en `acciones_disponibles` y funcionaba: por eso no fallaba en la entrega.
+  - Las pruebas de VAL-30 verificaron la API y la lista de acciones, no el clic en la pantalla.
+- **Corrección** (`f7bf490`, solo frontend):
+  - `AccionesOrden` monta también el check-in de la custodia, con el mismo formulario y la misma ventana que en la entrega, una sola vez.
+  - La barra no lo suma antes de que la reparación esté lista.
+  - Después de un registro nuevo, el formulario limpia la observación y el motivo: si no, la corrección repetía la observación anterior, porque el formulario queda montado entre aperturas.
+- **Sin cambios:** reglas de garantía, permisos, backend, catálogo y precios.
+  - Un check-in registrado antes vale para la entrega: no se pide otra vez (`test_un_checkin_registrado_antes_vale_para_la_entrega`).
+- **Para que no vuelva:** una prueba de contrato lee `acciones_de_custodia` del backend y exige que cada acción tenga su formulario montado.
+
+| Prueba | Resultado |
+|---|---|
+| Navegador (Chrome con Playwright, Vite local → backend local → copia descartable `rma_val36_copia`) con el código anterior | El botón se ve; el clic no abre el formulario; sin errores de JavaScript (reproducido) |
+| Navegador con la corrección, como Recepción | 9 de 9. El clic abre Verificado / No verificable. Guardar actualiza «Cliente y equipo» (resultado, usuario, fecha y observación) y pasa a «Corregir Check-in». La corrección exige motivo y conserva el registro anterior en el historial. Sin errores de JavaScript |
+| Navegador como Técnico | No ve el botón |
+| API después de la prueba | Dos registros con usuario y fecha; la corrección, con motivo y sin la observación anterior |
+| Frontend | 394 de 394 (5 nuevas), typecheck y build |
+| Backend focalizado (check-in, garantías, entrega, permisos, alta) | JSON 91 de 91; PostgreSQL 8 de 8 |
+
+La prueba de navegador es un script fuera del repositorio: no hay Playwright ni una biblioteca de DOM entre las dependencias del frontend. Agregarlos queda como propuesta.
+
 ### VAL-35 (28/11/2026): depuración y reorganización del catálogo; sin candidata nueva
 
 Detalle en [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 14 (DEC-AJ-42 y 43; ABI-54 a 56). **`uat1-rc4` sigue siendo la candidata:** VAL-35 deja bloqueantes funcionales abiertos y no se etiquetó una versión nueva.

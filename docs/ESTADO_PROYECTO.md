@@ -96,6 +96,17 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
+### VAL-36 (29/11/2026): «Registrar Check-in» abre su formulario; sin candidata nueva
+
+- **Causa:** regresión de VAL-30. Antes de que la reparación esté lista el check-in llega en `acciones_custodia` y ningún componente montaba su formulario: el botón de «Cliente y equipo» abría una clave sin ventana.
+- **Corrección:** `f7bf490`, solo frontend; el detalle está en [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «VAL-36».
+- **Pruebas:**
+  - en el navegador, reproducido con el código anterior y 9 de 9 con la corrección;
+  - frontend 394 de 394, typecheck y build;
+  - backend focalizado: 91 de 91 en JSON y 8 de 8 en PostgreSQL.
+- **Integración con VAL-35:** está sobre los commits de VAL-35, en la misma rama; no se etiquetó una candidata, porque siguen abiertos los bloqueantes de VAL-35 (ABI-54 y ABI-56).
+- **Próximo paso:** repetir la validación manual del check-in en `rma_validacion` y decidir ABI-54.
+
 ### VAL-35 (28/11/2026): depuración y reorganización del catálogo de reparaciones; sin candidata nueva
 
 - **Estado:** [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 14, y [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «VAL-35». Sin push, merge ni despliegue; nada en el UAT ni en `rma_validacion`. `uat1-rc4` sigue siendo la candidata.
