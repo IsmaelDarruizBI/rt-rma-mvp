@@ -430,6 +430,11 @@ Variables de entorno con prefijo `RMA_` (ver `app/core/config.py`):
 | `RMA_AUTH_ALGORITMOS` | `["ES256"]` (solo asimetricos) |
 | `RMA_AUTH_AUDIENCIA` | `authenticated` |
 | `RMA_AUTH_MARGEN_RELOJ_S` | `10` |
+| `RMA_AUTH_SUPABASE_SECRET_KEY` | sin valor. VAL-37: la clave secreta de Supabase Auth, desde Secret Manager, para crear cuentas y fijar contraseñas desde Configuración → Usuarios. Sin ella, esas funciones responden 503 ([`docs/autenticacion.md`](../../docs/autenticacion.md), sección 7) |
+| `RMA_ENTORNO` | `desarrollo`; `uat` o `produccion` |
+| `RMA_CONTRASENA_TEMPORAL_FIJA` | `false`. `true` solo con `RMA_ENTORNO=uat`: la temporal es `123456`; en otro entorno la app no arranca |
+| `RMA_CONTRASENA_TEMPORAL_HORAS` | `72` (de 1 a 720): vigencia de la contraseña temporal |
+| `RMA_AUTH_DOMINIO_USUARIOS` | `usuarios.rma.invalid`: el de `VITE_AUTH_DOMINIO_USUARIOS` |
 | `RMA_SINCRONIZACION_RESERVA_S` | `600` (10 a 3600): cuánto dura la reserva de una sincronización de una copia de un origen externo (catálogo de Ventas y Productos RT). Con `postgres`, la copia vive en la base ([`docs/persistencia-catalogos.md`](../../docs/persistencia-catalogos.md)) |
 | `RMA_PRODUCTOS_RT_ORIGEN` | `ninguno` (por defecto), `google_sheets` o `archivo`: origen de los Productos de Gestión RT en reparación (Reparación RT, solo con `postgres`; [`docs/reparacion-rt-discovery.md`](../../docs/reparacion-rt-discovery.md), sección 10) |
 | `RMA_PRODUCTOS_RT_PLANILLA` / `RMA_PRODUCTOS_RT_GID` | con `google_sheets`: la planilla y el GID de la hoja Producto. En el UAT, la **planilla de prueba**, nunca la real. TipoProducto y la credencial son los del catálogo (`RMA_CATALOGO_SHEETS_*`) |

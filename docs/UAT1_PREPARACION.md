@@ -11,6 +11,48 @@ Preparación y cierre de bloqueantes del 27/11/2026, cierre técnico y correccio
 - **dos pasos que necesitan autorización:** el inventario del UAT (no hubo un acceso seguro en esta sesión) y la carga del catálogo en el UAT, con sus vínculos aprobados;
 - **una aceptación:** después de la pasada manual, la única vuelta atrás a `00042-suw` es restaurar el punto de recuperación, perdiendo lo posterior (sección 9).
 
+### RC6 (29/11/2026): usuarios, roles y contraseñas (VAL-37); candidata `uat1-rc6`
+
+Decisión DEC-AJ-48 (`rt-rma-app` `3abef0f`). Administración gestiona usuarios y contraseñas desde Configuración → Usuarios y cada persona cambia la suya. Supabase Auth sigue autenticando y guardando las contraseñas: no hay un segundo sistema ni contraseñas en RMA. Política, endpoints, sesiones, configuración y riesgos: [`autenticacion.md`](autenticacion.md), sección 7. Sin push, merge ni despliegue; nada ejecutado en el UAT; no se crearon cuentas ni se restableció ninguna contraseña.
+
+- **Migración 21** (`20261202000100_credenciales_usuario`, aditiva, no toca filas):
+  - el estado de la credencial: cambio obligatorio, vencimiento de la temporal, sesiones válidas desde e intentos fallidos;
+  - los códigos `USR-NNN`.
+
+  Los usuarios actuales siguen igual (ensayado).
+- **Administración** (`ROLES_ADMINISTRAR`): alta con rol y usuario de acceso, nombre, activar o desactivar, rol, restablecer contraseña y habilitar acceso. Nunca se desactiva el propio usuario ni el último Administrador activo. Sin el permiso, la API responde 403 aunque se la llame directamente.
+- **Contraseña temporal:** `123456` solo con `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true`; si no, una aleatoria que se muestra una vez. Vence a las 72 h. Con ella, la API solo responde `/api/me` y el cambio (403 `CAMBIO_CONTRASENA_REQUERIDO`).
+- **Cambio propio:** contraseña actual, nueva y confirmación, con la misma política en el backend y el frontend. Cierra las sesiones anteriores, también las renovadas. Después de 5 intentos fallidos se bloquea 15 minutos.
+- **Auditoría** con actor, fecha, acción y usuario afectado; nunca con el secreto.
+
+**Pruebas:**
+
+- backend JSON: 2459 de 2460. La que falló era el control de que el frontend no compare roles: la regla del último Administrador pasó a `roles.ts`, la excepción ya aceptada para esa regla. Repetida, la matriz de permisos da 10 de 10;
+- PostgreSQL completa: 708 de 709. La que falló (`test_todas_las_conexiones_volvieron_al_pool`) es de tiempos bajo carga: corría en paralelo con otras dos suites. Repetida sola, pasa 3 de 3. Dentro de esa corrida, `test_usuarios_postgres.py` da 16 de 16;
+- frontend 419 de 419, typecheck y build;
+- `validate:all` y `validate:v1.4`;
+- ensayo del despliegue 74 de 74, con 21 migraciones.
+
+**Navegador:** 25 de 25, con Supabase Auth simulado, el backend en el 8010 sobre una base descartable y Vite en el 5174:
+
+- alta de Recepción con la temporal de UAT;
+- primer ingreso solo al cambio obligatorio: la API corta Órdenes y navegar no sale de la pantalla;
+- una contraseña débil no se puede enviar y una actual incorrecta se rechaza;
+- después del cambio, Órdenes responde;
+- Recepción recibe 403 en la administración, también por la API directa;
+- el restablecimiento cierra la sesión anterior y la contraseña anterior deja de servir;
+- el cambio desde la barra funciona;
+- un usuario desactivado recibe 403, y nadie puede desactivarse a sí mismo;
+- el acceso se ve bien a 390 px.
+
+El recorrido encontró un error, ya corregido: el restablecimiento toleraba 2 s y dejaba viva una sesión iniciada justo antes. Ahora corta al segundo.
+
+**Antes de habilitar UAT 1** ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.4), cada paso con autorización:
+
+- la clave secreta de Supabase en Secret Manager;
+- `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true` en Cloud Run;
+- **decidir el largo mínimo de Supabase Auth**. Hoy es 10, y así rechaza `123456`. Hay que bajarlo a 6 o usar la temporal aleatoria también en UAT.
+
 ### RC5 (29/11/2026): inicialización limpia de UAT 1, Categoría obligatoria y Multimarca general; candidata `uat1-rc5`
 
 Decisiones DEC-AJ-44 a 47 (`rt-rma-app`). Cierran ABI-54 (opción C), ABI-55 y ABI-56 y reemplazan, para el UAT, la reutilización de Tipos existentes de DEC-AJ-38. VAL-36 cerrado: el usuario confirmó a mano el Check-in; la corrección (`f7bf490`) está en la candidata. Sin push, merge ni despliegue; nada ejecutado en el UAT.

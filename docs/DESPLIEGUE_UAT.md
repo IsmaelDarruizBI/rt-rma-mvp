@@ -511,6 +511,8 @@ Commit desplegado `0b63047` (`mvp-v2` por avance rápido desde `fd434ef`, CI en 
 > - Las tres últimas son aditivas y no agregan tablas (85): funciones, triggers, una vista y una columna.
 > - El paso 8 es `inicializar-uat` en lugar de `cargar-base` y `depurar-tipos`.
 > - Los E2E de la iteración se corren antes de inicializar.
+>
+> **RC6 (29/11/2026): usuarios y contraseñas (VAL-37, sección 13.4).** Una migración más: son **21** pendientes (63 en total). `20261202000100_credenciales_usuario` es aditiva y no agrega tablas (85). Candidata `uat1-rc6`.
 
 Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK` la versión candidata `uat1-rc5`: etiqueta local de `rt-rma-mvp` (`feat/ajustes-funcionales-uat`) y de `rt-rma-app` (`spec/ajustes-funcionales`).
 
@@ -713,5 +715,42 @@ Los controles de la sección 7.8 siguen valiendo.
 
 **Nunca** se vuelve directamente a `00042-suw` con Órdenes de Recepción creadas después: la consulta de bloqueo de la sección 13.1 sigue valiendo.
 
-**Ensayo local del 29/11/2026:** [`ensayar_despliegue_uat1.py`](../supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py), **73 de 73**. Base como el UAT, 20 migraciones con el backend anterior en marcha, E2E con limpieza, inicialización por la CLI (vista previa, rechazos, aplicación, verificación y repetición), vuelta atrás inmediata y Órdenes nuevas con el catálogo: [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5».
+**Ensayo local del 29/11/2026:** [`ensayar_despliegue_uat1.py`](../supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py), **73 de 73**; con la migración de usuarios (RC6), **74 de 74**: 21 migraciones y los usuarios existentes sin cambio obligatorio ni sesiones cerradas. Base como el UAT, 20 migraciones con el backend anterior en marcha, E2E con limpieza, inicialización por la CLI (vista previa, rechazos, aplicación, verificación y repetición), vuelta atrás inmediata y Órdenes nuevas con el catálogo: [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5».
 
+### 13.4 Usuarios y contraseñas en UAT 1 (DEC-AJ-48, RC6)
+
+Política y detalle: [`autenticacion.md`](autenticacion.md), sección 7. **No crear cuentas ni restablecer contraseñas en el UAT** hasta autorizarlo.
+
+1. **Migración de usuarios:** viene con las demás (paso 3; 21 pendientes, 63 en total). Después, de solo lectura:
+   - `select count(*) from rma.usuario where debe_cambiar_contrasena or sesiones_desde is not null`: tiene que dar 0;
+   - las cuatro cuentas siguen entrando como antes.
+2. **Verificar los Administradores existentes** (solo lectura): al menos uno activo, con cuenta vinculada, y su persona responsable con la contraseña.
+
+   ```sql
+   select u.codigo, u.activo, u.auth_user_id is not null as con_acceso
+     from rma.usuario u join rma.usuario_rol ur on ur.usuario_id = u.id
+     join rma.rol r on r.id = ur.rol_id where r.codigo = 'ADMINISTRADOR';
+   ```
+3. **Configuración** (con autorización; sin tocar la revisión publicada):
+   - **Secret Manager:** un secreto con la clave secreta del proyecto São Paulo, con acceso solo para la cuenta de servicio de `rt-rma-uat-api`, montado como `RMA_AUTH_SUPABASE_SECRET_KEY` y con la versión fijada;
+   - **Cloud Run:** `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true`. Sin la primera, la revisión no arranca con la segunda;
+   - **Supabase Auth, *Password*:** decidir el largo mínimo. Con 10 (hoy, P1-11) rechaza `123456`. Hay que bajarlo a 6 para la temporal de UAT, o dejar `RMA_CONTRASENA_TEMPORAL_FIJA=false` (temporal aleatoria);
+   - verificar que la API de datos de Supabase no exponga esquemas con datos.
+4. **Backend sin tráfico,** con la etiqueta. Humo:
+   - `POST /api/admin/users` sin token responde 401;
+   - con el token de una cuenta que no es de Administración responde 403;
+   - `POST /api/me/password` sin token responde 401;
+   - los registros no muestran la clave.
+5. **Cuentas de prueba** (con autorización y nombres definidos por negocio): Configuración → Usuarios → «+ Nuevo usuario», con nombre, usuario de acceso y rol. La pantalla informa la temporal (`123456`). Nunca con `cuentas_rma.py` ni por SQL.
+6. **Primer ingreso:** con una cuenta nueva y `123456`, la pantalla «Cambiá tu contraseña» es lo único accesible. Probar:
+   - que `#/ordenes` no sale de esa pantalla;
+   - que una contraseña débil no se acepta;
+   - que con una personal válida entra a su rol.
+7. **Restablecimiento:**
+   - Administración → «Restablecer contraseña» de esa cuenta;
+   - en el navegador de la persona, la sesión se cierra en el pedido siguiente;
+   - la contraseña anterior ya no entra y `123456` lleva al cambio obligatorio;
+   - en la auditoría aparece `RESTABLECIDA_TEMPORAL_FIJA_UAT` con el actor.
+8. **Permisos por rol:** con una cuenta de cada rol (Recepción, Técnico, Coordinación), Configuración → Usuarios no aparece y `GET /api/admin/users` responde 403. Con Administración, sí. Los recorridos de Recepción y Taller siguen igual.
+
+**Vuelta atrás:** la migración es aditiva y `00042-suw` la ignora. Volver a una revisión anterior deja las cuentas creadas, que siguen entrando. Las que todavía tienen la temporal quedan sin cambio obligatorio: hay que restablecerlas con `cuentas_rma.py` o volver a la candidata. Quitar `RMA_CONTRASENA_TEMPORAL_FIJA` en cuanto termine UAT 1.

@@ -37,7 +37,7 @@ Las rutas con rol responden 403 antes de ejecutar nada; usan las mismas constant
 - **Usuario y contraseña, sin correo.** Supabase Auth solo verifica contraseñas de cuentas con email, así que cada empleado tiene una cuenta cuyo «email» es su **identidad interna** `<usuario>@usuarios.rma.invalid`. El dominio `.invalid` está reservado (RFC 2606/6761): no existe ni recibe correo, no es una dirección real. El frontend aplica la regla fija `app/frontend/src/auth/usuario.ts` (minúsculas, 3 a 32 caracteres `a-z 0-9 . _ -`); el script de Administración usa la misma. No hay intermediario ni directorio: nada se puede consultar ni enumerar.
 - **Sin enumeración:** usuario inexistente, contraseña incorrecta, cuenta sin confirmar o bloqueada dan el mismo mensaje («Usuario o contraseña incorrectos, o la cuenta no está habilitada»). Un nombre con formato imposible no llega a Supabase. La identidad interna nunca se muestra.
 - **Intentos:** el límite real es el de Supabase Auth por IP (sección 4); además, cada navegador espera 30 s después de 5 fallos seguidos (solo experiencia de uso: no es un control de seguridad).
-- RMA no guarda contraseñas ni hashes: solo Supabase Auth. Rol y estado siguen en PostgreSQL; un usuario de RMA inactivo recibe 403 después de autenticarse.
+- RMA no guarda contraseñas ni hashes: solo Supabase Auth. Rol y estado siguen en PostgreSQL; un usuario de RMA inactivo recibe 403 después de autenticarse. Desde VAL-37, Configuración → Usuarios crea cuentas y restablece contraseñas, y cada persona cambia la suya (sección 7).
 - `@supabase/auth-js` 2.118.0, solo para la sesión: inicio, renovación automática del token, cierre (`scope: local`).
 - Cada pedido a la API lleva `Authorization: Bearer`; las fotos se descargan con el token (ya no `<img src>` directo).
 - Después del inicio, `GET /api/me` decide el usuario. Un 401 cierra la sesión y vuelve al acceso con «Tu sesión venció»; un 403 de `/api/me` muestra el motivo.
@@ -75,7 +75,79 @@ Comandos y revisiones actuales: [`CHECKPOINT_UAT_OPTIMIZADO.md`](CHECKPOINT_UAT_
 
 - Un token emitido sigue siendo válido hasta su vencimiento (1 h por defecto) aunque se cierre la sesión: es propio de la verificación local. Para cortar el acceso de inmediato, desactivar al usuario en RMA (`rma.usuario.activo = false`): vale desde el pedido siguiente.
 - `usuario_id` sigue en el contrato durante la transición.
-- Sin recuperación de contraseña en la pantalla: la restablece Administración con `cuentas_rma.py restablecer`.
+- Sin recuperación de contraseña por correo (no hay a quién enviarlo): la restablece Administración desde Configuración → Usuarios (VAL-37, sección 7). `cuentas_rma.py` queda para una emergencia sin la aplicación.
 - La regla usuario → identidad es pública (está en el frontend). No revela qué cuentas existen; la protección es la contraseña y el límite de intentos de Supabase.
 - La espera después de varios fallos es por navegador; el límite efectivo es el del servidor (Supabase Auth por IP).
 - Los nombres de usuario los define negocio. Sin datos de clientes hasta completar el paso 4.
+
+## 7. Usuarios y contraseñas (VAL-37, DEC-AJ-48)
+
+**Mismo sistema de autenticación.** Supabase Auth sigue siendo el único que autentica y el único que guarda contraseñas (bcrypt, con sal). RMA no guarda contraseñas ni hashes: guarda el *estado* de la credencial en `rma.usuario` (migración `20261202000100_credenciales_usuario`) y el backend lo hace cumplir. Argon2id no aplica: el hash lo elige Supabase Auth, y cambiarlo exigiría un segundo sistema de autenticación, que se descartó.
+
+**Cómo funciona.** El backend usa la API de administración de Supabase Auth (la misma que `cuentas_rma.py`) con la clave secreta del proyecto (`RMA_AUTH_SUPABASE_SECRET_KEY`, en Secret Manager; nunca en el repositorio, el frontend, las respuestas ni los logs):
+
+| Acción | Quién | Qué hace |
+|---|---|---|
+| Alta (`POST /api/admin/users`) | Administración (`ROLES_ADMINISTRAR`) | Usuario de RMA `USR-NNN`, su rol y su cuenta confirmada `<usuario>@usuarios.rma.invalid` con una contraseña temporal; queda «Debe cambiar contraseña» |
+| Datos y estado (`PUT /api/admin/users/{codigo}`) | Administración | Nombre; activar o desactivar. Nunca el propio usuario ni el último Administrador activo (las filas de los Administradores se bloquean) |
+| Rol (`PUT /api/admin/users/{codigo}/roles`) | Administración | Como antes (DC27A); nunca sin un Administrador activo |
+| Restablecer (`POST …/password-reset`) | Administración | Otra temporal, «Debe cambiar contraseña» y las sesiones anteriores cerradas. Nunca hace falta la anterior |
+| Habilitar acceso (`POST …/access`) | Administración | La cuenta de un usuario existente que no la tiene |
+| Cambiar la propia (`POST /api/me/password`) | Cada persona | Verifica la actual, exige la política, cierra las demás sesiones y quita la obligación |
+
+- Sin el permiso, la API responde 403 antes de ejecutar nada, aunque se la llame directamente; el caso de uso lo vuelve a validar.
+- **Cambio obligatorio en el backend:** con una contraseña temporal, cualquier pedido salvo `GET /api/me` y `POST /api/me/password` responde 403 `CAMBIO_CONTRASENA_REQUERIDO`. El frontend muestra solo la pantalla «Cambiá tu contraseña», pero la restricción no depende de ocultar pantallas.
+- **La temporal vence** a las 72 h (`RMA_CONTRASENA_TEMPORAL_HORAS`). Después responde 403 `CONTRASENA_TEMPORAL_VENCIDA` y Administración la restablece.
+- **Sesiones:**
+  - el token se verifica localmente, así que cerrar las sesiones en Supabase no alcanza;
+  - cada restablecimiento o cambio fija `sesiones_desde`, y un token cuyo inicio de sesión es anterior responde 401. El inicio sale del `amr` de Supabase, que se conserva al renovar; si falta, del `iat`;
+  - el restablecimiento corta al segundo: se cierran las sesiones de segundos anteriores;
+  - el cambio propio tolera 2 s, para que no se rechace el reingreso inmediato con la contraseña nueva. El frontend vuelve a iniciar sesión solo.
+- **Intentos repetidos:** el inicio de sesión lo limita Supabase Auth por IP (sección 4). El cambio de contraseña, además, se bloquea 15 minutos después de 5 contraseñas actuales incorrectas: responde 429 `DEMASIADOS_INTENTOS` y, mientras dura, no vuelve a consultar a Supabase.
+- **Auditoría** (`rma.cambio_configuracion`, entidad USUARIO): registra actor, fecha y usuario afectado en los campos `alta`, `roles`, `acceso`, `nombre`, `activo` y `contrasena`. Nunca guarda el secreto ni un hash. Los valores de `contrasena` son `TEMPORAL_FIJA_UAT`, `TEMPORAL_ALEATORIA`, `RESTABLECIDA_…` o `CAMBIADA_POR_EL_USUARIO`.
+- **Orden de las operaciones:** la cuenta de Supabase se toca al final de la transacción de RMA:
+  - si Supabase falla, no queda nada y responde 503 `CUENTAS_NO_DISPONIBLES`;
+  - si la cuenta se creó y RMA falla después, se elimina.
+
+**Política de la contraseña personal** (backend `app/services/contrasenas.py` y frontend `src/auth/contrasena.ts`, con la misma tabla de casos `app/backend/tests/fixtures/contrasenas_casos.json`):
+
+- al menos 10 caracteres y como mucho 72 bytes (el límite de bcrypt);
+- letras combinadas con números o símbolos;
+- no es común, ni la temporal de UAT, ni un carácter repetido, ni una secuencia;
+- no contiene el usuario;
+- es distinta de la actual, y la confirmación coincide.
+
+**Política de la temporal por entorno:**
+
+| Entorno | Configuración | Temporal |
+|---|---|---|
+| UAT | `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true` | `123456`, la pidió negocio para las cuentas de prueba. La respuesta no la devuelve: la pantalla dice «la de UAT» |
+| Producción y cualquier otro | por defecto (`RMA_CONTRASENA_TEMPORAL_FIJA=false`) | 16 caracteres aleatorios, que Administración ve una sola vez para entregarlos en persona. La respuesta va con `Cache-Control: no-store` |
+
+- La app **no arranca** con la temporal fija si `RMA_ENTORNO` no es `uat`.
+- Sin la clave secreta, la app arranca igual: las funciones de cuentas responden 503 y lo demás sigue como antes.
+- En `demo` (local) no hay contraseñas: el alta crea solo el usuario de RMA, y las funciones de contraseña responden 409 `SIN_AUTENTICACION_REAL`.
+
+**Configuración que exige en UAT** (cada paso, con autorización):
+
+1. **Secret Manager:** un secreto con la clave secreta del proyecto São Paulo, montado en Cloud Run como `RMA_AUTH_SUPABASE_SECRET_KEY`. Solo lo lee la cuenta de servicio del backend.
+2. **Cloud Run:** `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true`.
+3. **Supabase Auth, *Password*:** el largo mínimo hoy es 10 (P1-11), y Supabase lo aplica también a la API de administración. Con 10, rechaza `123456` (409 `CONTRASENA_RECHAZADA`).
+   - Para usar la temporal de UAT hay que bajarlo a 6.
+   - La alternativa es `RMA_CONTRASENA_TEMPORAL_FIJA=false`, con temporal aleatoria también en UAT.
+   - El mínimo de 10 para la contraseña personal lo sigue exigiendo RMA.
+4. ***Rate Limits*** de inicio de sesión por IP (sección 4), sin cambios.
+
+**Transición:**
+
+- La migración es aditiva y no toca filas.
+- Los usuarios actuales (las cuatro cuentas de UAT) siguen entrando con su contraseña, sin cambio obligatorio y con sus sesiones.
+- Un usuario sin cuenta aparece «Sin acceso» y se habilita desde la misma pantalla.
+- Los usuarios nuevos usan códigos `USR-NNN`; los existentes conservan los suyos.
+
+**Riesgos y límites:**
+
+- La clave secreta de Supabase da acceso de administración a todo el proyecto (Auth y API de datos). Hoy el esquema `rma` no se expone ni tiene permisos para `service_role` (migración de acceso), pero un backend comprometido tendría esa clave. Mitigación: guardarla solo en Secret Manager, no escribirla nunca en los logs y verificar que la API de datos no exponga esquemas con datos.
+- Supabase no tiene un modo «solo administración» para cambiar contraseñas: una persona autenticada puede cambiar la suya llamando a Supabase directamente, sin pasar por RMA. Lo que RMA controla sigue valiendo (`debe_cambiar_contrasena` solo se quita desde RMA), pero esa contraseña solo cumple el mínimo de Supabase.
+- La verificación de la contraseña actual abre y cierra una sesión en Supabase desde el backend: cuenta para el límite por IP del servidor.
+- El restablecimiento corta las sesiones al segundo: un ingreso en el mismo segundo del restablecimiento no se rechaza.

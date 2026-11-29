@@ -36,7 +36,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Cierre de bloqueantes de UAT 1** (27/11, misma rama, commits locales, sin push ni despliegue): carga del catálogo aplicada en `rma_validacion` (TR-003 y TR-004 reutilizados, 379 compatibilidades); E2E adaptados; ensayo del despliegue de UAT 1, 49 de 49; candidata `uat1-rc1` (sección B).
 - **Falta:**
   - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
-  - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5»): la inicialización limpia del UAT con `uat1-rc5`, que reemplaza la carga y la depuración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3), la pasada en el navegador y la adaptación de los E2E al catálogo CR; y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
+  - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC6» y «RC5»): la configuración de usuarios y contraseñas (clave secreta, entorno y largo mínimo de Supabase Auth; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.4) y la inicialización limpia del UAT con `uat1-rc6`, que reemplaza la carga y la depuración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3), la pasada en el navegador y la adaptación de los E2E al catálogo CR; y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
   - conseguir la exportación de Ventas de ABI-43 (modelos que faltan en el catálogo técnico);
   - ABI-42: que Gestión RT indique qué columna (o tabla) de su catálogo es el Tipo de Equipo; con una columna `tp_*` alcanza con fijar `RMA_TIPO_EQUIPO_CAMPO` y sincronizar;
   - el UAT tiene 6 Órdenes de prueba creadas a mano (`OR-000001` a `OR-000006`, al 18/11); es solo de datos ficticios y su borrado o reinicio está autorizado cuando las pruebas lo requieran;
@@ -95,6 +95,31 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### RC6 (29/11/2026): usuarios, roles y contraseñas (VAL-37); candidata `uat1-rc6`
+
+- **Decisión:** DEC-AJ-48 en `rt-rma-app` `3abef0f`; `business/` sincronizado (`745f949`).
+- **Detalle:**
+  - [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC6»;
+  - política, endpoints, sesiones, configuración y riesgos en [`autenticacion.md`](autenticacion.md), sección 7;
+  - procedimiento en el UAT en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.4.
+- **Terminado (commits locales):**
+  - `9affa65`: backend y migración 21. Alta, edición, estado, restablecimiento y acceso por la API de administración de Supabase Auth. Cambio propio con política, cambio obligatorio en el backend, sesiones cerradas por `sesiones_desde`, bloqueo por intentos y auditoría sin secretos;
+  - `c92b26b`: Configuración → Usuarios, la pantalla de cambio obligatorio y «Cambiar contraseña»;
+  - `8d4797a`: ensayo del despliegue, 74 de 74.
+- **Pruebas:**
+  - backend JSON 2459 de 2460 (la falla, corregida después);
+  - PostgreSQL completa 708 de 709 (la falla es de tiempos bajo carga; sola, 3 de 3);
+  - frontend 419 de 419, typecheck y build;
+  - `validate:all` y `validate:v1.4`;
+  - navegador 25 de 25.
+- **Pendiente en el UAT (con autorización):**
+  - la clave secreta de Supabase en Secret Manager;
+  - `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true`;
+  - decidir el largo mínimo de Supabase Auth (hoy 10, que rechaza `123456`);
+  - las cuentas de prueba, el primer ingreso y el restablecimiento.
+- **Riesgos:** la clave secreta tiene alcance de proyecto; una persona puede cambiar su contraseña llamando a Supabase directamente, con el mínimo de Supabase (P2-27).
+- **Próximo paso:** decidir el largo mínimo de Supabase Auth en UAT y autorizar el inventario de solo lectura del UAT.
 
 ### RC5 (29/11/2026): inicialización limpia de UAT 1, Categoría obligatoria y Multimarca general; candidata `uat1-rc5`
 
