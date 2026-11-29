@@ -39,7 +39,7 @@ CASOS = json.loads(
         "utf-8"
     )
 )["casos"]
-SECRETO = "sb_secret_de_prueba_no_real"
+SECRETO = "clave-administrativa-ficticia-de-prueba"
 
 
 @pytest.mark.parametrize(
