@@ -16,6 +16,9 @@ Desde ``app/backend``::
     python -m scripts.catalogo_reparaciones depurar-tipos --entorno NOMBRE \
         --usuario USR-… --tipos TR-… [TR-…] [--aplicar --huella H \
         --autorizacion REF --respaldo REF]
+    python -m scripts.catalogo_reparaciones inicializar-uat --entorno NOMBRE \
+        --usuario USR-… [--clientes-de-prueba CLI-…] [--ordenes-descartables N \
+        --aplicar --huella H --autorizacion REF --respaldo REF]
 
 Archivos (``app/datos/catalogo_reparaciones``, versionados):
 
@@ -51,7 +54,9 @@ para un entorno de ``entornos.json`` (el UAT): sin HTTP, con la URL de
 y verificacion posterior (``scripts/carga_entorno.py``). ``depurar-tipos``
 (VAL-35, DEC-AJ-42) elimina Tipos heredados sin historial con su
 configuracion propia, con las mismas garantias; si alguno pedido esta
-bloqueado no elimina ninguno.
+bloqueado no elimina ninguno. ``inicializar-uat`` (DEC-AJ-44,
+``scripts/inicializacion_uat.py``) deja UAT 1 sin Ordenes anteriores, sin
+Tipos heredados y con el catalogo aprobado, en una transaccion verificada.
 """
 
 from __future__ import annotations
@@ -1271,6 +1276,65 @@ def _depurar(args) -> int:
     return 0 if verificacion["correcta"] else 1
 
 
+def _inicializar(args, directorio: Path) -> int:
+    """``inicializar-uat`` (DEC-AJ-44, scripts/inicializacion_uat.py)."""
+    from scripts import carga_entorno as ce
+    from scripts import inicializacion_uat as ini
+
+    try:
+        entorno = ce.entorno_permitido(args.entorno, ce.leer_entornos())
+        url = ce.url_del_entorno()
+        print(f"Entorno: {entorno.nombre} — {entorno.descripcion}")
+        print(f"Destino: {ce.describir(url)}")
+        resultado = ini.inicializar(
+            entorno,
+            url,
+            usuario=args.usuario,
+            clientes_de_prueba=args.clientes_de_prueba,
+            ordenes_descartables=args.ordenes_descartables,
+            aplicar=args.aplicar,
+            huella=args.huella,
+            autorizacion=args.autorizacion,
+            respaldo=args.respaldo,
+            archivos=leer(directorio),
+        )
+    except ce.Rechazo as error:
+        print(f"RECHAZADO: {error}", file=sys.stderr)
+        return 2
+    except Exception as error:  # psycopg: la transaccion ya se revirtio
+        print(f"ERROR (no se aplicó nada): {type(error).__name__}: {error}", file=sys.stderr)
+        return 1
+    informe = resultado["informe"]
+    print(f"Órdenes a eliminar: {informe['ordenes']['cantidad']}")
+    print(f"Filas a eliminar por tabla: {json.dumps(informe['eliminadas'], ensure_ascii=False)}")
+    print(f"Stock que vuelve al libro: {json.dumps(informe['stock'], ensure_ascii=False)}")
+    for tipo in informe["tipos_heredados"]:
+        print(f"  [{tipo['estado']}] {tipo['codigo']} {tipo.get('nombre', '')}")
+    previa = informe["catalogo"]["vista_previa"]
+    print("Catálogo: " + json.dumps({k: previa[k] for k in ("clases", "variantes", "tipos_variante", "modelos", "compatibilidades", "compatibilidad_general")}, ensure_ascii=False))
+    archivos = informe["archivos_sin_orden"]
+    print(f"Archivos del almacenamiento que quedan sin Orden (se borran por nombre, aparte): {len(archivos['fotos'])} fotos y {len(archivos['documentos'])} PDF; la lista, en el informe.")
+    print(f"Huella de la vista previa: {resultado['huella']}")
+    _guardar(args.informe, resultado)
+    if informe["bloqueados"]:
+        print("Hay Tipos heredados BLOQUEADOS: no se puede aplicar.")
+        return 1
+    if not resultado.get("aplicada"):
+        if informe["sin_cambios"]:
+            print("Sin cambios: el entorno ya está inicializado.")
+            return 0
+        print(
+            "No se aplicó nada. Para aplicar, con la autorización explícita: "
+            f"--ordenes-descartables {informe['ordenes']['cantidad']} --aplicar --huella {resultado['huella']} "
+            "--autorizacion <referencia>" + (" --respaldo <respaldo verificado>" if entorno.exige_respaldo else "")
+        )
+        return 0
+    verificacion = resultado["verificacion"]
+    print(f"Verificación: {'CORRECTA' if verificacion['correcta'] else 'CON DIFERENCIAS'} {json.dumps(verificacion['catalogo'], ensure_ascii=False)}")
+    print(f"Repetida: {'sin cambios' if resultado.get('repeticion_sin_cambios') else 'CON CAMBIOS'}")
+    return 0 if verificacion["correcta"] and resultado.get("repeticion_sin_cambios") else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dir", default=str(DIRECTORIO))
@@ -1316,6 +1380,16 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--autorizacion", help="Referencia de la autorización explícita.")
     d.add_argument("--respaldo", help="Copia previa (obligatoria donde el entorno lo exige).")
     d.add_argument("--informe")
+    n = sub.add_parser("inicializar-uat", help="DEC-AJ-44: UAT 1 sin Órdenes anteriores ni Tipos heredados, con el catálogo aprobado.")
+    n.add_argument("--entorno", required=True)
+    n.add_argument("--usuario", required=True, help="Código de un usuario de Administración del entorno.")
+    n.add_argument("--clientes-de-prueba", nargs="*", default=[], help="Códigos de Clientes de prueba aprobados para eliminar (por defecto, ninguno).")
+    n.add_argument("--ordenes-descartables", type=int, help="Cantidad de Órdenes confirmadas como descartables.")
+    n.add_argument("--aplicar", action="store_true")
+    n.add_argument("--huella", help="Huella de la vista previa autorizada.")
+    n.add_argument("--autorizacion", help="Referencia de la autorización explícita.")
+    n.add_argument("--respaldo", help="Respaldo completo verificado (obligatorio donde el entorno lo exige).")
+    n.add_argument("--informe")
     args = parser.parse_args(argv)
     directorio = Path(args.dir)
     if hasattr(sys.stdout, "reconfigure"):
@@ -1360,6 +1434,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.comando == "depurar-tipos":
         return _depurar(args)
+
+    if args.comando == "inicializar-uat":
+        return _inicializar(args, directorio)
 
     archivos = leer(directorio)
     informe = validar(archivos)

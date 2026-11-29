@@ -1,5 +1,5 @@
 {
-  "descripcion": "Entornos a los que se pueden conectar el inventario y la carga aislada del catálogo de reparaciones (scripts.catalogo_reparaciones inventario y cargar-base; docs/catalogo-reparaciones.md, sección 13). Cualquier otro destino se rechaza antes de conectarse. La URL debe coincidir en host, puerto, base y usuario, y el servidor tiene que responder con la base y el rol esperados. Producción no está: agregarla exige una decisión aparte.",
+  "descripcion": "Entornos a los que se pueden conectar el inventario, la carga aislada y la depuración del catálogo de reparaciones (scripts.catalogo_reparaciones inventario, cargar-base y depurar-tipos; docs/catalogo-reparaciones.md, sección 13) y la inicialización de UAT 1 (inicializar-uat, solo los que tienen «inicializacion»: true; docs/UAT1_PREPARACION.md). Cualquier otro destino se rechaza antes de conectarse. La URL debe coincidir en host, puerto, base y usuario, y el servidor tiene que responder con la base y el rol esperados. Producción no está: agregarla exige una decisión aparte.",
   "entornos": [
     {
       "nombre": "rma_validacion",
@@ -12,7 +12,8 @@
       "remoto": false,
       "exige_respaldo": false,
       "exige_usuario_vinculado": false,
-      "solo_lectura": false
+      "solo_lectura": false,
+      "inicializacion": false
     },
     {
       "nombre": "uat",
@@ -25,7 +26,8 @@
       "remoto": true,
       "exige_respaldo": true,
       "exige_usuario_vinculado": true,
-      "solo_lectura": false
+      "solo_lectura": false,
+      "inicializacion": false
     },
     {
       "nombre": "uat-lectura",
@@ -38,7 +40,36 @@
       "remoto": true,
       "exige_respaldo": true,
       "exige_usuario_vinculado": true,
-      "solo_lectura": true
+      "solo_lectura": true,
+      "inicializacion": false
+    },
+    {
+      "nombre": "uat-inicializacion",
+      "descripcion": "UAT, solo para la inicialización de UAT 1 (DEC-AJ-44): el rol administrativo postgres de db-rt-rma (ref pcdnmhzwhzymznojndrn), dueño de las tablas, por el pooler en modo sesión. La contraseña, solo en RMA_CARGA_DATABASE_URL.",
+      "host": "aws-0-sa-east-1.pooler.supabase.com",
+      "puerto": 5432,
+      "base": "postgres",
+      "usuario_db": "postgres.pcdnmhzwhzymznojndrn",
+      "rol_servidor": "postgres",
+      "remoto": true,
+      "exige_respaldo": true,
+      "exige_usuario_vinculado": true,
+      "solo_lectura": false,
+      "inicializacion": true
+    },
+    {
+      "nombre": "ensayo-inicializacion",
+      "descripcion": "Copia local DESCARTABLE para ensayar la inicialización de UAT 1 (rma_ensayo_inicializacion); nunca rma_validacion.",
+      "host": "127.0.0.1",
+      "puerto": 54329,
+      "base": "rma_ensayo_inicializacion",
+      "usuario_db": null,
+      "rol_servidor": null,
+      "remoto": false,
+      "exige_respaldo": true,
+      "exige_usuario_vinculado": false,
+      "solo_lectura": false,
+      "inicializacion": true
     }
   ]
 }

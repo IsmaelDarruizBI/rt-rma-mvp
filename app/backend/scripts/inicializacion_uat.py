@@ -1,0 +1,686 @@
+# ruff: noqa: E501  (SQL y mensajes largos)
+"""Inicializacion limpia de UAT 1 (DEC-AJ-44, docs/UAT1_PREPARACION.md).
+
+Desde ``app/backend``, con la URL SOLO en ``RMA_CARGA_DATABASE_URL``::
+
+    python -m scripts.catalogo_reparaciones inicializar-uat \\
+        --entorno uat-inicializacion --usuario USR-… [--informe ARCHIVO]
+    python -m scripts.catalogo_reparaciones inicializar-uat \\
+        --entorno uat-inicializacion --usuario USR-… \\
+        --ordenes-descartables N --aplicar --huella H \\
+        --autorizacion REF --respaldo REF
+
+Una operacion especifica (no un borrado generico), en UNA transaccion
+``SERIALIZABLE`` sobre la conexion de la carga del catalogo:
+
+1. **Datos operativos.** Elimina TODAS las Ordenes y lo que depende de
+   ellas: el cierre de claves foraneas desde ``rma.orden``, revisado en
+   ``TABLAS_DEPENDIENTES`` (si el esquema tiene otra tabla dependiente, se
+   rechaza antes de borrar). En las tablas mixtas (acciones, eventos,
+   movimientos de stock) solo las filas que referencian lo eliminado. Los
+   Equipos que solo esas Ordenes referenciaban. Los Clientes se conservan,
+   salvo los de prueba aprobados por codigo (``--clientes-de-prueba``). El
+   stock vuelve al libro de los movimientos que se conservan (sin las
+   reservas ni los consumos de las Ordenes eliminadas).
+2. **Catalogo heredado.** Depura cada Tipo sin Categoria (DEC-AJ-45),
+   salvo ``TR-OTROS``, con ``rma.depurar_tipo_heredado`` (configuracion
+   propia incluida, auditado). Si alguno conserva historial ajeno a las
+   Ordenes, no se aplica nada.
+3. **Catalogo aprobado.** La carga de ``app/datos/catalogo_reparaciones``
+   SIN vinculos: no reutiliza Tipos ni codigos TR anteriores (la secuencia
+   de codigos no retrocede).
+4. **Verificacion en la misma transaccion,** antes de confirmar: cero
+   Ordenes y cero filas dependientes, cero Tipos sin Categoria,
+   ``03_verificacion_carga.sql`` correcta (17, 3, 22, 433 y la
+   compatibilidad general), integridad y lo conservado igual (usuarios,
+   permisos, clientes, modelos con sus codigos, insumos, compras, copias
+   de Ventas y de Productos RT, configuracion). Si algo falla, se revierte
+   todo.
+
+Garantias (ademas de las de ``carga_entorno``: entorno de la lista, URL
+verificada sin conectarse, servidor identificado, sin credenciales en los
+mensajes):
+
+- Solo entornos con ``"inicializacion": true`` en ``entornos.json``, y
+  nunca la base ``rma_validacion`` (sus Ordenes se conservan).
+- Vista previa EXACTA: hace todo lo anterior y revierte la transaccion.
+  ``--aplicar`` exige su huella, la cantidad de Ordenes descartables
+  confirmada, la autorizacion y el respaldo; la huella se recalcula dentro
+  de la transaccion antes de confirmar.
+- Auditoria: una accion (``accion_usuario``, operacion
+  ``INICIALIZACION_UAT1``) con el resumen, la huella, la autorizacion y el
+  respaldo; la depuracion de cada Tipo (``cambio_configuracion``) y el
+  registro de la carga (``carga_catalogo_reparaciones``).
+- Idempotente: repetida, no encuentra nada que eliminar ni cargar y no
+  escribe (ni otra auditoria). Despues de aplicar se repite la vista
+  previa y tiene que dar «sin cambios».
+- Sin endpoint HTTP. Los archivos de fotos y PDF del almacenamiento no se
+  tocan: el informe dice cuantos quedan sin Orden.
+- Las secuencias (numero de Orden, codigos) no se reinician.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterable
+from pathlib import Path
+
+from scripts import carga_entorno as ce
+from scripts import catalogo_reparaciones as catalogo
+
+HERRAMIENTA = "scripts.catalogo_reparaciones inicializar-uat"
+OPERACION = "INICIALIZACION_UAT1"
+# Sus Ordenes son la validacion manual local: nunca se inicializa.
+BASES_PROHIBIDAS = frozenset({"rma_validacion"})
+
+# El cierre de claves foraneas desde rma.orden (revisado el 29/11/2026).
+# Una migracion que agregue otra tabla dependiente detiene la herramienta
+# hasta revisarla (tests/postgres/test_inicializacion_uat_postgres.py).
+TABLAS_DEPENDIENTES = frozenset({
+    "accion_usuario", "ajuste_garantia", "auditoria_tecnica", "checkin",
+    "checklist_registro", "comunicacion_cliente", "comunicacion_confirmacion",
+    "control_tecnico", "correccion_vinculo_equipo", "decision_cliente",
+    "descuento", "descuento_recalculo", "detalle", "detalle_pieza",
+    "detalle_version", "devolucion_dinero", "documento_emitido", "ejecucion",
+    "ejecucion_insumo", "evaluacion_tecnica", "evento_negocio",
+    "firma_documento", "foto", "informacion_faltante_confirmacion",
+    "movimiento_inventario", "orden", "orden_detalle_origen", "override_insumo",
+    "override_recursos", "pago", "recepcion", "recepcion_nota",
+    "recepcion_version", "reclamo_garantia", "salida", "seguimiento_retiro",
+    "toma",
+})
+# En algunas (acciones, eventos, movimientos de stock, auditoria tecnica,
+# comunicaciones) hay filas que no son de ninguna Orden: se conservan. La
+# verificacion exige que en cada tabla tocada queden exactamente las filas
+# no marcadas.
+# Los Clientes de prueba aprobados arrastran solo esto (y sus Ordenes).
+TABLAS_DE_CLIENTE = frozenset({
+    "cliente", "documento_cliente", "consentimiento_comunicacion",
+})
+# Cambian por diseño: el catalogo de reparaciones (depuracion y carga), su
+# auditoria, los Equipos de las Ordenes y el stock (mismas filas).
+CAMBIAN = frozenset({
+    "tipo_reparacion", "mesa_tipo_reparacion", "compatibilidad_reparacion",
+    "precio_tipo_modelo", "tipo_reparacion_requisito",
+    "tipo_reparacion_insumo", "clase_reparacion", "variante_reparacion",
+    "carga_catalogo_reparaciones", "cambio_configuracion", "equipo",
+    "modelo_equipo",
+})
+
+
+class _Revertir(Exception):
+    """Termina la vista previa revirtiendo la transaccion."""
+
+
+# --- Esquema -----------------------------------------------------------------
+
+
+def claves_foraneas(cx) -> list[tuple[str, str, list[tuple[str, str]]]]:
+    """(hija, padre, [(columna_hija, columna_padre), ...]) del esquema rma."""
+    filas = cx.execute(
+        """
+        select h.relname, p.relname,
+               array_agg(ah.attname order by k.n), array_agg(ap.attname order by k.n)
+          from pg_constraint c
+          join pg_class h on h.oid = c.conrelid
+          join pg_class p on p.oid = c.confrelid
+          join pg_namespace n on n.oid = h.relnamespace
+          cross join lateral unnest(c.conkey, c.confkey) with ordinality as k(hijo, referido, n)
+          join pg_attribute ah on ah.attrelid = c.conrelid and ah.attnum = k.hijo
+          join pg_attribute ap on ap.attrelid = c.confrelid and ap.attnum = k.referido
+         where c.contype = 'f' and n.nspname = 'rma'
+         group by c.oid, h.relname, p.relname
+         order by p.relname, h.relname, c.oid
+        """
+    ).fetchall()
+    return [(f[0], f[1], list(zip(f[2], f[3]))) for f in filas]
+
+
+def cierre(claves: Iterable[tuple], raiz: str) -> set[str]:
+    """Las tablas que dependen (por claves foraneas) de ``raiz``."""
+    hijas: dict[str, set[str]] = {}
+    for hija, padre, _ in claves:
+        hijas.setdefault(padre, set()).add(hija)
+    vistas, pendientes = {raiz}, [raiz]
+    while pendientes:
+        for hija in hijas.get(pendientes.pop(), ()):
+            if hija not in vistas:
+                vistas.add(hija)
+                pendientes.append(hija)
+    return vistas
+
+
+def orden_de_borrado(tablas: set[str], claves: Iterable[tuple]) -> list[str]:
+    """Hijas antes que padres (las autorreferencias se borran juntas)."""
+    padres_de: dict[str, set[str]] = {t: set() for t in tablas}
+    hijas_de: dict[str, set[str]] = {t: set() for t in tablas}
+    for hija, padre, _ in claves:
+        if hija in tablas and padre in tablas and hija != padre:
+            padres_de[hija].add(padre)
+            hijas_de[padre].add(hija)
+    salida: list[str] = []
+    libres = sorted(t for t in tablas if not hijas_de[t])
+    while libres:
+        tabla = libres.pop(0)
+        salida.append(tabla)
+        for padre in sorted(padres_de[tabla]):
+            hijas_de[padre].discard(tabla)
+            if not hijas_de[padre] and padre not in salida and padre not in libres:
+                libres.append(padre)
+        libres.sort()
+    if len(salida) != len(tablas):
+        raise ce.Rechazo(
+            "Las tablas a limpiar tienen un ciclo de claves foráneas: "
+            + ", ".join(sorted(tablas - set(salida)))
+            + ". No se borra nada."
+        )
+    return salida
+
+
+# --- Marcar y borrar -----------------------------------------------------------
+
+
+def _union(pares: list[tuple[str, str]]) -> str:
+    return " and ".join(f"h.{h} = p.{p}" for h, p in pares)
+
+
+def marcar(cx, claves: list[tuple], semillas: dict[str, str]) -> dict[str, int]:
+    """Marca (por ``ctid``, en una tabla temporal) las filas semilla y todas
+    las que las referencian, hasta el punto fijo. Devuelve cuantas por
+    tabla. Una fila con la clave foranea en NULL no se marca."""
+    cx.execute(
+        "create temp table if not exists inicializacion_borrar"
+        " (tabla text not null, fila tid not null, primary key (tabla, fila))"
+        " on commit drop"
+    )
+    cx.execute("truncate inicializacion_borrar")
+    for tabla, condicion in semillas.items():
+        cx.execute(
+            f"insert into inicializacion_borrar select %s, ctid from rma.{tabla} where {condicion}",
+            (tabla,),
+        )
+    while True:
+        agregadas = 0
+        for hija, padre, pares in claves:
+            cursor = cx.execute(
+                f"""
+                insert into inicializacion_borrar (tabla, fila)
+                select %s, h.ctid from rma.{hija} h join rma.{padre} p on {_union(pares)}
+                 where p.ctid = any (array(select fila from inicializacion_borrar where tabla = %s))
+                on conflict do nothing
+                """,
+                (hija, padre),
+            )
+            agregadas += cursor.rowcount
+        if not agregadas:
+            break
+    return {
+        tabla: cantidad
+        for tabla, cantidad in cx.execute(
+            "select tabla, count(*) from inicializacion_borrar group by tabla order by tabla"
+        ).fetchall()
+    }
+
+
+def borrar(cx, orden: list[str], marcadas: dict[str, int]) -> dict[str, int]:
+    """Borra lo marcado, tabla por tabla, hijas antes que padres. Los
+    triggers propios de la tabla («sin borrado», inmutabilidad) se
+    desactivan solo durante su DELETE y dentro de esta transaccion; las
+    claves foraneas siguen controlando (sin cascada)."""
+    borradas = {}
+    for tabla in orden:
+        if not marcadas.get(tabla):
+            continue
+        cx.execute(f"alter table rma.{tabla} disable trigger user")
+        cursor = cx.execute(
+            f"delete from rma.{tabla} where ctid = any (array(select fila from inicializacion_borrar where tabla = %s))",
+            (tabla,),
+        )
+        cx.execute(f"alter table rma.{tabla} enable trigger user")
+        if cursor.rowcount != marcadas[tabla]:
+            raise ce.Rechazo(
+                f"{tabla}: se marcaron {marcadas[tabla]} filas y se borraron {cursor.rowcount}. No se aplica nada."
+            )
+        borradas[tabla] = cursor.rowcount
+    return borradas
+
+
+# --- Estado antes y despues ----------------------------------------------------
+
+
+def _tablas(cx) -> list[str]:
+    return [
+        t
+        for (t,) in cx.execute(
+            "select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace"
+            " where n.nspname = 'rma' and c.relkind in ('r', 'p') order by 1"
+        ).fetchall()
+    ]
+
+
+def _conteos(cx, tablas: Iterable[str]) -> dict[str, int]:
+    return {
+        t: cx.execute(f"select count(*) from rma.{t}").fetchone()[0]
+        for t in sorted(tablas)
+    }
+
+
+def _modelos(cx) -> list[list[str]]:
+    return [
+        [str(i), c]
+        for i, c in cx.execute(
+            "select id, codigo from rma.modelo_equipo order by codigo"
+        ).fetchall()
+    ]
+
+
+def _stock(cx) -> dict[str, tuple[str, str]]:
+    return {
+        codigo: (str(fisico), str(reservado))
+        for codigo, fisico, reservado in cx.execute(
+            "select codigo, stock_fisico, stock_reservado from rma.insumo order by codigo"
+        ).fetchall()
+    }
+
+
+def huella(informe: dict) -> str:
+    contenido = json.dumps(
+        informe, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str
+    )
+    return hashlib.sha256(contenido.encode("utf-8")).hexdigest()
+
+
+# --- La operacion --------------------------------------------------------------
+
+
+def _ejecutar(
+    contexto,
+    entorno: ce.Entorno,
+    *,
+    usuario: str,
+    plan,
+    clientes_de_prueba: list[str],
+    aplicar: bool,
+    autorizada: str | None,
+    ejecucion: dict | None,
+) -> dict:
+    """Todo en una transaccion. Sin ``aplicar`` (o con nada que hacer)
+    revierte; con ``aplicar``, confirma solo si la huella es la autorizada
+    y la verificacion es correcta."""
+    from app.application.catalogo_reparaciones import (
+        aplicar_carga,
+        huella_vista_previa,
+    )
+
+    unidad = contexto.unidad_de_trabajo
+    resultado: dict = {}
+    try:
+        with contexto.transaccion():
+            unidad.restringir_transaccion(serializable=True)
+            # Herramienta administrativa: la misma conexion que la carga.
+            cx = unidad._conexion_actual()
+            base, rol = cx.execute("select current_database(), current_user").fetchone()
+            if base != entorno.base or (entorno.rol_servidor and rol != entorno.rol_servidor):
+                raise ce.Rechazo(f"El servidor responde con {rol}@{base}: no es «{entorno.nombre}».")
+
+            claves = claves_foraneas(cx)
+            dependientes = cierre(claves, "orden")
+            if dependientes != TABLAS_DEPENDIENTES:
+                raise ce.Rechazo(
+                    "Las tablas que dependen de las Órdenes no son las revisadas: "
+                    f"nuevas {sorted(dependientes - TABLAS_DEPENDIENTES)}, "
+                    f"ausentes {sorted(TABLAS_DEPENDIENTES - dependientes)}. No se borra nada."
+                )
+            tablas = _tablas(cx)
+            clientes = sorted({c.strip().upper() for c in clientes_de_prueba if c.strip()})
+            if clientes:
+                existentes = {
+                    c for (c,) in cx.execute(
+                        "select upper(codigo) from rma.cliente where upper(codigo) = any(%s)", (clientes,)
+                    ).fetchall()
+                }
+                if faltan := sorted(set(clientes) - existentes):
+                    raise ce.Rechazo(f"Clientes de prueba inexistentes: {', '.join(faltan)}.")
+                alcanzadas = cierre(claves, "cliente")
+                if fuera := sorted(alcanzadas - TABLAS_DEPENDIENTES - TABLAS_DE_CLIENTE - {"evento_negocio"}):
+                    raise ce.Rechazo(f"Los Clientes tienen dependencias sin revisar: {', '.join(fuera)}.")
+            conservadas = sorted(
+                set(tablas) - TABLAS_DEPENDIENTES - CAMBIAN - (TABLAS_DE_CLIENTE if clientes else set())
+            )
+            antes = {
+                "conservadas": _conteos(cx, conservadas),
+                "modelos": _modelos(cx),
+                "stock": _stock(cx),
+            }
+            ordenes = [c for (c,) in cx.execute("select codigo from rma.orden order by codigo").fetchall()]
+            # Lo que queda en el almacenamiento sin su Orden: se borra por
+            # nombre (nunca por prefijo), aparte y con autorizacion.
+            archivos_sin_orden = {
+                "fotos": [c for (c,) in cx.execute(
+                    "select objeto_clave from rma.foto order by objeto_clave"
+                ).fetchall()],
+                "documentos": [c for (c,) in cx.execute(
+                    "select archivo_clave from rma.documento_emitido"
+                    " where archivo_clave is not null order by archivo_clave"
+                ).fetchall()],
+            }
+
+            # 1. Datos operativos.
+            semillas = {"orden": "true"}
+            if clientes:
+                semillas["cliente"] = "upper(codigo) = any(array[" + ",".join(
+                    "'" + c.replace("'", "''") + "'" for c in clientes) + "])"
+            marcadas = marcar(cx, claves, semillas)
+            # Los Equipos de las Ordenes (solo ellas los referencian).
+            cx.execute(
+                "insert into inicializacion_borrar select 'equipo', e.ctid from rma.equipo e"
+                " where exists (select 1 from rma.orden o where o.equipo_id = e.id)"
+                " on conflict do nothing"
+            )
+            equipos = cx.execute(
+                "select count(*) from inicializacion_borrar where tabla = 'equipo'"
+            ).fetchone()[0]
+            if equipos:
+                marcadas["equipo"] = equipos
+            tocadas = set(marcadas)
+            if fuera := sorted(tocadas - TABLAS_DEPENDIENTES - TABLAS_DE_CLIENTE - {"equipo"}):
+                raise ce.Rechazo(f"Se marcaron filas de tablas no revisadas: {', '.join(fuera)}.")
+            revisadas = TABLAS_DEPENDIENTES | {"equipo"} | (TABLAS_DE_CLIENTE if clientes else set())
+            quedan = {
+                t: n - marcadas.get(t, 0) for t, n in _conteos(cx, revisadas).items()
+            }
+            integridad_antes = cx.execute("select count(*) from rma.verificar_integridad()").fetchone()[0]
+            borradas = borrar(cx, orden_de_borrado(tocadas, claves), marcadas)
+
+            # El stock vuelve al libro de los movimientos que quedan.
+            ajustes = cx.execute(
+                """
+                update rma.insumo i
+                   set stock_fisico = c.stock_fisico_libro, stock_reservado = c.stock_reservado_libro
+                  from rma.v_conciliacion_inventario c
+                 where c.insumo_id = i.id and not c.concilia
+                returning i.codigo
+                """
+            ).fetchall()
+            stock_despues = _stock(cx)
+            stock = [
+                {"insumo": codigo, "antes": antes["stock"][codigo], "despues": stock_despues[codigo]}
+                for (codigo,) in sorted(ajustes)
+            ]
+
+            # 2. Catalogo heredado.
+            heredados = [c for (c,) in cx.execute(
+                "select codigo from rma.v_tipo_reparacion_sin_categoria order by codigo"
+            ).fetchall()]
+            diagnostico = [
+                cx.execute("select rma.diagnosticar_tipo_heredado(%s)", (c,)).fetchone()[0]
+                for c in heredados
+            ]
+            bloqueados = [d["codigo"] for d in diagnostico if d["estado"] != "ELIMINABLE"]
+            # Los codigos depurados no se vuelven a asignar: la secuencia TR
+            # queda despues del mayor (uno cargado a mano puede estar mas
+            # alla de la secuencia, que solo saltea los existentes).
+            ultimo, llamado = cx.execute(
+                "select last_value, is_called from rma.codigo_tr_seq"
+            ).fetchone()
+            secuencia_tr = {
+                "ultimo_asignado": ultimo if llamado else ultimo - 1,
+                "mayor_depurado": max(
+                    (int(c[3:]) for c in heredados if c[3:].isdigit() and c.startswith("TR-")),
+                    default=0,
+                ),
+            }
+            motivo = (
+                f"{OPERACION}: autorización {(ejecucion or {}).get('autorizacion') or 'vista previa'}; "
+                f"respaldo {(ejecucion or {}).get('respaldo') or 'vista previa'}; {HERRAMIENTA} en {entorno.nombre}"
+            )
+            if not bloqueados:
+                for c in heredados:
+                    cx.execute("select rma.depurar_tipo_heredado(%s, %s, %s)", (c, usuario, motivo))
+
+            # 3. Catalogo aprobado (vista previa sobre la base ya limpia).
+            previa = aplicar_carga(contexto, usuario_id=usuario, plan=plan, aplicar=False)
+            huella_carga = huella_vista_previa(plan, previa)
+
+            informe = {
+                "entorno": entorno.nombre,
+                "base": base,
+                "rol": rol,
+                "ordenes": {"cantidad": len(ordenes), "codigos": ordenes},
+                "eliminadas": borradas,
+                # Las filas que no son de ninguna Orden (se conservan).
+                "quedan": quedan,
+                "integridad_antes": integridad_antes,
+                "clientes_de_prueba": clientes,
+                "stock": stock,
+                "tipos_heredados": diagnostico,
+                "bloqueados": bloqueados,
+                "catalogo": {"vista_previa": previa.json(), "huella": huella_carga},
+                "secuencia_tr": secuencia_tr,
+                "conservadas": antes["conservadas"],
+                "modelos": len(antes["modelos"]),
+                "archivos_sin_orden": archivos_sin_orden,
+            }
+            informe["sin_cambios"] = not (borradas or stock or heredados or previa.hay_cambios)
+            resultado = {"informe": informe, "huella": huella(informe)}
+            if bloqueados:
+                resultado["aplicable"] = False
+                if aplicar:
+                    raise ce.Rechazo(
+                        f"Hay Tipos heredados con historial ajeno a las Órdenes ({', '.join(bloqueados)}): "
+                        "no se aplicó nada (todo o nada)."
+                    )
+                raise _Revertir
+            resultado["aplicable"] = not previa.errores
+            if not aplicar or informe["sin_cambios"]:
+                raise _Revertir
+            if resultado["huella"] != autorizada:
+                raise ce.Rechazo(
+                    f"La vista previa actual tiene la huella {resultado['huella']} y la autorizada es {autorizada}: "
+                    "cambió la base. No se aplicó nada."
+                )
+            if previa.errores:
+                raise ce.Rechazo(f"La carga del catálogo tiene errores: {previa.errores[:3]}. No se aplicó nada.")
+
+            if secuencia_tr["mayor_depurado"] > secuencia_tr["ultimo_asignado"]:
+                cx.execute(
+                    "select setval('rma.codigo_tr_seq', %s, true)",
+                    (secuencia_tr["mayor_depurado"],),
+                )
+            carga = aplicar_carga(
+                contexto,
+                usuario_id=usuario,
+                plan=plan,
+                aplicar=True,
+                vista_previa_aprobada=huella_carga,
+                ejecucion={**(ejecucion or {}), "huella_inicializacion": resultado["huella"]},
+            )
+            resultado["carga"] = carga.json()
+
+            # 4. Verificacion, antes de confirmar.
+            verificacion = _verificar(cx, conservadas, antes, quedan)
+            resultado["verificacion"] = verificacion
+            if not verificacion["correcta"]:
+                raise ce.Rechazo(
+                    "La verificación dentro de la transacción falló: no se aplicó nada. "
+                    + json.dumps(verificacion["problemas"], ensure_ascii=False)
+                )
+            resumen = {
+                "herramienta": HERRAMIENTA,
+                "entorno": entorno.nombre,
+                "huella": resultado["huella"],
+                "autorizacion": (ejecucion or {}).get("autorizacion"),
+                "respaldo": (ejecucion or {}).get("respaldo"),
+                "ordenes": len(ordenes),
+                "eliminadas": borradas,
+                "tipos_depurados": heredados,
+                "carga": resultado["carga"].get("carga_id"),
+            }
+            cx.execute(
+                "insert into rma.accion_usuario (usuario_id, rol_codigo, operacion, resultado, respuesta, huella)"
+                " select u.id, 'ADMINISTRADOR', %s, 'CONFIRMADA', %s::jsonb, %s from rma.usuario u where u.codigo = %s",
+                (OPERACION, json.dumps(resumen, ensure_ascii=False, default=str), resultado["huella"], usuario),
+            )
+            resultado["aplicada"] = True
+    except _Revertir:
+        resultado["aplicada"] = False
+    return resultado
+
+
+def _verificar(cx, conservadas: list[str], antes: dict, quedan: dict) -> dict:
+    problemas: list[str] = []
+    ordenes = cx.execute("select count(*) from rma.orden").fetchone()[0]
+    if ordenes:
+        problemas.append(f"quedan {ordenes} Órdenes")
+    # Exactamente lo no marcado: ni una fila de mas ni de menos. Con cero
+    # Ordenes y las claves foraneas, no queda nada que las referencie.
+    ahora_revisadas = _conteos(cx, quedan)
+    if distintas := {t: (quedan[t], ahora_revisadas[t]) for t in quedan if ahora_revisadas[t] != quedan[t]}:
+        problemas.append(f"tablas dependientes con otras filas que las esperadas: {distintas}")
+    sin_categoria = cx.execute("select count(*) from rma.v_tipo_reparacion_sin_categoria").fetchone()[0]
+    if sin_categoria:
+        problemas.append(f"quedan {sin_categoria} Tipos sin Categoría")
+    integridad = cx.execute("select count(*) from rma.verificar_integridad()").fetchone()[0]
+    if integridad:
+        problemas.append(f"verificar_integridad() informa {integridad} problemas")
+    ahora = _conteos(cx, conservadas)
+    if distintas := {t: (antes["conservadas"][t], ahora[t]) for t in conservadas if ahora[t] != antes["conservadas"][t]}:
+        problemas.append(f"cambiaron tablas que se conservan: {distintas}")
+    modelos = {tuple(m) for m in _modelos(cx)}
+    if perdidos := [m for m in antes["modelos"] if tuple(m) not in modelos]:
+        problemas.append(f"modelos que cambiaron o faltan: {perdidos[:5]}")
+    ((carga,),) = cx.execute(
+        (ce.SQL / "03_verificacion_carga.sql").read_text(encoding="utf-8")
+    ).fetchall()
+    carga = json.loads(carga)
+    if carga.get("correcta") is not True:
+        problemas.append("03_verificacion_carga.sql no es correcta")
+    return {
+        "correcta": not problemas,
+        "problemas": problemas,
+        "catalogo": {k: v for k, v in carga.items() if k not in ("carga", "tipos_vinculados")},
+    }
+
+
+def inicializar(
+    entorno: ce.Entorno,
+    url: str,
+    *,
+    usuario: str,
+    clientes_de_prueba: list[str] | None = None,
+    ordenes_descartables: int | None = None,
+    aplicar: bool = False,
+    huella: str | None = None,
+    autorizacion: str | None = None,
+    respaldo: str | None = None,
+    archivos: catalogo.Archivos | None = None,
+) -> dict:
+    """Vista previa (sin ``aplicar``) o inicializacion verificada. Devuelve
+    el informe; ``Rechazo`` si algo no se cumple (sin escribir nada)."""
+    from app.application import construir_contexto
+    from app.application.catalogo_reparaciones import PlanCarga
+
+    # 1. Todo lo que se comprueba sin conectarse.
+    if not getattr(entorno, "inicializacion", False):
+        raise ce.Rechazo(
+            f"«{entorno.nombre}» no admite la inicialización (falta «inicializacion»: true en entornos.json). No se conectó a nada."
+        )
+    if entorno.base in BASES_PROHIBIDAS:
+        raise ce.Rechazo(f"La base «{entorno.base}» conserva sus Órdenes: no se inicializa.")
+    if entorno.solo_lectura:
+        raise ce.Rechazo(f"«{entorno.nombre}» es de solo lectura.")
+    ce.verificar_url(entorno, url)
+    archivos = archivos or catalogo.leer()
+    informe_archivos = catalogo.validar(archivos)
+    if not informe_archivos.valido:
+        raise ce.Rechazo(f"Los archivos del catálogo tienen errores: {informe_archivos.errores[:3]}")
+    if aplicar:
+        if not huella or not ce._HUELLA.match(huella):
+            raise ce.Rechazo("--aplicar exige --huella con la huella de la vista previa autorizada (64 hexadecimales).")
+        if ordenes_descartables is None:
+            raise ce.Rechazo("--aplicar exige --ordenes-descartables con la cantidad de Órdenes que se confirmó descartable.")
+        if not (autorizacion or "").strip():
+            raise ce.Rechazo("--aplicar exige --autorizacion con la referencia de la autorización explícita.")
+        if entorno.exige_respaldo and not (respaldo or "").strip():
+            raise ce.Rechazo(f"«{entorno.nombre}» exige --respaldo con el respaldo completo verificado.")
+    # Sin vinculos: no se reutiliza ningun Tipo anterior (DEC-AJ-44).
+    plan = PlanCarga.model_validate(catalogo.construir_plan(archivos, []))
+
+    # 2. Destino y usuario, en solo lectura.
+    with ce.conexion_lectura(entorno, url) as conexion:
+        identidad = ce.identificar(conexion, entorno)
+        ce.comprobar_usuario(conexion, usuario, entorno)
+        ce.comprobar_administracion(conexion, usuario)
+        migraciones = conexion.execute(
+            "select to_regprocedure('rma.depurar_tipo_heredado(text, text, text)') is not null,"
+            " to_regclass('rma.v_tipo_reparacion_sin_categoria') is not null,"
+            " exists (select 1 from information_schema.columns where table_schema = 'rma'"
+            "   and table_name = 'tipo_reparacion' and column_name = 'compatibilidad_general')"
+        ).fetchone()
+        conexion.rollback()
+    if not all(migraciones):
+        raise ce.Rechazo(
+            "Faltan migraciones de UAT 1 (20261130000100, 20261201000100 y 20261201000200): migrar el esquema primero."
+        )
+    if aplicar:
+        with ce.conexion_lectura(entorno, url) as conexion:
+            (cantidad,) = conexion.execute("select count(*) from rma.orden").fetchone()
+            conexion.rollback()
+        if cantidad != ordenes_descartables:
+            raise ce.Rechazo(
+                f"El entorno tiene {cantidad} Órdenes y se confirmaron {ordenes_descartables} descartables. No se aplicó nada."
+            )
+
+    ejecucion = None
+    if aplicar:
+        ejecucion = {
+            "herramienta": HERRAMIENTA,
+            "entorno": entorno.nombre,
+            "destino": ce.describir(url),
+            "autorizacion": autorizacion.strip(),
+            "respaldo": (respaldo or "").strip() or None,
+            "huella_vista_previa": huella,
+        }
+    contexto = construir_contexto(ce._settings(entorno, url))
+    try:
+        resultado = _ejecutar(
+            contexto,
+            entorno,
+            usuario=usuario,
+            plan=plan,
+            clientes_de_prueba=list(clientes_de_prueba or []),
+            aplicar=aplicar,
+            autorizada=huella,
+            ejecucion=ejecucion,
+        )
+        salida = {
+            "entorno": entorno.nombre,
+            "destino": ce.describir(url),
+            "identidad": identidad,
+            **resultado,
+        }
+        if resultado.get("aplicada"):
+            # Repetida: no queda nada que hacer (idempotente).
+            repetida = _ejecutar(
+                contexto,
+                entorno,
+                usuario=usuario,
+                plan=plan,
+                clientes_de_prueba=[],
+                aplicar=False,
+                autorizada=None,
+                ejecucion=None,
+            )
+            salida["repeticion_sin_cambios"] = repetida["informe"]["sin_cambios"]
+    finally:
+        if contexto.cerrar:
+            contexto.cerrar()
+    return salida
+
+
+def guardar(ruta: str | None, datos: dict) -> None:
+    if ruta:
+        Path(ruta).write_text(
+            json.dumps(datos, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+        )

@@ -97,6 +97,9 @@ class Entorno:
     exige_usuario_vinculado: bool
     # Solo el inventario (un rol sin escritura): la carga lo rechaza.
     solo_lectura: bool = False
+    # DEC-AJ-44: solo los entornos marcados admiten la inicializacion de
+    # UAT 1 (scripts/inicializacion_uat.py); nunca rma_validacion.
+    inicializacion: bool = False
 
 
 def leer_entornos(ruta: Path = ENTORNOS) -> dict[str, Entorno]:

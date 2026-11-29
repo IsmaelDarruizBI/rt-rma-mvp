@@ -354,3 +354,47 @@ def test_aprobar_despues_no_cambia_las_ordenes_creadas(entorno):
         "select equipo_modelo_equipo_id from rma.orden where codigo = %s",
         (orden["id"],),
     ) == [(None,)]
+
+
+def test_despues_de_inicializar_uat1_la_orden_rt_identifica_su_modelo(entorno):
+    """DEC-AJ-44: la inicializacion borra las Ordenes (tambien las de
+    Productos RT) y conserva la copia de Productos RT y las equivalencias;
+    una Orden nueva de un Producto RT identifica su modelo y ofrece las
+    combinaciones del catalogo cargado."""
+    from scripts import inicializacion_uat as ini
+    from tests.postgres import test_carga_entorno_postgres as tce
+
+    cliente, url, _ = entorno
+    _sincronizar(cliente)
+    anterior = _crear_orden(cliente, "910002")
+    productos = _sql(url, "select count(*) from rma.producto_rt")
+    equivalencias = _sql(url, "select count(*) from rma.equivalencia_modelo")
+    destino = tce._entorno(url, inicializacion=True)
+    previa = ini.inicializar(destino, url, usuario=ADMINISTRADOR)
+    assert anterior["id"] in previa["informe"]["ordenes"]["codigos"]
+    aplicada = ini.inicializar(
+        destino,
+        url,
+        usuario=ADMINISTRADOR,
+        aplicar=True,
+        huella=previa["huella"],
+        ordenes_descartables=previa["informe"]["ordenes"]["cantidad"],
+        autorizacion="PRUEBA-DEC-AJ-44",
+        respaldo="local/prueba",
+    )
+    assert aplicada["verificacion"]["correcta"], aplicada["verificacion"]
+    assert _sql(url, "select count(*) from rma.orden") == [(0,)]
+    assert _sql(url, "select count(*) from rma.producto_rt") == productos
+    assert _sql(url, "select count(*) from rma.equivalencia_modelo") == equivalencias
+    tipos = {
+        (t["clase_id"], t["variante_id"]): t["id"]
+        for t in ok(cliente.get("/api/catalogs/repair-types"))
+        if t.get("clase_id")
+    }
+    orden = _crear_orden(cliente, "910001")
+    assert orden["equipo"]["modelo_tecnico_id"] == IPHONE_12
+    ok(_trabajo(cliente, orden["id"], tipos[("CR-001", "APPLE")]))
+    ok(_trabajo(cliente, orden["id"], tipos[("CR-016", "APPLE")]))
+    assert _trabajo(cliente, orden["id"], tipos[("CR-016", "MULTIMARCA")]).status_code == 409
+    # El Producto cuya Orden se elimino admite una nueva.
+    assert _crear_orden(cliente, "910002")["producto_rt_id"] == "910002"
