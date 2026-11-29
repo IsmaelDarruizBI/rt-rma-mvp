@@ -3203,10 +3203,13 @@ decisions:
       desactiva y restablece su contrasena. Nunca se desactiva el propio
       usuario ni el ultimo Administrador activo, y un rol sin ese permiso no
       lo puede hacer ni llamando a la API. (2) El alta y el restablecimiento
-      emiten una contrasena temporal: en UAT, y solo si la configuracion
-      explicita del entorno lo habilita, 123456; en cualquier otro entorno,
-      una aleatoria que Administracion ve una sola vez. Nunca se necesita
-      ni se conoce la contrasena anterior. La temporal vence y queda «Debe
+      emiten una contrasena temporal aleatoria, en todos los entornos
+      (incluido UAT), que Administracion ve una sola vez para entregarla en
+      persona. Decision del 29/11/2026 (preparacion final de UAT 1): no se
+      usa una contrasena fija (123456) ni se baja el minimo de Supabase
+      Auth; la opcion tecnica de la temporal fija queda deshabilitada en la
+      configuracion de UAT. Nunca se necesita ni se conoce la contrasena
+      anterior. La temporal vence y queda «Debe
       cambiar contrasena». (3) Con la temporal, la persona solo puede fijar
       su contrasena personal: el resto de la aplicacion lo impide tambien el
       backend. (4) Cada usuario cambia su contrasena desde su perfil (actual,
