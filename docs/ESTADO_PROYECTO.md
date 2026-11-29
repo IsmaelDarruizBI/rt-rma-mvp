@@ -36,7 +36,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Cierre de bloqueantes de UAT 1** (27/11, misma rama, commits locales, sin push ni despliegue): carga del catálogo aplicada en `rma_validacion` (TR-003 y TR-004 reutilizados, 379 compatibilidades); E2E adaptados; ensayo del despliegue de UAT 1, 49 de 49; candidata `uat1-rc1` (sección B).
 - **Falta:**
   - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
-  - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), sección 9): la ejecución aislada de la carga en el UAT, la pasada en el navegador y la decisión sobre la vuelta atrás; la depuración de los tipos anteriores y la decisión sobre TR-007 y TR-008 (VAL-35, ABI-54 y ABI-56; [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 14); y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
+  - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5»): la inicialización limpia del UAT con `uat1-rc5`, que reemplaza la carga y la depuración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3), la pasada en el navegador y la adaptación de los E2E al catálogo CR; y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
   - conseguir la exportación de Ventas de ABI-43 (modelos que faltan en el catálogo técnico);
   - ABI-42: que Gestión RT indique qué columna (o tabla) de su catálogo es el Tipo de Equipo; con una columna `tp_*` alcanza con fijar `RMA_TIPO_EQUIPO_CAMPO` y sincronizar;
   - el UAT tiene 6 Órdenes de prueba creadas a mano (`OR-000001` a `OR-000006`, al 18/11); es solo de datos ficticios y su borrado o reinicio está autorizado cuando las pruebas lo requieran;
@@ -95,6 +95,41 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### RC5 (29/11/2026): inicialización limpia de UAT 1, Categoría obligatoria y Multimarca general; candidata `uat1-rc5`
+
+- **Decisiones:** DEC-AJ-44 a 47 en `rt-rma-app` `3782e24`. Cierran ABI-54 (opción C), ABI-55 y ABI-56; `business/` sincronizado (`3cb7e89`). VAL-36, cerrado por la confirmación manual del usuario.
+- **Detalle:** [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5»; modelo y restricciones en [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 15; procedimiento y recuperación en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3.
+- **Terminado (commits locales):**
+  - `d00fb75`: todo Tipo con su Categoría. Migración 19; 409 `TIPO_SIN_CATEGORIA`; transición para los heredados con historial;
+  - `dfc3279`: compatibilidad general de Diagnóstico y Limpieza y mantenimiento · Multimarca con cualquier modelo no Apple. Migración 20; la misma regla en backend y frontend;
+  - `9a9405a`: `inicializar-uat`, en una transacción verificada, auditada e idempotente: cero Órdenes, cero Tipos heredados y el catálogo aprobado;
+  - `537d4ed`: el ensayo del despliegue, 73 de 73;
+  - `baea892`: los comentarios de la vista nueva y tres expectativas de pruebas.
+- **`rma_validacion`** (sin reinicio de Órdenes; respaldo `rma_validacion_respaldo_rc5`):
+  - migraciones 18 a 20;
+  - TR-005 a TR-008 depurados;
+  - CR-016 y CR-017 cargados;
+  - 17 / 22 / 433; TR-001 queda;
+  - las 15 Órdenes, sin cambios.
+- **Pruebas:**
+  - backend JSON: 2425 de 2426; la que falló esperaba la lista de entornos anterior, corregida en `baea892` y repetida;
+  - PostgreSQL completa: 753 de 755 en la corrida completa; las 2 fallas eran expectativas (la vista nueva en el conteo y sus comentarios, y un Tipo de prueba de las pruebas SQL), corregidas en `baea892` y repetidas (19 de 19);
+  - frontend 411 de 411, typecheck y build;
+  - `validate:all` y `validate:v1.4`;
+  - ensayo del despliegue 73 de 73.
+- **Pendiente en el UAT (con autorización):**
+  - las 20 migraciones (62 en total);
+  - el inventario y la confirmación de las Órdenes descartables;
+  - el respaldo posterior a las migraciones;
+  - `inicializar-uat`;
+  - el despliegue de la candidata;
+  - la sincronización de Ventas y Productos RT;
+  - el borrado por nombre de las fotos y los PDF sin Orden.
+- **Riesgos:**
+  - los E2E V1.4, UX e integral usan TR-001 y TR-002: se corren antes de inicializar y adaptarlos es posterior;
+  - después de inicializar, solo el respaldo previo devuelve las Órdenes eliminadas.
+- **Próximo paso:** autorizar el inventario de solo lectura del UAT y confirmar qué Órdenes son descartables.
 
 ### VAL-36 (29/11/2026): «Registrar Check-in» abre su formulario; sin candidata nueva
 

@@ -351,6 +351,8 @@ Remove-Item Env:RMA_CARGA_DATABASE_URL
 
 ### 13.4 Procedimiento en el UAT
 
+> **Reemplazado para UAT 1 (DEC-AJ-44, 29/11/2026):** en el UAT no se reutilizan Tipos. El catálogo se carga dentro de la inicialización limpia (`inicializar-uat`, [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5»), sin vínculos. Este procedimiento queda para otro entorno con datos anteriores.
+
 1. **Requisito:** UAT 1 desplegado, con las 60 migraciones ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13).
 2. **Inventario** (sección 13.3), con autorización.
 3. **Vínculos del UAT:**
@@ -381,11 +383,13 @@ Decisiones DEC-AJ-42 y DEC-AJ-43; pendientes ABI-54 a ABI-56 (`rt-rma-app`). Imp
 
 - `tipos_reparacion.json`: CR-016 «Diagnóstico» y CR-017 «Limpieza y mantenimiento», cada uno con Apple y Multimarca. Llevan `sin_variante_por_defecto`: el inventario no elige la variante de un Tipo existente sin evidencia de marca.
 - `generar`: 54 compatibilidades Apple nuevas (27 por Tipo); 433 incluidas. Las 379 anteriores no cambian: el archivo solo agrega filas al final, y en la copia ensayada las 379 son idénticas fila por fila a las de `rma_validacion`.
-- Multimarca queda sin modelos: no se generan compatibilidades ficticias. El mecanismo actual admite Multimarca para un equipo no Apple **sin** modelo técnico, por marca. Con modelo técnico no Apple (por ejemplo, Samsung Galaxy A54) solo admite compatibilidades explícitas. La propuesta mínima, sin implementar, es un indicador «compatible con cualquier modelo no Apple» en la variante (ABI-55).
+- Multimarca queda sin filas de compatibilidad: no se generan compatibilidades ficticias. Desde DEC-AJ-47 (ABI-55, sección 15.4), Diagnóstico y Limpieza y mantenimiento · Multimarca tienen la compatibilidad general «cualquier modelo no Apple».
 - Las cuatro combinaciones nacen sin precio, puntaje, insumos ni garantías propias: el precio queda «Pendiente de definición».
 - La carga sigue idempotente. En una base que ya tenía el catálogo, suma solo lo que falta: 2 Tipos, 4 combinaciones y 54 compatibilidades. Queda registrada como una carga más; repetirla no registra otra. Por eso [`03_verificacion_carga.sql`](../supabase/scripts/catalogo_uat/03_verificacion_carga.sql) ahora exige al menos una carga, no exactamente una. `modelo_equipo` no cambia.
 
-### 14.2 TR-007 y TR-008 (pendiente, ABI-54)
+### 14.2 TR-007 y TR-008 (resuelto: opción C, DEC-AJ-46)
+
+> **Decidido el 29/11/2026:** opción C. Se usan las cuatro combinaciones de CR-016 y CR-017, sin copiar precios, puntajes ni insumos, y TR-007 y TR-008 se depuran (sección 15).
 
 En `rma_validacion` son Tipos sin clasificar, activos, con EST-001, un precio único (15.000 y 20.000, ficticios) y ningún trabajo. No se vinculan por defecto. Alternativas:
 
@@ -455,4 +459,60 @@ Resultado en la copia:
    - 12 Órdenes y 14 versiones, iguales; sin huérfanos; `verificar_integridad()` vacío.
 4. **Repetida:** sin cambios.
 
-**Pendiente (ABI-56):** la autorización para aplicarlo en `rma_validacion` (los registros de la tabla son exactamente los afectados) y el inventario de solo lectura del UAT, cuyos códigos son otros.
+**Resuelto (ABI-56, DEC-AJ-44):** en el UAT, la inicialización elimina todos los heredados. En `rma_validacion` se depuran TR-005 a TR-008 y TR-001 queda ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5»).
+
+## 15. Estructura obligatoria CR → TR → Modelo y compatibilidad general (29/11/2026)
+
+Decisiones DEC-AJ-44 a 47 (`rt-rma-app`); cierran ABI-54 a ABI-56. Reemplazan solo lo que contradicen de las secciones 13 y 14: en el UAT no se reutilizan Tipos (13.4, vínculos) y TR-007 y TR-008 se resuelven con la opción C (14.2).
+
+### 15.1 Modelo final
+
+**Categoría de Reparación (CR) → Variante o Tipo de Reparación (TR) → Modelo compatible.** Cada TR es la combinación de una Categoría y una Variante (Apple, Apple-express o Multimarca).
+
+| Elemento | Catálogo aprobado de UAT 1 |
+|---|---|
+| Categorías (CR) | 17 (CR-001 a CR-017, con CR-016 Diagnóstico y CR-017 Limpieza y mantenimiento) |
+| Variantes | 3 |
+| Combinaciones (TR) | 22, todas con Categoría |
+| Modelos Apple iniciales | 27 |
+| Compatibilidades Apple por modelo | 433 (Botón home solo con el iPhone 8 Plus; ninguna para los nueve modelos Apple pendientes de revisión) |
+| Compatibilidad general | 2: Diagnóstico · Multimarca y Limpieza y mantenimiento · Multimarca |
+| Precios, puntajes e insumos | Ninguno: pendientes de definición |
+
+`TR-OTROS`, el trabajo «Otros», es un Tipo reservado del sistema y no pertenece al catálogo. Sigue sin Categoría, como exige el CHECK `tipo_reparacion_otros_sin_clase`.
+
+### 15.2 Restricciones contra los TR independientes (DEC-AJ-45)
+
+| Capa | Qué impide |
+|---|---|
+| Base: migración [`20261201000100_tipo_reparacion_con_categoria.sql`](../supabase/migrations/20261201000100_tipo_reparacion_con_categoria.sql), trigger `tipo_reparacion_exige_categoria` | Insertar un Tipo sin Categoría (salvo TR-OTROS) y quitarle la Categoría a uno que la tiene |
+| Base: claves foráneas sin cascada y triggers `*_sin_borrado` de Categoría y Variante | Borrar una Categoría o una Variante con Tipos: no quedan huérfanos. Desactivar una Categoría deja de ofrecer sus Tipos |
+| Backend: `configuracion.guardar_tipo_reparacion` | El alta suelta (`POST /api/admin/repair-types`) responde 409 `TIPO_SIN_CATEGORIA`, sin reservar código. La ruta queda solo para responder ese rechazo a clientes anteriores. Un Tipo nace con `POST /api/admin/repair-classes/{CR}/variants` o con la carga |
+| Carga del catálogo | Solo crea combinaciones de una Categoría y una Variante del archivo validado. La importación de precios no crea Tipos |
+| Configuración | Sin alta de tipos sueltos ni «Tipos sin clasificar» (DEC-AJ-43); el frontend ya no tiene la llamada |
+| Verificación | La vista `rma.v_tipo_reparacion_sin_categoria` lista los heredados (salvo TR-OTROS). [`03_verificacion_carga.sql`](../supabase/scripts/catalogo_uat/03_verificacion_carga.sql) los informa en `tipos_sin_categoria` |
+
+### 15.3 Transición de los datos existentes
+
+- **Sin NOT NULL ni CHECK validado,** a propósito:
+  - TR-OTROS no tiene Categoría por diseño;
+  - en `rma_validacion`, TR-001 conserva 6 versiones de trabajos;
+  - un CHECK `NOT VALID` también rechazaría cualquier UPDATE de esas filas, por ejemplo desactivarlas.
+- **Un heredado que ya existe** se sigue editando y desactivando hasta que se depure (sección 14.3) o se vincule (DEC-AJ-38). Nunca se crea uno nuevo.
+- **Las cargas de desarrollo y las pruebas** que reproducen una base anterior insertan heredados dentro de una transacción marcada con `set_config('rma.tipo_sin_categoria', 'datos_anteriores', …)`: [`01_catalogos_demo.sql`](../supabase/seeds/desarrollo/01_catalogos_demo.sql) y `tests/postgres/datos_anteriores.py`. La aplicación nunca la marca.
+- **[`cargar_datos_validacion.py`](../supabase/scripts/validacion_local/cargar_datos_validacion.py)** crea por la API los Tipos anteriores de `rma_validacion`, así que ya no puede volver a armar esa base desde cero. No hace falta: `rma_validacion` no se reconstruye.
+- **El cierre de la transición** es posterior, con su propia migración: un CHECK validado (`codigo = 'TR-OTROS' or clase_reparacion_id is not null`), cuando ningún entorno tenga heredados.
+- **En el UAT** no quedan heredados después de la inicialización: todos se eliminan con sus Órdenes ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5»).
+
+### 15.4 Compatibilidad general Multimarca (DEC-AJ-47, ABI-55)
+
+- **Representación:** la columna `tipo_reparacion.compatibilidad_general`, en la combinación TR, no en la Variante ni en filas por modelo. Migración [`20261201000200_compatibilidad_general_multimarca.sql`](../supabase/migrations/20261201000200_compatibilidad_general_multimarca.sql). El único valor es `MARCAS_NO_APPLE`, y el trigger `tipo_reparacion_compatibilidad_general` lo admite solo en una Variante Multimarca.
+- **La fija la carga** desde `tipos_reparacion.json` (`"compatibilidad_general": {"MULTIMARCA": "MARCAS_NO_APPLE"}` en CR-016 y CR-017). Si una combinación existente no la tiene, la completa y lo audita; repetida, no cambia nada. La edición del Tipo la conserva. El validador la rechaza fuera de Multimarca o con otro valor.
+- **La regla**, igual en `services/compatibilidad.py` y en `ordenes-reparacion/compatibilidad.ts`, probada con la misma tabla de casos ([`compatibilidad_casos.json`](../app/backend/tests/fixtures/compatibilidad_casos.json)):
+  - se ofrece para un equipo de marca conocida que no sea Apple, con modelo técnico o sin él;
+  - sin modelo técnico, el precio sigue el circuito del modelo sin identificar;
+  - nunca para Apple ni para un equipo sin marca (marca vacía o en blanco);
+  - las demás combinaciones Multimarca (batería, módulo, placa de carga…) siguen con compatibilidades por modelo.
+- **Sin filas por modelo:** ni una fila de `compatibilidad_reparacion` para estas dos combinaciones.
+- **Configuración** muestra «Todos los modelos no Apple».
+- **Restricciones específicas futuras:** excluir un modelo cabe como una compatibilidad desactivada de la combinación, sin migrar datos. Hoy no hay ninguna y la regla no la lee.

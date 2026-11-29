@@ -141,6 +141,16 @@ Los permisos son los predeterminados y se pueden cambiar en Configuración → P
 
 ## 4. Datos ficticios
 
+> **Estado al 29/11/2026 (RC5, [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5»):**
+>
+> - migraciones 18 a 20 aplicadas;
+> - TR-005 a TR-008 depurados con su configuración (ABI-56);
+> - Diagnóstico y Limpieza y mantenimiento son CR-016 y CR-017: TR-025 y TR-027 (Apple, 27 modelos cada una) y TR-026 y TR-028 (Multimarca, compatibilidad general con cualquier modelo no Apple);
+> - TR-001 queda, inactivo, porque tiene trabajos;
+> - las Órdenes, sin cambios.
+>
+> Respaldo previo: `rma_validacion_respaldo_rc5`. Los Tipos sueltos de las tablas de abajo (TR-005 a TR-008) ya no existen, y desde DEC-AJ-45 `cargar_datos_validacion.py` no puede volver a crearlos por la API: la base ya no se reconstruye desde cero con estos scripts.
+
 Todo es inventado: personas, teléfonos (`341-555-01xx`), correos `@example.com`, fabricantes y proveedor. Los códigos son los que asignó la base en la carga del 24/11/2026; en una base recreada salen iguales.
 
 **Ya estaban** (carga de desarrollo): TR-001 «Cambio bateria iPhone 14» y TR-002 (precio único, de antes), la Mesa EST-001, el insumo INS-001 «Bateria iPhone 14» (2 unidades, sin clasificar) y los modelos MOD-0001 a MOD-0036.

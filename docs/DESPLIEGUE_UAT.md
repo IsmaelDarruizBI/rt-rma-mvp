@@ -505,15 +505,23 @@ Commit desplegado `0b63047` (`mvp-v2` por avance rápido desde `fd434ef`, CI en 
 
 ## 13. UAT 1: ajustes funcionales, catálogo de reparaciones y catálogo maestro de modelos (preparado el 27 y 28/11/2026, sin ejecutar)
 
-> **VAL-35 (28/11/2026), posterior a `uat1-rc4` y sin candidata nueva:**
+> **RC5 (29/11/2026): reemplaza la carga y la depuración por la inicialización limpia (sección 13.3).** UAT 1 empieza con cero Órdenes, cero Tipos sin Categoría y el catálogo aprobado (DEC-AJ-44 a 47, [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5»).
 >
-> - agrega la migración 18, `20261130000100_depuracion_tipos_heredados.sql` (aditiva: dos funciones y un trigger más preciso, sin tablas nuevas);
-> - el catálogo pasa a 17 Tipos, 22 combinaciones y 433 compatibilidades;
-> - agrega el subcomando `depurar-tipos` ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 14).
->
-> Si se despliega con VAL-35: las migraciones pendientes son 18 (60 en total) y la vista previa de la carga espera 17, 22 y 433. Después de la carga y antes de depurar, se corre el inventario de solo lectura de los Tipos del UAT y se aprueba la lista por nombre (ABI-56). Ninguna depuración se ejecuta en el UAT sin una autorización propia. El ensayo completo del despliegue con 18 migraciones está PENDIENTE.
+> - Son 20 las migraciones pendientes (62 en total): las 17 de abajo, `20261130000100_depuracion_tipos_heredados`, `20261201000100_tipo_reparacion_con_categoria` y `20261201000200_compatibilidad_general_multimarca`.
+> - Las tres últimas son aditivas y no agregan tablas (85): funciones, triggers, una vista y una columna.
+> - El paso 8 es `inicializar-uat` en lugar de `cargar-base` y `depurar-tipos`.
+> - Los E2E de la iteración se corren antes de inicializar.
 
-Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK` la versión candidata `uat1-rc4`: etiqueta local de `rt-rma-mvp` (`feat/ajustes-funcionales-uat`) y de `rt-rma-app` (`spec/ajustes-funcionales`, copia funcional `dc3ff68`). Las anteriores quedan como estaban: `uat1-rc3` (con la regresión VAL-34: no se crea una Orden de Cliente Externo), `uat1-rc2` (sin VAL-30 a VAL-32) y `uat1-rc1` (además, sin la herramienta de carga ni la estrategia de recuperación). Contenido y estado: [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md). Es la sección 12 con estas diferencias.
+Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK` la versión candidata `uat1-rc5`: etiqueta local de `rt-rma-mvp` (`feat/ajustes-funcionales-uat`) y de `rt-rma-app` (`spec/ajustes-funcionales`).
+
+Las anteriores quedan como estaban:
+
+- `uat1-rc4`: sin VAL-35, VAL-36 ni la inicialización;
+- `uat1-rc3`: con la regresión VAL-34 (no se crea una Orden de Cliente Externo);
+- `uat1-rc2`: sin VAL-30 a VAL-32;
+- `uat1-rc1`: además, sin la herramienta de carga ni la estrategia de recuperación.
+
+Contenido y estado: [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md). Es la sección 12 con estas diferencias.
 
 **Requisitos (con autorización para cada uno):**
 
@@ -552,8 +560,11 @@ Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819
    - Subir las 17 a `_herramientas/migraciones/` (59 archivos, MD5 iguales al repositorio).
 4. **Backend sin tráfico:** igual. Además, sin token: `GET /api/admin/repair-catalog` y `GET /api/admin/model-equivalences` responden 401.
 5. a 7. Como en la sección 12. La primera sincronización de Ventas y de Productos RT, con autorización, propone las equivalencias de modelos. No sincronizar durante los E2E.
-8. **Carga del catálogo,** si está autorizada, con `cargar-base`: [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 13.4, con inventario, vínculos aprobados, respaldo, vista previa, huella, autorización y verificación. Nunca entre la línea de base y la limpieza de un E2E.
+8. **RC5: inicialización limpia (sección 13.3)** en lugar de la carga del catálogo. Elimina las Órdenes y los Tipos heredados y carga el catálogo aprobado sin vínculos. Nunca entre la línea de base y la limpieza de un E2E.
 9. **E2E de la iteración vigente** con su línea de base y su limpieza: Configuración v2, UX de Recepción (adaptado al alta sin trabajos), V1.4, integral y Reparación RT `--datos reales`.
+   - **RC5:** usan TR-001 y TR-002, que la inicialización elimina. Se corren **antes** del paso 8 (ensayado).
+   - El escenario 3 de Configuración v2 crea Tipos sueltos y ya no aplica (DEC-AJ-45).
+   - Después de inicializar, la verificación es la de la herramienta y los escenarios del navegador.
    - `01_reiniciar.sql` y `06_limpiar_e2e.sql` ya clasifican las 13 tablas nuevas. La versión anterior de los scripts abortaría con «Tablas de rma sin clasificar».
    - Con el catálogo cargado, el escenario 1b de UX prueba la compatibilidad; sin catálogo, lo informa y no falla.
 10. **Punto de recuperación** (antes de la pasada en el navegador), sección 13.2:
@@ -652,3 +663,55 @@ select distinct o.codigo
 6. la restauración deja la base idéntica al punto de recuperación, con la consulta en 0 e integridad vacía, y las dos versiones leen todo.
 
 Los controles de la sección 7.8 siguen valiendo.
+
+### 13.3 Inicialización limpia de UAT 1 (DEC-AJ-44, RC5)
+
+**Orden** (cada paso con su autorización; nunca datos de producción):
+
+1. **Migrar el esquema:** pasos 1 a 3 del procedimiento, con las 20 migraciones (62). `00042-suw` sigue leyendo y listando (ensayado).
+2. **Inventario de solo lectura** del UAT, con el informe para el negocio:
+   - [`01_inventario_tipos.sql`](../supabase/scripts/catalogo_uat/01_inventario_tipos.sql);
+   - la vista previa de `inicializar-uat`, que no escribe: las Órdenes por código, las filas a eliminar por tabla, los Tipos heredados con su diagnóstico, el stock que vuelve al libro, la carga del catálogo y las claves de fotos y PDF que quedarían sin Orden.
+3. **Confirmación del negocio:** que esas Órdenes son descartables (la cantidad) y, si los hay, qué Clientes de prueba se eliminan por código. Por defecto, ninguno.
+4. **Respaldo completo recuperable, después de migrar:**
+   - `gcloud run jobs execute rt-rma-respaldo-db … --wait` y su ensayo de restauración en la nube ([`RESPALDOS.md`](RESPALDOS.md));
+   - anotar la copia `uat/<marca>`;
+   - con 62 migraciones, `restaurar.sh` lo restaura sobre el mismo esquema. Es el punto que devuelve las Órdenes eliminadas.
+5. **Backend sin tráfico.** La operación toma bloqueos de tabla mientras dura la transacción.
+6. **Vista previa otra vez**, con el backend detenido. Se anota la huella:
+
+   ```bash
+   # app/backend, con RMA_CARGA_DATABASE_URL (rol postgres del UAT, solo en la sesión; nunca en un archivo ni en un argumento)
+   python -m scripts.catalogo_reparaciones inicializar-uat --entorno uat-inicializacion --usuario <ADMIN> [--clientes-de-prueba CLI-…] --informe previa.json
+   ```
+7. **Aplicar,** con la autorización explícita de esa huella:
+
+   ```bash
+   python -m scripts.catalogo_reparaciones inicializar-uat --entorno uat-inicializacion --usuario <ADMIN> --ordenes-descartables <N> --aplicar --huella <H> --autorizacion "<referencia>" --respaldo uat/<marca> --informe aplicada.json
+   ```
+
+   Termina con «Verificación: CORRECTA» y «Repetida: sin cambios». Si la base cambió, o algo de la verificación falla, no aplica nada.
+8. **Verificación de solo lectura,** como evidencia:
+   - [`03_verificacion_carga.sql`](../supabase/scripts/catalogo_uat/03_verificacion_carga.sql) con `correcta` y `tipos_sin_categoria = 0`;
+   - [`reinicio_uat/03_verificar.sql`](../supabase/scripts/reinicio_uat/03_verificar.sql);
+   - `select count(*) from rma.orden` en 0.
+9. **Fotos y PDF:** borrar del bucket, por nombre y con autorización, las claves que lista el informe. Nunca por prefijo.
+10. **Desplegar** el backend y el frontend de la candidata (pasos 4 a 7 de la sección 12).
+11. **Sincronizar RT:** Ventas y Productos RT, con autorización. Las equivalencias se conservaron; las nuevas se proponen.
+12. **Punto de recuperación posterior** (paso 10 del procedimiento): respaldo con 62 migraciones, 0 Órdenes y el catálogo cargado, antes de la pasada en el navegador.
+
+**`01_reiniciar.sql` no se usa para UAT 1:** vacía también los Clientes, la auditoría y las compras, y no depura los Tipos.
+
+**Recuperación:**
+
+| Situación | Qué hacer | Qué se pierde |
+|---|---|---|
+| La herramienta rechaza o falla | Nada: no escribió | — |
+| Después de aplicar, un error del código nuevo | Corrección hacia adelante | Nada |
+| Volver a `00042-suw` justo después | Vuelta atrás directa: lista las Órdenes (ninguna) y los Tipos nuevos (ensayado) | Nada de los datos; el código anterior no conoce las Categorías y ofrece los 22 Tipos sin filtrar por modelo |
+| Hace falta recuperar las Órdenes eliminadas | Restaurar el respaldo del paso 4 (sección 13.2: corte, respaldo del estado actual, `restaurar.sh` en ensayo y después aplicado, secuencias adelantadas) | Todo lo posterior al paso 4: el catálogo cargado y las Órdenes nuevas. Después, repetir la inicialización si corresponde |
+
+**Nunca** se vuelve directamente a `00042-suw` con Órdenes de Recepción creadas después: la consulta de bloqueo de la sección 13.1 sigue valiendo.
+
+**Ensayo local del 29/11/2026:** [`ensayar_despliegue_uat1.py`](../supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py), **73 de 73**. Base como el UAT, 20 migraciones con el backend anterior en marcha, E2E con limpieza, inicialización por la CLI (vista previa, rechazos, aplicación, verificación y repetición), vuelta atrás inmediata y Órdenes nuevas con el catálogo: [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC5».
+

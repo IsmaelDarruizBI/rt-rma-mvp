@@ -11,6 +11,120 @@ Preparación y cierre de bloqueantes del 27/11/2026, cierre técnico y correccio
 - **dos pasos que necesitan autorización:** el inventario del UAT (no hubo un acceso seguro en esta sesión) y la carga del catálogo en el UAT, con sus vínculos aprobados;
 - **una aceptación:** después de la pasada manual, la única vuelta atrás a `00042-suw` es restaurar el punto de recuperación, perdiendo lo posterior (sección 9).
 
+### RC5 (29/11/2026): inicialización limpia de UAT 1, Categoría obligatoria y Multimarca general; candidata `uat1-rc5`
+
+Decisiones DEC-AJ-44 a 47 (`rt-rma-app`). Cierran ABI-54 (opción C), ABI-55 y ABI-56 y reemplazan, para el UAT, la reutilización de Tipos existentes de DEC-AJ-38. VAL-36 cerrado: el usuario confirmó a mano el Check-in; la corrección (`f7bf490`) está en la candidata. Sin push, merge ni despliegue; nada ejecutado en el UAT.
+
+**Modelo, restricciones y transición:** [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 15.
+
+- **Modelo:** Categoría (CR) → Variante o Tipo de Reparación (TR) → Modelo. 17 Categorías, 3 Variantes, 22 combinaciones con Categoría, 27 modelos Apple iniciales y 433 compatibilidades Apple. Diagnóstico y Limpieza y mantenimiento · Multimarca, compatibles con cualquier modelo no Apple.
+- **Sin TR independientes:** se impiden en la base (migración 19, un trigger), en el backend (409 `TIPO_SIN_CATEGORIA`), en la carga y en Configuración. TR-OTROS sigue reservado, sin Categoría.
+- **Transición:** los heredados con historial se conservan, como TR-001 en `rma_validacion`. Las cargas de desarrollo y las pruebas los insertan marcados como datos anteriores.
+
+#### Inicialización limpia de UAT 1 (DEC-AJ-44)
+
+Herramienta `inicializar-uat` ([`scripts/inicializacion_uat.py`](../app/backend/scripts/inicializacion_uat.py)). Extiende la herramienta aislada de la carga (`entornos.json`, la URL solo en `RMA_CARGA_DATABASE_URL`, servidor identificado, sin credenciales en los mensajes). En **una** transacción `SERIALIZABLE`:
+
+1. **Datos operativos.**
+   - **Órdenes:** elimina todas y lo que depende de ellas, marcado por claves foráneas hasta el punto fijo.
+   - **Tablas mixtas:** en las que tienen filas ajenas a las Órdenes, solo las de las Órdenes (por ejemplo, un ingreso de stock o una acción de Configuración se conservan).
+   - **Equipos:** los que solo esas Órdenes referenciaban.
+   - **Borrado:** hijas antes que padres, sin cascada. Los triggers propios de cada tabla («sin borrado», inmutabilidad) se apagan solo durante su `DELETE` y dentro de la transacción; las claves foráneas siguen controlando.
+   - **Stock:** vuelve al libro de los movimientos que se conservan (sin reservas ni consumos de esas Órdenes).
+2. **Catálogo heredado:** depura cada Tipo sin Categoría (salvo TR-OTROS) con `rma.depurar_tipo_heredado`, configuración propia incluida. Con un historial ajeno a las Órdenes no se aplica nada.
+3. **Catálogo aprobado:** la carga sin vínculos. No reutiliza Tipos ni códigos TR: la secuencia queda después del mayor código depurado.
+4. **Verificación en la misma transacción,** antes de confirmar. Si algo falla, se revierte todo:
+   - cero Órdenes;
+   - en cada tabla tocada, exactamente las filas no marcadas;
+   - cero Tipos sin Categoría;
+   - `03_verificacion_carga.sql` correcta: 17, 3, 22, 433 y las 2 generales, sin filas por modelo;
+   - `verificar_integridad()` vacío;
+   - lo conservado igual: cada tabla que no depende de las Órdenes, con la misma cantidad de filas, y los modelos con su id y su código.
+
+| Se eliminan | Se conservan |
+|---|---|
+| Órdenes y sus 36 tablas dependientes (revisadas en `TABLAS_DEPENDIENTES`; una tabla nueva detiene la herramienta): Detalles y versiones, decisiones, evaluaciones, controles, tomas, ejecuciones e insumos usados, pagos, devoluciones, descuentos, documentos y firmas, check-in, recepciones, salidas, fotos, comunicaciones, reclamos, seguimientos, checklists, y las acciones, los eventos y los movimientos de stock de las Órdenes | Usuarios, roles y permisos; Clientes con sus documentos y consentimientos (salvo los de prueba que se aprueben por código, `--clientes-de-prueba`) |
+| Los Equipos de esas Órdenes | El catálogo maestro de modelos (id y código), marcas y equivalencias; las copias de Ventas y de Productos RT |
+| Todos los Tipos heredados con su configuración propia (Mesas, precios por modelo, requisitos, insumos previstos) | Insumos, categorías, fabricantes, lotes, compras y los movimientos de stock que no son de las Órdenes; Mesas, medios de pago, textos legales, plantillas, motivos, parámetros |
+| — | La auditoría (`cambio_configuracion`), las importaciones de precios y las cargas anteriores; las secuencias (número de Orden y códigos) no se reinician |
+
+**Garantías:**
+
+- **Entornos:** solo los de `"inicializacion": true` (`uat-inicializacion`, el rol `postgres` del UAT, dueño de las tablas; `ensayo-inicializacion`, una copia local). Nunca la base `rma_validacion`.
+- **Vista previa exacta:** hace todo y revierte. Solo adelanta la secuencia de la auditoría (huecos sin efecto).
+- **`--aplicar`** exige la huella, `--ordenes-descartables N` igual a las Órdenes del entorno, `--autorizacion` y `--respaldo`. La huella se recalcula en la transacción, antes de escribir.
+- **Auditoría:** una acción `INICIALIZACION_UAT1` en `accion_usuario` (resumen, huella, autorización y respaldo), la depuración de cada Tipo y el registro de la carga, que incluye la huella de la inicialización.
+- **Idempotente:** repetida, no hay nada que hacer y no escribe nada.
+- **Sin endpoint HTTP.**
+- **Archivos:** las fotos y los PDF del almacenamiento no se tocan. El informe lista sus claves para borrarlas aparte, por nombre.
+
+El procedimiento en el UAT (migrar → respaldo → inicializar → desplegar → sincronizar) y la recuperación están en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3.
+
+#### Ensayo en copias descartables
+
+- **Pruebas PostgreSQL de la herramienta** ([`test_inicializacion_uat_postgres.py`](../app/backend/tests/postgres/test_inicializacion_uat_postgres.py), 5):
+  - el cierre de claves foráneas es el revisado;
+  - con dos Órdenes, una reserva de stock y un heredado configurado: la vista previa no escribe; aplicada deja 0 Órdenes, 0 Equipos de esas Órdenes y 0 heredados (solo TR-OTROS), con 17, 3, 22, 433 y 2;
+  - los Clientes, usuarios, insumos y modelos se conservan; el stock queda conciliado y los códigos TR depurados no se reutilizan;
+  - auditada; repetida, sin cambios;
+  - después, Órdenes nuevas: Batería Apple para un iPhone 13; Diagnóstico y Limpieza Multimarca para un Samsung con modelo y para un Motorola sin modelo; Diagnóstico Multimarca no para el iPhone; Batería Multimarca no para el Samsung;
+  - rechazos sin escribir:
+    - un entorno sin `inicializacion`;
+    - `rma_validacion`;
+    - un usuario sin Administración;
+    - sin cantidad de Órdenes, o con otra;
+    - sin respaldo;
+    - una Orden nueva después de la vista previa;
+    - una tabla dependiente sin revisar;
+    - un heredado con historial ajeno, que bloquea todo;
+  - un Cliente de prueba aprobado se elimina y los demás quedan.
+- **Producto RT** ([`test_equivalencias_modelo_postgres.py`](../app/backend/tests/postgres/test_equivalencias_modelo_postgres.py)): la inicialización borra la Orden de un Producto RT y conserva la copia de Productos RT y las equivalencias. La Orden nueva identifica el iPhone 12 y ofrece Batería y Diagnóstico Apple, y no Diagnóstico Multimarca.
+- **Ensayo completo del despliegue** ([`ensayar_despliegue_uat1.py`](../supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py), base `rma_ensayo_inicializacion`): **73 de 73**.
+  1. **Base como el UAT:** 42 migraciones, TR-001, TR-002 y Tipos «Ficticio E2E» inactivos, y una Orden previa creada con `0b63047`.
+  2. **Migraciones:** las 20 nuevas, con el backend anterior en marcha (62 en total). La Orden previa no cambia.
+  3. **E2E con el backend nuevo,** antes de inicializar (usan TR-001 y TR-002): UX, V1.4 e integral, cada uno con su limpieza. La vuelta atrás detecta exactamente las Órdenes que `00042-suw` no lee.
+  4. **`inicializar-uat` por la CLI:**
+     - la vista previa (1 Orden, 4 heredados eliminables, 17, 22, 433 y 2) no escribe;
+     - sin la huella, o con otra cantidad de Órdenes, se rechaza;
+     - aplicada: verificada y repetida sin cambios;
+     - en la base: 0 Órdenes y solo TR-OTROS sin Categoría; sin precios, puntajes ni insumos en las combinaciones nuevas;
+     - se conservan los Clientes, los usuarios y los modelos;
+     - los códigos TR no se reutilizan; integridad y stock conciliado; auditada.
+  5. **Vuelta atrás inmediata:** `0b63047` lista las Órdenes (ninguna) y los Tipos nuevos.
+  6. **Backend nuevo después de inicializar:**
+     - Órdenes de Cliente Externo para un iPhone 13, un Samsung con modelo técnico y un Motorola sin modelo, con los trabajos compatibles y los rechazos esperados;
+     - el Check-in con usuario y fecha;
+     - una Mesa editada con los Tipos nuevos;
+     - el catálogo cargado otra vez, sin cambios.
+
+- **Suites:**
+  - backend JSON 2425 de 2426, y la que falló (la lista de entornos anterior), corregida;
+  - `tests/postgres` completa: 753 de 755; las dos expectativas (el conteo de vistas y los comentarios de la vista nueva, y un Tipo de prueba de las pruebas SQL), corregidas en `baea892` y repetidas;
+  - frontend 411 de 411, typecheck y build;
+  - `validate:all` y `validate:v1.4`.
+
+#### `rma_validacion` (sin reinicio de Órdenes)
+
+Antes de nada, el respaldo `rma_validacion_respaldo_rc5`. Es una copia lógica, porque el backend en el puerto 8000 tenía una sesión abierta y `CREATE DATABASE … TEMPLATE` no se podía usar sin cortarla: 85 tablas y 2121 filas, con el conteo y el MD5 de cada tabla y las secuencias iguales al origen.
+
+1. **Migraciones 18 a 20:** aplicadas, aditivas. Integridad vacía; 15 Órdenes y 16 versiones.
+2. **`depurar-tipos` de TR-005 a TR-008:** los cuatro, ELIMINABLE (sin historial). Eliminados con 4 Mesas, 55 precios por modelo y 2 requisitos; la verificación, correcta. TR-001 queda, inactivo, con sus 6 versiones de trabajos.
+3. **`cargar-base`:** 2 Categorías, 4 combinaciones (TR-025 a TR-028), 54 compatibilidades y las 2 generales; correcta y repetida sin cambios. Las 379 compatibilidades anteriores no cambian.
+4. **Resultado:** 17 Categorías, 22 combinaciones, 433 compatibilidades, TR-001 y TR-OTROS sin Categoría, y las 15 Órdenes, sus 16 versiones y el check-in sin cambios.
+
+Para probar a mano: reiniciar el backend del puerto 8000 con este código (Vite toma solo el frontend).
+
+#### Riesgos y decisiones restantes
+
+- **Los E2E V1.4, UX e integral usan TR-001 y TR-002:**
+  - se corren antes de la inicialización (ensayado); después ya no aplican;
+  - la verificación posterior es la de la herramienta y la de los escenarios del navegador;
+  - adaptarlos al catálogo CR es posterior;
+  - el escenario 3 de `probar_configuracion_v2.py`, que crea Tipos sueltos, ya no aplica.
+- **Fotos y PDF:** quedan en el almacenamiento sin su Orden. Se borran aparte, por nombre, con autorización.
+- **Sin vuelta atrás de los datos:** después de la inicialización, solo el respaldo previo a ella (con las 62 migraciones) devuelve las Órdenes eliminadas ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3).
+- **Pendiente del negocio:** confirmar en el inventario del UAT que sus Órdenes son descartables y si hay Clientes de prueba para eliminar. Siguen pendientes los precios, puntajes, insumos y el catálogo Multimarca completo (P-23 a P-26).
+
 ### VAL-36 (29/11/2026): «Registrar Check-in» no respondía al clic
 
 Regresión de VAL-30 encontrada en la validación manual. En una Orden de Cliente Externo sin check-in, «Cliente y equipo» mostraba «Registrar Check-in», pero el clic no abría nada.
