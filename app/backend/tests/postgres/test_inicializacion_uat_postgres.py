@@ -322,3 +322,28 @@ def test_clientes_de_prueba_aprobados(admin, base):
     aplicada = _aplicar(base, previa, clientes_de_prueba=[cliente])
     assert aplicada["verificacion"]["correcta"], aplicada["verificacion"]
     assert [c for (c,) in _sql(base, "select codigo from rma.cliente order by 1")] == otros
+
+
+def test_el_inventario_de_solo_lectura_coincide_con_la_vista_previa(admin, base):
+    """Lo que el inventario (READ ONLY, antes de migrar el UAT) dice que se
+    eliminaria es exactamente lo que marca la vista previa real, y no
+    escribe nada."""
+    ordenes = _uso(admin, base)
+    antes = _conteos(base)
+    inventario = ini.inventario_uat1(tce._entorno(base), base)
+    assert _conteos(base) == antes
+    assert inventario["identidad"]["solo_lectura"] is True
+    assert inventario["ordenes"] == sorted(ordenes)
+    assert inventario["bloqueos"] == []
+    assert inventario["dependientes_ausentes"] == []
+    previa = _inicializar(base)["informe"]
+    assert inventario["eliminar"] == {t: n for t, n in previa["eliminadas"].items() if n}
+    for tabla in ini.TABLAS_DEPENDIENTES:
+        assert inventario["conservar"][tabla] == previa["quedan"][tabla], tabla
+    destinos = {t["codigo"]: t["destino"] for t in inventario["tipos"]}
+    assert destinos[tde.HEREDADO] == "SE_ELIMINA"
+    assert destinos["TR-OTROS"].startswith("SE_CONSERVA")
+    eliminables = {c for c, d in destinos.items() if d == "SE_ELIMINA"}
+    assert eliminables == {d["codigo"] for d in previa["tipos_heredados"]}
+    assert inventario["insumos"]["movimientos_de_ordenes"] >= 1
+    assert {u["codigo"] for u in inventario["usuarios"]} >= {f.ADMINISTRADOR, f.RECEPCION}

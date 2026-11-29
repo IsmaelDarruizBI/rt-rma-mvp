@@ -1161,6 +1161,46 @@ def _guardar(ruta: str | None, contenido: dict) -> None:
         print(f"Informe: {ruta}")
 
 
+def _inventario_uat1(args) -> int:
+    """Solo lectura (scripts/inicializacion_uat.py, inventario_uat1)."""
+    from scripts import carga_entorno as ce
+    from scripts import inicializacion_uat as iu
+
+    try:
+        entorno = ce.entorno_permitido(args.entorno, ce.leer_entornos())
+        if not entorno.solo_lectura and entorno.remoto:
+            raise ce.Rechazo(
+                "En un entorno remoto el inventario va con el de solo lectura "
+                "(uat-lectura)."
+            )
+        url = ce.url_del_entorno()
+        print(f"Entorno: {entorno.nombre} — {entorno.descripcion}")
+        print(f"Destino: {ce.describir(url)}")
+        r = iu.inventario_uat1(entorno, url)
+    except ce.Rechazo as error:
+        print(f"Rechazado: {error}", file=sys.stderr)
+        return 2
+    m = r["migraciones"] or {}
+    print(f"Migraciones: {m.get('cantidad')} (última {m.get('ultima')}); tablas: {r['tablas']}")
+    print(f"Órdenes: {len(r['ordenes'])} ({', '.join(r['ordenes']) or '—'})")
+    print("Se eliminarían:")
+    for tabla, cantidad in r["eliminar"].items():
+        print(f"  {tabla}: {cantidad} (quedan {r['conservar'][tabla]})")
+    print("Tipos de Reparación:")
+    for tipo in r["tipos"]:
+        print(f"  {tipo['codigo']} {tipo['nombre']} [{'activo' if tipo['activo'] else 'inactivo'}] → {tipo['destino']}")
+    print(
+        f"Categorías: {r['categorias']}; variantes: {r['variantes']}; modelos: {r['modelos']}; "
+        f"Clientes: {r['clientes']}; usuarios: {len(r['usuarios'])}"
+    )
+    print(f"Insumos: {r['insumos']}")
+    print(f"Ventas: {r['ventas']}; Productos RT: {r['productos_rt']}; equivalencias: {r['equivalencias_modelo']}")
+    print(f"Archivos: {r['archivos']}; verificar_integridad(): {r['integridad']}")
+    print("Bloqueos: " + ("; ".join(r["bloqueos"]) or "ninguno"))
+    _guardar(args.informe, r)
+    return 0
+
+
 def _entorno(args, directorio: Path) -> int:
     """``inventario`` y ``cargar-base`` (scripts/carga_entorno.py)."""
     from app.repositories.exceptions import RepositoryError
@@ -1380,6 +1420,12 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--autorizacion", help="Referencia de la autorización explícita.")
     d.add_argument("--respaldo", help="Copia previa (obligatoria donde el entorno lo exige).")
     d.add_argument("--informe")
+    iu = sub.add_parser(
+        "inventario-uat1",
+        help="Solo lectura: lo que la inicialización de UAT 1 eliminaría y conservaría.",
+    )
+    iu.add_argument("--entorno", required=True)
+    iu.add_argument("--informe")
     n = sub.add_parser("inicializar-uat", help="DEC-AJ-44: UAT 1 sin Órdenes anteriores ni Tipos heredados, con el catálogo aprobado.")
     n.add_argument("--entorno", required=True)
     n.add_argument("--usuario", required=True, help="Código de un usuario de Administración del entorno.")
@@ -1429,6 +1475,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0
 
+    if args.comando == "inventario-uat1":
+        return _inventario_uat1(args)
     if args.comando in ("inventario", "cargar-base"):
         return _entorno(args, directorio)
 

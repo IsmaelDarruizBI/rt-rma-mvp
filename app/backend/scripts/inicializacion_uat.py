@@ -679,6 +679,212 @@ def inicializar(
     return salida
 
 
+# --- Inventario de solo lectura (antes de migrar) ------------------------------
+#
+# Lo que la inicializacion eliminaria y conservaria, calculado con la misma
+# marca (cierre de claves foraneas desde la Orden, hasta el punto fijo) pero
+# en memoria: una transaccion READ ONLY no admite la tabla temporal. Sirve
+# con el esquema que tenga el entorno (el UAT de hoy, 42 migraciones): lo que
+# todavia no existe se informa como ausente. No escribe nada.
+
+
+def marcar_en_lectura(cx, claves: list[tuple], tablas: set[str]) -> dict[str, set[str]]:
+    """Como ``marcar``, sin escribir: los ``ctid`` marcados de cada tabla."""
+    marcadas: dict[str, set[str]] = {
+        "orden": {c for (c,) in cx.execute("select ctid::text from rma.orden").fetchall()}
+    }
+    while True:
+        agregadas = 0
+        for hija, padre, pares in claves:
+            if hija not in tablas or not marcadas.get(padre):
+                continue
+            filas = cx.execute(
+                f"select h.ctid::text from rma.{hija} h join rma.{padre} p on {_union(pares)}"
+                " where p.ctid = any (%s::tid[])",
+                (sorted(marcadas[padre]),),
+            ).fetchall()
+            nuevas = {c for (c,) in filas} - marcadas.get(hija, set())
+            if nuevas:
+                marcadas.setdefault(hija, set()).update(nuevas)
+                agregadas += len(nuevas)
+        if not agregadas:
+            return marcadas
+
+
+def _existe(cx, tabla: str) -> bool:
+    return cx.execute("select to_regclass(%s) is not null", (f"rma.{tabla}",)).fetchone()[0]
+
+
+def _columna(cx, tabla: str, columna: str) -> bool:
+    return cx.execute(
+        "select exists (select 1 from information_schema.columns"
+        " where table_schema = 'rma' and table_name = %s and column_name = %s)",
+        (tabla, columna),
+    ).fetchone()[0]
+
+
+def _historial_de_tipos(cx, claves: list[tuple], marcadas: dict[str, set[str]]) -> list[dict]:
+    """Cada Tipo con su configuracion y lo que lo referencia fuera de las
+    Ordenes (el historial que, despues de limpiar, bloquearia depurarlo; la
+    misma regla que ``rma.diagnosticar_tipo_heredado``)."""
+    configuracion = {
+        "mesa_tipo_reparacion", "compatibilidad_reparacion", "precio_tipo_modelo",
+        "tipo_reparacion_requisito", "tipo_reparacion_insumo",
+    }
+    clasificado = (
+        "t.clase_reparacion_id is not null" if _columna(cx, "tipo_reparacion", "clase_reparacion_id")
+        else "false"
+    )
+    tipos = {
+        str(i): {"codigo": c, "nombre": n, "activo": a, "categoria": k, "configuracion": {}, "historial": {}}
+        for i, c, n, a, k in cx.execute(
+            f"select t.id, t.codigo, t.nombre, t.activo, {clasificado} from rma.tipo_reparacion t order by t.codigo"
+        ).fetchall()
+    }
+    for hija, padre, pares in claves:
+        if padre != "tipo_reparacion" and padre not in configuracion:
+            continue
+        columna = "p.id" if padre == "tipo_reparacion" else "p.tipo_reparacion_id"
+        filas = cx.execute(
+            f"select {columna}::text, h.ctid::text from rma.{hija} h join rma.{padre} p on {_union(pares)}"
+        ).fetchall()
+        fuera = {}
+        for tipo_id, ctid in filas:
+            if ctid in marcadas.get(hija, set()):
+                continue
+            fuera[tipo_id] = fuera.get(tipo_id, 0) + 1
+        for tipo_id, cantidad in fuera.items():
+            tipo = tipos.get(tipo_id)
+            if tipo is None:
+                continue
+            if padre == "tipo_reparacion" and hija in configuracion:
+                tipo["configuracion"][hija] = tipo["configuracion"].get(hija, 0) + cantidad
+            else:
+                clave = hija if padre == "tipo_reparacion" else f"{hija} (por {padre})"
+                tipo["historial"][clave] = tipo["historial"].get(clave, 0) + cantidad
+    salida = []
+    for tipo in tipos.values():
+        if tipo["codigo"].upper() == "TR-OTROS":
+            destino = "SE_CONSERVA (reservado)"
+        elif tipo["categoria"]:
+            destino = "SE_CONSERVA (combinación del catálogo)"
+        elif tipo["historial"]:
+            destino = "BLOQUEA (historial fuera de las Órdenes)"
+        else:
+            destino = "SE_ELIMINA"
+        salida.append({**tipo, "destino": destino})
+    return salida
+
+
+def inventario_uat1(entorno, url: str) -> dict:
+    """Solo lectura: lo que habria en juego en la inicializacion de UAT 1.
+
+    Usa el entorno de lectura (``uat-lectura``: ``rma_respaldo``, sin
+    escritura). Todo en una transaccion READ ONLY y REPEATABLE READ (una sola
+    foto) que se revierte. Sin datos personales: codigos y conteos."""
+    ce.verificar_url(entorno, url)
+    with ce.conexion_lectura(entorno, url) as cx:
+        identidad = ce.identificar(cx, entorno)
+        cx.execute("set transaction isolation level repeatable read")
+        migraciones = None
+        if cx.execute("select to_regclass('supabase_migrations.schema_migrations') is not null").fetchone()[0]:
+            cantidad, ultima = cx.execute(
+                "select count(*), max(version) from supabase_migrations.schema_migrations"
+            ).fetchone()
+            migraciones = {"cantidad": cantidad, "ultima": ultima}
+        tablas = _tablas(cx)
+        conteos = _conteos(cx, tablas)
+        claves = claves_foraneas(cx)
+        dependientes = cierre(claves, "orden")
+        marcadas = marcar_en_lectura(cx, claves, dependientes)
+        equipos = {
+            c for (c,) in cx.execute(
+                "select e.ctid::text from rma.equipo e"
+                " where exists (select 1 from rma.orden o where o.equipo_id = e.id)"
+            ).fetchall()
+        }
+        if equipos:
+            marcadas["equipo"] = equipos
+        eliminar = {t: len(s) for t, s in sorted(marcadas.items()) if s}
+        tocadas = set(eliminar)
+        tipos = _historial_de_tipos(cx, claves, marcadas)
+        bloqueos = []
+        if fuera := sorted(dependientes - TABLAS_DEPENDIENTES):
+            bloqueos.append(f"Tablas que dependen de las Órdenes sin revisar: {', '.join(fuera)}.")
+        if fuera := sorted(tocadas - TABLAS_DEPENDIENTES - {"equipo"}):
+            bloqueos.append(f"Se marcarían filas de tablas no revisadas: {', '.join(fuera)}.")
+        for tipo in tipos:
+            if tipo["destino"].startswith("BLOQUEA"):
+                bloqueos.append(f"{tipo['codigo']} tiene historial fuera de las Órdenes: {tipo['historial']}.")
+        ordenes = [c for (c,) in cx.execute("select codigo from rma.orden order by codigo").fetchall()]
+        usuarios = [
+            {"codigo": c, "activo": a, "con_acceso": v, "roles": list(r)}
+            for c, a, v, r in cx.execute(
+                """
+                select u.codigo, u.activo, u.auth_user_id is not null,
+                       coalesce(array_agg(r.codigo order by r.codigo) filter (where r.codigo is not null), '{}')
+                  from rma.usuario u
+                  left join rma.usuario_rol ur on ur.usuario_id = u.id
+                  left join rma.rol r on r.id = ur.rol_id
+                 group by u.codigo, u.activo, u.auth_user_id order by u.codigo
+                """
+            ).fetchall()
+        ]
+        stock = cx.execute(
+            "select count(*), coalesce(sum(stock_fisico), 0)::text, coalesce(sum(stock_reservado), 0)::text"
+            " from rma.insumo"
+        ).fetchone()
+        sin_conciliar = None
+        if cx.execute("select to_regclass('rma.v_conciliacion_inventario') is not null").fetchone()[0]:
+            sin_conciliar = cx.execute(
+                "select count(*) from rma.v_conciliacion_inventario where not concilia"
+            ).fetchone()[0]
+        reservas_de_ordenes = 0
+        if marcadas.get("movimiento_inventario"):
+            reservas_de_ordenes = len(marcadas["movimiento_inventario"])
+        integridad = cx.execute("select count(*) from rma.verificar_integridad()").fetchone()[0]
+        archivos = {
+            "fotos": conteos.get("foto", 0),
+            "documentos_con_archivo": cx.execute(
+                "select count(*) from rma.documento_emitido where archivo_clave is not null"
+            ).fetchone()[0] if "documento_emitido" in conteos else 0,
+        }
+        cx.rollback()
+    return {
+        "entorno": entorno.nombre,
+        "destino": ce.describir(url),
+        "identidad": identidad,
+        "migraciones": migraciones,
+        "tablas": len(tablas),
+        "ordenes": ordenes,
+        "eliminar": eliminar,
+        "conservar": {t: conteos[t] - eliminar.get(t, 0) for t in sorted(conteos)},
+        "dependientes_ausentes": sorted(TABLAS_DEPENDIENTES - dependientes),
+        "tipos": tipos,
+        "categorias": conteos.get("clase_reparacion"),
+        "variantes": conteos.get("variante_reparacion"),
+        "modelos": conteos.get("modelo_equipo"),
+        "clientes": conteos.get("cliente"),
+        "usuarios": usuarios,
+        "insumos": {
+            "cantidad": stock[0],
+            "stock_fisico": stock[1],
+            "stock_reservado": stock[2],
+            "sin_conciliar": sin_conciliar,
+            "movimientos_de_ordenes": reservas_de_ordenes,
+        },
+        "ventas": {
+            "productos": conteos.get("catalogo_producto"),
+            "sincronizaciones": conteos.get("sincronizacion_origen"),
+        },
+        "productos_rt": conteos.get("producto_rt"),
+        "equivalencias_modelo": conteos.get("equivalencia_modelo"),
+        "archivos": archivos,
+        "integridad": integridad,
+        "bloqueos": bloqueos,
+    }
+
+
 def guardar(ruta: str | None, datos: dict) -> None:
     if ruta:
         Path(ruta).write_text(
