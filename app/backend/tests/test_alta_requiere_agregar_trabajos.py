@@ -211,3 +211,63 @@ def test_el_alta_rechaza_el_trabajo_inicial(cliente):
         },
     )
     assert "sin trabajos" in f.conflicto(respuesta)
+
+
+def test_val34_el_alta_sin_checkin_crea_recibe_y_genera_el_ingreso(cliente):
+    """VAL-34: lo que manda «Nueva orden» desde VAL-30 (sin el campo de la
+    verificacion): la Orden se crea y se recibe con el check-in pendiente,
+    el comprobante de ingreso no lo exige y el check-in se registra despues
+    desde la Orden, con su efecto sobre la garantia."""
+    respuesta = cliente.post(
+        "/api/orders",
+        json={
+            "usuario_id": f.RECEPCION,
+            "cliente": {"nombre_apellido": "Ana Gomez", "telefono": "341-555"},
+            "equipo": {
+                "marca": "Apple",
+                "modelo": "iPhone 13",
+                "falla_reportada": "No carga.",
+            },
+            "recepcion": {
+                "observaciones": "No carga. Rayon en la tapa.",
+                "observaciones_unificadas": True,
+                "trabajo_solicitado": None,
+                "imei_no_disponible": False,
+            },
+        },
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    orden_id = respuesta.json()["id"]
+    orden = f.ok(_recibir(cliente, orden_id))
+    datos = orden["recepcion"]["datos"]
+    assert datos["checkin"] is None
+    assert datos["funcionalidades_verificadas"] is None
+    assert orden["custodia"]["estado"] == "EN_CUSTODIA"
+    assert "REGISTRAR_CHECKIN" in [
+        a["codigo"] for a in orden["acciones_custodia"]
+    ]
+
+    f.agregar(cliente, orden_id, f.BATERIA)
+    orden = f.ok(
+        cliente.post(
+            f"/api/orders/{orden_id}/documents/intake-receipt",
+            json={"usuario_id": f.RECEPCION},
+        )
+    )
+    assert orden["estado_workflow"] == "EN_COLA"
+    assert orden["recepcion"]["datos"]["checkin"] is None
+    assert _documentos(cliente, orden_id)[-1] == "COMPROBANTE_INGRESO"
+
+    orden = f.ok(
+        cliente.post(
+            f"/api/orders/{orden_id}/checkin",
+            json={
+                "usuario_id": f.RECEPCION,
+                "realizado": True,
+                "observaciones": "Enciende y carga.",
+            },
+        )
+    )
+    (detalle,) = orden["reparaciones_detail"]
+    assert orden["recepcion"]["datos"]["checkin"] is True
+    assert detalle["garantia_dias"] == detalle["garantia_dias_sugerida"] == 90

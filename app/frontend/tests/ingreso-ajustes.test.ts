@@ -6,6 +6,7 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import type { DocumentoEmitido } from "../src/types/api.ts";
@@ -41,6 +42,30 @@ test("DEC-AJ-05 y VAL-30: lo que el alta agrega a la recepción, sin la verifica
 test("VAL-30: crear la Orden ya no pide la verificación (es el check-in)", () => {
   assert.deepEqual(faltantesDelIngreso({ observaciones: "No carga" }), []);
   assert.equal(faltantesDelIngreso({ observaciones: " " }).length, 1);
+});
+
+test("VAL-34: con el estado completo del formulario, aunque traiga la verificación vacía, nada la exige", () => {
+  // Así llegaba desde «Nueva Orden» en uat1-rc3: el campo seguía en el
+  // estado del formulario, vacío, y bloqueaba «Crear la orden».
+  const formulario = {
+    observaciones: "No carga. Rayón en la tapa.",
+    verificacion: "",
+    observacionesVerificacion: "",
+    imei: "",
+    identificadorProvisional: "PROV-0001",
+  };
+  assert.deepEqual(faltantesDelIngreso(formulario), []);
+});
+
+test("VAL-34 y VAL-22: «Nueva Orden» no pide la verificación ni muestra el párrafo del alta", () => {
+  const fuente = readFileSync(
+    new URL("../src/features/ordenes-reparacion/ListadoOrdenes.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.equal(fuente.includes("PreguntaVerificacion"), false);
+  assert.equal(/\bverificacion\s*:/.test(fuente), false);
+  assert.equal(fuente.includes("Crea la Orden sin trabajos"), false);
+  assert.equal(fuente.includes("EXPLICACION_ALTA"), false);
 });
 
 test("DEC-AJ-07: Sí o No, y sin responder", () => {

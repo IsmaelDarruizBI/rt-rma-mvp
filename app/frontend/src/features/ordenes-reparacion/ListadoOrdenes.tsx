@@ -53,7 +53,6 @@ import {
 } from "./recepcionUx";
 import {
   CANAL_PREDETERMINADO,
-  type RespuestaVerificacion,
   datosAgregadosDelIngreso,
   faltantesDelIngreso,
 } from "./ingresoAjustes";
@@ -582,9 +581,6 @@ interface Ingreso {
   trabajoInicial: string;
   /** DEC-AJ-05: lo que pide el cliente, en texto libre. */
   trabajoSolicitado: string;
-  /** DEC-AJ-07: obligatoria; "" sin responder. */
-  verificacion: RespuestaVerificacion;
-  observacionesVerificacion: string;
   /** DEC-AJ-06: el IMEI queda vacío (lo marca el provisional). */
   imeiNoDisponible: boolean;
   /**
@@ -607,8 +603,6 @@ function ingresoInicial(): Ingreso {
     notasInternas: "",
     trabajoInicial: "",
     trabajoSolicitado: "",
-    verificacion: "",
-    observacionesVerificacion: "",
     imeiNoDisponible: false,
     identificadorProvisional: null,
     canal: CANAL_PREDETERMINADO,
@@ -645,13 +639,6 @@ function precioManualDelAlta(
 export const AYUDA_TRABAJO_SOLICITADO =
   "Lo que pide el cliente, con sus palabras. No crea trabajos: los " +
   "trabajos estandarizados se agregan después de crear la Orden.";
-
-/** VAL-20/21: qué hace «Crear la orden» en Cliente Externo. */
-export const EXPLICACION_ALTA =
-  "Crea la Orden sin trabajos, confirma que el equipo quedó en el local y " +
-  "genera el comprobante de recepción. Después, en la Orden, se agregan los " +
-  "trabajos con «+ Trabajo» y se finaliza la definición; si no se sabe qué " +
-  "trabajo corresponde, «Solicitar revisión técnica».";
 
 function textoONulo(valor: string): string | null {
   return valor.trim() || null;
@@ -893,18 +880,19 @@ function CamposIngreso({
           style={estiloInput}
         />
       </Campo>
-      <p
-        style={{
-          margin: "0 0 0.6rem",
-          fontSize: "0.75rem",
-          color: colores.suave,
-        }}
-      >
-        {clienteExterno
-          ? EXPLICACION_ALTA
-          : "El trabajo inicial se agrega junto con la Orden. La recepción física " +
-            "del equipo se confirma después, en la Orden."}
-      </p>
+      {/* VAL-22: en Cliente Externo no hay párrafo explicativo del alta. */}
+      {!clienteExterno && (
+        <p
+          style={{
+            margin: "0 0 0.6rem",
+            fontSize: "0.75rem",
+            color: colores.suave,
+          }}
+        >
+          El trabajo inicial se agrega junto con la Orden. La recepción física del equipo se
+          confirma después, en la Orden.
+        </p>
+      )}
     </>
   );
 }

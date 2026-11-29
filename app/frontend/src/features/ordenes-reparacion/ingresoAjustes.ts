@@ -97,7 +97,6 @@ export function datosAgregadosDelIngreso(entrada: {
  */
 export function faltantesDelIngreso(entrada: {
   observaciones: string;
-  verificacion: RespuestaVerificacion;
   /** VAL-01: con el formulario del alta, el IMEI o el provisional. */
   imei?: string;
   identificadorProvisional?: string | null;
@@ -113,9 +112,8 @@ export function faltantesDelIngreso(entrada: {
   if (!entrada.observaciones.trim()) {
     faltan.push("describir el equipo (observaciones)");
   }
-  if (entrada.verificacion === "") {
-    faltan.push("responder si se pudieron verificar las funcionalidades");
-  }
+  // VAL-30/VAL-34: la verificación de funcionalidades no se pide en el alta
+  // (es el check-in, que queda pendiente y se registra desde la Orden).
   return faltan;
 }
 
