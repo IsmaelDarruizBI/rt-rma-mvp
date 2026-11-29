@@ -48,6 +48,7 @@ import { conElemento } from "./listados";
 import { TextoVigente } from "./EliminarCatalogo";
 import { VentanaInsumosNecesarios } from "./VentanaInsumosNecesarios";
 import { datosDe, PreciosPorModelo } from "./TiposReparacion";
+import { tiposExistentes } from "./tiposHeredados";
 
 const SOLO_ADMINISTRACION = ["ADMINISTRADOR"];
 const celda = { padding: "0.25rem 0.5rem", verticalAlign: "top" as const };
@@ -635,7 +636,12 @@ function DetalleTipo({
                       disabled={!editable || !mesasPermitidas.editar || ocupado}
                       onChange={(e) =>
                         void ejecutar(async () => {
-                          const nuevos = tiposDeMesaCon(mesa.tipos, tipo.id, e.target.checked);
+                          // VAL-35: solo Tipos que existen (un código eliminado
+                          // en otra pantalla no se vuelve a enviar).
+                          const nuevos = tiposExistentes(
+                            tiposDeMesaCon(mesa.tipos, tipo.id, e.target.checked),
+                            catalogo.tipos,
+                          );
                           const r = await api.guardarTiposDeMesa(actor.id, mesa.id, nuevos);
                           onMesa(mesa.id, nuevos);
                           return r;

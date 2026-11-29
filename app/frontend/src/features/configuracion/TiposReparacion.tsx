@@ -20,8 +20,11 @@
  *   Tipos habilitados (editar la Mesa).
  * Lo ya registrado en las Órdenes no cambia: cada trabajo guardó su copia.
  * - DEC-AJ-34: arriba, los Tipos de nivel 1 con sus variantes y su detalle
- *   (`CatalogoTiposReparacion`); abajo, los tipos sin clasificar (los
- *   anteriores), con su tabla de siempre.
+ *   (`CatalogoTiposReparacion`).
+ * - VAL-35 (DEC-AJ-43): ya no hay «Tipos sin clasificar» ni alta de tipos
+ *   sueltos: todo se administra por Tipo general y Variante. Un heredado
+ *   activo queda en «Pendientes de migrar» (no se oculta) y los inactivos y
+ *   «Otros», en una consulta. Eliminar un Tipo lo quita también de las Mesas.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -52,6 +55,12 @@ import { VentanaInsumosNecesarios } from "./VentanaInsumosNecesarios";
 import { operacionesPermitidas } from "./catalogos";
 import { conInsumosDelTipo, resumenInsumosNecesarios } from "./insumosNecesarios";
 import { conElemento, precioValido, textoGarantias } from "./listados";
+import {
+  heredadosEnConfiguracion,
+  mesasSinTipo,
+  motivoDeConsulta,
+  tiposExistentes,
+} from "./tiposHeredados";
 
 const SOLO_ADMINISTRACION = ["ADMINISTRADOR"];
 
@@ -67,16 +76,6 @@ export function datosDe(tipo: TipoReparacion): DatosTipo {
   };
 }
 
-const NUEVO: DatosTipo = {
-  nombre: "",
-  precio: "",
-  puntaje: 0,
-  activo: true,
-  garantia_con_checkin: 90,
-  garantia_sin_checkin: 30,
-  precio_por_modelo: false,
-};
-
 /** DEC-AJ-12: «Por modelo (12 modelos)» en lugar del precio único. */
 function textoPrecioDeTipo(tipo: TipoReparacion): string {
   if (!tipo.precio_por_modelo) return importe(String(tipo.precio));
@@ -88,13 +87,10 @@ function CamposTipo({
   datos,
   onCambio,
   editaPrecio,
-  precioPendiente,
 }: {
   datos: DatosTipo;
   onCambio: (datos: DatosTipo) => void;
   editaPrecio: boolean;
-  /** VAL-11: alta sin PRECIOS_GESTIONAR (sin campos de precio). */
-  precioPendiente: boolean;
 }) {
   const numero = (campo: keyof DatosTipo, etiqueta: string) => (
     <Campo etiqueta={etiqueta}>
@@ -116,12 +112,6 @@ function CamposTipo({
           style={estiloInput}
         />
       </Campo>
-      {precioPendiente ? (
-        <p role="note" style={{ margin: "0 0 0.6rem", fontSize: "0.8rem", color: colores.suave }}>
-          El precio lo define quien tenga el permiso de precios; mientras tanto los trabajos de
-          este tipo quedan con el precio pendiente.
-        </p>
-      ) : (
         <>
           <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", margin: "0 0 0.6rem" }}>
             <input
@@ -151,7 +141,6 @@ function CamposTipo({
             </Campo>
           )}
         </>
-      )}
       {numero("puntaje", "Puntaje")}
       {numero("garantia_con_checkin", "Garantía con check-in (días)")}
       {numero("garantia_sin_checkin", "Garantía sin check-in (días)")}
@@ -168,9 +157,7 @@ export function TiposReparacion({
   onCambio?: () => void;
 }) {
   const [catalogo, setCatalogo] = useState<CatalogoConfigurable | null>(null);
-  const [ventana, setVentana] = useState<{ tipo: TipoReparacion | null; datos: DatosTipo } | null>(
-    null,
-  );
+  const [ventana, setVentana] = useState<{ tipo: TipoReparacion; datos: DatosTipo } | null>(null);
   const [resaltado, setResaltado] = useState<string | null>(null);
   const [grilla, setGrilla] = useState<TipoReparacion | null>(null);
   // DEC-AJ-14: sin la lectura (backend anterior) la columna no se muestra.
@@ -191,8 +178,9 @@ export function TiposReparacion({
 
   if (!catalogo) return <Mensajes error={error} aviso={aviso} />;
   const editable = catalogo.editable;
-  // DEC-AJ-34: los clasificados se administran por Tipo de nivel 1.
-  const sinClasificar = catalogo.tipos.filter((tipo) => !tipo.clase_id);
+  // DEC-AJ-34 y VAL-35: los clasificados se administran por Tipo general;
+  // los heredados activos quedan a la vista hasta migrarlos.
+  const { pendientes, consulta } = heredadosEnConfiguracion(catalogo.tipos);
 
   const guardado = (tipo: TipoReparacion, texto: string) => {
     setCatalogo({ ...catalogo, tipos: conElemento(catalogo.tipos, tipo, (t) => t.id) });
@@ -203,20 +191,119 @@ export function TiposReparacion({
   };
 
   const eliminado = (codigo: string) => {
-    setCatalogo((actual) => actual && { ...actual, tipos: actual.tipos.filter((t) => t.id !== codigo) });
+    // VAL-35: también fuera de las Mesas (si no, el próximo guardado de la
+    // Mesa envía un código que ya no existe).
+    setCatalogo(
+      (actual) =>
+        actual && {
+          ...actual,
+          tipos: actual.tipos.filter((t) => t.id !== codigo),
+          mesas: mesasSinTipo(actual.mesas, codigo),
+        },
+    );
     setError(null);
     setAviso(`Se eliminó ${codigo}.`);
     onCambio?.();
   };
 
-  // VAL-11: el alta sin permiso de precios va sin precio (pendiente).
-  const precioPendiente = ventana !== null && ventana.tipo === null && !editaPrecio;
   // Con precio por modelo, el precio único no se pide (se envía el que
-  // tenía o 0 en un alta: no se usa).
+  // tenía: no se usa).
   const listo =
     ventana !== null &&
     ventana.datos.nombre.trim() !== "" &&
-    (precioPendiente || ventana.datos.precio_por_modelo || precioValido(ventana.datos.precio));
+    (ventana.datos.precio_por_modelo || precioValido(ventana.datos.precio));
+
+  const filaDeTipo = (tipo: TipoReparacion, soloConsulta: boolean) => (
+    <tr key={tipo.id} style={{ background: resaltado === tipo.id ? "#eff6ff" : undefined }}>
+      <td style={{ padding: "0.25rem 0.5rem" }}>{tipo.id}</td>
+      <td style={{ padding: "0.25rem 0.5rem" }}>
+        {tipo.nombre}
+        {soloConsulta && (
+          <div style={{ fontSize: "0.75rem", color: colores.suave }}>{motivoDeConsulta(tipo)}</div>
+        )}
+      </td>
+      <td style={{ padding: "0.25rem 0.5rem" }}>
+        {textoPrecioDeTipo(tipo)}
+        {tipo.precio_por_modelo && (
+          <>
+            {" "}
+            <Boton variante="secundario" disabled={ocupado} onClick={() => setGrilla(tipo)}>
+              {editable && editaPrecio ? "Editar precios" : "Ver precios"}
+            </Boton>
+          </>
+        )}
+      </td>
+      <td style={{ padding: "0.25rem 0.5rem" }}>{tipo.puntaje}</td>
+      <td style={{ padding: "0.25rem 0.5rem" }}>{textoGarantias(tipo)}</td>
+      {necesarios && (
+        <td style={{ padding: "0.25rem 0.5rem" }}>
+          {tipo.id === TIPO_REPARACION_OTROS ? (
+            <span style={{ color: colores.suave }}>No corresponde</span>
+          ) : (
+            <>
+              {resumenInsumosNecesarios(necesarios, tipo.id)}{" "}
+              <Boton variante="secundario" disabled={ocupado} onClick={() => setInsumosDe(tipo)}>
+                {necesarios.editable && permitidas.editar ? "Editar insumos" : "Ver insumos"}
+              </Boton>
+            </>
+          )}
+        </td>
+      )}
+      <td style={{ padding: "0.25rem 0.5rem", textAlign: "center" }}>
+        <TextoVigente activo={tipo.activo !== false} />
+      </td>
+      <td style={{ padding: "0.25rem 0.5rem" }}>
+        <AccionesCatalogo
+          actorId={actor.id}
+          fila={{
+            segmento: "repair-types",
+            codigo: tipo.id,
+            nombre: tipo.nombre,
+            activo: tipo.activo !== false,
+          }}
+          permitidas={permitidas}
+          editable={editable}
+          ocupado={ocupado}
+          // TR-OTROS está reservado: no se elimina.
+          eliminable={tipo.id !== TIPO_REPARACION_OTROS}
+          onEditar={() => setVentana({ tipo, datos: datosDe(tipo) })}
+          onVigencia={async (activo) =>
+            guardado(
+              await api.editarTipo(actor.id, tipo.id, { ...datosDe(tipo), activo }),
+              `Se guardó ${tipo.id}.`,
+            )
+          }
+          onEliminado={eliminado}
+          ejecutar={ejecutar}
+        />
+      </td>
+    </tr>
+  );
+  const tablaDeTipos = (tipos: TipoReparacion[], soloConsulta: boolean) => (
+    <div style={{ overflowX: "auto" }}>
+      <table style={{ borderCollapse: "collapse", fontSize: "0.85rem", minWidth: 560 }}>
+        <thead>
+          <tr>
+            {[
+              "Código",
+              "Nombre",
+              "Precio",
+              "Puntaje",
+              "Garantía (días)",
+              ...(necesarios ? ["Insumos necesarios"] : []),
+              "Vigente",
+              "",
+            ].map((titulo) => (
+              <th key={titulo} style={{ textAlign: "left", padding: "0.25rem 0.5rem" }}>
+                {titulo}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{tipos.map((tipo) => filaDeTipo(tipo, soloConsulta))}</tbody>
+      </table>
+    </div>
+  );
 
   return (
     <section>
@@ -239,147 +326,54 @@ export function TiposReparacion({
         onNecesarios={setNecesarios}
         onCambio={onCambio}
       />
-      <EncabezadoListado
-        titulo="Tipos sin clasificar"
-        nuevo={editable && permitidas.crear ? "Nuevo tipo" : undefined}
-        onNuevo={() => setVentana({ tipo: null, datos: NUEVO })}
-      />
-      <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
-        Los tipos anteriores, sin Tipo de nivel 1 ni variante: se ofrecen para cualquier modelo.
-        Un cambio de precio, puntaje o garantía vale para los trabajos nuevos:
-        los ya cargados conservan lo que se les aplicó.
-        {!editable && " En este entorno (modo JSON) son de solo lectura."}
-      </p>
       <Mensajes error={error} aviso={aviso} />
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ borderCollapse: "collapse", fontSize: "0.85rem", minWidth: 560 }}>
-          <thead>
-            <tr>
-              {[
-                "Código",
-                "Nombre",
-                "Precio",
-                "Puntaje",
-                "Garantía (días)",
-                ...(necesarios ? ["Insumos necesarios"] : []),
-                "Vigente",
-                "",
-              ].map((t) => (
-                <th key={t} style={{ textAlign: "left", padding: "0.25rem 0.5rem" }}>
-                  {t}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sinClasificar.map((tipo) => (
-              <tr
-                key={tipo.id}
-                style={{ background: resaltado === tipo.id ? "#eff6ff" : undefined }}
-              >
-                <td style={{ padding: "0.25rem 0.5rem" }}>{tipo.id}</td>
-                <td style={{ padding: "0.25rem 0.5rem" }}>{tipo.nombre}</td>
-                <td style={{ padding: "0.25rem 0.5rem" }}>
-                  {textoPrecioDeTipo(tipo)}
-                  {tipo.precio_por_modelo && (
-                    <>
-                      {" "}
-                      <Boton variante="secundario" disabled={ocupado} onClick={() => setGrilla(tipo)}>
-                        {editable && editaPrecio ? "Editar precios" : "Ver precios"}
-                      </Boton>
-                    </>
-                  )}
-                </td>
-                <td style={{ padding: "0.25rem 0.5rem" }}>{tipo.puntaje}</td>
-                <td style={{ padding: "0.25rem 0.5rem" }}>{textoGarantias(tipo)}</td>
-                {necesarios && (
-                  <td style={{ padding: "0.25rem 0.5rem" }}>
-                    {tipo.id === TIPO_REPARACION_OTROS ? (
-                      <span style={{ color: colores.suave }}>No corresponde</span>
-                    ) : (
-                      <>
-                        {resumenInsumosNecesarios(necesarios, tipo.id)}{" "}
-                        <Boton
-                          variante="secundario"
-                          disabled={ocupado}
-                          onClick={() => setInsumosDe(tipo)}
-                        >
-                          {necesarios.editable && permitidas.editar ? "Editar insumos" : "Ver insumos"}
-                        </Boton>
-                      </>
-                    )}
-                  </td>
-                )}
-                <td style={{ padding: "0.25rem 0.5rem", textAlign: "center" }}>
-                  <TextoVigente activo={tipo.activo !== false} />
-                </td>
-                <td style={{ padding: "0.25rem 0.5rem" }}>
-                  <AccionesCatalogo
-                    actorId={actor.id}
-                    fila={{
-                      segmento: "repair-types",
-                      codigo: tipo.id,
-                      nombre: tipo.nombre,
-                      activo: tipo.activo !== false,
-                    }}
-                    permitidas={permitidas}
-                    editable={editable}
-                    ocupado={ocupado}
-                    // TR-OTROS está reservado: no se elimina.
-                    eliminable={tipo.id !== TIPO_REPARACION_OTROS}
-                    onEditar={() => setVentana({ tipo, datos: datosDe(tipo) })}
-                    onVigencia={async (activo) =>
-                      guardado(
-                        await api.editarTipo(actor.id, tipo.id, { ...datosDe(tipo), activo }),
-                        `Se guardó ${tipo.id}.`,
-                      )
-                    }
-                    onEliminado={eliminado}
-                    ejecutar={ejecutar}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {pendientes.length > 0 && (
+        <section aria-label="Pendientes de migrar">
+          <EncabezadoListado titulo="Pendientes de migrar" />
+          <p role="note" style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>
+            Tipos anteriores al catálogo, todavía vigentes y sin Tipo general ni Variante: se
+            siguen ofreciendo para cualquier modelo. Migralos al Tipo general que corresponda,
+            desactivalos o, si no tienen trabajos, eliminalos.
+            {!editable && " En este entorno (modo JSON) son de solo lectura."}
+          </p>
+          {tablaDeTipos(pendientes, false)}
+        </section>
+      )}
+      {consulta.length > 0 && (
+        <details style={{ marginTop: "0.8rem" }}>
+          <summary style={{ cursor: "pointer", fontSize: "0.85rem" }}>
+            Consulta: tipos anteriores no vigentes y reservados ({consulta.length})
+          </summary>
+          <p style={{ margin: "0.4rem 0", fontSize: "0.8rem", color: colores.suave }}>
+            No se ofrecen en «+ Trabajo» (salvo «Otros»). Los trabajos ya registrados conservan su
+            tipo, precio y garantía.
+          </p>
+          {tablaDeTipos(consulta, true)}
+        </details>
+      )}
       {ventana && (
         <FormularioModal
-          titulo={ventana.tipo ? `Editar ${ventana.tipo.id}` : "Nuevo tipo de reparación"}
-          textoConfirmar={ventana.tipo ? "Guardar" : "Crear tipo"}
+          titulo={`Editar ${ventana.tipo.id}`}
+          textoConfirmar="Guardar"
           listo={listo}
           onCerrar={() => setVentana(null)}
           onConfirmar={async () => {
             const { tipo, datos } = ventana;
             const precio = datos.precio.trim();
-            const limpio = precioPendiente
-              ? // VAL-11: sin permiso de precios, precio por modelo y sin precios.
-                { ...datos, nombre: datos.nombre.trim(), precio: "0", precio_por_modelo: true }
-              : {
-                  ...datos,
-                  nombre: datos.nombre.trim(),
-                  precio: datos.precio_por_modelo && !precioValido(precio) ? "0" : precio,
-                };
-            const resultado = tipo
-              ? await api.editarTipo(actor.id, tipo.id, limpio)
-              : await api.crearTipo(actor.id, limpio);
-            guardado(
-              resultado,
-              tipo ? `Se guardó ${resultado.id}.` : `Se creó ${resultado.id} ${resultado.nombre}.`,
-            );
+            const limpio = {
+              ...datos,
+              nombre: datos.nombre.trim(),
+              precio: datos.precio_por_modelo && !precioValido(precio) ? "0" : precio,
+            };
+            const resultado = await api.editarTipo(actor.id, tipo.id, limpio);
+            guardado(resultado, `Se guardó ${resultado.id}.`);
           }}
         >
           <CamposTipo
             datos={ventana.datos}
             editaPrecio={editaPrecio}
-            precioPendiente={precioPendiente}
             onCambio={(datos) => setVentana({ ...ventana, datos })}
           />
-          {!ventana.tipo && (
-            <p style={{ margin: "0 0 0.6rem", fontSize: "0.8rem", color: colores.suave }}>
-              El código se asigna al guardar.
-            </p>
-          )}
         </FormularioModal>
       )}
       {insumosDe && necesarios && (
@@ -648,7 +642,12 @@ export function MesasTrabajo({ actor }: { actor: Usuario }) {
               disabled={bloqueado}
               onClick={() =>
                 void ejecutar(
-                  () => api.guardarTiposDeMesa(actor.id, mesa.id, mesas[mesa.id] ?? []),
+                  () =>
+                    api.guardarTiposDeMesa(
+                      actor.id,
+                      mesa.id,
+                      tiposExistentes(mesas[mesa.id] ?? [], catalogo.tipos),
+                    ),
                   `Se guardaron los tipos de ${mesa.nombre}.`,
                 )
               }
