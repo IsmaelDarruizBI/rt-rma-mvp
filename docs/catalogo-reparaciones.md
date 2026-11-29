@@ -25,7 +25,7 @@ Cada combinación Tipo + Variante es una fila del Tipo de Reparación que ya exi
 | Detalles, versiones y copias (`detalle_version`) | Guardan el `TR-…` y una copia del nombre, precio, puntaje y garantía | No. Lo registrado no se revisa |
 | Reservas y consumo | Por insumo del Detalle | No |
 | Permisos | Los de Tipos de reparación (`TIPO_REPARACION_*`); la carga, `CONFIGURACION_ADMINISTRAR` | Se agregan rutas a la matriz |
-| Tipos anteriores (sin clase) | Quedan sin clasificar | Se ofrecen para cualquier modelo, como antes |
+| Tipos anteriores (sin clase) | Heredados: «Pendientes de migrar» si están activos; si no tienen historial se pueden depurar (sección 14) | Se ofrecen para cualquier modelo mientras estén activos |
 
 ## 2. Reglas
 
@@ -120,14 +120,16 @@ Matriz funcional aprobada (iteración 2, 27/11/2026):
 | CR-013 Flex proximidad | FLEX PROXIMIDAD | Apple |
 | CR-014 Botón home | BOTON HOME | Apple |
 | CR-015 Placa de carga | PLACA DE CARGA | Multimarca |
+| CR-016 Diagnóstico (VAL-35) | DIAGNOSTICO | Apple, Multimarca |
+| CR-017 Limpieza y mantenimiento (VAL-35) | LIMPIEZA Y MANTENIMIENTO | Apple, Multimarca |
 
 | Qué | Cantidad |
 |---|---|
 | Variantes | 3 (Apple, Apple-express, Multimarca) |
-| Tipos de Reparación | 15 |
-| Tipos + Variante | 18: 14 Apple, 1 Apple-express y 3 Multimarca |
+| Tipos de Reparación | 17 (15 de la matriz y 2 de VAL-35) |
+| Tipos + Variante | 22: 16 Apple, 1 Apple-express y 5 Multimarca |
 | Modelos | 27 Apple, ya existentes (ninguno nuevo) |
-| Compatibilidades Apple | 405 (15 combinaciones Apple o Apple-express × 27 modelos), sin diferencias con lo esperado |
+| Compatibilidades Apple | 459 generadas (17 combinaciones Apple o Apple-express × 27 modelos); 433 incluidas: 379 de la matriz, sin cambios, y 54 de Diagnóstico y Limpieza y mantenimiento |
 | Compatibilidades Multimarca | 0: falta el listado completo y ninguna equivalencia está aprobada |
 | Precios, puntajes, garantías particulares, insumos | 0: quedan pendientes |
 
@@ -171,7 +173,7 @@ No está el listado completo de módulos Multimarca: no está en el repositorio 
   6. Mesas;
   7. puntajes;
   8. garantías.
-- **Tipos sin clasificar:** los anteriores siguen debajo, en su tabla de siempre.
+- **Tipos heredados (VAL-35, DEC-AJ-43):** ya no hay «Tipos sin clasificar» ni alta de tipos sueltos. Los heredados activos aparecen en «Pendientes de migrar», con sus acciones, hasta que se migren, se desactiven o se depuren. Los inactivos y «Otros» (TR-OTROS), en «Consulta: tipos anteriores no vigentes y reservados». Eliminar un Tipo lo quita también de las Mesas.
 - **«+ Trabajo»** y los demás selectores de trabajos (revisión, evaluación, adicional y redefinición):
   - toman el modelo del equipo de la Orden, sin volver a pedirlo;
   - muestran solo lo compatible, agrupado por Tipo con sus variantes y el precio de la combinación;
@@ -240,7 +242,7 @@ Pasos (para repetirla en otra base local):
 
 - **Falta el listado completo de módulos Multimarca** (y los catálogos Multimarca de baterías y demás piezas). Cuando llegue: copiarlo en `origen/`, correr `proponer … --escribir`, revisar y aprobar a mano en `equivalencias_origen.csv` (y agregar los modelos aprobados a `modelos.csv` con el grupo `MULTIMARCA`), correr `generar`, `validar` y `cargar`. El script no necesita cambios.
 - **Valores no definidos:** precios, puntajes, garantías particulares e insumos por reparación quedan para una segunda carga. La estructura ya los admite por Tipo + Variante.
-- **Tipos anteriores sin clasificar:** TR-003 y TR-004 ya están vinculados en `rma_validacion` (DEC-AJ-38). TR-001, TR-002 y TR-005 a TR-008 siguen sin clasificar, a la espera de las decisiones de la sección 12. No hay vínculo automático, para no sobrescribir lo configurado.
+- **Tipos anteriores sin clasificar:** TR-003 y TR-004 ya están vinculados en `rma_validacion` (DEC-AJ-38). El resto se resuelve con la depuración de VAL-35 (sección 14): TR-005 y TR-006 se pueden eliminar, TR-001 queda bloqueado por su historial, TR-002 ya no existe y TR-007 y TR-008 esperan la decisión ABI-54. No hay vínculo automático, para no sobrescribir lo configurado.
 - **Botón home para 27 modelos:** ver la sección 6.
 - **Importación de precios Multimarca:** sigue fuera (P-16).
 - **Unicidad sin distinguir mayúsculas:** la garantiza la aplicación (`casefold`). La base, con locale C, no pasa a minúsculas las letras acentuadas.
@@ -274,7 +276,7 @@ Todos tienen garantías 90/30 y ninguno está clasificado. Lo que se perdería s
    - **A. Desactivar el anterior** cuando la variante nueva tenga su precio y su configuración. Simple y sin código nuevo. En `rma_validacion` alcanza, porque los precios son ficticios. Recomendado para este entorno.
    - **B. Reutilizarlo:** vincular el `TR-…` anterior a su Tipo + Variante en lugar de crear uno nuevo, y conservar precios, insumos, Mesas, puntaje y su historial. Exige una decisión nueva y una operación explícita y auditada que hoy no existe (vincular solo si la combinación no tiene ya un `TR-…`, y nunca cambiar el Tipo de los trabajos registrados). Recomendado para el UAT o producción si los tipos anteriores tienen precios o insumos reales.
 3. TR-001: desactivarlo después de cargar el precio del iPhone 14 en CR-001 · Apple. No se vincula, porque es de un solo modelo y de precio único.
-4. TR-002, TR-007 y TR-008: decidir si siguen como tipos sin clasificar, si TR-008 pasa a Limpieza externa o interna, o si TR-002 y TR-007 se eliminan. Se pueden eliminar porque no tienen historial (VAL-11).
+4. TR-002, TR-007 y TR-008: reemplazado por VAL-35 (sección 14). TR-002 ya se eliminó desde Configuración. TR-007 y TR-008 tienen ahora su Tipo general (CR-016 y CR-017) y la variante está pendiente (ABI-54).
 5. Ninguna Orden histórica cambia de Tipo ni pierde información, con cualquiera de las opciones.
 
 ## 13. Carga en el UAT: herramienta aislada (implementada; nunca ejecutada en el UAT)
@@ -324,7 +326,7 @@ python -m scripts.catalogo_reparaciones cargar-base --entorno uat --usuario <USR
 - cada Tipo con su uso (Órdenes y versiones), precio, precio por modelo y los modelos con precio, insumos previstos, requisitos, Mesas y clasificación (cuando existen);
 - los modelos y los códigos de Administración, sin datos personales.
 
-La herramienta lo corre en una transacción `READ ONLY` y le agrega, por Tipo, las **correspondencias posibles** (por nombre, contra los 15 Tipos del catálogo) y los **conflictos de reutilización**:
+La herramienta lo corre en una transacción `READ ONLY` y le agrega, por Tipo, las **correspondencias posibles** (por nombre, contra los 17 Tipos del catálogo; en Diagnóstico y Limpieza y mantenimiento, sin marca en el nombre ni precios de modelos Apple, no elige variante: ABI-54) y los **conflictos de reutilización**:
 
 - del sistema («Otros»);
 - inactivo;
@@ -349,7 +351,7 @@ Remove-Item Env:RMA_CARGA_DATABASE_URL
 
 ### 13.4 Procedimiento en el UAT
 
-1. **Requisito:** UAT 1 desplegado, con las 58 migraciones ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13).
+1. **Requisito:** UAT 1 desplegado, con las 60 migraciones ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13).
 2. **Inventario** (sección 13.3), con autorización.
 3. **Vínculos del UAT:**
    - revisar el análisis y la propuesta;
@@ -357,7 +359,7 @@ Remove-Item Env:RMA_CARGA_DATABASE_URL
    - no vincular Tipos inactivos ni «Ficticio E2E».
 4. **Respaldo:** `gcloud run jobs execute rt-rma-respaldo-db … --wait`, anotando la copia `uat/<marca>` ([`RESPALDOS.md`](RESPALDOS.md)).
 5. **Vista previa:** `cargar-base` sin `--aplicar`.
-   - Revisar: 15 Tipos, 18 combinaciones (con los vínculos, menos las vinculadas, que se informan aparte), 379 compatibilidades, los vínculos con lo que conserva cada Tipo, las advertencias y 0 errores.
+   - Revisar: 17 Tipos, 22 combinaciones (con los vínculos, menos las vinculadas, que se informan aparte), 433 compatibilidades, los vínculos con lo que conserva cada Tipo, las advertencias y 0 errores.
    - Anotar la huella.
 6. **Autorización explícita** del usuario, con esa huella.
 7. **Aplicar:** el mismo comando con `--aplicar --huella --autorizacion --respaldo`. Con la base o los archivos cambiados, se niega.
@@ -370,3 +372,87 @@ Remove-Item Env:RMA_CARGA_DATABASE_URL
 - **Los Tipos vinculados** quedan clasificados: no hay una operación para desclasificarlos. Siguen funcionando, pero solo para sus modelos compatibles.
 - **Si hace falta volver al estado anterior a la carga:** se restaura el respaldo del paso 4 con la estrategia de [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.2, que dice qué se pierde.
 - **La versión anterior del código** (`0b63047`) lee y lista los Tipos clasificados (ensayado).
+
+## 14. VAL-35: depuración y reorganización del catálogo (28/11/2026)
+
+Decisiones DEC-AJ-42 y DEC-AJ-43; pendientes ABI-54 a ABI-56 (`rt-rma-app`). Implementado en local y ensayado solo en copias descartables. **No se aplicó en `rma_validacion` ni en el UAT.**
+
+### 14.1 Diagnóstico y Limpieza y mantenimiento
+
+- `tipos_reparacion.json`: CR-016 «Diagnóstico» y CR-017 «Limpieza y mantenimiento», cada uno con Apple y Multimarca. Llevan `sin_variante_por_defecto`: el inventario no elige la variante de un Tipo existente sin evidencia de marca.
+- `generar`: 54 compatibilidades Apple nuevas (27 por Tipo); 433 incluidas. Las 379 anteriores no cambian: el archivo solo agrega filas al final, y en la copia ensayada las 379 son idénticas fila por fila a las de `rma_validacion`.
+- Multimarca queda sin modelos: no se generan compatibilidades ficticias. El mecanismo actual admite Multimarca para un equipo no Apple **sin** modelo técnico, por marca. Con modelo técnico no Apple (por ejemplo, Samsung Galaxy A54) solo admite compatibilidades explícitas. La propuesta mínima, sin implementar, es un indicador «compatible con cualquier modelo no Apple» en la variante (ABI-55).
+- Las cuatro combinaciones nacen sin precio, puntaje, insumos ni garantías propias: el precio queda «Pendiente de definición».
+- La carga sigue idempotente. En una base que ya tenía el catálogo, suma solo lo que falta: 2 Tipos, 4 combinaciones y 54 compatibilidades. Queda registrada como una carga más; repetirla no registra otra. Por eso [`03_verificacion_carga.sql`](../supabase/scripts/catalogo_uat/03_verificacion_carga.sql) ahora exige al menos una carga, no exactamente una. `modelo_equipo` no cambia.
+
+### 14.2 TR-007 y TR-008 (pendiente, ABI-54)
+
+En `rma_validacion` son Tipos sin clasificar, activos, con EST-001, un precio único (15.000 y 20.000, ficticios) y ningún trabajo. No se vinculan por defecto. Alternativas:
+
+| Opción | Qué hace | Conserva | Riesgo |
+|---|---|---|---|
+| A | Vincularlos a Apple (`vinculos/rma_validacion.json`, DEC-AJ-38) | Código, precio único, puntaje, garantías y Mesa | Multimarca nace vacío; el precio único no sirve en una combinación que cobra por modelo |
+| B | Vincularlos a Multimarca | Lo mismo | Apple nace vacío |
+| C | Usar las cuatro combinaciones nuevas y depurar TR-007 y TR-008 | Nada (no tienen historial) | Hay que cargar precio, puntaje y Mesa en las combinaciones nuevas |
+| D | Copiar su configuración a las dos variantes | Todo, duplicado | Exige una regla de negocio: qué precio y qué garantía valen para cada variante |
+
+Mientras no se decida, siguen en «Pendientes de migrar» y la carga crea las combinaciones nuevas sin precio. Sin datos reales en este entorno, C es la más simple; en el UAT, primero el inventario.
+
+### 14.3 Depuración de Tipos heredados
+
+Migración [`20261130000100_depuracion_tipos_heredados.sql`](../supabase/migrations/20261130000100_depuracion_tipos_heredados.sql) (aditiva; la 18 pendiente en el UAT):
+
+- `rma.diagnosticar_tipo_heredado(codigo)`, de solo lectura, devuelve un estado:
+  - `NO_EXISTE`;
+  - `BLOQUEADO`: reservado (TR-OTROS), clasificado o con historial;
+  - `ELIMINABLE`.
+
+  Separa la **configuración propia** (Mesas, compatibilidades, precios por modelo, requisitos e insumos previstos) del **historial**: trabajos, piezas elegidas o cualquier otra referencia. Recorre todas las claves foráneas hacia el Tipo y hacia su configuración, también las compuestas, así que una tabla nueva que lo referencie bloquea en lugar de quedar huérfana.
+- `rma.depurar_tipo_heredado(codigo, usuario, motivo)`:
+  - bloquea el Tipo, lo vuelve a diagnosticar y solo si es `ELIMINABLE` borra su configuración y el Tipo;
+  - verifica que lo borrado sea lo diagnosticado y lo audita (`cambio_configuracion`, entidad `TIPO_REPARACION`);
+  - no hace nada si el Tipo no existe y lo rechaza si está bloqueado;
+  - sin cascada: una referencia que aparezca en el medio hace fallar la transacción entera.
+- Los precios por modelo y los requisitos siguen sin borrarse fuera de esa depuración, y solo se borran los del Tipo que se depura. El backend sigue sin `DELETE` sobre esas tablas.
+- La auditoría y el historial de precios (una vista sobre la auditoría, con el código en texto) se conservan. Los códigos TR salen de una secuencia que no retrocede: un código eliminado no se reasigna.
+
+Herramienta (`scripts/carga_entorno.py`, mismas garantías que `cargar-base`, sección 13.2):
+
+```bash
+# Vista previa (no escribe): estado, configuración e historial de cada Tipo, y la huella.
+python -m scripts.catalogo_reparaciones depurar-tipos --entorno <entorno> --usuario <ADMIN> --tipos TR-… TR-… --informe previa.json
+# Con la autorización explícita:
+python -m scripts.catalogo_reparaciones depurar-tipos --entorno <entorno> --usuario <ADMIN> --tipos TR-… TR-… --aplicar --huella <huella> --autorizacion "<referencia>" [--respaldo <copia>]
+```
+
+- **Entorno y destino:** solo los de `entornos.json`, con la URL de `RMA_CARGA_DATABASE_URL`. `uat-lectura` se rechaza.
+- **Usuario:** de Administración, activo y, en el UAT, con cuenta vinculada.
+- **Huella:** cubre el entorno y, por Tipo, su nombre, estado, configuración e historial. Si algo cambió, no se aplica. Se vuelve a calcular dentro de la transacción `SERIALIZABLE`, antes de borrar.
+- **Todo o nada:** si un Tipo pedido está `BLOQUEADO`, no se elimina ninguno. Un Tipo `NO_EXISTE` se informa y no cambia nada.
+- **Verificación posterior:** Órdenes y versiones de trabajos iguales; precios por modelo reducidos exactamente en los borrados; `verificar_integridad()` vacío; los Tipos pedidos ya no existen.
+- **Los códigos se verifican por nombre en la vista previa:** no se supone que un `TR-…` sea el mismo en otro entorno.
+
+### 14.4 Inventario de `rma_validacion` y ensayo en una copia descartable
+
+Respaldo previo: `rma_validacion_respaldo_val35`, una copia completa con `CREATE DATABASE … TEMPLATE`. Ensayo sobre `rma_val35_copia`, otra copia de `rma_validacion`, con la migración 18.
+
+| Tipo | Estado | Qué se borraría / qué lo bloquea |
+|---|---|---|
+| TR-001 Cambio bateria iPhone 14 (inactivo) | **BLOQUEADO** | 6 versiones de trabajos en 5 Órdenes. Configuración: EST-001 y 1 insumo previsto. Queda en la consulta |
+| TR-002 | NO_EXISTE | Ya se eliminó desde Configuración |
+| TR-005 Cambio de flex de carga | ELIMINABLE | EST-001; 36 precios por modelo (MOD-0001 a MOD-0036); 1 requisito (CAT-005 × 1). Se conservan 37 registros de historial de precios y 9 de auditoría |
+| TR-006 Cambio de cámara trasera | ELIMINABLE | EST-001; 19 precios por modelo (MOD-0003 a MOD-0021); 1 requisito (CAT-007 × 1). Se conservan 20 registros de historial de precios y 9 de auditoría |
+| TR-007, TR-008 | ELIMINABLE (no se piden) | Solo EST-001. Decisión pendiente (ABI-54) |
+
+Resultado en la copia:
+
+1. **Carga:** 2 Tipos generales, 4 combinaciones (TR-025 a TR-028: Diagnóstico y Limpieza y mantenimiento, en Apple y Multimarca) y 54 compatibilidades; 0 errores. Repetida: sin cambios. Órdenes, versiones y precios iguales.
+2. **Depuración con TR-001 en la lista:** rechazada entera, sin escribir nada (huella de todas las tablas igual).
+3. **Depuración de TR-002, TR-005 y TR-006:**
+   - se eliminaron TR-005 y TR-006 con 2 Mesas, 55 precios y 2 requisitos;
+   - la verificación posterior dio correcta;
+   - solo cambiaron `tipo_reparacion`, `mesa_tipo_reparacion`, `precio_tipo_modelo`, `tipo_reparacion_requisito` y `cambio_configuracion`, con su secuencia;
+   - 12 Órdenes y 14 versiones, iguales; sin huérfanos; `verificar_integridad()` vacío.
+4. **Repetida:** sin cambios.
+
+**Pendiente (ABI-56):** la autorización para aplicarlo en `rma_validacion` (los registros de la tabla son exactamente los afectados) y el inventario de solo lectura del UAT, cuyos códigos son otros.

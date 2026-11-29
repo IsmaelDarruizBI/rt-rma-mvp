@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 28/11/2026.
+**Última actualización:** 29/11/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -36,7 +36,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Cierre de bloqueantes de UAT 1** (27/11, misma rama, commits locales, sin push ni despliegue): carga del catálogo aplicada en `rma_validacion` (TR-003 y TR-004 reutilizados, 379 compatibilidades); E2E adaptados; ensayo del despliegue de UAT 1, 49 de 49; candidata `uat1-rc1` (sección B).
 - **Falta:**
   - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
-  - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), sección 9): la ejecución aislada de la carga en el UAT, la pasada en el navegador y la decisión sobre la vuelta atrás; el plan de los tipos anteriores que siguen sin clasificar ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 12); y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
+  - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), sección 9): la ejecución aislada de la carga en el UAT, la pasada en el navegador y la decisión sobre la vuelta atrás; la depuración de los tipos anteriores y la decisión sobre TR-007 y TR-008 (VAL-35, ABI-54 y ABI-56; [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 14); y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
   - conseguir la exportación de Ventas de ABI-43 (modelos que faltan en el catálogo técnico);
   - ABI-42: que Gestión RT indique qué columna (o tabla) de su catálogo es el Tipo de Equipo; con una columna `tp_*` alcanza con fijar `RMA_TIPO_EQUIPO_CAMPO` y sincronizar;
   - el UAT tiene 6 Órdenes de prueba creadas a mano (`OR-000001` a `OR-000006`, al 18/11); es solo de datos ficticios y su borrado o reinicio está autorizado cuando las pruebas lo requieran;
@@ -95,6 +95,29 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### VAL-35 (28/11/2026): depuración y reorganización del catálogo de reparaciones; sin candidata nueva
+
+- **Estado:** [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 14, y [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «VAL-35». Sin push, merge ni despliegue; nada en el UAT ni en `rma_validacion`. `uat1-rc4` sigue siendo la candidata.
+- **Terminado:**
+  - **Catálogo (DEC-AJ-42):** CR-016 Diagnóstico y CR-017 Limpieza y mantenimiento, con Apple y Multimarca; 54 compatibilidades Apple nuevas (433 incluidas; las 379 anteriores, iguales); Multimarca sin modelos; sin precios ni insumos inventados. El inventario no elige la variante de un Tipo existente sin evidencia de marca. Commit `e1e3bae`.
+  - **Depuración de Tipos heredados (DEC-AJ-42):**
+    - migración aditiva `20261130000100` (la 18 pendiente en el UAT) con el diagnóstico y la depuración en la base;
+    - subcomando `depurar-tipos`, con vista previa, huella, autorización, respaldo, todo o nada, sin cascada, auditoría, idempotencia y verificación posterior.
+
+    Commit `0c73d3e`.
+  - **Configuración (DEC-AJ-43):** sin «Tipos sin clasificar» ni alta de tipos sueltos; «Pendientes de migrar» y una consulta; eliminar un Tipo lo quita de las Mesas (el error de TR-002). Commit `1cff651`.
+  - `business/` sincronizado con `rt-rma-app` `ae1bd8a` (DEC-AJ-42 y 43; ABI-54 a 56).
+- **Ensayado solo en copias descartables** (`rma_val35_copia`; respaldo `rma_validacion_respaldo_val35`):
+  - la carga incremental suma 2 Tipos, 4 combinaciones y 54 compatibilidades;
+  - la depuración con TR-001 se rechaza entera;
+  - con TR-002, TR-005 y TR-006 elimina TR-005 y TR-006 con 2 Mesas, 55 precios y 2 requisitos;
+  - Órdenes y trabajos iguales, sin huérfanos; repetida, sin cambios.
+- **Bloqueantes funcionales (no se etiquetó una candidata):**
+  - TR-007 y TR-008 frente a CR-016 y CR-017 (ABI-54);
+  - la autorización para depurar `rma_validacion` y el inventario del UAT (ABI-56).
+- **Posterior:** Multimarca con un modelo técnico no Apple (ABI-55).
+- **Próximo paso:** decidir ABI-54 (A, B, C o D) y autorizar, o no, la depuración de TR-005 y TR-006 en `rma_validacion`.
 
 ### VAL-34 y VAL-22 (28/11/2026): candidata `uat1-rc4`
 

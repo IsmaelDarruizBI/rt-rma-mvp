@@ -11,6 +11,22 @@ Preparación y cierre de bloqueantes del 27/11/2026, cierre técnico y correccio
 - **dos pasos que necesitan autorización:** el inventario del UAT (no hubo un acceso seguro en esta sesión) y la carga del catálogo en el UAT, con sus vínculos aprobados;
 - **una aceptación:** después de la pasada manual, la única vuelta atrás a `00042-suw` es restaurar el punto de recuperación, perdiendo lo posterior (sección 9).
 
+### VAL-35 (28/11/2026): depuración y reorganización del catálogo; sin candidata nueva
+
+Detalle en [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 14 (DEC-AJ-42 y 43; ABI-54 a 56). **`uat1-rc4` sigue siendo la candidata:** VAL-35 deja bloqueantes funcionales abiertos y no se etiquetó una versión nueva.
+
+- **Hecho:**
+  - CR-016 Diagnóstico y CR-017 Limpieza y mantenimiento, cada uno con Apple y Multimarca;
+  - 54 compatibilidades Apple nuevas (433 incluidas, las 379 anteriores iguales); Multimarca sin modelos;
+  - la depuración reproducible de Tipos heredados (migración 18, `depurar-tipos`);
+  - Configuración sin «Tipos sin clasificar»;
+  - la corrección del error de Mesas después de eliminar un Tipo (TR-002).
+- **Ensayado solo en copias descartables:** en `rma_validacion`, TR-005 y TR-006 se pueden eliminar; TR-001 está bloqueado por 6 trabajos históricos; TR-002 ya no existe.
+- **Bloqueantes de esta iteración:**
+  - qué hacer con TR-007 y TR-008 (ABI-54);
+  - la autorización para depurar `rma_validacion` y el inventario del UAT (ABI-56).
+- **Posterior:** Multimarca con un modelo técnico no Apple (ABI-55).
+
 ### VAL-34 y VAL-22 (28/11/2026), de las pruebas manuales de `uat1-rc3`
 
 **VAL-34, regresión de VAL-30:** «Nueva Orden» ya no mostraba la pregunta de la verificación, pero «Crear la orden» quedaba deshabilitado con «Para crear la Orden falta responder si se pudieron verificar las funcionalidades».
@@ -261,7 +277,7 @@ Lista para el navegador:
 | Etiqueta local | `uat1-rc4` (las anteriores, `uat1-rc3`, `uat1-rc2` y `uat1-rc1`, sin cambios) | `uat1-rc4` = `uat1-rc3` (`dc3ff68`, DEC-AJ-39 a 41; VAL-34 y VAL-22 no cambian la especificación); `uat1-rc2` = `uat1-rc1` (`09d59f2`) |
 | Relación con lo publicado | `origin/mvp-v2` (`0b63047`, en el UAT) es ancestro: integración por avance rápido, `merge-tree` sin conflictos | `origin/spec/ajustes-funcionales` es ancestro: publicación por avance rápido |
 | Copia funcional | `business/` = `rt-rma-app` `dc3ff68`, verificada por `validate:all` | — |
-| Migraciones | 17 aditivas pendientes en el UAT, ensayadas en orden sobre las 42 (49 de 49) | — |
+| Migraciones | 17 aditivas pendientes en el UAT con `uat1-rc4`, ensayadas en orden sobre las 42 (49 de 49). VAL-35 agrega la 18 (`20261130000100`), aplicada en las pruebas sobre bases nuevas y en una copia de `rma_validacion`; el ensayo completo del despliegue no se repitió | — |
 
 - **Fetch:** el último es del 24/11/2026. Antes de integrar hay que repetir `git fetch` y esta revisión.
 - **`main` de `rt-rma-app` diverge (PENDIENTE, anterior a esta etapa):**
@@ -284,7 +300,9 @@ Despliegue, orden de ejecución, verificaciones y vuelta atrás: [`DESPLIEGUE_UA
 | Stock para el escenario A | PENDIENTE | Sin batería del iPhone 15, la Orden espera repuestos (sección 6) |
 | Equivalencias en el UAT | PENDIENTE | Unas 1500 por revisar después de la primera sincronización |
 | Datos reales de Productos RT en el UAT | PENDIENTE | Siguen las reglas de P1-19 |
-| Tipos anteriores TR-001, TR-005, TR-006 y TR-008 | PENDIENTE (negocio) | [`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 12 |
+| TR-007 y TR-008 frente a CR-016 y CR-017 (ABI-54) | BLOQUEANTE (negocio) | Elegir A, B, C o D ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 14.2). Mientras tanto quedan en «Pendientes de migrar» |
+| Depuración de Tipos heredados (ABI-56) | PENDIENTE (autorización) | `rma_validacion`: autorizar TR-005 y TR-006 (sección 14.4); TR-001 queda bloqueado y en la consulta. UAT: inventario de solo lectura y lista aprobada por nombre |
+| Multimarca con modelo técnico no Apple (ABI-55) | PENDIENTE (posterior) | Propuesta: un indicador por variante, sin filas por modelo |
 | Flex proximidad del iPhone X en adelante | PENDIENTE (negocio) | Confirmar con el Taller |
 | Modelos fuera del catálogo (C5) | PENDIENTE | Elegir productos de los 27 para UAT 1 |
 | `main` de `rt-rma-app` | PENDIENTE (anterior) | Sección 8 |

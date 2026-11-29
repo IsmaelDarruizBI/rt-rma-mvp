@@ -505,6 +505,14 @@ Commit desplegado `0b63047` (`mvp-v2` por avance rápido desde `fd434ef`, CI en 
 
 ## 13. UAT 1: ajustes funcionales, catálogo de reparaciones y catálogo maestro de modelos (preparado el 27 y 28/11/2026, sin ejecutar)
 
+> **VAL-35 (28/11/2026), posterior a `uat1-rc4` y sin candidata nueva:**
+>
+> - agrega la migración 18, `20261130000100_depuracion_tipos_heredados.sql` (aditiva: dos funciones y un trigger más preciso, sin tablas nuevas);
+> - el catálogo pasa a 17 Tipos, 22 combinaciones y 433 compatibilidades;
+> - agrega el subcomando `depurar-tipos` ([`catalogo-reparaciones.md`](catalogo-reparaciones.md), sección 14).
+>
+> Si se despliega con VAL-35: las migraciones pendientes son 18 (60 en total) y la vista previa de la carga espera 17, 22 y 433. Después de la carga y antes de depurar, se corre el inventario de solo lectura de los Tipos del UAT y se aprueba la lista por nombre (ABI-56). Ninguna depuración se ejecuta en el UAT sin una autorización propia. El ensayo completo del despliegue con 18 migraciones está PENDIENTE.
+
 Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK` la versión candidata `uat1-rc4`: etiqueta local de `rt-rma-mvp` (`feat/ajustes-funcionales-uat`) y de `rt-rma-app` (`spec/ajustes-funcionales`, copia funcional `dc3ff68`). Las anteriores quedan como estaban: `uat1-rc3` (con la regresión VAL-34: no se crea una Orden de Cliente Externo), `uat1-rc2` (sin VAL-30 a VAL-32) y `uat1-rc1` (además, sin la herramienta de carga ni la estrategia de recuperación). Contenido y estado: [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md). Es la sección 12 con estas diferencias.
 
 **Requisitos (con autorización para cada uno):**
