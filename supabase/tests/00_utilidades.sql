@@ -50,6 +50,8 @@ begin
                          cliente_nombre, equipo_marca, equipo_modelo, falla_reportada)
   values ('CLIENTE_EXTERNO', 'EN_COLA', 'PROC-REP-170', v_cliente, v_equipo,
           'Cliente ' || sufijo, 'Apple', 'iPhone 14', 'No carga') returning id into v_orden;
+  -- DEC-AJ-45: un Tipo de prueba anterior al catálogo (heredado).
+  perform set_config('rma.tipo_sin_categoria', 'datos_anteriores', true);
   insert into rma.tipo_reparacion (codigo, nombre, precio, puntaje, garantia_dias)
   values ('TR-' || sufijo, 'Cambio de batería ' || sufijo, 80000, 10, 90) returning id into v_tipo;
   insert into rma.detalle (orden_id, codigo, garantia_dias) values (v_orden, 'DET-001', 90) returning id into v_detalle;

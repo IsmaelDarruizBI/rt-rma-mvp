@@ -123,8 +123,9 @@ def test_el_esquema_rma_queda_completo_y_consistente(postgres_descartable):
         # tipo_reparacion_requisito y detalle_pieza (parte B). DEC-AJ-31 a 34
         # suman variante_reparacion, clase_reparacion,
         # compatibilidad_reparacion y carga_catalogo_reparaciones, y
-        # DEC-AJ-35, equivalencia_modelo.
-        assert conteo == (85, 8)
+        # DEC-AJ-35, equivalencia_modelo. DEC-AJ-45 suma la vista
+        # v_tipo_reparacion_sin_categoria.
+        assert conteo == (85, 9)
         diferencias = conexion.execute(
             "select count(*) from rma.verificar_integridad()"
         ).fetchone()

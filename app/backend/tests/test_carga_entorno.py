@@ -14,7 +14,24 @@ UAT = "postgresql://rma_api.pcdnmhzwhzymznojndrn:{clave}@aws-0-sa-east-1.pooler.
 
 def test_la_lista_de_entornos_solo_tiene_rma_validacion_y_uat():
     entornos = ce.leer_entornos()
-    assert set(entornos) == {"rma_validacion", "uat", "uat-lectura"}
+    assert set(entornos) == {
+        "rma_validacion",
+        "uat",
+        "uat-lectura",
+        "uat-inicializacion",
+        "ensayo-inicializacion",
+    }
+    # DEC-AJ-44: solo esos dos admiten la inicializacion; nunca
+    # rma_validacion.
+    assert {n for n, e in entornos.items() if e.inicializacion} == {
+        "uat-inicializacion",
+        "ensayo-inicializacion",
+    }
+    inicializacion = entornos["uat-inicializacion"]
+    assert inicializacion.remoto and inicializacion.exige_respaldo
+    assert inicializacion.exige_usuario_vinculado
+    assert inicializacion.rol_servidor == "postgres"
+    assert entornos["ensayo-inicializacion"].base != "rma_validacion"
     lectura = entornos["uat-lectura"]
     assert lectura.solo_lectura and lectura.rol_servidor == "rma_respaldo"
     with pytest.raises(ce.Rechazo, match="solo para el inventario"):

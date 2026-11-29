@@ -82,5 +82,9 @@ select t.codigo, t.nombre, t.activo
 comment on view rma.v_tipo_reparacion_sin_categoria is
   'DEC-AJ-45: Tipos de Reparación heredados (sin Categoría), salvo TR-OTROS. En una base inicializada para UAT 1 está vacía.';
 
+comment on column rma.v_tipo_reparacion_sin_categoria.codigo is 'Código del Tipo heredado (TR-…).';
+comment on column rma.v_tipo_reparacion_sin_categoria.nombre is 'Nombre del Tipo heredado.';
+comment on column rma.v_tipo_reparacion_sin_categoria.activo is 'Si el Tipo heredado sigue vigente («Pendientes de migrar») o está inactivo.';
+
 revoke all on rma.v_tipo_reparacion_sin_categoria from public;
 grant select on rma.v_tipo_reparacion_sin_categoria to rma_backend;
