@@ -14,7 +14,7 @@ devuelve ordenada por numero de Orden ascendente, como ``listar()``.
 from collections.abc import Collection
 from typing import Protocol, runtime_checkable
 
-from app.domain.models import OrdenReparacion
+from app.domain.models import Cliente, OrdenReparacion
 
 # Numero de Orden: ``OR-000001``. Es el que una persona lee y dicta,
 # distinto de los IDs tecnicos de las entidades internas.
@@ -91,6 +91,12 @@ class OrdenReparacionRepository(Protocol):
 
         ``dni`` no puede ser ``None``: ``ValueError``.
         """
+        ...
+
+    def clientes_por_dni(self, dni: str) -> list[Cliente]:
+        """VAL-38: los Clientes registrados con ese DNI vigente, tengan o
+        no Ordenes (en JSON los Clientes solo existen en sus Ordenes:
+        ninguno aparte)."""
         ...
 
     def listar_por_equipo(self, equipo_id: str) -> list[OrdenReparacion]:

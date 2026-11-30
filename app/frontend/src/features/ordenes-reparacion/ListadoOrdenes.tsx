@@ -1062,8 +1062,10 @@ function RevisionDeDatos({
           {conocido.email ? ` · ${conocido.email}` : ""}
           <span style={{ color: colores.suave }}>
             {" "}
-            · {conocido.ordenes === 1 ? "1 Orden" : `${conocido.ordenes} Órdenes`},
-            la última {conocido.ultima_orden_id} ({fechaCorta(conocido.ultima_fecha)})
+            ·{" "}
+            {conocido.ordenes === 0 || !conocido.ultima_orden_id || !conocido.ultima_fecha
+              ? "Cliente registrado, sin Órdenes"
+              : `${conocido.ordenes === 1 ? "1 Orden" : `${conocido.ordenes} Órdenes`}, la última ${conocido.ultima_orden_id} (${fechaCorta(conocido.ultima_fecha)})`}
           </span>
           <div style={{ marginTop: "0.3rem" }}>
             <Boton

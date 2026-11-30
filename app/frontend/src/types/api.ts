@@ -773,14 +773,17 @@ export interface FotoOrden {
   nombre_original: string | null;
 }
 
-/** Un cliente que ya tiene Órdenes con ese DNI. */
+/**
+ * Un cliente que ya existe con ese DNI: con Órdenes o, VAL-38, registrado
+ * sin Órdenes (por ejemplo, conservado al inicializar UAT 1).
+ */
 export interface ClienteConocido {
   cliente_id: string;
   nombre_apellido: string;
   telefono: string;
   email: string | null;
-  ultima_orden_id: string;
-  ultima_fecha: string;
+  ultima_orden_id: string | null;
+  ultima_fecha: string | null;
   ordenes: number;
 }
 

@@ -350,3 +350,69 @@ def test_el_inventario_de_solo_lectura_coincide_con_la_vista_previa(admin, base)
     # Sin copias de Productos RT, sin candidatos para B y D (pero con el
     # esquema nuevo, la consulta corre).
     assert inventario["candidatos_escenarios"] == {"b": [], "d": [], "total_b": 0, "total_d": 0}
+
+
+# --- VAL-38 ------------------------------------------------------------------
+
+DNI_CONSERVADO = "30111222"
+
+
+def _alta_con_dni(admin, usuario=f.RECEPCION, cliente_id=None, nombre="Cliente Conservado"):
+    """El mismo cuerpo que envia el formulario «Nueva orden»."""
+    cliente = {"nombre_apellido": nombre, "telefono": "341-5550000", "dni": DNI_CONSERVADO}
+    if cliente_id is not None:
+        cliente["id"] = cliente_id
+    return admin.post(
+        "/api/orders",
+        json={
+            "usuario_id": usuario,
+            "cliente": cliente,
+            "equipo": {"marca": "Apple", "modelo": "iPhone 14", "falla_reportada": "No enciende."},
+        },
+    )
+
+
+def test_val38_un_cliente_conservado_sin_ordenes_se_reconoce_por_su_dni(admin, base):
+    """VAL-38: la inicializacion conserva los Clientes y elimina sus Ordenes.
+    Antes, un alta con el DNI de un Cliente conservado no lo encontraba
+    (solo se buscaba en las Ordenes), creaba otro Cliente y la base lo
+    rechazaba: 409 «Otra operacion modifico la Orden…» (SQLSTATE 23505,
+    documento_cliente_numero_unico)."""
+    primera = f.ok(_alta_con_dni(admin))
+    cliente_id = primera["cliente"]["id"]
+    previa = _inicializar(base)
+    aplicada = _aplicar(base, previa)
+    assert aplicada["verificacion"]["correcta"], aplicada["verificacion"]
+    assert _sql(base, "select count(*) from rma.orden") == [(0,)]
+    assert _sql(
+        base,
+        "select count(*) from rma.documento_cliente where numero_normalizado = %s and vigente_hasta is null",
+        (DNI_CONSERVADO,),
+    ) == [(1,)]
+
+    # «Buscar datos» lo encuentra, aunque no tenga Ordenes.
+    busqueda = f.ok(admin.get("/api/clients/lookup", params={"dni": DNI_CONSERVADO, "usuario_id": f.RECEPCION}))
+    assert busqueda["estado"] == "ENCONTRADO"
+    (conocido,) = busqueda["conocidos"]
+    assert (conocido["cliente_id"], conocido["ordenes"], conocido["ultima_orden_id"]) == (cliente_id, 0, None)
+
+    # Sin usarla, un error claro (nunca el 23505 de concurrencia).
+    sin_buscar = _alta_con_dni(admin)
+    assert "Buscar datos" in f.conflicto(sin_buscar, "CLIENTE_EXISTENTE")
+
+    # Usando el Cliente encontrado: varias Ordenes seguidas, de distintos
+    # usuarios, con el mismo Cliente y un solo documento.
+    f.ok(admin.put(
+        "/api/admin/permissions/ORDEN_CREAR",
+        json={"usuario_id": f.ADMINISTRADOR, "roles": ["RECEPCION", "COORDINADOR_RMA"]},
+    ))
+    ordenes = [
+        f.ok(_alta_con_dni(admin, cliente_id=cliente_id)),
+        f.ok(_alta_con_dni(admin, usuario=f.COORDINADOR, cliente_id=cliente_id, nombre="Cliente Conservado Corregido")),
+        f.ok(_alta_con_dni(admin, cliente_id=cliente_id)),
+    ]
+    assert {o["cliente"]["id"] for o in ordenes} == {cliente_id}
+    assert len({o["id"] for o in ordenes}) == 3
+    assert _sql(base, "select count(*) from rma.cliente c join rma.documento_cliente d on d.cliente_id = c.id"
+                      " where d.numero_normalizado = %s", (DNI_CONSERVADO,)) == [(1,)]
+    assert _sql(base, "select count(*) from rma.verificar_integridad()") == [(0,)]

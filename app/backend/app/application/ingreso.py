@@ -151,6 +151,10 @@ def crear_orden(
             else [],
             cliente=cliente,
             reutilizado=cliente_reutilizado,
+            # VAL-38: tambien los Clientes registrados sin Ordenes.
+            registrados=contexto.ordenes.clientes_por_dni(cliente.dni)
+            if cliente.dni is not None
+            else (),
         )
         orden = crear_orden_cliente_externo(
             orden_id=siguiente_orden_id(contexto.ordenes),

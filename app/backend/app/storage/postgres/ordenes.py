@@ -110,6 +110,7 @@ from pydantic import BaseModel
 
 from app.domain.equipos import coincide_identificacion
 from app.domain.models import (
+    Cliente,
     EstadoWorkflow,
     OrdenReparacion,
     TipoMovimientoInsumo,
@@ -468,6 +469,22 @@ _DETALLE_DE_ORDEN = consulta(
 _TIPO_DNI = consulta(
     "ordenes.tipo_dni",
     "SELECT id, exige_unicidad FROM rma.tipo_documento WHERE codigo = 'DNI'",
+    modo=LECTURA,
+)
+# VAL-38: los Clientes registrados con ese DNI vigente, tengan o no
+# Ordenes (la inicializacion de UAT 1 conserva Clientes sin Ordenes).
+_CLIENTES_POR_DNI = consulta(
+    "ordenes.clientes_por_dni",
+    """
+    SELECT c.codigo, c.nombre, coalesce(c.telefono, '') AS telefono, c.email,
+           d.numero_normalizado
+      FROM rma.cliente c
+      JOIN rma.documento_cliente d ON d.cliente_id = c.id
+      JOIN rma.tipo_documento t ON t.id = d.tipo_documento_id
+     WHERE t.codigo = 'DNI' AND d.vigente_hasta IS NULL
+       AND d.numero_normalizado = %(dni)s
+     ORDER BY c.codigo
+    """,
     modo=LECTURA,
 )
 _EQUIVALENCIAS = consulta(
@@ -1023,6 +1040,22 @@ class PostgresOrdenReparacionRepository:
             {"dni": dni},
             lambda o: o.cliente is not None and o.cliente.dni == dni,
         )
+
+    def clientes_por_dni(self, dni: str) -> list[Cliente]:
+        if dni is None:
+            raise ValueError("El DNI a buscar no puede ser None.")
+        with self._unidad.lectura() as lector:
+            filas = lector.filas(_CLIENTES_POR_DNI, {"dni": dni})
+        return [
+            Cliente(
+                id=f.codigo,
+                dni=f.numero_normalizado,
+                nombre_apellido=f.nombre,
+                telefono=f.telefono,
+                email=f.email,
+            )
+            for f in filas
+        ]
 
     def listar_por_equipo(self, equipo_id: str) -> list[OrdenReparacion]:
         return self._leer(

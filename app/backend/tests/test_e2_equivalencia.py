@@ -101,6 +101,10 @@ class _ComoAntes:
     def listar_por_dni_cliente(self, dni):
         return self._repo.listar()
 
+    def clientes_por_dni(self, dni):
+        # VAL-38: como JSON, los Clientes solo existen en sus Ordenes.
+        return []
+
     def listar_con_reservas(self, insumo_ids=None):
         return self._repo.listar()
 

@@ -39,7 +39,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from app.domain.equipos import coincide_identificacion
-from app.domain.models import OrdenReparacion, TipoMovimientoInsumo
+from app.domain.models import Cliente, OrdenReparacion, TipoMovimientoInsumo
 from app.repositories.exceptions import (
     ConflictoDeEscrituraError,
     EntidadPersistidaNoEncontradaError,
@@ -177,6 +177,13 @@ class JsonOrdenReparacionRepository:
             for orden in self.listar()
             if orden.cliente is not None and orden.cliente.dni == dni
         ]
+
+    def clientes_por_dni(self, dni: str) -> list[Cliente]:
+        # VAL-38: en JSON un Cliente solo existe en sus Ordenes (ya los
+        # encuentra listar_por_dni_cliente).
+        if dni is None:
+            raise ValueError("El DNI a buscar no puede ser None.")
+        return []
 
     def listar_por_equipo(self, equipo_id: str) -> list[OrdenReparacion]:
         return [o for o in self.listar() if o.equipo.id == equipo_id]

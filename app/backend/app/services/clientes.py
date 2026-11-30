@@ -63,13 +63,17 @@ class ClienteConocido:
     nombre_apellido: str
     telefono: str
     email: str | None
-    ultima_orden_id: str
-    ultima_fecha: datetime
+    # VAL-38: un Cliente registrado sin Ordenes (por ejemplo, conservado
+    # por la inicializacion de UAT 1) no tiene ultima Orden.
+    ultima_orden_id: str | None
+    ultima_fecha: datetime | None
     ordenes: int
 
 
 def clientes_con_dni(
-    ordenes: Iterable[OrdenReparacion], dni: str
+    ordenes: Iterable[OrdenReparacion],
+    dni: str,
+    registrados: Iterable[Cliente] = (),
 ) -> list[ClienteConocido]:
     """Clientes de nuestras Ordenes con ese DNI, el mas reciente primero.
 
@@ -100,11 +104,30 @@ def clientes_con_dni(
                 ordenes=len(del_cliente),
             )
         )
-    return sorted(
+    conocidos = sorted(
         conocidos,
         key=lambda conocido: (conocido.ultima_fecha, conocido.ultima_orden_id),
         reverse=True,
     )
+    # VAL-38: los Clientes registrados con ese DNI que no tienen Ordenes
+    # tambien son conocidos (sin ellos, el alta crearia otro Cliente con
+    # el mismo DNI y la base lo rechaza: documento_cliente_numero_unico).
+    vistos = {conocido.cliente_id for conocido in conocidos}
+    for registrado in registrados:
+        if registrado.id not in vistos:
+            vistos.add(registrado.id)
+            conocidos.append(
+                ClienteConocido(
+                    cliente_id=registrado.id,
+                    nombre_apellido=registrado.nombre_apellido,
+                    telefono=registrado.telefono,
+                    email=registrado.email,
+                    ultima_orden_id=None,
+                    ultima_fecha=None,
+                    ordenes=0,
+                )
+            )
+    return conocidos
 
 
 def cliente_para_orden(
@@ -112,6 +135,7 @@ def cliente_para_orden(
     *,
     cliente: Cliente,
     reutilizado: bool,
+    registrados: Iterable[Cliente] = (),
 ) -> Cliente:
     """El cliente de una Orden nueva, sin duplicar uno que ya existe.
 
@@ -126,7 +150,7 @@ def cliente_para_orden(
     """
     if cliente.dni is None:
         return cliente
-    con_ese_dni = clientes_con_dni(ordenes, cliente.dni)
+    con_ese_dni = clientes_con_dni(ordenes, cliente.dni, registrados)
     ids = {conocido.cliente_id for conocido in con_ese_dni}
     if not ids or (reutilizado and cliente.id in ids):
         return cliente

@@ -67,8 +67,14 @@ def buscar_cliente_por_dni(
     validar_alguno_de(usuario, ROLES_BUSQUEDA_CLIENTE)
     dni = normalizar_dni(dni)
 
+    # VAL-38: tambien los Clientes registrados sin Ordenes (por ejemplo,
+    # los que conservo la inicializacion de UAT 1).
     conocidos = tuple(
-        clientes_con_dni(contexto.ordenes.listar_por_dni_cliente(dni), dni)
+        clientes_con_dni(
+            contexto.ordenes.listar_por_dni_cliente(dni),
+            dni,
+            contexto.ordenes.clientes_por_dni(dni),
+        )
     )
     if len(conocidos) == 1:
         return BusquedaCliente(

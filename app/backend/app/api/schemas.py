@@ -1308,8 +1308,9 @@ class ClienteConocidoOut(BaseModel):
     nombre_apellido: str
     telefono: str
     email: str | None = None
-    ultima_orden_id: str
-    ultima_fecha: datetime
+    # VAL-38: sin Ordenes (Cliente registrado), sin ultima Orden.
+    ultima_orden_id: str | None = None
+    ultima_fecha: datetime | None = None
     ordenes: int
 
 
