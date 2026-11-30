@@ -347,3 +347,6 @@ def test_el_inventario_de_solo_lectura_coincide_con_la_vista_previa(admin, base)
     assert eliminables == {d["codigo"] for d in previa["tipos_heredados"]}
     assert inventario["insumos"]["movimientos_de_ordenes"] >= 1
     assert {u["codigo"] for u in inventario["usuarios"]} >= {f.ADMINISTRADOR, f.RECEPCION}
+    # Sin copias de Productos RT, sin candidatos para B y D (pero con el
+    # esquema nuevo, la consulta corre).
+    assert inventario["candidatos_escenarios"] == {"b": [], "d": [], "total_b": 0, "total_d": 0}

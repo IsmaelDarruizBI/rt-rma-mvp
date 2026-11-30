@@ -843,6 +843,7 @@ def inventario_uat1(entorno, url: str) -> dict:
         if marcadas.get("movimiento_inventario"):
             reservas_de_ordenes = len(marcadas["movimiento_inventario"])
         integridad = cx.execute("select count(*) from rma.verificar_integridad()").fetchone()[0]
+        candidatos = _candidatos_b_d(cx)
         archivos = {
             "fotos": conteos.get("foto", 0),
             "documentos_con_archivo": cx.execute(
@@ -881,8 +882,45 @@ def inventario_uat1(entorno, url: str) -> dict:
         "equivalencias_modelo": conteos.get("equivalencia_modelo"),
         "archivos": archivos,
         "integridad": integridad,
+        "candidatos_escenarios": candidatos,
         "bloqueos": bloqueos,
     }
+
+
+def _candidatos_b_d(cx) -> dict | None:
+    """Productos RT en reparacion para los escenarios B y D de UAT 1, sin
+    IMEI ni datos de clientes: codigo, modelo y la equivalencia vigente de
+    su tipo de producto. Solo despues de migrar y sincronizar (sin
+    ``equivalencia_modelo``, ``None``).
+
+    - B: equivalencia APROBADA con un modelo que tiene compatibilidades.
+    - D: sin equivalencia aprobada (PENDIENTE, AMBIGUA o ninguna)."""
+    if not (_existe(cx, "equivalencia_modelo") and _existe(cx, "compatibilidad_reparacion")):
+        return None
+    filas = cx.execute(
+        """
+        select p.producto_id, p.modelo, e.estado, m.codigo,
+               exists (select 1 from rma.compatibilidad_reparacion c
+                        where c.modelo_equipo_id = m.id and c.activo) as compatible
+          from rma.producto_rt p
+          left join rma.equivalencia_modelo e
+            on e.vigente and e.fuente = 'VENTAS_TIPO_PRODUCTO' and e.clave_origen = p.tipo_producto_id
+          left join rma.modelo_equipo m on m.id = e.modelo_equipo_id
+         where p.en_reparacion and p.presente_en_origen and not p.eliminado_en_origen
+         order by p.producto_id
+        """
+    ).fetchall()
+    b = [
+        {"producto": i, "modelo": mo, "modelo_tecnico": c}
+        for i, mo, e, c, compatible in filas
+        if e == "APROBADA" and compatible
+    ]
+    d = [
+        {"producto": i, "modelo": mo, "equivalencia": e or "SIN_EQUIVALENCIA"}
+        for i, mo, e, c, compatible in filas
+        if e != "APROBADA"
+    ]
+    return {"b": b[:10], "d": d[:10], "total_b": len(b), "total_d": len(d)}
 
 
 def guardar(ruta: str | None, datos: dict) -> None:

@@ -1196,6 +1196,12 @@ def _inventario_uat1(args) -> int:
     print(f"Insumos: {r['insumos']}")
     print(f"Ventas: {r['ventas']}; Productos RT: {r['productos_rt']}; equivalencias: {r['equivalencias_modelo']}")
     print(f"Archivos: {r['archivos']}; verificar_integridad(): {r['integridad']}")
+    escenarios = r["candidatos_escenarios"]
+    if escenarios is None:
+        print("Escenarios B y D: después de migrar y sincronizar Productos RT.")
+    else:
+        print(f"Escenario B ({escenarios['total_b']}): " + ", ".join(f"{x['producto']} {x['modelo']} → {x['modelo_tecnico']}" for x in escenarios["b"]))
+        print(f"Escenario D ({escenarios['total_d']}): " + ", ".join(f"{x['producto']} {x['modelo']} ({x['equivalencia']})" for x in escenarios["d"]))
     print("Bloqueos: " + ("; ".join(r["bloqueos"]) or "ninguno"))
     _guardar(args.informe, r)
     return 0

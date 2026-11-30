@@ -386,6 +386,12 @@ def test_despues_de_inicializar_uat1_la_orden_rt_identifica_su_modelo(entorno):
     assert _sql(url, "select count(*) from rma.orden") == [(0,)]
     assert _sql(url, "select count(*) from rma.producto_rt") == productos
     assert _sql(url, "select count(*) from rma.equivalencia_modelo") == equivalencias
+    # El inventario de solo lectura propone los Productos para los
+    # escenarios B (modelo aprobado y compatible) y D (sin aprobar).
+    escenarios = ini.inventario_uat1(tce._entorno(url), url)["candidatos_escenarios"]
+    b = {x["producto"]: x["modelo_tecnico"] for x in escenarios["b"]}
+    assert b.get("910001") == IPHONE_12
+    assert not set(b) & {x["producto"] for x in escenarios["d"]}
     tipos = {
         (t["clase_id"], t["variante_id"]): t["id"]
         for t in ok(cliente.get("/api/catalogs/repair-types"))
