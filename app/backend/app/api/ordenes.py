@@ -15,7 +15,8 @@ from dataclasses import replace
 from decimal import Decimal
 
 from fastapi import APIRouter, Request, Response, status
-from pydantic import BaseModel, Field
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.application import (
@@ -122,6 +123,7 @@ from app.domain.models import (
     EstadoReparacionDetail,
     EstadoWorkflow,
     OrdenReparacion,
+    OrigenOrden,
     TipoDocumento,
     VigenciaGarantiaOrigen,
 )
@@ -131,6 +133,7 @@ from app.domain.retiro import (
     fecha_aviso_listo,
     fecha_lista_para_retirar,
 )
+from app.repositories import EntidadPersistidaNoEncontradaError
 from app.services import (
     MAX_BYTES_FOTO,
     ROLES_EXCEPCION_GARANTIA,
@@ -175,6 +178,7 @@ from .schemas import (
     EncolarIn,
     EntregarIn,
     EnviarARevisionIn,
+    EquipoIn,
     EquipoNoRecibidoIn,
     EvaluarDetalleIn,
     FinalizarDefinicionIn,
@@ -1379,6 +1383,32 @@ def post_registrar_devolucion(
 # --- Recepcion fisica y custodia ---------------------------------------------
 
 
+def _exigir_falla_al_corregir(
+    contexto, orden_id: str, cuerpo: RegistrarRecepcionIn
+) -> None:
+    """VAL-39 (P-29): solo una Orden de Equipo RT admite corregir el
+    ingreso sin falla declarada. En las demas, la misma validacion y la
+    misma respuesta que antes (422 ``REQUEST_INVALIDO`` de ``EquipoIn``).
+    """
+    if cuerpo.equipo is None or cuerpo.equipo.falla_reportada.strip():
+        return
+    try:
+        origen = contexto.ordenes.obtener(orden_id).origen
+    except EntidadPersistidaNoEncontradaError:
+        origen = None
+    if origen == OrigenOrden.RT_INTERNO:
+        return
+    try:
+        EquipoIn.model_validate(cuerpo.equipo.model_dump())
+    except ValidationError as error:
+        raise RequestValidationError(
+            [
+                {**fallo, "loc": ("body", "equipo", *fallo["loc"])}
+                for fallo in error.errors()
+            ]
+        ) from None
+
+
 @router.put("/{orden_id}/reception")
 def put_recepcion(
     orden_id: str,
@@ -1390,6 +1420,7 @@ def put_recepcion(
     Solo antes de confirmar la recepcion; conserva la version anterior. En
     una Orden anterior al registro de recepcion, es la regularizacion.
     """
+    _exigir_falla_al_corregir(contexto, orden_id, cuerpo)
     orden = registrar_recepcion(
         contexto,
         orden_id=orden_id,

@@ -11,9 +11,32 @@ import type {
   DatosRecepcion,
   Detalle,
   Orden,
+  OrigenOrden,
   TipoReparacion,
 } from "../../types/api";
 import { normalizarDni } from "./clientes.ts";
+
+// --- VAL-39 (P-29): corregir el ingreso de un Equipo RT -------------------
+
+/**
+ * VAL-39 (DEC-AJ-49): una Orden de Equipo RT se crea y se corrige sin
+ * observación (falla declarada). Cliente Externo y Garantía RMA la siguen
+ * exigiendo, como antes.
+ */
+export function fallaObligatoriaAlCorregir(origen: OrigenOrden): boolean {
+  return origen !== "RT_INTERNO";
+}
+
+/** «Guardar datos del ingreso»: habilitado con el equipo y, si corresponde, la falla. */
+export function puedeGuardarIngreso(estado: {
+  deshabilitado: boolean;
+  hayEquipo: boolean;
+  falla: string;
+  origen: OrigenOrden;
+}): boolean {
+  if (estado.deshabilitado || !estado.hayEquipo) return false;
+  return !fallaObligatoriaAlCorregir(estado.origen) || estado.falla.trim() !== "";
+}
 
 // --- UX-03: observaciones del equipo -----------------------------------
 

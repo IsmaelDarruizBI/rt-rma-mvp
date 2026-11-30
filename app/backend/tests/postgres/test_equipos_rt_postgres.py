@@ -385,3 +385,48 @@ def test_la_ficha_tiene_solo_los_campos_que_admite_el_e2e_de_uat(cliente):
         "creada_en",
     }
     assert not [c for c in ficha if any(x in c for x in excluidos)]
+
+
+def test_val39_corregir_el_ingreso_sin_observacion(cliente, base):
+    """VAL-39 (P-29): la Orden creada sin observacion se corrige sin
+    escribir una; con texto, como siempre. La correccion queda en el
+    historial del ingreso."""
+    orden = ok(_sin_observacion(cliente, CON_IMEI))
+    equipo = orden["equipo"]
+    cuerpo = {
+        "usuario_id": RECEPCION,
+        "motivo": "Correccion de prueba.",
+        "observaciones": None,
+        "observaciones_unificadas": True,
+        "equipo": {
+            "marca": equipo["marca"],
+            "modelo": equipo["modelo"],
+            "modelo_tecnico_id": equipo.get("modelo_tecnico_id"),
+            "imei": equipo.get("imei"),
+            "numero_serie": "SERIE-PRUEBA-1",
+            "falla_reportada": "",
+        },
+    }
+
+    corregida = ok(
+        cliente.put(f"/api/orders/{orden['id']}/reception", json=cuerpo)
+    )
+
+    assert corregida["equipo"]["falla_reportada"] == ""
+    assert corregida["equipo"]["numero_serie"] == "SERIE-PRUEBA-1"
+    assert corregida["recepcion"]["datos"]["observaciones"] is None
+    assert corregida["recepcion"]["versiones_anteriores"]
+    assert _sql(
+        base,
+        "select falla_reportada from rma.orden where codigo = %s",
+        (orden["id"],),
+    ) == [("",)]
+
+    cuerpo["equipo"]["falla_reportada"] = "  Pantalla con lineas.  "
+    cuerpo["observaciones"] = "Pantalla con lineas."
+    con_texto = ok(
+        cliente.put(f"/api/orders/{orden['id']}/reception", json=cuerpo)
+    )
+    assert con_texto["recepcion"]["datos"]["observaciones"] == (
+        "Pantalla con lineas."
+    )

@@ -38,7 +38,9 @@ import { datosDelEquipo, equipoElegidoDe } from "./modelosEquipo";
 import { SelectorEquipo, useModelosEquipo } from "./SelectorEquipo";
 import {
   estadoFisicoRegistrado,
+  fallaObligatoriaAlCorregir,
   observacionesParaMostrar,
+  puedeGuardarIngreso,
   usaTextoUnico,
 } from "./recepcionUx";
 import {
@@ -590,6 +592,8 @@ function FormularioDatosIngreso({
   );
   const deshabilitado = !habilitada(accion, actor) || ocupado;
   const datosEquipo = datosDelEquipo(catalogo.modelos.length > 0, elegido);
+  // VAL-39 (P-29): en Equipo RT la observación es opcional también al corregir.
+  const opcional = fallaObligatoriaAlCorregir(orden.origen) ? "" : " (opcional)";
 
   const titulo =
     recepcion === null
@@ -649,7 +653,7 @@ function FormularioDatosIngreso({
       </div>
       {unificado ? (
         campo(
-          "Observaciones del equipo (salen en el comprobante)",
+          `Observaciones del equipo${opcional} (salen en el comprobante)`,
           observaciones || falla,
           (valor) => {
             // Falla declarada y observación visible; sin estado aparte.
@@ -659,7 +663,7 @@ function FormularioDatosIngreso({
         )
       ) : (
         <>
-          {campo("Falla declarada", falla, setFalla)}
+          {campo(`Falla declarada${opcional}`, falla, setFalla)}
           {campo("Estado físico", estado, setEstado)}
           {campo(
             "Observaciones del equipo (salen en el comprobante)",
@@ -711,7 +715,14 @@ function FormularioDatosIngreso({
         )}
       <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
         <Boton
-          disabled={deshabilitado || !datosEquipo || !falla.trim()}
+          disabled={
+            !puedeGuardarIngreso({
+              deshabilitado,
+              hayEquipo: Boolean(datosEquipo),
+              falla,
+              origen: orden.origen,
+            })
+          }
           onClick={() =>
             datosEquipo &&
             onRegistrar(

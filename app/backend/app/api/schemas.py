@@ -1122,6 +1122,18 @@ class RegistrarDevolucionIn(BaseModel):
     identificacion_receptor: str | None = None
 
 
+class EquipoCorreccionIn(EquipoIn):
+    """El equipo al corregir el ingreso (``PUT .../reception``).
+
+    VAL-39 (DEC-AJ-49, P-29): la falla declarada puede venir vacia; solo
+    una Orden de Equipo RT (``RT_INTERNO``) la acepta asi. En las demas
+    (Cliente Externo y Garantia RMA) se sigue exigiendo, con la misma
+    respuesta de siempre (``exigir_falla_al_corregir``).
+    """
+
+    falla_reportada: str = ""
+
+
 class RegistrarRecepcionIn(BaseModel):
     """``PUT /api/orders/{id}/reception``: datos del ingreso.
 
@@ -1136,7 +1148,7 @@ class RegistrarRecepcionIn(BaseModel):
     accesorios: list[str] = Field(default_factory=list)
     observaciones: str | None = None
     notas_internas: str | None = None
-    equipo: EquipoIn | None = None
+    equipo: EquipoCorreccionIn | None = None
     # DEC-MI-07: obligatorio al corregir un dato ya registrado.
     motivo: str | None = None
     # DEC-UX-03: ``observaciones`` es el texto unico del equipo.

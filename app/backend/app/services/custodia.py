@@ -43,6 +43,7 @@ from app.domain.models import (
     NoRecepcion,
     NotaRecepcion,
     OrdenReparacion,
+    OrigenOrden,
     RecepcionEquipo,
     RegistroRecepcion,
     TipoEntrega,
@@ -353,7 +354,18 @@ def registrar_datos_recepcion(
                 ),
             }
         )
-        for campo in ("marca", "modelo", "falla_reportada"):
+        # VAL-39 (DEC-AJ-49, P-29): una Orden de Equipo RT puede quedar sin
+        # falla declarada (como al crearla); Cliente Externo y Garantia RMA
+        # la siguen exigiendo.
+        obligatorios = ("marca", "modelo")
+        if orden.origen == OrigenOrden.RT_INTERNO:
+            if not equipo_nuevo.falla_reportada.strip():
+                equipo_nuevo = equipo_nuevo.model_copy(
+                    update={"falla_reportada": ""}
+                )
+        else:
+            obligatorios += ("falla_reportada",)
+        for campo in obligatorios:
             if not (getattr(equipo_nuevo, campo) or "").strip():
                 raise PrecondicionInvalidaError(
                     f"El equipo no puede quedar sin {campo}."
