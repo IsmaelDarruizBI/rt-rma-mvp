@@ -842,7 +842,13 @@ def inventario_uat1(entorno, url: str) -> dict:
         reservas_de_ordenes = 0
         if marcadas.get("movimiento_inventario"):
             reservas_de_ordenes = len(marcadas["movimiento_inventario"])
-        integridad = cx.execute("select count(*) from rma.verificar_integridad()").fetchone()[0]
+        # ``rma_respaldo`` (el rol de lectura del UAT) no ejecuta funciones
+        # de ``rma``: sin permiso, la integridad queda sin verificar (None).
+        integridad = None
+        if cx.execute(
+            "select has_function_privilege('rma.verificar_integridad()', 'execute')"
+        ).fetchone()[0]:
+            integridad = cx.execute("select count(*) from rma.verificar_integridad()").fetchone()[0]
         candidatos = _candidatos_b_d(cx)
         archivos = {
             "fotos": conteos.get("foto", 0),
