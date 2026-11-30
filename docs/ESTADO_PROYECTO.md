@@ -96,6 +96,13 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
+### Preparación del despliegue de producción (29/11/2026): ensayada en local, sin ejecutar
+
+- **Documento:** [`DESPLIEGUE_PRODUCCION.md`](DESPLIEGUE_PRODUCCION.md): arquitectura, variables, procedimiento, recuperación, costos y bloqueantes.
+- **Terminado:** herramienta de inicialización (referencia, primer Administrador y verificación), `TR-OTROS` en las cargas de referencia (en una base nueva, agregar «Otros» respondía 500) y ensayo desde cero, 40 de 40. Sin cambios en `app/backend/app/` ni `app/frontend/`: no hay candidata nueva.
+- **Falta:** aprobar UAT 1; autorizar recursos y costos; las entradas de producción en `entornos.json`; precios, usuarios y Mesas reales; integrar. Nada se creó ni se desplegó.
+- **Próximo paso de producción:** decidir el proyecto GCP, el plan de Supabase y Vercel y quiénes serán los dos Administradores.
+
 ### RC6 (29/11/2026): usuarios, roles y contraseñas (VAL-37); candidata `uat1-rc6`
 
 - **Decisión:** DEC-AJ-48 en `rt-rma-app` `3abef0f`; `business/` sincronizado (`745f949`).

@@ -46,6 +46,7 @@ No repetir información entre documentos: enlazar.
 | Autenticación, autorización y su despliegue | `docs/autenticacion.md` |
 | Despliegue del UAT, integración continua y vuelta atrás | `docs/DESPLIEGUE_UAT.md` |
 | Respaldos y recuperación | `docs/RESPALDOS.md` |
+| Despliegue inicial de producción (arquitectura, procedimiento, costos y bloqueantes) | `docs/DESPLIEGUE_PRODUCCION.md` |
 | Controles de seguridad de cada despliegue | `docs/CHECKLIST_SEGURIDAD_DESPLIEGUE.md` |
 | Deuda técnica priorizada | `docs/DEUDA_TECNICA.md` |
 | Migración del UAT a Supabase São Paulo | `docs/MIGRACION_SUPABASE_SAO_PAULO.md` |

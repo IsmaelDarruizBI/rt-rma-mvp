@@ -7,7 +7,7 @@ Esquema físico de la persistencia en Supabase PostgreSQL. Implementa el diseño
 | Ruta | Qué es |
 |---|---|
 | `migrations/` | 15 migraciones SQL, en orden de dependencias. Crean el esquema `rma`, sus 45 tablas comentadas, vistas, triggers, permisos y datos de referencia. La 13 (E3, aditiva) agrega `insumo.clave` (el id del dominio) y `orden` en usuarios y medios de pago. La 14 (E4, aditiva) agrega la numeración sin truncar, las columnas que el guardado del agregado Orden necesita para no perder datos, la restricción de cierre y los medios de pago predeterminados. La 15 (E4, aditiva) agrega `posicion` en recepción, check-in, fotos y documentos, vuelve opcional `plantilla_version` y corrige el bloqueo del trigger de fotos |
-| `seeds/referencia_operativa/` | Datos operativos iniciales válidos para producción: medios de pago, empresa, Términos y Condiciones v1, catálogo técnico de modelos y motivos de ajuste aprobados |
+| `seeds/referencia_operativa/` | Datos operativos iniciales válidos para producción: medios de pago, empresa, Términos y Condiciones v1, catálogo técnico de modelos, motivos de ajuste aprobados y el tipo reservado «Otros» |
 | `seeds/desarrollo/` | Datos **ficticios** de desarrollo. **Nunca se cargan en producción** |
 | `tests/` | Pruebas SQL. Cada archivo de prueba corre en una transacción que se descarta |
 | `scripts/generar_datos_referencia.cjs` | Regenera `migrations/20261102001200_datos_referencia.sql` |
@@ -176,7 +176,8 @@ Cloud Run todavía no usa este secreto.
 
 - Arranca **sin datos de UAT**: migraciones y `seeds/referencia_operativa/`.
 - Los catálogos reales (tipos de reparación, insumos con su stock inicial como INGRESO, Mesas y compatibilidades) y los usuarios reales, vinculados a Supabase Auth, se cargan aparte.
-- `seeds/desarrollo/` nunca se carga.
+- `seeds/desarrollo/` nunca se carga. `db push --include-seed` lo cargaría: no usarlo.
+- Procedimiento completo, primer Administrador y ensayo: [`docs/DESPLIEGUE_PRODUCCION.md`](../docs/DESPLIEGUE_PRODUCCION.md).
 
 ## Reglas para quien escribe SQL contra este esquema
 
