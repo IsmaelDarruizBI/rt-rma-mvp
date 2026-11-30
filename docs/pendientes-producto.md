@@ -32,7 +32,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-24 | Precios, puntajes, garantías particulares e insumos por Tipo + Variante (segunda carga) | Catálogo de reparaciones | Faltan los valores |
 | P-25 | Tipos de reparación anteriores, sin clasificar: desactivarlos o vincularlos a un Tipo + Variante | Catálogo de reparaciones | Plan propuesto, pendiente de aprobación |
 | P-26 | Excluir las compatibilidades Apple que no correspondan (por ejemplo, Botón home en los iPhone sin botón) | Catálogo de reparaciones | Sin revisar |
-| P-27 | Identidad visual de los comprobantes: logo oficial, tono del naranja y remito de referencia | Documentos | Falta el material del negocio |
+| P-27 | Identidad visual de los comprobantes: logo oficial, valor oficial del violeta y remito de referencia | Documentos | Falta el material del negocio |
 | P-28 | Datos de la empresa en el UAT (razón social, CUIT, domicilio, teléfono, email, horario y pie) | Documentos | Faltan los datos |
 | P-29 | Corregir el ingreso de una Orden de Equipo RT creada sin observación | Equipos RT | Resuelto por DEC-AJ-49; implementado en local |
 
@@ -170,13 +170,13 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 
 ## P-27 a P-29. Seguimiento de VAL-39 y VAL-40
 
-- **P-27. Identidad visual (DEC-AJ-50):** la cabecera institucional usa negro, blanco y naranja, pero en el repositorio no hay un logo oficial ni un manual de marca. Mientras tanto:
+- **P-27. Identidad visual (DEC-AJ-50):** la cabecera institucional usa negro y blanco con un solo acento, el violeta institucional (pedido del 30/11/2026, en lugar del naranja), centralizado en `core/marca.py` y `marca.ts`. En el repositorio no hay un logo oficial ni un manual de marca. Mientras tanto:
   - el logo es el nombre de la empresa en tipografía, sin isotipo inventado;
-  - el naranja (`#F16D20`) es provisional.
+  - el violeta (`#6D28D9`) es provisional.
 
   Falta:
   - el logo oficial, en PNG con fondo transparente o en JPEG, de buena resolución. Se deja en `app/backend/app/datos/marca/logo.png` y en `app/frontend/public/marca/`, completando `LOGO_URL` en `marca.ts`;
-  - el tono exacto del naranja;
+  - el valor oficial del violeta;
   - el remito de referencia «OV - 15680 … V11», que no estuvo disponible. No se tomó nada de él. La comparación queda pendiente hasta recibirlo.
 
   Las muestras para aprobar están fuera del repositorio, en `C:\Users\isma_\repositorios-rt\muestras-comprobantes-val40\`, con su README y el script que las genera. Una Orden de Equipo RT no emite comprobantes en el flujo actual: su muestra es ilustrativa.

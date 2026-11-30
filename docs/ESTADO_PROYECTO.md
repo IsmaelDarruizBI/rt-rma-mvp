@@ -106,10 +106,12 @@ Rama `feat/val39-val40` sobre `3e598b0` (VAL-38), commits locales, sin push. **N
   - logo (o el nombre de la empresa mientras no haya logo oficial), contacto e identificación fiscal **solo si están cargados**, tipo de comprobante, Orden, número, versión y emisión, y el panel de Cliente (o Equipos RT) y Equipo;
   - colores e imagen en un solo lugar: [`app/core/marca.py`](../app/backend/app/core/marca.py) y [`marca.ts`](../app/frontend/src/features/ordenes-reparacion/marca.ts); el logo se reemplaza dejando el archivo;
   - cada documento nuevo guarda en su copia `contenido.plantilla = 'institucional-1'` (**sin migración**; la columna `plantilla_version` sigue vacía, como piden las pruebas A4). Los emitidos antes se ven e imprimen igual que antes: PDF idénticos byte a byte, con prueba;
-  - la plantilla no cuenta al comparar contenidos (`mismo_contenido`), así que no hay duplicados ni versiones nuevas por esto.
-- **Especificación:** `rt-rma-app` `spec/ajustes-funcionales` `2640a9e` (DEC-AJ-49 ampliada con P-29); `business/` sincronizado.
-- **Pruebas (con P-29):** JSON 2459 pasan y 29 omitidas, sin fallas; PostgreSQL 716 de 716; frontend 431 de 431, typecheck y build; navegador sobre una pila descartable: VAL-39 6 de 6, P-29 9 de 9 y vistas imprimibles 3 de 3.
-- **Pendiente del negocio** ([`pendientes-producto.md`](pendientes-producto.md), P-27 y P-28): logo oficial, tono del naranja, el remito de referencia (no recibido; la comparación queda pendiente) y los datos de la empresa en el UAT; aprobar las muestras de `C:\Users\isma_\repositorios-rt\muestras-comprobantes-val40\`.
+  - la plantilla no cuenta al comparar contenidos (`mismo_contenido`), así que no hay duplicados ni versiones nuevas por esto;
+  - acento violeta institucional (`1702171`), provisional `#6D28D9`, en lugar del naranja; un solo valor en `core/marca.py` y `marca.ts`.
+  Las Órdenes de Equipo RT siguen sin generar comprobantes (HP-REP-002).
+- **Especificación:** `rt-rma-app` `spec/ajustes-funcionales` `8dc367e` (DEC-AJ-49 ampliada con P-29 y DEC-AJ-50 con el violeta); `business/` sincronizado.
+- **Pruebas (con P-29 y el violeta):** JSON 2460 pasan y 29 omitidas, sin fallas; PostgreSQL 716 de 716; frontend 431 de 431, typecheck y build; navegador sobre una pila descartable: VAL-39 6 de 6, P-29 9 de 9 y vistas imprimibles 5 de 5.
+- **Pendiente del negocio** ([`pendientes-producto.md`](pendientes-producto.md), P-27 y P-28): logo oficial, valor oficial del violeta, el remito de referencia (no recibido; la comparación queda pendiente) y los datos de la empresa en el UAT; aprobar las muestras de `C:\Users\isma_\repositorios-rt\muestras-comprobantes-val40\`.
 - **Despliegue:** [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.6 (preparado, sin ejecutar).
 
 ### Preparación final de UAT 1 (29/11/2026): candidata `uat1-rc7`, lista para la autorización final

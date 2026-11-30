@@ -3272,19 +3272,25 @@ decisions:
       un panel con el Cliente (o el sector solicitante Equipos RT con su
       gestion) y el Equipo. (2) Los datos salen de los datos de la empresa
       que administra Administracion (DEC-AJ-09) y que copia cada documento:
-      lo que no esta cargado no se muestra ni se inventa. (3) Negro, blanco y
-      naranja; el tono del naranja es provisional hasta el manual de marca.
-      El logo se reemplaza dejando el archivo, sin cambios de estructura. (4)
+      lo que no esta cargado no se muestra ni se inventa. (3) Negro y blanco
+      con un solo acento, el violeta institucional (pedido del 30/11/2026,
+      en lugar del naranja de la primera version), centralizado en backend
+      y frontend; mientras no haya un valor oficial confirmado es
+      provisional: #6D28D9. El logo se reemplaza dejando el archivo, sin
+      cambios de estructura. (4)
       Cada documento guarda en su copia la plantilla con que se emitio; los
       emitidos antes no la tienen y se siguen viendo e imprimiendo
       exactamente como antes. La plantilla no cuenta para saber si el
       contenido cambio: no hay duplicados ni versiones nuevas por esto. (5) No cambian montos, precios, condiciones de garantia, fechas,
       firmas, reglas de generacion, numeracion ni el historial documental.
-      Pendiente con el negocio: el logo oficial, el tono del naranja y los
-      datos de la empresa (razon social, CUIT, domicilio, contacto, horario).
+      Las Ordenes de Equipo RT siguen sin generar comprobantes (HP-REP-002,
+      sin cambios). Pendiente con el negocio: el logo oficial, el valor
+      oficial del violeta, la comparacion con el remito comercial de
+      referencia y los datos de la empresa (razon social, CUIT, domicilio,
+      contacto, horario).
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/val39-val40 5b06c3f (core/pdf.py con imagenes JPEG y PNG y color; core/marca.py; application/documentos_pdf.py _cabecera_institucional y _panel_cliente_y_equipo; contenido.plantilla = institucional-1 en la copia de cada documento y services/documentos.py mismo_contenido (la columna plantilla_version sigue vacia; sin migracion); CabeceraInstitucional.tsx y marca.ts; tests/test_cabecera_institucional.py con la huella de los PDF anteriores; test_val40 en tests/postgres/test_comprobantes_postgres.py; marca-documentos.test.ts), local"
+      evidence: "rt-rma-mvp feat/val39-val40 1702171 (acento violeta: core/marca.py ACENTO_HEX y ACENTO, marca.ts ACENTO y la prueba de que son el mismo) y 5b06c3f (core/pdf.py con imagenes JPEG y PNG y color; core/marca.py; application/documentos_pdf.py _cabecera_institucional y _panel_cliente_y_equipo; contenido.plantilla = institucional-1 en la copia de cada documento y services/documentos.py mismo_contenido (la columna plantilla_version sigue vacia; sin migracion); CabeceraInstitucional.tsx y marca.ts; tests/test_cabecera_institucional.py con la huella de los PDF anteriores; test_val40 en tests/postgres/test_comprobantes_postgres.py; marca-documentos.test.ts), local"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01

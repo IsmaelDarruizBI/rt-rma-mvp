@@ -881,8 +881,8 @@ Desde esta sesión no se pudieron verificar: `gcloud` pide un nuevo inicio de se
 
 **Versión:**
 
-- `rt-rma-mvp` `feat/val39-val40`: `0e93219` (VAL-39), `5b06c3f` (VAL-40), `f9bfcc6` (P-29) y la documentación, sobre `3e598b0` (VAL-38).
-- `rt-rma-app` `spec/ajustes-funcionales` `2640a9e`.
+- `rt-rma-mvp` `feat/val39-val40`: `0e93219` (VAL-39), `5b06c3f` y `1702171` (VAL-40 y su acento violeta), `f9bfcc6` (P-29) y la documentación, sobre `3e598b0` (VAL-38).
+- `rt-rma-app` `spec/ajustes-funcionales` `8dc367e`.
 
 **Sin migraciones:**
 
