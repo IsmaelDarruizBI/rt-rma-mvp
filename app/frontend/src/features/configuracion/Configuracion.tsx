@@ -24,7 +24,7 @@ import type { Usuario } from "../../types/api";
 import { ChecklistAdmin } from "./Checklist";
 import { DatosEmpresaAdmin, TerminosCondicionesAdmin } from "./Comprobantes";
 import { CategoriasInsumoAdmin, FabricantesRepuestoAdmin } from "./ClasificacionInsumos";
-import { InsumosAdmin } from "./Insumos";
+import { ProductosAdmin } from "./Productos";
 import { MotivosOperativos, RecargosMedioPago } from "./Operativa";
 import { PlantillasMensaje } from "./Plantillas";
 import { ProveedoresAdmin } from "./Proveedores";
@@ -256,7 +256,7 @@ export function ConfiguracionPanel({
           {actual === "mesas" && <MesasTrabajo actor={actor} />}
           {actual === "motivos" && <MotivosOperativos actor={actor} />}
           {actual === "checklist" && <ChecklistAdmin actor={actor} />}
-          {actual === "insumos" && <InsumosAdmin actor={actor} />}
+          {actual === "insumos" && <ProductosAdmin actor={actor} />}
           {actual === "categorias-insumo" && <CategoriasInsumoAdmin actor={actor} />}
           {actual === "fabricantes-repuesto" && <FabricantesRepuestoAdmin actor={actor} />}
           {actual === "proveedores" && <ProveedoresAdmin actor={actor} />}

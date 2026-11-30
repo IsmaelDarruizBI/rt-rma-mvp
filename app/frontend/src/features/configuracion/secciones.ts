@@ -85,16 +85,18 @@ export const SECCIONES_CONFIGURACION: readonly DefinicionSeccion[] = [
   { id: "motivos", grupo: "Taller", titulo: "Motivos", permisos: ["MOTIVO_GESTIONAR"] },
   { id: "checklist", grupo: "Taller", titulo: "Checklist", permisos: ["CHECKLIST_GESTIONAR"] },
   {
+    // DEC-AJ-51: el catálogo de productos (Repuestos, Insumos y Herramientas).
+    // La ruta y los permisos siguen siendo los de insumos.
     id: "insumos",
     grupo: "Inventario y compras",
-    titulo: "Insumos",
+    titulo: "Productos",
     permisos: ["INSUMO_CONSULTAR", "INSUMO_CREAR", "INSUMO_EDITAR", "INSUMO_DESACTIVAR", "INSUMO_ELIMINAR"],
   },
   // DEC-AJ-14: la clasificación de los insumos; VAL-11: con sus permisos.
   {
     id: "categorias-insumo",
     grupo: "Inventario y compras",
-    titulo: "Categorías de insumos",
+    titulo: "Categorías de productos",
     permisos: [
       "CATEGORIA_INSUMO_CONSULTAR",
       "CATEGORIA_INSUMO_CREAR",

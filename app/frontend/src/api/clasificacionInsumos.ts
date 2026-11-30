@@ -32,7 +32,7 @@ export function obtenerClasificacionAdmin(): Promise<ClasificacionAdmin> {
 /** El código lo genera la API (CAT-NNN). `padre_id`: solo en el alta. */
 export function crearCategoria(
   usuarioId: string,
-  datos: { nombre: string; padre_id: string | null; activo: boolean },
+  datos: { nombre: string; padre_id: string | null; activo: boolean; clase?: string },
 ): Promise<CategoriaInsumo> {
   return post<CategoriaInsumo>("/api/admin/supply-categories", { usuario_id: usuarioId, ...datos });
 }

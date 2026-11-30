@@ -38,6 +38,7 @@ import {
 } from "../inventario/clasificacion";
 import { AccionesCatalogo, TextoVigente } from "./EliminarCatalogo";
 import { operacionesPermitidas } from "./catalogos";
+import { CLASES, type ClaseProducto, NOMBRE_CLASE } from "./catalogoProductos";
 import { conElemento } from "./listados";
 
 function useClasificacionAdmin() {
@@ -63,6 +64,8 @@ interface EdicionCategoria {
   nombre: string;
   /** En un alta: la categoría de la subcategoría ("" = primer nivel). */
   padre: string;
+  /** DEC-AJ-51: la Clase, en el alta de una categoría (fija después). */
+  clase: ClaseProducto;
 }
 
 export function CategoriasInsumoAdmin({ actor }: { actor: Usuario }) {
@@ -100,9 +103,16 @@ export function CategoriasInsumoAdmin({ actor }: { actor: Usuario }) {
   const arbol = arbolCategorias(datos.categorias);
   const pares = ventana
     ? datos.categorias.filter(
-        (c) => c.padre_id === (ventana.categoria ? ventana.categoria.padre_id : ventana.padre || null),
+        (c) =>
+          c.padre_id === (ventana.categoria ? ventana.categoria.padre_id : ventana.padre || null) &&
+          (c.clase ?? "REPUESTO") === (ventana.categoria?.clase ?? claseDeAlta(ventana)),
       )
     : [];
+  function claseDeAlta(v: EdicionCategoria): ClaseProducto {
+    // Una subcategoría tiene la Clase de su categoría.
+    const padre = datos?.categorias.find((c) => c.id === v.padre);
+    return padre ? ((padre.clase as ClaseProducto | undefined) ?? "REPUESTO") : v.clase;
+  }
   const repetida = ventana && nombreRepetido(pares, ventana.nombre, ventana.categoria?.id);
   const listo = ventana !== null && ventana.nombre.trim() !== "" && !repetida;
   const nombrePadre = (id: string) => datos.categorias.find((c) => c.id === id)?.nombre ?? id;
@@ -120,7 +130,7 @@ export function CategoriasInsumoAdmin({ actor }: { actor: Usuario }) {
       <EncabezadoListado
         titulo="Categorías de insumos"
         nuevo={puedeCrear ? "Nueva categoría" : undefined}
-        onNuevo={() => setVentana({ categoria: null, nombre: "", padre: "" })}
+        onNuevo={() => setVentana({ categoria: null, nombre: "", padre: "", clase: "REPUESTO" })}
       >
         {arbol.some((n) => n.subcategorias.length > 0) && (
           <>
@@ -194,6 +204,9 @@ export function CategoriasInsumoAdmin({ actor }: { actor: Usuario }) {
                     </span>
                     <strong>{categoria.nombre}</strong>
                     <span style={{ color: colores.suave }}>
+                      {NOMBRE_CLASE[(categoria.clase as ClaseProducto | undefined) ?? "REPUESTO"]} ·
+                    </span>
+                    <span style={{ color: colores.suave }}>
                       {categoria.id} · {subcategorias.length}{" "}
                       {subcategorias.length === 1 ? "subcategoría" : "subcategorías"}
                     </span>
@@ -205,7 +218,7 @@ export function CategoriasInsumoAdmin({ actor }: { actor: Usuario }) {
                     permitidas={permitidas}
                     editable={editable}
                     ocupado={ocupado}
-                    onEditar={() => setVentana({ categoria, nombre: categoria.nombre, padre: "" })}
+                    onEditar={() => setVentana({ categoria, nombre: categoria.nombre, padre: "", clase: "REPUESTO" })}
                     onVigencia={vigencia(categoria)}
                     onEliminado={eliminada}
                     ejecutar={ejecutar}
@@ -214,7 +227,7 @@ export function CategoriasInsumoAdmin({ actor }: { actor: Usuario }) {
                       <Boton
                         variante="secundario"
                         disabled={ocupado}
-                        onClick={() => setVentana({ categoria: null, nombre: "", padre: categoria.id })}
+                        onClick={() => setVentana({ categoria: null, nombre: "", padre: categoria.id, clase: "REPUESTO" })}
                       >
                         + Subcategoría
                       </Boton>
@@ -260,7 +273,7 @@ export function CategoriasInsumoAdmin({ actor }: { actor: Usuario }) {
                                     permitidas={permitidas}
                                     editable={editable}
                                     ocupado={ocupado}
-                                    onEditar={() => setVentana({ categoria: sub, nombre: sub.nombre, padre: "" })}
+                                    onEditar={() => setVentana({ categoria: sub, nombre: sub.nombre, padre: "", clase: "REPUESTO" })}
                                     onVigencia={vigencia(sub)}
                                     onEliminado={eliminada}
                                     ejecutar={ejecutar}
@@ -301,6 +314,7 @@ export function CategoriasInsumoAdmin({ actor }: { actor: Usuario }) {
                   nombre: ventana.nombre.trim(),
                   padre_id: ventana.padre || null,
                   activo: true,
+                  clase: claseDeAlta(ventana),
                 });
             guardada(
               resultado,
@@ -308,6 +322,21 @@ export function CategoriasInsumoAdmin({ actor }: { actor: Usuario }) {
             );
           }}
         >
+          {!ventana.categoria && !ventana.padre && (
+            <Campo etiqueta="Clase (fija después del alta)">
+              <select
+                value={ventana.clase}
+                onChange={(e) => setVentana({ ...ventana, clase: e.target.value as ClaseProducto })}
+                style={estiloInput}
+              >
+                {CLASES.map((c) => (
+                  <option key={c} value={c}>
+                    {NOMBRE_CLASE[c]}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+          )}
           <Campo etiqueta="Nombre">
             <input
               value={ventana.nombre}

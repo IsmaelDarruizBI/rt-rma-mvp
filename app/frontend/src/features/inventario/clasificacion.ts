@@ -18,6 +18,8 @@ export interface CategoriaInsumo {
   /** null: categoría de primer nivel. */
   padre_id: string | null;
   activo: boolean;
+  /** DEC-AJ-51: la Clase (ausente en un backend anterior: Repuestos). */
+  clase?: "REPUESTO" | "INSUMO" | "HERRAMIENTA";
 }
 
 export interface FabricanteRepuesto {
