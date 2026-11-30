@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from app.domain.models import (
     CategoriaInsumo,
+    ClaseProducto,
     FabricanteRepuesto,
     Insumo,
     ModeloEquipo,
@@ -94,10 +95,13 @@ def guardar_categoria_insumo(
     padre_id: str | None = None,
     activo: bool = True,
     nuevo: bool,
+    clase: ClaseProducto | str | None = None,
 ) -> CategoriaInsumo:
     """Alta (codigo ``CAT-NNN`` generado por la base) o edicion (nombre y
-    vigencia) de una categoria o subcategoria, con auditoria. El nivel y la
-    categoria padre se fijan en el alta y no cambian."""
+    vigencia) de una categoria o subcategoria, con auditoria. El nivel, la
+    categoria padre y la Clase (DEC-AJ-51) se fijan en el alta y no
+    cambian. Sin Clase: la de su categoria padre o, en una categoria,
+    REPUESTO."""
     repositorio = _editable(contexto)
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
@@ -135,9 +139,24 @@ def guardar_categoria_insumo(
                     )
             else:
                 codigo_final = repositorio.reservar_codigo("CAT")
+            padre_final = (
+                anterior.padre_id
+                if anterior is not None and padre_id is None
+                else padre_id
+            )
+            if clase is not None:
+                clase_final = ClaseProducto(clase)
+            elif anterior is not None:
+                clase_final = anterior.clase
+            else:
+                padre = next(
+                    (c for c in existentes if c.id == padre_final), None
+                )
+                clase_final = padre.clase if padre else ClaseProducto.REPUESTO
             try:
                 categoria = CategoriaInsumo(
                     id=codigo_final,
+                    clase=clase_final,
                     nombre=nombre_pedido,
                     padre_id=(
                         anterior.padre_id

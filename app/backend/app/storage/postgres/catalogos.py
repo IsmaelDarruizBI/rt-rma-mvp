@@ -148,12 +148,17 @@ _COLUMNAS_INSUMO = """
     SELECT i.clave, i.codigo, i.nombre, i.unidad, i.stock_fisico, i.activo,
            i.control, i.precio, i.stock_minimo,
            c.codigo AS categoria, f.codigo AS fabricante, i.variante,
-           i.codigo_fabricante,
+           i.codigo_fabricante, i.clase, i.marca_equipo, i.heredado,
            ARRAY(SELECT m.codigo
                    FROM rma.insumo_compatibilidad x
                    JOIN rma.modelo_equipo m ON m.id = x.modelo_equipo_id
-                  WHERE x.insumo_id = i.id
-                  ORDER BY m.codigo COLLATE "C") AS modelos
+                  WHERE x.insumo_id = i.id AND x.estado = 'APROBADA'
+                  ORDER BY m.codigo COLLATE "C") AS modelos,
+           ARRAY(SELECT m.codigo
+                   FROM rma.insumo_compatibilidad x
+                   JOIN rma.modelo_equipo m ON m.id = x.modelo_equipo_id
+                  WHERE x.insumo_id = i.id AND x.estado = 'PENDIENTE'
+                  ORDER BY m.codigo COLLATE "C") AS pendientes
     FROM rma.insumo i
     LEFT JOIN rma.categoria_insumo c ON c.id = i.categoria_id
     LEFT JOIN rma.fabricante_repuesto f ON f.id = i.fabricante_id
@@ -770,6 +775,10 @@ def _insumo(f) -> Insumo:
         variante=f.variante,
         codigo_fabricante=f.codigo_fabricante,
         modelos_compatibles=tuple(f.modelos or ()),
+        clase=f.clase,
+        marca_equipo=f.marca_equipo,
+        modelos_pendientes=tuple(f.pendientes or ()),
+        heredado=f.heredado,
     )
 
 

@@ -117,6 +117,7 @@ from app.application.operativa import (
     listar_motivos,
     parametros,
 )
+from app.application.productos import guardar_producto, listar_productos
 from app.application.roles import (
     VistaPermiso,
     asignar_roles,
@@ -126,6 +127,7 @@ from app.application.roles import (
 )
 from app.domain.models import (
     CambioConfiguracion,
+    ClaseProducto,
     ContenidoTextoLegal,
     DatosEmpresa,
     EntidadConfiguracion,
@@ -1062,6 +1064,122 @@ def put_insumo(clave: str, cuerpo: InsumoIn, contexto: ContextoDep) -> dict:
     ).model_dump(mode="json")
 
 
+# --- Productos (catalogo v2, DEC-AJ-51 a 54) ---------------------------------
+
+
+class ProductoIn(BaseModel):
+    """Alta o edicion completa desde Configuracion → Productos.
+
+    Clase y Categoria (de esa Clase) obligatorias. La marca del equipo y
+    los modelos compatibles (aprobados o pendientes) son solo de los
+    Repuestos. El precio, el control por lote, el stock minimo y el codigo
+    no se editan aca: se conservan."""
+
+    usuario_id: str = Field(min_length=1)
+    nombre: str = Field(min_length=1)
+    clase: ClaseProducto
+    categoria_id: str | None = None
+    fabricante_id: str | None = None
+    caracteristicas: str | None = None
+    unidad: str | None = None
+    marca_equipo: str | None = None
+    modelos_compatibles: list[str] = Field(default_factory=list)
+    modelos_pendientes: list[str] = Field(default_factory=list)
+    activo: bool = True
+    # Opcionales: sin informar se conservan. El precio exige
+    # PRECIOS_GESTIONAR; ``null`` lo quita.
+    control: ControlInsumo | None = None
+    precio: Decimal | None = Field(default=None, ge=0)
+    stock_minimo: Decimal | None = Field(default=None, ge=0)
+
+
+class AltaProductoIn(ProductoIn):
+    # Opcional, como en insumos: sin identificador lo genera la base.
+    clave: str | None = None
+
+
+def _producto_out(guardado) -> dict:
+    return {
+        "producto": guardado.producto.model_dump(mode="json"),
+        "ordenes_revisadas": guardado.ordenes_revisadas,
+        "tipos_actualizados": guardado.tipos_actualizados,
+    }
+
+
+def _datos_producto(cuerpo: ProductoIn) -> dict:
+    return {
+        "usuario_id": cuerpo.usuario_id,
+        "nombre": cuerpo.nombre,
+        "clase": cuerpo.clase,
+        "categoria_id": cuerpo.categoria_id,
+        "fabricante_id": cuerpo.fabricante_id,
+        "caracteristicas": cuerpo.caracteristicas,
+        "unidad": cuerpo.unidad,
+        "marca_equipo": cuerpo.marca_equipo,
+        "modelos_compatibles": cuerpo.modelos_compatibles,
+        "modelos_pendientes": cuerpo.modelos_pendientes,
+        "activo": cuerpo.activo,
+        "control": cuerpo.control,
+        **{
+            campo: getattr(cuerpo, campo)
+            for campo in ("precio", "stock_minimo")
+            if campo in cuerpo.model_fields_set
+        },
+    }
+
+
+@router.get("/products", dependencies=_insumos_ver)
+def get_productos(
+    contexto: ContextoDep,
+    clase: ClaseProducto | None = None,
+    categoria: str | None = None,
+    fabricante: str | None = None,
+    marca_equipo: str | None = None,
+    modelo: str | None = None,
+    q: str | None = None,
+    activos: bool | None = None,
+) -> dict:
+    """La tabla de Productos, con sus filtros (Clase, Categoria, Marca
+    fabricante, marca del equipo, Modelo y texto)."""
+    return {
+        "editable": contexto.operativa.editable,
+        "productos": [
+            p.model_dump(mode="json")
+            for p in listar_productos(
+                contexto,
+                clase=clase,
+                categoria_id=categoria,
+                fabricante_id=fabricante,
+                marca_equipo=marca_equipo,
+                modelo_equipo_id=modelo,
+                texto=q,
+                activos=activos,
+            )
+        ],
+    }
+
+
+@router.post("/products", dependencies=_insumos_alta)
+def post_producto(cuerpo: AltaProductoIn, contexto: ContextoDep) -> dict:
+    return _producto_out(
+        guardar_producto(
+            contexto, **_datos_producto(cuerpo), clave=cuerpo.clave, nuevo=True
+        )
+    )
+
+
+@router.put("/products/{clave}", dependencies=_insumos_edicion)
+def put_producto(
+    clave: str, cuerpo: ProductoIn, contexto: ContextoDep
+) -> dict:
+    """Editar producto, incluido el cambio de Clase (DEC-AJ-53)."""
+    return _producto_out(
+        guardar_producto(
+            contexto, **_datos_producto(cuerpo), clave=clave, nuevo=False
+        )
+    )
+
+
 # --- Clasificacion de insumos (DEC-AJ-14) -----------------------------------
 
 
@@ -1072,6 +1190,9 @@ class CategoriaInsumoIn(BaseModel):
     # Solo en el alta: la categoria de una subcategoria (CAT-…). Vacio: una
     # categoria de primer nivel. No cambia despues.
     padre_id: str | None = None
+    # DEC-AJ-51: la Clase, solo en el alta (sin informar: la de su padre o
+    # REPUESTO). No cambia despues.
+    clase: ClaseProducto | None = None
 
 
 class FabricanteRepuestoIn(BaseModel):

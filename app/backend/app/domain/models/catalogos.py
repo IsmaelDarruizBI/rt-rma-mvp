@@ -178,8 +178,25 @@ class PrecioTipoModelo(BaseModel):
     precio: Decimal | None = Field(default=None, ge=0)
 
 
+class ClaseProducto(str, Enum):
+    """Clase de un producto del catalogo (DEC-AJ-51).
+
+    ``REPUESTO``: se reserva y se consume por Detalle de Reparacion (las
+    reglas actuales del workflow). ``INSUMO`` y ``HERRAMIENTA``: registran
+    compras e ingresos, pero no se descuentan automaticamente por Detalle
+    (los descuentos llegan despues, en una funcionalidad propia).
+    """
+
+    REPUESTO = "REPUESTO"
+    INSUMO = "INSUMO"
+    HERRAMIENTA = "HERRAMIENTA"
+
+
 class Insumo(BaseModel):
-    """Insumo de inventario.
+    """Producto del catalogo (DEC-AJ-51): Repuesto, Insumo o Herramienta.
+
+    Conserva el nombre ``Insumo`` (``rma.insumo``, codigos ``INS-NNN``):
+    es el mismo SKU real de DEC-AJ-14 con su stock, lotes y movimientos.
 
     Solo se persiste el stock fisico. El stock disponible
     (``stock_fisico - reservas_activas``) es un calculo posterior sobre
@@ -218,6 +235,16 @@ class Insumo(BaseModel):
     # Modelos de equipo compatibles, ordenados. Vacio: universal (compatible
     # con todos). Los insumos existentes (y el modo JSON) quedan asi.
     modelos_compatibles: tuple[str, ...] = ()
+    # DEC-AJ-51: la Clase (obligatoria; los existentes son Repuestos).
+    clase: ClaseProducto = ClaseProducto.REPUESTO
+    # DEC-AJ-52 (solo Repuestos): la marca del equipo. Sin modelos, el
+    # repuesto sirve para todos los modelos de esa marca.
+    marca_equipo: str | None = None
+    # DEC-AJ-52: compatibilidades compartidas en revision. Se conservan,
+    # pero no cuentan para elegir la pieza (solo ``modelos_compatibles``).
+    modelos_pendientes: tuple[str, ...] = ()
+    # Productos anteriores al catalogo v2: el catalogo heredado (VAL-41).
+    heredado: bool = False
 
 
 class CategoriaInsumo(BaseModel):
@@ -232,6 +259,9 @@ class CategoriaInsumo(BaseModel):
     nombre: str = Field(min_length=1)
     padre_id: str | None = None
     activo: bool = True
+    # DEC-AJ-51: la Clase de la categoria, fija (la de su padre si es una
+    # subcategoria). Solo se asigna a productos de esa Clase.
+    clase: ClaseProducto = ClaseProducto.REPUESTO
 
     @property
     def es_subcategoria(self) -> bool:

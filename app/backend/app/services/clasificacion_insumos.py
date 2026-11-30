@@ -26,6 +26,7 @@ from datetime import datetime
 from app.domain.models import (
     CambioConfiguracion,
     CategoriaInsumo,
+    ClaseProducto,
     EntidadConfiguracion,
     FabricanteRepuesto,
     Insumo,
@@ -42,25 +43,40 @@ from .exceptions import PrecondicionInvalidaError
 
 
 def es_universal(insumo: Insumo) -> bool:
-    """Sin modelos compatibles cargados: sirve para todos los modelos."""
-    return not insumo.modelos_compatibles
+    """Sin modelos compatibles ni marca del equipo: sirve para todos."""
+    return not insumo.modelos_compatibles and not insumo.marca_equipo
 
 
-def compatible(insumo: Insumo, modelo_equipo_id: str | None) -> bool:
-    """¿El insumo sirve para un equipo de ese modelo?
-
-    - Universal: siempre.
-    - Con modelos: solo esos.
-    - Equipo sin modelo tecnico (``None``): solo los universales. Elegir
-      otra pieza de la categoria con «compatibilidad no verificada» (punto
-      2 de la resolucion de 11.1) es una excepcion explicita de la parte B,
-      no de esta regla.
-    """
-    if es_universal(insumo):
-        return True
-    if modelo_equipo_id is None:
+def misma_marca(a: str | None, b: str | None) -> bool:
+    """Dos marcas iguales sin distinguir mayusculas ni espacios de mas."""
+    if not a or not b:
         return False
-    return modelo_equipo_id in insumo.modelos_compatibles
+    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+def compatible(
+    insumo: Insumo, modelo_equipo_id: str | None, marca: str | None = None
+) -> bool:
+    """¿El repuesto sirve para un equipo de ese modelo (y esa marca)?
+
+    - Con modelos compatibles (aprobados): solo esos. Las compatibilidades
+      pendientes de aprobacion no cuentan (DEC-AJ-52).
+    - Sin modelos y con marca del equipo (DEC-AJ-52): todos los modelos de
+      esa marca (``marca`` es la del equipo de la Orden).
+    - Sin modelos ni marca: universal, siempre.
+    - Equipo sin modelo tecnico (``None``): no sirve uno con modelos.
+      Elegir otra pieza de la categoria con «compatibilidad no verificada»
+      (punto 2 de la resolucion de 11.1) es una excepcion explicita de la
+      parte B, no de esta regla.
+    """
+    if insumo.modelos_compatibles:
+        return (
+            modelo_equipo_id is not None
+            and modelo_equipo_id in insumo.modelos_compatibles
+        )
+    if insumo.marca_equipo:
+        return misma_marca(insumo.marca_equipo, marca)
+    return True
 
 
 def categorias_por_id(
@@ -106,9 +122,11 @@ def insumos_compatibles(
     *,
     categorias: Iterable[CategoriaInsumo] = (),
     solo_activos: bool = True,
+    marca: str | None = None,
 ) -> list[Insumo]:
-    """Los insumos que sirven para ese modelo y, si se indica, de esa
-    categoria o subcategoria, en el orden recibido.
+    """Los Repuestos que sirven para ese modelo (y esa marca del equipo) y,
+    si se indica, de esa categoria o subcategoria, en el orden recibido.
+    Insumos y Herramientas no se eligen como pieza (DEC-AJ-54).
 
     ``categorias`` hace falta solo para filtrar por una categoria de primer
     nivel (incluye sus subcategorias). ``solo_activos``: los insumos dados
@@ -118,7 +136,8 @@ def insumos_compatibles(
         insumo
         for insumo in insumos
         if (insumo.activo or not solo_activos)
-        and compatible(insumo, modelo_equipo_id)
+        and insumo.clase is ClaseProducto.REPUESTO
+        and compatible(insumo, modelo_equipo_id, marca)
         and (
             categoria_id is None or en_categoria(insumo, categoria_id, por_id)
         )
@@ -146,28 +165,38 @@ def _cambios(
     usuario: Usuario,
     fecha: datetime,
 ) -> list[CambioConfiguracion]:
+    def valor(objeto, campo: str) -> str | None:
+        dato = getattr(objeto, campo)
+        return dato.value if isinstance(dato, ClaseProducto) else texto(dato)
+
     return [
         CambioConfiguracion(
             entidad=entidad,
             clave=nuevo.id,
             campo=campo,
-            valor_anterior=(
-                texto(getattr(anterior, campo)) if anterior else None
-            ),
-            valor_nuevo=texto(getattr(nuevo, campo)),
+            valor_anterior=valor(anterior, campo) if anterior else None,
+            valor_nuevo=valor(nuevo, campo),
             usuario_id=usuario.id,
             fecha=fecha,
         )
         for campo in campos
-        if (anterior is None and texto(getattr(nuevo, campo)) is not None)
+        if (
+            anterior is None
+            and valor(nuevo, campo) is not None
+            # La Clase por defecto (REPUESTO) no se audita en el alta, como
+            # los campos vacios; otra Clase si.
+            and not (
+                campo == "clase" and nuevo.clase is ClaseProducto.REPUESTO
+            )
+        )
         or (
             anterior is not None
-            and texto(getattr(anterior, campo)) != texto(getattr(nuevo, campo))
+            and valor(anterior, campo) != valor(nuevo, campo)
         )
     ]
 
 
-CAMPOS_CATEGORIA = ("nombre", "padre_id", "activo")
+CAMPOS_CATEGORIA = ("nombre", "padre_id", "activo", "clase")
 CAMPOS_FABRICANTE = ("nombre", "activo")
 
 
@@ -208,6 +237,12 @@ def cambios_de_categoria(
             "Una categoria no cambia de nivel ni de categoria: da de alta "
             "otra y reclasifica los insumos."
         )
+    if anterior is not None and anterior.clase is not nueva.clase:
+        # DEC-AJ-51: la Clase es fija (la base lo exige tambien).
+        raise PrecondicionInvalidaError(
+            "Una categoria no cambia de Clase: da de alta otra en la Clase "
+            "nueva y reclasifica los productos."
+        )
     if anterior is None and nueva.padre_id is not None:
         padre = por_id.get(nueva.padre_id)
         if padre is None:
@@ -224,12 +259,18 @@ def cambios_de_categoria(
                 f"La categoria {padre.id} ({padre.nombre}) esta dada de "
                 "baja: no admite subcategorias nuevas."
             )
+        if padre.clase is not nueva.clase:
+            raise PrecondicionInvalidaError(
+                f"La subcategoria tiene que ser de la Clase de {padre.nombre} "
+                f"({padre.clase.value})."
+            )
     repetida = next(
         (
             c
             for c in por_id.values()
             if c.id != nueva.id
             and c.padre_id == nueva.padre_id
+            and c.clase is nueva.clase
             and _clave_nombre(c.nombre) == _clave_nombre(nueva.nombre)
         ),
         None,
@@ -344,11 +385,28 @@ def validar_clasificacion(
       clasificacion es gradual y no obliga a corregir todo de una vez.
     """
     por_categoria = categorias_por_id(categorias)
+    if nuevo.clase is not ClaseProducto.REPUESTO and (
+        nuevo.marca_equipo
+        or nuevo.modelos_compatibles
+        or nuevo.modelos_pendientes
+    ):
+        # DEC-AJ-52: la compatibilidad con equipos es de los Repuestos.
+        raise PrecondicionInvalidaError(
+            f"Un producto de clase {nuevo.clase.value} no tiene marca del "
+            "equipo ni modelos compatibles: solo los Repuestos."
+        )
     if nuevo.categoria_id is not None:
         categoria = por_categoria.get(nuevo.categoria_id)
         if categoria is None:
             raise PrecondicionInvalidaError(
                 f"No existe la categoria {nuevo.categoria_id}."
+            )
+        if categoria.clase is not nuevo.clase:
+            # DEC-AJ-51: la Categoria pertenece a una Clase.
+            raise PrecondicionInvalidaError(
+                f"La categoria {categoria.id} ({categoria.nombre}) es de "
+                f"la clase {categoria.clase.value}: elegi una categoria de "
+                f"{nuevo.clase.value}."
             )
         sin_cambio = (
             anterior is not None and anterior.categoria_id == categoria.id
@@ -375,22 +433,96 @@ def validar_clasificacion(
                 "dado de baja: no se asigna a un insumo."
             )
     por_modelo = {m.id: m for m in modelos}
-    previos = set(anterior.modelos_compatibles) if anterior else set()
-    desconocidos = [
-        m for m in nuevo.modelos_compatibles if m not in por_modelo
-    ]
+    previos = (
+        set(anterior.modelos_compatibles) | set(anterior.modelos_pendientes)
+        if anterior
+        else set()
+    )
+    repetidos = sorted(
+        set(nuevo.modelos_compatibles) & set(nuevo.modelos_pendientes)
+    )
+    if repetidos:
+        raise PrecondicionInvalidaError(
+            "Un modelo es compatible aprobado o pendiente, no las dos "
+            "cosas: " + ", ".join(repetidos) + "."
+        )
+    todos = (*nuevo.modelos_compatibles, *nuevo.modelos_pendientes)
+    desconocidos = [m for m in todos if m not in por_modelo]
     if desconocidos:
         raise PrecondicionInvalidaError(
             "No existen los modelos " + ", ".join(desconocidos) + "."
         )
     de_baja = [
-        m
-        for m in nuevo.modelos_compatibles
-        if m not in previos and not por_modelo[m].activo
+        m for m in todos if m not in previos and not por_modelo[m].activo
     ]
     if de_baja:
         raise PrecondicionInvalidaError(
             "Los modelos "
             + ", ".join(de_baja)
             + " estan dados de baja: no se agregan a la compatibilidad."
+        )
+    if nuevo.marca_equipo:
+        # DEC-AJ-52: con marca del equipo, los modelos son de esa marca.
+        otra_marca = sorted(
+            m
+            for m in todos
+            if not misma_marca(por_modelo[m].marca, nuevo.marca_equipo)
+        )
+        if otra_marca:
+            raise PrecondicionInvalidaError(
+                "Los modelos "
+                + ", ".join(otra_marca)
+                + f" no son de la marca {nuevo.marca_equipo}."
+            )
+
+
+def texto_comparable(valor: str | None) -> str:
+    """Para comparar escrituras (DEC-AJ-51): sin tildes, sin mayusculas,
+    sin signos de puntuacion y con los espacios normalizados. «Batería
+    iPhone 12/12 Pro» y «bateria  iphone 12 12-pro» son lo mismo."""
+    import re
+    import unicodedata
+
+    sin_tildes = "".join(
+        c
+        for c in unicodedata.normalize("NFKD", valor or "")
+        if not unicodedata.combining(c)
+    )
+    return " ".join(re.sub(r"[^\w]+", " ", sin_tildes.casefold()).split())
+
+
+def clave_de_producto(insumo: Insumo) -> tuple:
+    """Lo que identifica a un producto para no duplicarlo: Clase,
+    Categoria, Marca fabricante, nombre y caracteristicas comparables."""
+    return (
+        insumo.clase,
+        insumo.categoria_id,
+        insumo.fabricante_id,
+        texto_comparable(insumo.nombre),
+        texto_comparable(insumo.variante),
+    )
+
+
+def duplicado_de(
+    insumo: Insumo, existentes: Iterable[Insumo]
+) -> Insumo | None:
+    """Otro producto con la misma clave (ver ``clave_de_producto``)."""
+    clave = clave_de_producto(insumo)
+    return next(
+        (
+            otro
+            for otro in existentes
+            if otro.id != insumo.id and clave_de_producto(otro) == clave
+        ),
+        None,
+    )
+
+
+def exigir_clase_y_categoria(insumo: Insumo) -> None:
+    """DEC-AJ-51: todo producto del catalogo v2 tiene Clase y Categoria
+    (la Clase siempre esta; la Categoria se exige al darlo de alta o al
+    editarlo desde Productos y en la importacion)."""
+    if insumo.categoria_id is None:
+        raise PrecondicionInvalidaError(
+            f"El producto necesita una categoria de {insumo.clase.value}."
         )

@@ -47,6 +47,7 @@ from app.services.compras import (
 )
 from app.services.inventario import insumos_previstos_del_detalle
 from app.services.piezas import (
+    marca_de,
     modelo_de,
     requisito_factible,
     requisitos_pendientes,
@@ -284,6 +285,7 @@ def requisitos_sin_pieza_de_compra(
                     categorias=requisitos.categorias,
                     movimientos=orden.movimientos_insumo,
                     reservas_externas=ajenas,
+                    marca=marca_de(orden),
                 ):
                     continue
                 resultado.append(

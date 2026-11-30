@@ -244,6 +244,9 @@ class CausaEleccionPieza(str, Enum):
     SUSTITUCION = "SUSTITUCION"
     CAMBIO_MODELO = "CAMBIO_MODELO"
     REDEFINICION = "REDEFINICION"
+    # DEC-AJ-53: el producto dejo de ser Repuesto; la eleccion se anula
+    # antes de empezar el trabajo (si ya esta reservada, no se reclasifica).
+    RECLASIFICACION = "RECLASIFICACION"
 
 
 class ResultadoEvaluacionTecnica(str, Enum):

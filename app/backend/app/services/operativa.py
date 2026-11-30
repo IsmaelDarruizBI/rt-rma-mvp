@@ -214,6 +214,10 @@ CAMPOS_INSUMO = (
     "variante",
     "codigo_fabricante",
     "compatibilidad",
+    # DEC-AJ-51 a 53: Clase, marca del equipo y compatibilidades pendientes.
+    "clase",
+    "marca_equipo",
+    "compatibilidad_pendiente",
 )
 
 # Campo de la auditoria -> atributo del insumo, cuando difieren.
@@ -221,6 +225,7 @@ _ATRIBUTO_INSUMO = {
     "categoria": "categoria_id",
     "fabricante": "fabricante_id",
     "compatibilidad": "modelos_compatibles",
+    "compatibilidad_pendiente": "modelos_pendientes",
 }
 
 
@@ -230,8 +235,10 @@ def _texto_insumo(insumo: Insumo, campo: str) -> str | None:
     compatibilidad, los codigos MOD ordenados y separados por coma; vacia
     (universal) es ``None``."""
     valor = getattr(insumo, _ATRIBUTO_INSUMO.get(campo, campo))
-    if campo == "compatibilidad":
+    if campo in ("compatibilidad", "compatibilidad_pendiente"):
         return ", ".join(sorted(valor)) or None
+    if campo == "clase":
+        return valor.value
     if campo == "stock_minimo" and valor is not None:
         return format(valor.quantize(Decimal("0.001")).normalize(), "f")
     return texto(valor)
@@ -305,7 +312,12 @@ def cambios_de_insumo(
             fecha=fecha,
         )
         for campo in CAMPOS_INSUMO
-        if (anterior is None and _texto_insumo(nuevo, campo) is not None)
+        if (
+            anterior is None
+            and _texto_insumo(nuevo, campo) is not None
+            # La Clase por defecto (REPUESTO) no se audita en el alta.
+            and not (campo == "clase" and nuevo.clase.value == "REPUESTO")
+        )
         or (
             anterior is not None
             and _texto_insumo(anterior, campo) != _texto_insumo(nuevo, campo)

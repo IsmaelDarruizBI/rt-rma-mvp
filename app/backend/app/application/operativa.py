@@ -6,10 +6,10 @@ el plazo vigente valen en los dos modos (en JSON, los valores iniciales).
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from decimal import Decimal
 
-from app.domain.models import Insumo, MedioPago, OrdenReparacion
+from app.domain.models import ClaseProducto, Insumo, MedioPago, OrdenReparacion
 from app.domain.models.lotes import ControlInsumo
 from app.domain.models.operativa import (
     PARAMETRO_PLAZO_RETIRO,
@@ -21,6 +21,7 @@ from app.domain.models.operativa import (
 from app.services import permisos
 from app.services.autorizacion import validar_alguno_de
 from app.services.clasificacion_insumos import (
+    exigir_clase_y_categoria,
     nombre_limpio,
     normalizar_modelos,
     validar_clasificacion,
@@ -224,6 +225,9 @@ def _clasificacion_pedida(
     variante,
     codigo_fabricante,
     modelos_compatibles,
+    clase=MANTENER,
+    marca_equipo=MANTENER,
+    modelos_pendientes=MANTENER,
 ) -> dict:
     """DEC-AJ-14: los campos de clasificacion del insumo editado; los no
     informados (``MANTENER``) conservan los del insumo anterior."""
@@ -245,6 +249,21 @@ def _clasificacion_pedida(
             if modelos_compatibles is MANTENER
             else normalizar_modelos(modelos_compatibles)
         ),
+        # DEC-AJ-51 y 52: la Clase, la marca del equipo y las
+        # compatibilidades pendientes, con la misma regla.
+        "clase": (
+            (anterior.clase if anterior else ClaseProducto.REPUESTO)
+            if clase is MANTENER
+            else ClaseProducto(clase)
+        ),
+        "marca_equipo": elegir(marca_equipo, "marca_equipo", nombre_limpio),
+        "modelos_pendientes": (
+            (anterior.modelos_pendientes if anterior else ())
+            if modelos_pendientes is MANTENER
+            else normalizar_modelos(modelos_pendientes)
+        ),
+        # El origen no se edita: el catalogo heredado sigue siendo heredado.
+        "heredado": anterior.heredado if anterior else False,
     }
 
 
@@ -257,7 +276,9 @@ def _validar_clasificacion(
     """Lee solo los catalogos que hacen falta: un insumo sin clasificar no
     suma consultas."""
     modelos = []
-    if insumo.modelos_compatibles and contexto.modelos_equipo is not None:
+    if (
+        insumo.modelos_compatibles or insumo.modelos_pendientes
+    ) and contexto.modelos_equipo is not None:
         modelos = contexto.modelos_equipo.listar_modelos()
     validar_clasificacion(
         anterior,
@@ -294,6 +315,11 @@ def guardar_insumo(
     variante: str | None | object = MANTENER,
     codigo_fabricante: str | None | object = MANTENER,
     modelos_compatibles: Sequence[str] | object = MANTENER,
+    clase: ClaseProducto | str | object = MANTENER,
+    marca_equipo: str | None | object = MANTENER,
+    modelos_pendientes: Sequence[str] | object = MANTENER,
+    exigir_categoria: bool = False,
+    al_guardar: Callable[[Insumo | None, Insumo], None] | None = None,
 ) -> Insumo:
     """Alta o edicion de un insumo (DEC-MI-13), con auditoria. El stock de
     un insumo nuevo empieza en cero: entra con movimientos de inventario.
@@ -308,6 +334,13 @@ def guardar_insumo(
     conserva, ``None`` (o la lista vacia) quita. La compatibilidad
     reemplaza al conjunto anterior, en la misma transaccion que el insumo
     y su auditoria. Ver ``validar_clasificacion``.
+
+    DEC-AJ-51 a 53 (catalogo de productos v2): ``clase``, ``marca_equipo``
+    y ``modelos_pendientes`` siguen la misma regla (``MANTENER`` conserva).
+    ``exigir_categoria``: Productos y la importacion exigen Clase y
+    Categoria. ``al_guardar(anterior, insumo)`` corre en la misma
+    transaccion, despues de guardar (el cambio de Clase revisa ahi las
+    Ordenes abiertas y los Tipos; si rechaza, no queda nada).
 
     CFG-01 (D4): en el alta el identificador y el codigo son opcionales.
     Sin identificador lo genera la base (``INS-NNN``); sin codigo se usa el
@@ -393,8 +426,13 @@ def guardar_insumo(
                     variante=variante,
                     codigo_fabricante=codigo_fabricante,
                     modelos_compatibles=modelos_compatibles,
+                    clase=clase,
+                    marca_equipo=marca_equipo,
+                    modelos_pendientes=modelos_pendientes,
                 ),
             )
+            if exigir_categoria:
+                exigir_clase_y_categoria(insumo)
             _validar_clasificacion(contexto, repositorio, anterior, insumo)
             if anterior is not None and insumo.control is not anterior.control:
                 # DEC-MI-10: transicion controlada del stock existente.
@@ -408,6 +446,8 @@ def guardar_insumo(
                 anterior, insumo, usuario=usuario, fecha=fecha
             )
             repositorio.guardar_insumo(insumo, nuevo=nuevo, cambios=cambios)
+            if al_guardar is not None:
+                al_guardar(anterior, insumo)
         return insumo
 
     return con_reintento_de_codigo(

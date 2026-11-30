@@ -40,6 +40,7 @@ from decimal import Decimal
 from app.domain.models import (
     CategoriaInsumo,
     CausaEleccionPieza,
+    ClaseProducto,
     EleccionPieza,
     EstadoEjecucion,
     EstadoReparacionDetail,
@@ -165,6 +166,12 @@ def modelo_de(orden: OrdenReparacion) -> str | None:
     return orden.equipo.modelo_tecnico_id
 
 
+def marca_de(orden: OrdenReparacion) -> str | None:
+    """La marca del equipo (DEC-AJ-52: un Repuesto con marca y sin modelos
+    sirve para todos los modelos de esa marca)."""
+    return orden.equipo.marca or None
+
+
 def requisitos_pendientes(
     detalle: ReparacionDetail, requisitos: RequisitosInsumo
 ) -> list[TipoReparacionRequisito]:
@@ -199,6 +206,7 @@ def piezas_elegibles(
     modelo_equipo_id: str | None,
     categoria_id: str,
     categorias: Iterable[CategoriaInsumo] = (),
+    marca: str | None = None,
 ) -> tuple[list[Insumo], bool]:
     """Las piezas activas que se pueden elegir para una categoria, y si su
     compatibilidad queda sin verificar.
@@ -211,7 +219,11 @@ def piezas_elegibles(
     insumos = list(insumos)
     categorias = list(categorias)
     compatibles = insumos_compatibles(
-        insumos, modelo_equipo_id, categoria_id, categorias=categorias
+        insumos,
+        modelo_equipo_id,
+        categoria_id,
+        categorias=categorias,
+        marca=marca,
     )
     if compatibles or modelo_equipo_id is not None:
         return compatibles, False
@@ -220,7 +232,9 @@ def piezas_elegibles(
         [
             insumo
             for insumo in insumos
-            if insumo.activo and en_categoria(insumo, categoria_id, por_id)
+            if insumo.activo
+            and insumo.clase is ClaseProducto.REPUESTO
+            and en_categoria(insumo, categoria_id, por_id)
         ],
         True,
     )
@@ -230,14 +244,15 @@ def eleccion_consistente(
     eleccion: EleccionPieza,
     insumo: Insumo | None,
     modelo_equipo_id: str | None,
+    marca: str | None = None,
 ) -> bool:
     """La pieza elegida sigue sirviendo para el modelo actual del equipo.
 
     Compatible con el modelo, o elegida sin verificar para un equipo que
     sigue sin modelo tecnico."""
-    if insumo is None:
+    if insumo is None or insumo.clase is not ClaseProducto.REPUESTO:
         return False
-    if compatible(insumo, modelo_equipo_id):
+    if compatible(insumo, modelo_equipo_id, marca):
         return True
     return modelo_equipo_id is None and eleccion.compatibilidad_no_verificada
 
@@ -286,12 +301,13 @@ def requisito_factible(
     categorias: Iterable[CategoriaInsumo],
     movimientos: Sequence[MovimientoInsumo],
     reservas_externas: Mapping[str, Decimal] | None = None,
+    marca: str | None = None,
 ) -> bool:
     """Punto 1 de la resolucion: un requisito sin pieza elegida es factible
     si alguna pieza elegible tiene disponible suficiente (sin reservar)."""
     ajenas = reservas_externas or {}
     candidatas, _ = piezas_elegibles(
-        insumos, modelo_equipo_id, requisito.categoria_id, categorias
+        insumos, modelo_equipo_id, requisito.categoria_id, categorias, marca
     )
     return any(
         stock_disponible(insumo, movimientos, ajenas.get(insumo.id, CERO))
@@ -346,6 +362,7 @@ def faltantes_con_requisitos(
             categorias=requisitos.categorias,
             movimientos=orden.movimientos_insumo,
             reservas_externas=reservas_externas,
+            marca=marca_de(orden),
         ):
             faltantes.append(faltante_de_requisito(requisito, requisitos))
     return faltantes
@@ -382,7 +399,7 @@ def exigir_piezas_elegidas(
                 f"La pieza elegida {eleccion.insumo_id} del Detalle "
                 f"{detalle.id} no esta vigente: sustituila antes de iniciar."
             )
-        if not eleccion_consistente(eleccion, insumo, modelo):
+        if not eleccion_consistente(eleccion, insumo, modelo, marca_de(orden)):
             raise PiezaSinElegirError(
                 f"La pieza elegida {insumo.codigo} del Detalle {detalle.id} "
                 "no es compatible con el modelo actual del equipo: "
@@ -471,7 +488,11 @@ def elegir_pieza(
         )
     modelo = modelo_de(orden)
     elegibles, sin_verificar = piezas_elegibles(
-        insumos, modelo, requisito.categoria_id, requisitos.categorias
+        insumos,
+        modelo,
+        requisito.categoria_id,
+        requisitos.categorias,
+        marca_de(orden),
     )
     if insumo not in elegibles:
         nombre = requisitos.nombre_categoria(requisito.categoria_id)
@@ -768,6 +789,8 @@ def _conciliar_detalle(
     for eleccion in detalle.piezas:
         ultimas[eleccion.requisito_id] = eleccion
     reemplazadas: dict[str, EleccionPieza] = {}
+    # DEC-AJ-53: las que dejaron de ser Repuesto (cambio de Clase).
+    reclasificadas: set[str] = set()
     for requisito_id, eleccion in ultimas.items():
         if eleccion.insumo_id is None:
             continue
@@ -796,7 +819,11 @@ def _conciliar_detalle(
                 f"{detalle.tipo_reparacion_id})",
             )
             continue
-        if eleccion_consistente(eleccion, insumo, modelo):
+        if insumo is not None and insumo.clase is not ClaseProducto.REPUESTO:
+            reclasificadas.add(requisito_id)
+            reemplazadas[requisito_id] = eleccion
+            continue
+        if eleccion_consistente(eleccion, insumo, modelo, marca_de(orden)):
             continue
         reemplazadas[requisito_id] = eleccion
     # Las que ya no sirven para el modelo: reemplazo por la unica compatible
@@ -807,7 +834,11 @@ def _conciliar_detalle(
             por_id.get(eleccion.insumo_id or ""), eleccion.insumo_id
         )
         candidatas, sin_verificar = piezas_elegibles(
-            insumos, modelo, eleccion.categoria_id, requisitos.categorias
+            insumos,
+            modelo,
+            eleccion.categoria_id,
+            requisitos.categorias,
+            marca_de(orden),
         )
         unica = (
             candidatas[0]
@@ -819,7 +850,11 @@ def _conciliar_detalle(
                 update={
                     "id": nuevo_id("PZA"),
                     "insumo_id": unica.id if unica else None,
-                    "causa": CausaEleccionPieza.CAMBIO_MODELO,
+                    "causa": (
+                        CausaEleccionPieza.RECLASIFICACION
+                        if requisito_id in reclasificadas
+                        else CausaEleccionPieza.CAMBIO_MODELO
+                    ),
                     "compatibilidad_no_verificada": False,
                     "modelo_equipo_id": modelo,
                     "motivo": None,
@@ -829,8 +864,12 @@ def _conciliar_detalle(
                 }
             ),
             ACCION_REVISAR,
-            f"{nombre}: {pieza} no es compatible con el modelo "
-            f"{modelo or 'sin modelo tecnico'}"
+            (
+                f"{nombre}: {pieza} dejo de ser Repuesto (cambio de Clase)"
+                if requisito_id in reclasificadas
+                else f"{nombre}: {pieza} no es compatible con el modelo "
+                f"{modelo or 'sin modelo tecnico'}"
+            )
             + (
                 f"; se elige {_texto_pieza(unica, unica.id)}, la unica "
                 "compatible"
@@ -852,7 +891,11 @@ def _conciliar_detalle(
         if requisito.id in con_pieza:
             continue
         candidatas, sin_verificar = piezas_elegibles(
-            insumos, modelo, requisito.categoria_id, requisitos.categorias
+            insumos,
+            modelo,
+            requisito.categoria_id,
+            requisitos.categorias,
+            marca_de(orden),
         )
         if len(candidatas) != 1 or sin_verificar:
             continue

@@ -114,10 +114,10 @@ _INSERTAR_INSUMO = consulta(
     INSERT INTO rma.insumo
         (clave, codigo, nombre, unidad, activo, control, precio,
          stock_minimo, categoria_id, fabricante_id, variante,
-         codigo_fabricante)
+         codigo_fabricante, clase, marca_equipo)
     SELECT %(clave)s, %(codigo)s, %(nombre)s, %(unidad)s, %(activo)s,
            %(control)s, %(precio)s, %(stock_minimo)s, c.id, f.id,
-           %(variante)s, %(codigo_fabricante)s
+           %(variante)s, %(codigo_fabricante)s, %(clase)s, %(marca_equipo)s
       FROM (SELECT 1) AS uno
       LEFT JOIN rma.categoria_insumo c ON c.codigo = %(categoria)s
       LEFT JOIN rma.fabricante_repuesto f ON f.codigo = %(fabricante)s
@@ -139,7 +139,8 @@ _ACTUALIZAR_INSUMO = consulta(
            fabricante_id = (SELECT id FROM rma.fabricante_repuesto
                              WHERE codigo = %(fabricante)s),
            variante = %(variante)s,
-           codigo_fabricante = %(codigo_fabricante)s
+           codigo_fabricante = %(codigo_fabricante)s,
+           clase = %(clase)s, marca_equipo = %(marca_equipo)s
      WHERE clave = %(clave)s
        AND (%(categoria)s::text IS NULL OR EXISTS (
                SELECT 1 FROM rma.categoria_insumo
@@ -166,12 +167,14 @@ _QUITAR_COMPATIBILIDAD = consulta(
 _AGREGAR_COMPATIBILIDAD = consulta(
     "operativa.agregar_compatibilidad",
     """
-    INSERT INTO rma.insumo_compatibilidad (insumo_id, modelo_equipo_id)
-    SELECT i.id, m.id
+    INSERT INTO rma.insumo_compatibilidad (insumo_id, modelo_equipo_id, estado)
+    SELECT i.id, m.id, %(estado)s
       FROM rma.insumo i
       JOIN rma.modelo_equipo m ON m.codigo = ANY(%(modelos)s)
      WHERE i.clave = %(clave)s
-    ON CONFLICT DO NOTHING
+    ON CONFLICT (insumo_id, modelo_equipo_id) DO UPDATE
+       SET estado = excluded.estado
+     WHERE rma.insumo_compatibilidad.estado <> excluded.estado
     """,
     modo=ESCRITURA,
 )
@@ -189,7 +192,7 @@ _CONTAR_COMPATIBILIDAD = consulta(
 _CATEGORIAS_INSUMO = consulta(
     "operativa.categorias_insumo",
     """
-    SELECT c.codigo, c.nombre, p.codigo AS padre, c.activo
+    SELECT c.codigo, c.nombre, p.codigo AS padre, c.activo, c.clase
       FROM rma.categoria_insumo c
       LEFT JOIN rma.categoria_insumo p ON p.id = c.padre_id
      ORDER BY coalesce(p.nombre, c.nombre), p.codigo IS NOT NULL,
@@ -200,8 +203,8 @@ _CATEGORIAS_INSUMO = consulta(
 _INSERTAR_CATEGORIA_INSUMO = consulta(
     "operativa.insertar_categoria_insumo",
     """
-    INSERT INTO rma.categoria_insumo (codigo, nombre, padre_id, activo)
-    SELECT %(codigo)s, %(nombre)s, p.id, %(activo)s
+    INSERT INTO rma.categoria_insumo (codigo, nombre, padre_id, activo, clase)
+    SELECT %(codigo)s, %(nombre)s, p.id, %(activo)s, %(clase)s
       FROM (SELECT 1) AS uno
       LEFT JOIN rma.categoria_insumo p ON p.codigo = %(padre)s
      WHERE (%(padre)s::text IS NULL OR p.id IS NOT NULL)
@@ -450,7 +453,18 @@ class PostgresConfiguracionOperativa:
             "fabricante": insumo.fabricante_id,
             "variante": insumo.variante,
             "codigo_fabricante": insumo.codigo_fabricante,
+            "clase": insumo.clase.value,
+            "marca_equipo": insumo.marca_equipo,
         }
+        # DEC-AJ-52: aprobadas y pendientes, un solo conjunto con su estado.
+        conjunto = list(insumo.modelos_compatibles) + list(
+            insumo.modelos_pendientes
+        )
+        modelos = {"clave": insumo.id, "modelos": conjunto}
+        if not nuevo:
+            # Antes de actualizar: un producto que deja de ser Repuesto no
+            # conserva compatibilidades (DEC-AJ-53; lo exige la base).
+            ejecutor.ejecutar(_QUITAR_COMPATIBILIDAD, modelos)
         if nuevo:
             if ejecutor.ejecutar(_INSERTAR_INSUMO, parametros) != 1:
                 raise CodigoExistenteError(
@@ -463,16 +477,17 @@ class PostgresConfiguracionOperativa:
                 f"No existe el insumo {insumo.id}, o la categoria o el "
                 "fabricante no existen."
             )
-        modelos = {
-            "clave": insumo.id,
-            "modelos": list(insumo.modelos_compatibles),
-        }
-        if not nuevo:
-            ejecutor.ejecutar(_QUITAR_COMPATIBILIDAD, modelos)
-        if insumo.modelos_compatibles:
-            ejecutor.ejecutar(_AGREGAR_COMPATIBILIDAD, modelos)
+        for estado, codigos in (
+            ("APROBADA", insumo.modelos_compatibles),
+            ("PENDIENTE", insumo.modelos_pendientes),
+        ):
+            if codigos:
+                ejecutor.ejecutar(
+                    _AGREGAR_COMPATIBILIDAD,
+                    {**modelos, "modelos": list(codigos), "estado": estado},
+                )
         guardados = ejecutor.fila(_CONTAR_COMPATIBILIDAD, modelos).cantidad
-        if guardados != len(insumo.modelos_compatibles):
+        if guardados != len(set(conjunto)):
             raise PersistenciaError(
                 f"La compatibilidad del insumo {insumo.id} no quedo como se "
                 "pidio: algun modelo no existe."
@@ -490,6 +505,7 @@ class PostgresConfiguracionOperativa:
                 nombre=f.nombre,
                 padre_id=f.padre,
                 activo=f.activo,
+                clase=f.clase,
             )
             for f in filas
         ]
@@ -508,6 +524,7 @@ class PostgresConfiguracionOperativa:
             "nombre": categoria.nombre,
             "padre": categoria.padre_id,
             "activo": categoria.activo,
+            "clase": categoria.clase.value,
         }
         if nuevo:
             if ejecutor.ejecutar(_INSERTAR_CATEGORIA_INSUMO, parametros) != 1:

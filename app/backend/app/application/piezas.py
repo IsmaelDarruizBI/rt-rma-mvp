@@ -30,6 +30,7 @@ from app.services.piezas import (
     RequisitosInsumo,
     conciliar_piezas,
     eleccion_consistente,
+    marca_de,
     modelo_de,
     pieza_consumida,
     piezas_elegibles,
@@ -215,7 +216,7 @@ def piezas_de(
                         eleccion.compatibilidad_no_verificada
                     ),
                     compatible_con_modelo=eleccion_consistente(
-                        eleccion, insumo, modelo
+                        eleccion, insumo, modelo, marca_de(orden)
                     ),
                     reservada=bool(
                         reservas_pendientes_de(
@@ -306,7 +307,7 @@ def opciones_de_pieza(
     categoria = vigente.categoria_id if vigente else requisito.categoria_id
     modelo = modelo_de(orden)
     elegibles, sin_verificar = piezas_elegibles(
-        insumos, modelo, categoria, requisitos.categorias
+        insumos, modelo, categoria, requisitos.categorias, marca_de(orden)
     )
     return OpcionesDePieza(
         requisito_id=requisito_id,
@@ -324,7 +325,7 @@ def opciones_de_pieza(
                     externas.get(insumo.id, CERO),
                 ),
                 compatibilidad_no_verificada=sin_verificar
-                and not compatible(insumo, modelo),
+                and not compatible(insumo, modelo, marca_de(orden)),
                 elegida=vigente is not None and vigente.insumo_id == insumo.id,
             )
             for insumo in elegibles

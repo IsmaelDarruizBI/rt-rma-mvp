@@ -481,13 +481,19 @@ def insumos_necesarios(
                 f"No existe el insumo {insumo_id}."
             )
         cantidad = _cantidad_valida(cantidad, insumo.codigo)
+        if insumo.clase.value != "REPUESTO":
+            # DEC-AJ-54: Insumos y Herramientas no se descuentan por Detalle.
+            raise PrecondicionInvalidaError(
+                f"{insumo.codigo} es de clase {insumo.clase.value}: solo los "
+                "Repuestos se preven en un Tipo de Reparacion."
+            )
         if insumo_id not in anteriores:
             if not insumo.activo:
                 raise PrecondicionInvalidaError(
                     f"El insumo {insumo.codigo} esta dado de baja: no se "
                     "agrega."
                 )
-            if insumo.modelos_compatibles:
+            if insumo.modelos_compatibles or insumo.marca_equipo:
                 raise PrecondicionInvalidaError(
                     f"El insumo {insumo.codigo} solo sirve para algunos "
                     "modelos: agregalo como requisito por categoria (la "
@@ -526,6 +532,13 @@ def insumos_necesarios(
                 f"No existe la categoria {categoria_id}."
             )
         cantidad = _cantidad_valida(cantidad, categoria.nombre)
+        if categoria.clase.value != "REPUESTO":
+            # DEC-AJ-54: un requisito pide una pieza (un Repuesto).
+            raise PrecondicionInvalidaError(
+                f"La categoria {categoria.nombre} es de "
+                f"{categoria.clase.value}:"
+                " un requisito es una categoria de Repuestos."
+            )
         existente = por_categoria.get(categoria_id)
         if existente is None or not existente.activo:
             padre = categorias.get(categoria.padre_id or "")
