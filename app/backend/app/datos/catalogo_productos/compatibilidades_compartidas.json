@@ -1,0 +1,33 @@
+{
+  "descripcion": "Compatibilidades compartidas entre modelos para la importacion del catalogo de productos (DEC-AJ-52 y 55). Una fila de Repuesto cuyos modelos estan todos dentro de un grupo toma su estado: PENDIENTE se conserva pero no se ofrece como pieza hasta aprobarla; APROBADA cuenta para elegir la pieza. No se asume que un grupo PENDIENTE sea una compatibilidad fisica confirmada. Se cambia solo con la decision del negocio.",
+  "grupos": [
+    {
+      "nombre": "Modulo Motorola G60/G60S/G51/G40 Fusion",
+      "estado": "PENDIENTE",
+      "marca": "Motorola",
+      "modelos": ["Moto G60", "Moto G60S", "Moto G51", "Moto G40 Fusion"],
+      "incluye_variantes": false
+    },
+    {
+      "nombre": "Modulo Samsung universal A13/A23/M13/M23/M33 y variantes",
+      "estado": "PENDIENTE",
+      "marca": "Samsung",
+      "modelos": ["Galaxy A13", "Galaxy A23", "Galaxy M13", "Galaxy M23", "Galaxy M33"],
+      "incluye_variantes": true
+    },
+    {
+      "nombre": "Camara trasera iPhone 13 Pro/13 Pro Max",
+      "estado": "PENDIENTE",
+      "marca": "Apple",
+      "modelos": ["iPhone 13 Pro", "iPhone 13 Pro Max"],
+      "incluye_variantes": false
+    },
+    {
+      "nombre": "Repuestos compartidos iPhone 12 / iPhone 12 Pro",
+      "estado": "APROBADA",
+      "marca": "Apple",
+      "modelos": ["iPhone 12", "iPhone 12 Pro"],
+      "incluye_variantes": false
+    }
+  ]
+}

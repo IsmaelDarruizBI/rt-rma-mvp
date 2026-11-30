@@ -1,0 +1,166 @@
+# ruff: noqa: E501  (mensajes largos)
+"""Importacion del catalogo de productos normalizado (DEC-AJ-55).
+
+Desde ``app/backend``::
+
+    python -m scripts.catalogo_productos vista-previa --entorno rma_validacion \\
+        --archivo catalogo_normalizado.csv [--informe vista_previa.json]
+    python -m scripts.catalogo_productos importar --entorno rma_validacion \\
+        --archivo catalogo_normalizado.csv --usuario ADMIN-… \\
+        --huella H --autorizacion REF [--respaldo R]
+
+- **Solo entornos locales por ahora:** un entorno remoto (UAT) se rechaza
+  antes de conectarse; habilitarlo es una decision aparte. El entorno y la
+  URL (``RMA_CARGA_DATABASE_URL``) se validan como en
+  ``scripts.carga_entorno``.
+- **Vista previa obligatoria:** conteos, filas rechazadas, duplicados,
+  modelos no reconocidos, compatibilidades pendientes, categorias y marcas
+  a crear, y la huella. Corre en una transaccion de solo lectura.
+- **Importar** exige la huella de la vista previa y la autorizacion (y el
+  respaldo, si el entorno lo pide). Una transaccion SERIALIZABLE, todo o
+  nada; la huella se recalcula adentro. Idempotente: repetida, no crea nada.
+- **No inventa:** las categorias, marcas y compatibilidades salen del
+  archivo normalizado (revisado con el negocio); las compras historicas no
+  se importan.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import json
+import sys
+from pathlib import Path
+
+from app.application.importacion_productos import (
+    COLUMNAS,
+    ImportacionRechazada,
+    importar,
+    leer_reglas,
+    vista_previa,
+)
+
+from . import carga_entorno as entorno_mod
+
+REGLAS = (
+    Path(__file__).resolve().parents[1]
+    / "app"
+    / "datos"
+    / "catalogo_productos"
+    / "compatibilidades_compartidas.json"
+)
+OBLIGATORIAS = ("descripcion_original", "clase", "categoria", "nombre")
+
+
+def leer_archivo(ruta: Path) -> list[dict]:
+    texto = ruta.read_text(encoding="utf-8-sig")
+    lector = csv.DictReader(io.StringIO(texto))
+    faltan = [c for c in OBLIGATORIAS if c not in (lector.fieldnames or [])]
+    if faltan:
+        raise entorno_mod.Rechazo(
+            f"El archivo no tiene las columnas {', '.join(faltan)} (formato normalizado: {', '.join(COLUMNAS)})."
+        )
+    return [dict(fila) for fila in lector]
+
+
+def reglas():
+    return leer_reglas(json.loads(REGLAS.read_text(encoding="utf-8")))
+
+
+def _contexto(nombre: str):
+    from app.application import construir_contexto
+
+    entorno = entorno_mod.entorno_permitido(
+        nombre, entorno_mod.leer_entornos()
+    )
+    if entorno.remoto:
+        raise entorno_mod.Rechazo(
+            f"«{entorno.nombre}» es remoto: la importacion del catalogo todavia no se habilita fuera de las bases locales."
+        )
+    if entorno.solo_lectura:
+        raise entorno_mod.Rechazo(f"«{entorno.nombre}» es solo de lectura.")
+    url = entorno_mod.url_del_entorno()
+    entorno_mod.verificar_url(entorno, url)
+    return (
+        entorno,
+        url,
+        construir_contexto(entorno_mod._settings(entorno, url)),
+    )
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="scripts.catalogo_productos")
+    sub = parser.add_subparsers(dest="comando", required=True)
+    for nombre in ("vista-previa", "importar"):
+        p = sub.add_parser(nombre)
+        p.add_argument("--entorno", required=True)
+        p.add_argument("--archivo", required=True, type=Path)
+        p.add_argument("--informe", type=Path)
+        if nombre == "importar":
+            p.add_argument("--usuario", required=True)
+            p.add_argument("--huella", required=True)
+            p.add_argument("--autorizacion", required=True)
+            p.add_argument("--respaldo")
+    args = parser.parse_args(argv)
+    try:
+        filas = leer_archivo(args.archivo)
+        entorno, url, contexto = _contexto(args.entorno)
+        try:
+            if args.comando == "vista-previa":
+                informe = {
+                    "entorno": entorno.nombre,
+                    "destino": entorno_mod.describir(url),
+                    "archivo": args.archivo.name,
+                    **vista_previa(
+                        contexto, filas=filas, reglas=reglas()
+                    ).json(),
+                }
+            else:
+                if not args.autorizacion.strip():
+                    raise entorno_mod.Rechazo("Falta la autorizacion.")
+                if (
+                    entorno.exige_respaldo
+                    and not (args.respaldo or "").strip()
+                ):
+                    raise entorno_mod.Rechazo("El entorno exige --respaldo.")
+                resultado = importar(
+                    contexto,
+                    usuario_id=args.usuario,
+                    filas=filas,
+                    reglas=reglas(),
+                    huella=args.huella,
+                )
+                repetida = vista_previa(contexto, filas=filas, reglas=reglas())
+                informe = {
+                    "entorno": entorno.nombre,
+                    "autorizacion": args.autorizacion,
+                    "respaldo": args.respaldo,
+                    **resultado,
+                    "verificacion": {
+                        "repeticion_sin_nuevos": repetida.conteos()["nuevos"]
+                        == 0,
+                        "conteos": repetida.conteos(),
+                    },
+                }
+        finally:
+            if contexto.cerrar:
+                contexto.cerrar()
+    except (entorno_mod.Rechazo, ImportacionRechazada) as error:
+        print(f"Rechazado: {error}", file=sys.stderr)
+        return 2
+    salida = json.dumps(informe, ensure_ascii=False, indent=1, default=str)
+    if args.informe:
+        args.informe.write_text(salida, encoding="utf-8")
+        print(f"Informe: {args.informe}")
+    print(
+        json.dumps(
+            informe.get("conteos") or informe.get("plan"), ensure_ascii=False
+        )
+    )
+    print(f"Huella: {informe.get('huella', '-')}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
