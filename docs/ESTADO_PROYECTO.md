@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 29/11/2026.
+**Última actualización:** 30/11/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -95,6 +95,21 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### VAL-39 y VAL-40 (30/11/2026): en local, sin desplegar
+
+Rama `feat/val39-val40` sobre `3e598b0` (VAL-38), commits locales, sin push. **No se despliega hasta que el negocio apruebe visualmente los comprobantes.**
+
+- **VAL-39 (DEC-AJ-49, `0e93219`):** la observación de la Orden creada desde un Equipo RT es opcional. Sin observación (o solo espacios) la Orden se crea con la falla vacía y sin observaciones; los documentos dicen «sin observaciones». Permisos, vínculo con el producto, Orden activa única e identificación del equipo, sin cambios.
+- **VAL-40 (DEC-AJ-50, `5b06c3f`):** cabecera institucional única para los comprobantes nuevos, en el PDF del servidor (ingreso y autorización) y en la vista imprimible (recepción, entrega y garantía):
+  - logo (o el nombre de la empresa mientras no haya logo oficial), contacto e identificación fiscal **solo si están cargados**, tipo de comprobante, Orden, número, versión y emisión, y el panel de Cliente (o Equipos RT) y Equipo;
+  - colores e imagen en un solo lugar: [`app/core/marca.py`](../app/backend/app/core/marca.py) y [`marca.ts`](../app/frontend/src/features/ordenes-reparacion/marca.ts); el logo se reemplaza dejando el archivo;
+  - cada documento nuevo guarda en su copia `contenido.plantilla = 'institucional-1'` (**sin migración**; la columna `plantilla_version` sigue vacía, como piden las pruebas A4). Los emitidos antes se ven e imprimen igual que antes: PDF idénticos byte a byte, con prueba;
+  - la plantilla no cuenta al comparar contenidos (`mismo_contenido`), así que no hay duplicados ni versiones nuevas por esto.
+- **Especificación:** `rt-rma-app` `spec/ajustes-funcionales` `0c36afa`; `business/` sincronizado.
+- **Pruebas:** JSON 2453 pasan y 29 omitidas, sin fallas; PostgreSQL 715 de 715; frontend 428 de 428, typecheck y build; navegador sobre una pila descartable: VAL-39 6 de 6 y vistas imprimibles 3 de 3.
+- **Pendiente del negocio** ([`pendientes-producto.md`](pendientes-producto.md), P-27 a P-29): logo oficial, tono del naranja, el remito de referencia y los datos de la empresa en el UAT; aprobar las muestras.
+- **Despliegue:** [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.6 (preparado, sin ejecutar).
 
 ### Preparación final de UAT 1 (29/11/2026): candidata `uat1-rc7`, lista para la autorización final
 

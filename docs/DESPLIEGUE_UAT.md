@@ -874,3 +874,45 @@ Después: 63 migraciones y 85 tablas, con `verificar_integridad()` vacío. `0004
 - **API de datos de Supabase:** que no exponga el esquema `rma`.
 
 Desde esta sesión no se pudieron verificar: `gcloud` pide un nuevo inicio de sesión y no hay un token de administración de Supabase. No se trajo ninguna credencial a la sesión.
+
+### 13.6 VAL-39 y VAL-40 (30/11/2026): preparado, sin ejecutar
+
+**Condición previa:** el negocio aprueba las muestras de los comprobantes. Cada paso remoto necesita su autorización.
+
+**Versión:**
+
+- `rt-rma-mvp` `feat/val39-val40`: `0e93219` (VAL-39), `5b06c3f` (VAL-40) y la documentación, sobre `3e598b0` (VAL-38).
+- `rt-rma-app` `spec/ajustes-funcionales` `0c36afa`.
+
+**Sin migraciones:**
+
+- la plantilla va dentro del contenido de cada documento nuevo (`contenido.plantilla`);
+- `falla_reportada` admite texto vacío;
+- los datos no cambian: los documentos ya emitidos quedan como están.
+
+**Orden:**
+
+1. Push de las dos ramas e integración en `mvp-v2`, con los workflows en verde.
+2. Backend nuevo sin tráfico con la imagen de ese commit y la misma plantilla de variables (sección 12, paso 4).
+3. Humo por la etiqueta:
+   - `/health` 200;
+   - sin token, 401 en `/api/orders`;
+   - registros sin errores ni credenciales.
+4. Corte coordinado: backend (`update-traffic --to-latest`) y frontend (`vercel deploy --prod`) juntos (sección 12, pasos 5 a 7). El frontend nuevo necesita el backend nuevo para «sin observación».
+5. Verificación (con escritura, autorizada aparte):
+   - una Orden desde un Equipo RT sin observación;
+   - su comprobante de recepción con la cabecera institucional;
+   - un comprobante emitido antes, abierto otra vez, con su cabecera anterior.
+
+**Logo y datos de la empresa:**
+
+- **Los datos de la empresa** los carga Administración desde Configuración, sin desplegar.
+- **El logo** viaja con el código: dejar el archivo en `app/backend/app/datos/marca/` (y en `app/frontend/public/marca/` con `LOGO_URL`) y desplegar.
+
+**Vuelta atrás:**
+
+- Se vuelve a las revisiones de VAL-38, backend y frontend juntos.
+- El código anterior:
+  - ignora `contenido.plantilla` (los modelos ignoran campos desconocidos): los comprobantes nuevos se verían con la cabecera anterior, con los mismos datos;
+  - lee sin problemas una Orden con la falla vacía.
+- No hay datos que restaurar.

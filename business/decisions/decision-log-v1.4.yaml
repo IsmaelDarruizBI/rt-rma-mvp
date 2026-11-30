@@ -3227,6 +3227,60 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 9affa65 (migracion 20261202000100_credenciales_usuario.sql; application/usuarios.py, api/usuarios.py, integraciones/cuentas_auth.py con la API de administracion de Supabase Auth, services/contrasenas.py; seguridad.py: 403 CAMBIO_CONTRASENA_REQUERIDO y sesiones_desde; tests/test_contrasenas.py y tests/postgres/test_usuarios_postgres.py) y c92b26b (Configuracion -> Usuarios, «Cambiar contrasena» y la pantalla de cambio obligatorio; auth/contrasena.ts con la misma tabla de casos tests/fixtures/contrasenas_casos.json), local"
 
+  - id: DEC-AJ-49
+    block: AJ
+    title: La observacion de la Orden creada desde un Equipo RT es opcional
+    status: CONFIRMADA
+    rules: [BR-REP-050, BR-REP-022]
+    nodes: [PROC-REP-010, PROC-REP-020]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 30/11/2026 (VAL-39, UAT 1). Precisa el punto (2) de
+      DEC-AJ-20: «+ Crear Orden de Reparacion» sigue ofreciendo la
+      observacion, pero ya no es obligatoria. (1) Sin observacion, o con solo
+      espacios, la Orden se crea igual: la falla declarada queda vacia y las
+      observaciones de la recepcion sin dato, sin inventar un texto. (2) Con
+      texto se guarda sin los espacios de los extremos, como antes. (3) Los
+      documentos dicen «sin observaciones» cuando no hay. (4) No cambian los
+      permisos (crea quien tiene ORDEN_CREAR), el vinculo con el producto,
+      la Orden activa unica, la confirmacion por coincidencias ni la
+      identificacion del equipo (IMEI o identificador provisional).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/val39-val40 0e93219 (application/productos_rt.py y api/productos_rt.py: observacion opcional; ReparacionRt.tsx con «Observacion (opcional)» y filtros.ts puedeCrearOrdenRt y observacionParaEnviar; tests/postgres/test_equipos_rt_postgres.py: test_val39_la_observacion_es_opcional y test_val39_roles_autorizados_y_no_autorizados; equipos-rt-observacion.test.ts; prueba en navegador), local"
+
+  - id: DEC-AJ-50
+    block: AJ
+    title: Los comprobantes nuevos llevan una cabecera institucional unica de Rosario Tecno; los ya emitidos conservan la suya
+    status: CONFIRMADA
+    rules: [BR-REP-040]
+    nodes: [PROC-REP-060, PROC-REP-280]
+    features: [FEAT-REP-002, FEAT-REP-008, FEAT-REP-010]
+    notes: >
+      Aprobada el 30/11/2026 (VAL-40, UAT 1), pendiente de la revision visual
+      del negocio antes de desplegar. (1) Una sola cabecera para todos los
+      comprobantes (ingreso y autorizacion en PDF; recepcion, entrega y
+      garantia en la vista imprimible): logo, o el nombre de la empresa
+      mientras no haya logo oficial, con la leyenda «Servicio tecnico» y los
+      datos de contacto cargados; a la derecha el tipo de comprobante, la
+      Orden, el numero, la version, la emision y la identificacion fiscal; y
+      un panel con el Cliente (o el sector solicitante Equipos RT con su
+      gestion) y el Equipo. (2) Los datos salen de los datos de la empresa
+      que administra Administracion (DEC-AJ-09) y que copia cada documento:
+      lo que no esta cargado no se muestra ni se inventa. (3) Negro, blanco y
+      naranja; el tono del naranja es provisional hasta el manual de marca.
+      El logo se reemplaza dejando el archivo, sin cambios de estructura. (4)
+      Cada documento guarda en su copia la plantilla con que se emitio; los
+      emitidos antes no la tienen y se siguen viendo e imprimiendo
+      exactamente como antes. La plantilla no cuenta para saber si el
+      contenido cambio: no hay duplicados ni versiones nuevas por esto. (5) No cambian montos, precios, condiciones de garantia, fechas,
+      firmas, reglas de generacion, numeracion ni el historial documental.
+      Pendiente con el negocio: el logo oficial, el tono del naranja y los
+      datos de la empresa (razon social, CUIT, domicilio, contacto, horario).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/val39-val40 5b06c3f (core/pdf.py con imagenes JPEG y PNG y color; core/marca.py; application/documentos_pdf.py _cabecera_institucional y _panel_cliente_y_equipo; contenido.plantilla = institucional-1 en la copia de cada documento y services/documentos.py mismo_contenido (la columna plantilla_version sigue vacia; sin migracion); CabeceraInstitucional.tsx y marca.ts; tests/test_cabecera_institucional.py con la huella de los PDF anteriores; test_val40 en tests/postgres/test_comprobantes_postgres.py; marca-documentos.test.ts), local"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE
