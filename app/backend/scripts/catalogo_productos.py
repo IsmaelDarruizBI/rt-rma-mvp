@@ -22,6 +22,18 @@ Desde ``app/backend``::
 - **No inventa:** las categorias, marcas y compatibilidades salen del
   archivo normalizado (revisado con el negocio); las compras historicas no
   se importan.
+
+VAL-41 (DEC-AJ-56), depuracion del catalogo heredado::
+
+    python -m scripts.catalogo_productos inventario-heredado --entorno E \
+        [--informe inventario.json]
+    python -m scripts.catalogo_productos depurar-heredado --entorno E \
+        --usuario ADMIN-… --huella H --autorizacion REF --respaldo R
+
+``inventario-heredado`` es de solo lectura. ``depurar-heredado`` exige la
+huella del inventario, la autorizacion y el respaldo previo, en una
+transaccion SERIALIZABLE con verificacion de integridad; idempotente. Solo
+entornos locales: nunca una eliminacion real en UAT ni en produccion.
 """
 
 from __future__ import annotations
@@ -33,6 +45,11 @@ import json
 import sys
 from pathlib import Path
 
+from app.application.depuracion_productos import (
+    DepuracionRechazada,
+    depurar,
+    inventario,
+)
 from app.application.importacion_productos import (
     COLUMNAS,
     ImportacionRechazada,
@@ -89,9 +106,59 @@ def _contexto(nombre: str):
     )
 
 
+def _entorno_local(nombre: str):
+    entorno = entorno_mod.entorno_permitido(
+        nombre, entorno_mod.leer_entornos()
+    )
+    if entorno.remoto:
+        raise entorno_mod.Rechazo(
+            f"«{entorno.nombre}» es remoto: VAL-41 no se ejecuta fuera de las bases locales o descartables."
+        )
+    url = entorno_mod.url_del_entorno()
+    entorno_mod.verificar_url(entorno, url)
+    return entorno, url
+
+
+def _val41(args) -> dict:
+    import psycopg
+
+    entorno, url = _entorno_local(args.entorno)
+    with psycopg.connect(url, autocommit=True) as conexion:
+        if args.comando == "inventario-heredado":
+            return {
+                "entorno": entorno.nombre,
+                "destino": entorno_mod.describir(url),
+                **inventario(conexion),
+            }
+        return {
+            "entorno": entorno.nombre,
+            "autorizacion": args.autorizacion,
+            "respaldo": args.respaldo,
+            **depurar(
+                conexion,
+                usuario=args.usuario,
+                autorizacion=args.autorizacion,
+                respaldo=args.respaldo,
+                huella_autorizada=args.huella,
+            ),
+            "verificacion": {
+                "inventario_posterior": inventario(conexion)["por_estado"],
+            },
+        }
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="scripts.catalogo_productos")
     sub = parser.add_subparsers(dest="comando", required=True)
+    for nombre in ("inventario-heredado", "depurar-heredado"):
+        p = sub.add_parser(nombre)
+        p.add_argument("--entorno", required=True)
+        p.add_argument("--informe", type=Path)
+        if nombre == "depurar-heredado":
+            p.add_argument("--usuario", required=True)
+            p.add_argument("--huella", required=True)
+            p.add_argument("--autorizacion", required=True)
+            p.add_argument("--respaldo", required=True)
     for nombre in ("vista-previa", "importar"):
         p = sub.add_parser(nombre)
         p.add_argument("--entorno", required=True)
@@ -103,6 +170,24 @@ def main(argv=None) -> int:
             p.add_argument("--autorizacion", required=True)
             p.add_argument("--respaldo")
     args = parser.parse_args(argv)
+    if args.comando in ("inventario-heredado", "depurar-heredado"):
+        try:
+            informe = _val41(args)
+        except (entorno_mod.Rechazo, DepuracionRechazada) as error:
+            print(f"Rechazado: {error}", file=sys.stderr)
+            return 2
+        salida = json.dumps(informe, ensure_ascii=False, indent=1, default=str)
+        if args.informe:
+            args.informe.write_text(salida, encoding="utf-8")
+            print(f"Informe: {args.informe}")
+        print(
+            json.dumps(
+                informe.get("por_estado") or informe.get("aplicado"),
+                ensure_ascii=False,
+            )
+        )
+        print(f"Huella: {informe.get('huella', '-')}")
+        return 0
     try:
         filas = leer_archivo(args.archivo)
         entorno, url, contexto = _contexto(args.entorno)
