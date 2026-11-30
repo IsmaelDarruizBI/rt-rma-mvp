@@ -339,7 +339,7 @@ def crear_orden_desde_producto_rt(
     *,
     producto_id: str,
     usuario_id: str,
-    observacion: str,
+    observacion: str | None = None,
     confirmado: bool = False,
 ) -> OrdenReparacion:
     """VAL-09 (DEC-AJ-20): «+ Crear Orden de Reparacion» desde Equipos RT.
@@ -348,7 +348,9 @@ def crear_orden_desde_producto_rt(
     BR-REP-016), vinculada al producto (``producto_rt_id``), con su
     referencia (``producto_id``), su equipo (marca, modelo, capacidad y
     color de la copia) y su IMEI si es utilizable; si no, un identificador
-    provisional (VAL-01), nunca un IMEI inventado. Solo pide la observacion.
+    provisional (VAL-01), nunca un IMEI inventado. Solo pide la observacion,
+    y desde VAL-39 (DEC-AJ-49) es opcional: sin ella, la falla declarada
+    queda vacia y la recepcion sin observaciones (nunca un texto inventado).
 
     - El producto tiene que estar en Reparacion en la copia.
     - Con una Orden activa vinculada se rechaza (DEC-RT-02, 409).
@@ -361,11 +363,8 @@ def crear_orden_desde_producto_rt(
     from .ingreso import crear_orden_rt, exigir_producto_rt_sin_orden_activa
 
     copia = _copia(contexto)
+    # VAL-39: opcional; solo espacios es lo mismo que sin observacion.
     texto = (observacion or "").strip()
-    if not texto:
-        raise PrecondicionInvalidaError(
-            "Escribí una observación: qué le pasa al equipo."
-        )
     with contexto.lectura():
         producto = copia.obtener_producto(producto_id)
         if producto is None:
@@ -413,7 +412,7 @@ def crear_orden_desde_producto_rt(
         ),
     )
     datos = DatosRecepcion(
-        observaciones=texto,
+        observaciones=texto or None,
         observaciones_unificadas=True,
         imei_no_disponible=imei is None,
     )

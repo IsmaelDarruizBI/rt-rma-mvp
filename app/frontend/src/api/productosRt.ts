@@ -192,7 +192,7 @@ export function sincronizacionesProductosRt(): Promise<
 export function crearOrdenDesdeProducto(
   productoId: string,
   usuarioId: string,
-  observacion: string,
+  observacion: string | null,
   confirmado = false,
 ): Promise<Orden> {
   return post<Orden>(

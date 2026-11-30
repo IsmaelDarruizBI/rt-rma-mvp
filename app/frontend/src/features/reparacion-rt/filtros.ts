@@ -337,3 +337,22 @@ export function admiteCrearOrden(producto: {
     !producto.orden_activa_id
   );
 }
+
+/**
+ * VAL-39 (DEC-AJ-49): «Crear la orden» de un Equipo RT. La observación es
+ * opcional: el botón solo espera a que termine el envío y, si hay Órdenes
+ * abiertas que coinciden, a que se confirme que es otra reparación.
+ */
+export function puedeCrearOrdenRt(estado: {
+  ocupado: boolean;
+  pideConfirmar: boolean;
+  confirmado: boolean;
+}): boolean {
+  return !estado.ocupado && (!estado.pideConfirmar || estado.confirmado);
+}
+
+/** VAL-39: la observación que se envía (sin espacios sobrantes; vacía es «sin observación»). */
+export function observacionParaEnviar(texto: string): string | null {
+  const limpia = texto.trim();
+  return limpia === "" ? null : limpia;
+}

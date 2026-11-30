@@ -32,7 +32,13 @@ from app.domain.identificador_provisional import (  # noqa: E402
 )
 from app.main import create_app  # noqa: E402
 from tests.fixtures import productos_rt as ficticios  # noqa: E402
-from tests.fixtures.api_salidas import ADMINISTRADOR, RECEPCION, ok  # noqa: E402
+from tests.fixtures.api_salidas import (  # noqa: E402
+    ADMINISTRADOR,
+    COORDINADOR,
+    RECEPCION,
+    TECNICO,
+    ok,
+)
 from tests.fixtures.productos_rt import imei_ficticio, producto  # noqa: E402
 from tests.postgres.base_local import (  # noqa: E402
     VARIABLE,
@@ -264,12 +270,70 @@ def test_coincidencia_abierta_sin_vinculo_pide_confirmacion(cliente):
     assert orden["producto_rt_id"] == CON_IMEI
 
 
-def test_solo_productos_en_reparacion_y_con_observacion(cliente):
+def test_solo_productos_en_reparacion(cliente):
     # Lo que no esta en Reparacion no llega a la copia: no hay producto.
     assert _crear(cliente, FUERA).status_code == 404
     assert _crear(cliente, "999999").status_code == 404
-    respuesta = _crear(cliente, CON_IMEI, observacion="   ")
-    assert respuesta.status_code in (409, 422), respuesta.text
+
+
+def _sin_observacion(cliente, producto_id, usuario=RECEPCION):
+    """El cuerpo del formulario sin el campo (VAL-39)."""
+    return cliente.post(
+        f"{RUTA}/{producto_id}/orders", json={"usuario_id": usuario}
+    )
+
+
+def test_val39_la_observacion_es_opcional(cliente, base):
+    """VAL-39 (DEC-AJ-49): sin observacion, con solo espacios o con texto;
+    nunca un texto inventado. Se guarda en PostgreSQL y se consulta igual."""
+    sin = ok(_sin_observacion(cliente, CON_IMEI))
+    espacios = ok(_crear(cliente, SIN_IMEI, observacion="   "))
+    con = ok(_crear(cliente, COMPLEJA, observacion="  No carga.  "))
+    for orden in (sin, espacios):
+        assert orden["equipo"]["falla_reportada"] == ""
+        assert orden["recepcion"]["datos"]["observaciones"] is None
+    assert con["equipo"]["falla_reportada"] == "No carga."
+    assert con["recepcion"]["datos"]["observaciones"] == "No carga."
+    assert _sql(
+        base,
+        "select codigo, falla_reportada from rma.orden where codigo = any(%s) "
+        "order by codigo",
+        ([sin["id"], espacios["id"], con["id"]],),
+    ) == sorted(
+        [(sin["id"], ""), (espacios["id"], ""), (con["id"], "No carga.")]
+    )
+    # La consulta posterior y el listado la leen igual.
+    leida = ok(cliente.get(f"/api/orders/{sin['id']}"))
+    assert (leida["origen"], leida["producto_rt_id"]) == (
+        "RT_INTERNO",
+        CON_IMEI,
+    )
+    assert leida["equipo"]["falla_reportada"] == ""
+    assert sin["id"] in {o["id"] for o in ok(cliente.get("/api/orders"))}
+
+
+def test_val39_roles_autorizados_y_no_autorizados(cliente, base):
+    """Recepcion crea (ORDEN_CREAR); con el permiso delegado, tambien
+    Coordinacion; el Tecnico no. Sin observacion en los tres casos."""
+    rechazo = _sin_observacion(cliente, CON_IMEI, usuario=TECNICO)
+    assert rechazo.status_code == 409, rechazo.text
+    assert _sql(
+        base,
+        "select count(*) from rma.orden where producto_rt_id = %s",
+        (CON_IMEI,),
+    ) == [(0,)]
+    ok(_sin_observacion(cliente, SIN_IMEI))
+    ok(
+        cliente.put(
+            "/api/admin/permissions/ORDEN_CREAR",
+            json={
+                "usuario_id": ADMINISTRADOR,
+                "roles": ["RECEPCION", "COORDINADOR_RMA"],
+            },
+        )
+    )
+    orden = ok(_sin_observacion(cliente, COMPLEJA, usuario=COORDINADOR))
+    assert orden["producto_rt_id"] == COMPLEJA
 
 
 def test_listado_con_la_clasificacion_de_la_reparacion(cliente):

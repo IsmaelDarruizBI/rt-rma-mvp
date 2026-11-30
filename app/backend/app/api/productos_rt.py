@@ -411,10 +411,11 @@ def get_producto_rt(
 class CrearOrdenDesdeProductoIn(BaseModel):
     """VAL-09: «+ Crear Orden de Reparacion». Solo la observacion; con
     ``confirmado`` se crea aunque haya Ordenes abiertas que coinciden sin
-    vinculo (DEC-RT-04)."""
+    vinculo (DEC-RT-04). VAL-39 (DEC-AJ-49): la observacion es opcional
+    (ausente, vacia o solo espacios: sin observacion)."""
 
     usuario_id: str = Field(min_length=1)
-    observacion: str = Field(min_length=1)
+    observacion: str | None = None
     confirmado: bool = False
 
 

@@ -63,6 +63,8 @@ import {
   filtrosActivos,
   filtrosDeConsulta,
   admiteCrearOrden,
+  observacionParaEnviar,
+  puedeCrearOrdenRt,
   hace,
   identificacionPrincipalRt,
   textoClasificacion,
@@ -416,7 +418,7 @@ function CrearOrdenProductoRt({
     crearOrdenDesdeProducto(
       producto.producto_id,
       actor.id,
-      observacion.trim(),
+      observacionParaEnviar(observacion),
       confirmado,
     )
       .then((orden) => onCreada(orden.id))
@@ -442,12 +444,14 @@ function CrearOrdenProductoRt({
           </span>
         </p>
         <label style={{ display: "grid", gap: "0.25rem", fontSize: "0.85rem" }}>
-          Observación (qué le pasa al equipo)
+          <span>
+            Observación <span style={{ color: colores.suave }}>(opcional)</span>
+          </span>
           <textarea
             value={observacion}
             onChange={(e) => setObservacion(e.target.value)}
             rows={3}
-            required
+            placeholder="Qué le pasa al equipo, si se sabe."
             disabled={ocupado}
             style={{ ...estiloInput, resize: "vertical" }}
           />
@@ -466,7 +470,7 @@ function CrearOrdenProductoRt({
         <div style={{ display: "flex", gap: "0.5rem" }}>
           <Boton
             type="submit"
-            disabled={ocupado || observacion.trim() === "" || (pideConfirmar && !confirmado)}
+            disabled={!puedeCrearOrdenRt({ ocupado, pideConfirmar, confirmado })}
           >
             Crear la orden
           </Boton>
