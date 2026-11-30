@@ -283,3 +283,41 @@ def test_listado_con_la_clasificacion_de_la_reparacion(cliente):
     assert por_id[CON_IMEI]["imei_utilizable"] == imei_ficticio(31)
     assert por_id[SIN_IMEI]["imei_utilizable"] is None
     assert por_id[CON_IMEI]["orden_activa_id"] is None
+
+
+def _campos_del_e2e():
+    """CAMPOS_FICHA y EXCLUIDOS del E2E de UAT (probar_reparacion_rt.py),
+    leidos del archivo sin importarlo (sus dependencias son de UAT)."""
+    import ast
+    from pathlib import Path
+
+    ruta = (
+        Path(__file__).resolve().parents[4]
+        / "supabase/scripts/validacion_uat/probar_reparacion_rt.py"
+    )
+    valores = {}
+    for nodo in ast.parse(ruta.read_text("utf-8")).body:
+        if isinstance(nodo, ast.Assign) and isinstance(
+            nodo.targets[0], ast.Name
+        ):
+            if nodo.targets[0].id in ("CAMPOS_FICHA", "EXCLUIDOS"):
+                valores[nodo.targets[0].id] = ast.literal_eval(nodo.value)
+    return set(valores["CAMPOS_FICHA"]), tuple(valores["EXCLUIDOS"])
+
+
+def test_la_ficha_tiene_solo_los_campos_que_admite_el_e2e_de_uat(cliente):
+    """UAT 1: la ficha (con la Orden vinculada de VAL-09) y la lista de
+    campos permitidos del E2E de Reparacion RT coinciden; nada sensible."""
+    permitidos, excluidos = _campos_del_e2e()
+    orden = ok(_crear(cliente, CON_IMEI))
+    ficha = ok(cliente.get(f"{RUTA}/{CON_IMEI}"))["producto"]
+    assert set(ficha) == permitidos
+    assert ficha["orden_activa_id"] == orden["id"]
+    assert ficha["imei_utilizable"] == ficha["imei_normalizado"]
+    assert set(ficha["ordenes_vinculadas"][0]) == {
+        "orden_id",
+        "estado_workflow",
+        "activa",
+        "creada_en",
+    }
+    assert not [c for c in ficha if any(x in c for x in excluidos)]

@@ -74,6 +74,11 @@ CAMPOS_FICHA = {
     "toma_rt", "tipo_reparacion_origen", "repuesto", "creado_en_origen",
     "conflicto_origen", "cambio_identidad", "identidad_anterior",
     "primera_vez_visto_en", "sincronizado_en",
+    # VAL-09 (DEC-AJ-20, 7adf266): derivados, sin datos nuevos del origen.
+    # complejidad sale de tipo_reparacion_origen; imei_utilizable es
+    # imei_normalizado cuando sirve como IMEI real; las Ordenes de RMA
+    # creadas desde el producto (codigo, estado, activa y fecha).
+    "complejidad", "imei_utilizable", "ordenes_vinculadas", "orden_activa_id",
 }  # fmt: skip
 EXCLUIDOS = ("passcode", "precio", "documento", "creado_por", "comentario", "movimiento", "app_id")
 
