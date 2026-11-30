@@ -16,9 +16,9 @@ from datetime import datetime, tzinfo
 from decimal import Decimal
 
 from app.core.marca import (
+    ACENTO,
     FONDO_SUAVE,
     GRIS_SUAVE,
-    NARANJA,
     NEGRO,
     logo_oficial,
 )
@@ -271,12 +271,12 @@ def _cabecera_institucional(
 ) -> None:
     """Logo y datos de contacto a la izquierda; tipo de comprobante, Orden,
     numero, emision e identificacion fiscal a la derecha; una franja y un
-    borde naranjas como acento. Solo en la primera pagina."""
+    borde en el color de acento. Solo en la primera pagina."""
     contenido = documento.contenido
     empresa = contenido.empresa
     pdf = hoja.pdf
     arriba = ALTO_A4 - 34
-    pdf.rectangulo(MARGEN, arriba, ANCHO_UTIL, 3, relleno=NARANJA, borde=None)
+    pdf.rectangulo(MARGEN, arriba, ANCHO_UTIL, 3, relleno=ACENTO, borde=None)
     tope = arriba - 14
 
     # Derecha: el comprobante.
@@ -317,7 +317,7 @@ def _cabecera_institucional(
         borde=None,
     )
     pdf.rectangulo(
-        caja_x, tope - alto_caja, 3, alto_caja, relleno=NARANJA, borde=None
+        caja_x, tope - alto_caja, 3, alto_caja, relleno=ACENTO, borde=None
     )
     y = tope - 12
     for indice, (linea, tamano, negrita, alto) in enumerate(filas):
@@ -362,7 +362,7 @@ def _cabecera_institucional(
             "SERVICIO TÉCNICO",
             tamano=7.5,
             negrita=True,
-            color=NARANJA,
+            color=ACENTO,
         )
         y -= 18
     contacto = [
@@ -455,7 +455,7 @@ def _panel_cliente_y_equipo(hoja: _Hoja, contenido, zona: tzinfo) -> None:
         for fila in filas:
             estilo, texto = fila[0], fila[1]
             if estilo == "etiqueta":
-                lineas.append((11, [(0, texto, 7, True, NARANJA)]))
+                lineas.append((11, [(0, texto, 7, True, ACENTO)]))
             elif estilo == "destacado":
                 for linea in _lineas(texto, ancho_columna, 10, negrita=True):
                     lineas.append((13, [(0, linea, 10, True, NEGRO)]))

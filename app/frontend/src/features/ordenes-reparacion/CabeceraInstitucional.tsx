@@ -18,7 +18,7 @@ import {
   FONDO_SUAVE,
   GRIS_SUAVE,
   LOGO_URL,
-  NARANJA,
+  ACENTO,
   NEGRO,
   contactoDeEmpresa,
   fiscalesDeEmpresa,
@@ -43,7 +43,7 @@ export function CabeceraInstitucional({
   const fiscales = fiscalesDeEmpresa(empresa);
   return (
     <header style={{ marginBottom: "0.7rem", ...COLOR_EXACTO }}>
-      <div style={{ height: "3px", background: NARANJA, marginBottom: "0.9rem" }} />
+      <div style={{ height: "3px", background: ACENTO, marginBottom: "0.9rem" }} />
       <div
         style={{
           display: "flex",
@@ -78,7 +78,7 @@ export function CabeceraInstitucional({
                 style={{
                   fontSize: "7.5pt",
                   fontWeight: 700,
-                  color: NARANJA,
+                  color: ACENTO,
                   letterSpacing: "0.04em",
                   marginTop: "2px",
                 }}
@@ -99,7 +99,7 @@ export function CabeceraInstitucional({
           style={{
             flex: "0 1 270px",
             background: FONDO_SUAVE,
-            borderLeft: `3px solid ${NARANJA}`,
+            borderLeft: `3px solid ${ACENTO}`,
             padding: "0.55rem 0.8rem",
             boxSizing: "border-box",
           }}
@@ -134,7 +134,7 @@ export function CabeceraInstitucional({
 
 function Etiqueta({ children }: { children: ReactNode }) {
   return (
-    <div style={{ fontSize: "7pt", fontWeight: 700, color: NARANJA, letterSpacing: "0.03em" }}>
+    <div style={{ fontSize: "7pt", fontWeight: 700, color: ACENTO, letterSpacing: "0.03em" }}>
       {children}
     </div>
   );

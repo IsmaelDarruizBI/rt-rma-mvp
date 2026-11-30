@@ -119,8 +119,9 @@ def test_la_cabecera_institucional_con_solo_el_nombre():
     assert "CUIT" not in texto
     assert "Horario" not in texto
     assert "Tel. " not in texto.split("(CLIENTE) Tj")[0]
-    # El naranja provisional, como color de relleno.
-    assert "0.94 0.43 0.12 rg" in texto
+    # El acento: el violeta institucional provisional (#6D28D9), en relleno.
+    assert "0.43 0.16 0.85 rg" in texto
+    assert "0.94 0.43 0.12" not in texto
     # Los trabajos, el total y la leyenda no cambian.
     assert "(2. Cambio de bateria \\(trabajo 2\\)) Tj" in texto
     assert "$ 2.000,00" in texto
@@ -422,3 +423,22 @@ def test_lo_emitido_antes_no_cambia_de_version_por_la_plantilla():
     assert mismo_contenido(anterior.contenido, contenido)
     otro = contenido.model_copy(update={"orden_id": "OR-000002"})
     assert not mismo_contenido(anterior.contenido, otro)
+
+
+def test_el_acento_es_uno_solo_en_backend_y_frontend():
+    """El violeta institucional (provisional #6D28D9) en un solo lugar de
+    cada lado y con el mismo valor."""
+    marca_ts = (
+        Path(__file__).resolve().parents[2]
+        / "frontend/src/features/ordenes-reparacion/marca.ts"
+    ).read_text("utf-8")
+    assert (
+        re.search(r'export const ACENTO = "(#[0-9A-Fa-f]{6})"', marca_ts)[
+            1
+        ].upper()
+        == marca.ACENTO_HEX.upper()
+    )
+    rgb = tuple(
+        round(int(marca.ACENTO_HEX[i : i + 2], 16) / 255, 3) for i in (1, 3, 5)
+    )
+    assert marca.ACENTO == rgb

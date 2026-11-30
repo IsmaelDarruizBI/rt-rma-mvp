@@ -8,9 +8,10 @@ los comprobantes (PDF del servidor; el frontend usa los mismos valores en
   ``logo.png`` (o ``logo.jpg``) en ``app/datos/marca/``, la cabecera lo usa
   tal cual, con sus proporciones; mientras no este, dibuja el nombre de la
   empresa como logotipo tipografico (provisional, sin inventar un isotipo).
-- **Colores:** negro, blanco y naranja (pedido de negocio). El tono exacto
-  del naranja es PROVISIONAL hasta confirmarlo con el manual de marca o el
-  remito de referencia: se cambia solo aca.
+- **Colores:** negro y blanco, con un solo color de acento: el violeta
+  institucional (pedido de negocio del 30/11/2026). Mientras no haya un
+  valor oficial confirmado es PROVISIONAL: ``#6D28D9``. Se cambia solo aca
+  (y en ``marca.ts`` del frontend, con el mismo valor).
 """
 
 from functools import lru_cache
@@ -19,8 +20,10 @@ from pathlib import Path
 from app.core.pdf import Color, ImagenPdf, imagen_desde_archivo
 
 NEGRO: Color = (0.07, 0.07, 0.07)
-# PROVISIONAL (VAL-40): confirmar el tono con el manual de marca.
-NARANJA: Color = (0.945, 0.427, 0.125)
+# El acento de la cabecera (franja, borde y rotulos): violeta institucional.
+# PROVISIONAL (VAL-40): #6D28D9 hasta confirmar el valor oficial.
+ACENTO_HEX = "#6D28D9"
+ACENTO: Color = (0.427, 0.157, 0.851)
 GRIS_SUAVE = 0.34
 FONDO_SUAVE = 0.965
 

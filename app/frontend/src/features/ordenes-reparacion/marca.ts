@@ -7,8 +7,9 @@
  *   en `public/marca/` y se completa `LOGO_URL`; mientras tanto la cabecera
  *   muestra el nombre de la empresa como logotipo tipográfico (provisional,
  *   sin inventar un isotipo).
- * - **Colores:** negro, blanco y naranja; el tono exacto del naranja es
- *   PROVISIONAL hasta confirmarlo con el manual de marca.
+ * - **Colores:** negro y blanco con un solo acento, el violeta
+ *   institucional; mientras no haya un valor oficial confirmado es
+ *   PROVISIONAL (`#6D28D9`), el mismo que `ACENTO_HEX` del backend.
  */
 
 import type { ContenidoDocumento } from "../../types/api.ts";
@@ -17,8 +18,8 @@ import type { ContenidoDocumento } from "../../types/api.ts";
 export const PLANTILLA_INSTITUCIONAL = "institucional-1";
 
 export const NEGRO = "#121212";
-/** PROVISIONAL (VAL-40): confirmar el tono con el manual de marca. */
-export const NARANJA = "#F16D20";
+/** El acento (franja, borde y rótulos): violeta institucional, PROVISIONAL hasta el valor oficial. */
+export const ACENTO = "#6D28D9";
 export const GRIS_SUAVE = "#575757";
 export const FONDO_SUAVE = "#F6F6F6";
 
