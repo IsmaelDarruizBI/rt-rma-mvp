@@ -426,6 +426,8 @@ interface ContenidoBase {
   equipo: Equipo;
   orden_origen_id: string | null;
   detalles_reclamados: TrabajoEnDocumento[];
+  /** VAL-40: la plantilla con que se emitió (sin ella: la cabecera anterior). */
+  plantilla?: string | null;
 }
 
 export interface ContenidoRecepcion extends ContenidoBase {

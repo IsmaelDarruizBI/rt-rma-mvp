@@ -165,6 +165,13 @@ class CoberturaGarantia(BaseModel):
     observaciones: str | None = None
 
 
+# VAL-40 (DEC-AJ-50): la plantilla con que se dibujan los documentos que se
+# emiten desde ahora (cabecera institucional). Va en el contenido copiado del
+# documento: uno emitido antes no la tiene (``None``) y se sigue dibujando
+# con la cabecera anterior, asi que los documentos historicos no cambian.
+PLANTILLA_INSTITUCIONAL = "institucional-1"
+
+
 class _ContenidoBase(BaseModel):
     """Datos comunes a todos los documentos."""
 
@@ -178,6 +185,9 @@ class _ContenidoBase(BaseModel):
     # Garantia RMA (BR-REP-019): Orden original y Detalles reclamados.
     orden_origen_id: str | None = None
     detalles_reclamados: list[TrabajoEnDocumento] = Field(default_factory=list)
+    # VAL-40: la plantilla con que se emitio (``None``: la anterior). La
+    # pone la emision; no cuenta para saber si el contenido cambio.
+    plantilla: str | None = None
 
 
 class ContenidoComprobanteRecepcion(_ContenidoBase):

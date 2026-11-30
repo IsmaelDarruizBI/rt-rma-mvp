@@ -215,3 +215,64 @@ def test_cada_comprobante_guarda_la_version_de_los_terminos(cliente_pg, base):
     ):
         with pytest.raises(psycopg.Error):
             _sql(base, sentencia)
+
+
+def _plantillas(url, orden_id):
+    return _sql(
+        url,
+        "select d.contenido->>'plantilla', d.plantilla_version "
+        "from rma.documento_emitido d "
+        "join rma.orden o on o.id = d.orden_id where o.codigo = %s "
+        "order by d.tipo",
+        (orden_id,),
+    )
+
+
+def test_val40_la_plantilla_va_en_el_contenido_y_lo_anterior_no_cambia(
+    cliente_pg, base
+):
+    """VAL-40 (DEC-AJ-50): cada documento nuevo guarda en su contenido la
+    plantilla con que se dibuja (la columna ``plantilla_version`` sigue
+    vacia, A4). Uno anterior, sin plantilla, se sigue leyendo igual y su
+    PDF conserva la cabecera de siempre."""
+    orden_id = f.definida(cliente_pg, f.BATERIA)
+    f.tomada(cliente_pg, orden_id)
+
+    guardadas = _plantillas(base, orden_id)
+    assert guardadas
+    assert set(guardadas) == {("institucional-1", None)}
+    emitidos = f.ok(cliente_pg.get(f"/api/orders/{orden_id}/documents"))[
+        "emitidos"
+    ]
+    assert {d["contenido"]["plantilla"] for d in emitidos} == {
+        "institucional-1"
+    }
+
+    # Un documento anterior a VAL-40: su contenido sin la plantilla (se
+    # fuerza solo en esta base descartable; el disparador impide cambiar
+    # lo emitido).
+    with psycopg.connect(base, autocommit=True) as conexion:
+        conexion.execute("set session_replication_role = replica")
+        conexion.execute(
+            "update rma.documento_emitido d "
+            "set contenido = d.contenido - 'plantilla' "
+            "from rma.orden o where o.id = d.orden_id and o.codigo = %s",
+            (orden_id,),
+        )
+    assert set(_plantillas(base, orden_id)) == {(None, None)}
+    emitidos = f.ok(cliente_pg.get(f"/api/orders/{orden_id}/documents"))[
+        "emitidos"
+    ]
+    assert {d["contenido"].get("plantilla") for d in emitidos} == {None}
+    con_pdf = [
+        d
+        for d in emitidos
+        if d["tipo"] in ("COMPROBANTE_INGRESO", "COMPROBANTE_AUTORIZACION")
+    ]
+    assert con_pdf
+    for documento in con_pdf:
+        respuesta = cliente_pg.get(
+            f"/api/orders/{orden_id}/documents/{documento['id']}/pdf"
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        assert b"SERVICIO T" not in respuesta.content

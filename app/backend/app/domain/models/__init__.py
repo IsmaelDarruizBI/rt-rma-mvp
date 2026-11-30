@@ -53,6 +53,7 @@ from .descuentos import (
     importe_de_descuento,
 )
 from .documentos import (
+    PLANTILLA_INSTITUCIONAL,
     AjusteEnDocumento,
     CoberturaGarantia,
     ContenidoComprobanteAutorizacion,
@@ -301,6 +302,7 @@ __all__ = [
     "DevolucionDineroEnDocumento",
     "Documento",
     "DocumentoEmitido",
+    "PLANTILLA_INSTITUCIONAL",
     "DocumentosOrden",
     "PagoEnDocumento",
     "TrabajoAutorizadoEnDocumento",

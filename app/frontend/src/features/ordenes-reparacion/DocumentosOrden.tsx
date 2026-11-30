@@ -61,6 +61,8 @@ import {
   textoVerificacion,
 } from "./ingresoAjustes";
 import { imprimirPdf } from "./impresion";
+import { CabeceraInstitucional, PanelPartes } from "./CabeceraInstitucional";
+import { usaPlantillaInstitucional } from "./marca";
 import { nombreDeUsuario } from "./DetalleOrden";
 import { CANAL, etiqueta } from "./etiquetas";
 import { Seccion, habilitada } from "./PagosOrden";
@@ -879,6 +881,11 @@ function HojaDocumento({ visible }: { visible: Visible }) {
   const { empresa } = contenido;
   // DEC-AJ-09: los datos que copió el documento (con horario, si lo tiene).
   const datosEmpresa = renglonesDeEmpresa(empresa);
+  // VAL-40: lo emitido con la plantilla institucional y las vistas previas;
+  // lo emitido antes, con su cabecera de siempre.
+  const institucional = usaPlantillaInstitucional(
+    visible.clase === "emitido" ? visible.documento : null,
+  );
 
   return (
     <article
@@ -897,6 +904,21 @@ function HojaDocumento({ visible }: { visible: Visible }) {
         lineHeight: 1.4,
       }}
     >
+      {institucional ? (
+        <CabeceraInstitucional
+          contenido={contenido}
+          titulo={tituloDe(contenido)}
+          numero={
+            visible.clase === "emitido"
+              ? {
+                  id: visible.documento.id,
+                  version: visible.documento.version,
+                  emision: fechaHora(visible.documento.fecha_emision),
+                }
+              : null
+          }
+        />
+      ) : (
       <header
         style={{
           display: "flex",
@@ -932,6 +954,7 @@ function HojaDocumento({ visible }: { visible: Visible }) {
           )}
         </div>
       </header>
+      )}
       {previa && (
         <div
           aria-hidden="true"
@@ -952,7 +975,21 @@ function HojaDocumento({ visible }: { visible: Visible }) {
         </div>
       )}
 
-      <Partes contenido={contenido} />
+      {institucional ? (
+        <>
+          <PanelPartes contenido={contenido} fechaIngreso={fechaHora(contenido.fecha_ingreso)} />
+          {contenido.orden_origen_id && (
+            <Dato
+              etiqueta="Garantía de la Orden"
+              valor={`${contenido.orden_origen_id} · reclamo: ${contenido.detalles_reclamados
+                .map((detalle) => `${detalle.detalle_id} ${detalle.nombre}`)
+                .join(", ")}`}
+            />
+          )}
+        </>
+      ) : (
+        <Partes contenido={contenido} />
+      )}
       {contenido.tipo === "COMPROBANTE_RECEPCION" && (
         <CuerpoRecepcion contenido={contenido} />
       )}

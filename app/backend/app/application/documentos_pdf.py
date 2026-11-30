@@ -15,8 +15,16 @@ posterior de la Orden o de los catalogos no lo altera.
 from datetime import datetime, tzinfo
 from decimal import Decimal
 
+from app.core.marca import (
+    FONDO_SUAVE,
+    GRIS_SUAVE,
+    NARANJA,
+    NEGRO,
+    logo_oficial,
+)
 from app.core.pdf import ALTO_A4, ANCHO_A4, Pdf, ancho_texto, cortar
 from app.domain.models import (
+    PLANTILLA_INSTITUCIONAL,
     AjusteEnDocumento,
     CanalComunicacion,
     ClaseAjuste,
@@ -241,6 +249,278 @@ def _cliente_y_equipo(hoja: _Hoja, contenido, zona: tzinfo) -> None:
         hoja.parrafo(f"Observaciones del equipo: {texto}", tamano=9)
     else:
         hoja.parrafo(f"Falla declarada: {equipo.falla_reportada}", tamano=9)
+
+
+# --- VAL-40 (DEC-AJ-50): cabecera institucional ----------------------------
+#
+# Para los documentos emitidos con PLANTILLA_INSTITUCIONAL. Los anteriores
+# siguen con ``_encabezado`` y ``_cliente_y_equipo`` (mismos bytes).
+
+ANCHO_CAJA = 200
+ALTO_LOGO = 38
+
+
+def _lineas(
+    texto: str, ancho: float, tamano: float, negrita=False
+) -> list[str]:
+    return cortar(texto, ancho, tamano, negrita) or [""]
+
+
+def _cabecera_institucional(
+    hoja: _Hoja, documento: DocumentoEmitido, zona: tzinfo
+) -> None:
+    """Logo y datos de contacto a la izquierda; tipo de comprobante, Orden,
+    numero, emision e identificacion fiscal a la derecha; una franja y un
+    borde naranjas como acento. Solo en la primera pagina."""
+    contenido = documento.contenido
+    empresa = contenido.empresa
+    pdf = hoja.pdf
+    arriba = ALTO_A4 - 34
+    pdf.rectangulo(MARGEN, arriba, ANCHO_UTIL, 3, relleno=NARANJA, borde=None)
+    tope = arriba - 14
+
+    # Derecha: el comprobante.
+    caja_x = DERECHA - ANCHO_CAJA
+    texto_x = caja_x + 14
+    ancho_texto_caja = ANCHO_CAJA - 24
+    titulo = _lineas(
+        TITULO_DOCUMENTO[type(contenido)], ancho_texto_caja, 9, negrita=True
+    )
+    filas: list[tuple[str, float, bool, float]] = [
+        (linea, 9, True, 11) for linea in titulo
+    ]
+    filas.append((f"Orden {contenido.orden_id}", 15, True, 19))
+    filas.append(
+        (f"N.º {documento.id} · versión {documento.version}", 8, False, 11)
+    )
+    filas.append(
+        (f"Emisión: {fecha_hora(documento.fecha_emision, zona)}", 8, False, 11)
+    )
+    fiscales = [
+        dato
+        for dato in (
+            empresa.razon_social,
+            f"CUIT {empresa.cuit}" if empresa.cuit else None,
+        )
+        if dato
+    ]
+    for dato in fiscales:
+        for linea in _lineas(dato, ancho_texto_caja, 8):
+            filas.append((linea, 8, False, 11))
+    alto_caja = 12 + sum(alto for *_, alto in filas) + 8
+    pdf.rectangulo(
+        caja_x,
+        tope - alto_caja,
+        ANCHO_CAJA,
+        alto_caja,
+        relleno=FONDO_SUAVE,
+        borde=None,
+    )
+    pdf.rectangulo(
+        caja_x, tope - alto_caja, 3, alto_caja, relleno=NARANJA, borde=None
+    )
+    y = tope - 12
+    for indice, (linea, tamano, negrita, alto) in enumerate(filas):
+        y -= alto - (2 if indice == 0 else 0)
+        pdf.texto(
+            texto_x,
+            y + (alto - tamano) / 2,
+            linea,
+            tamano=tamano,
+            negrita=negrita,
+            color=NEGRO if negrita else None,
+            gris=GRIS_SUAVE,
+        )
+    abajo_caja = tope - alto_caja
+
+    # Izquierda: la empresa.
+    ancho_izquierda = caja_x - MARGEN - 18
+    logo = logo_oficial()
+    if logo is not None:
+        ancho_logo = min(ALTO_LOGO * logo.proporcion, ancho_izquierda)
+        alto_logo = ancho_logo / logo.proporcion
+        pdf.imagen(logo, MARGEN, tope - alto_logo, ancho_logo, alto_logo)
+        y = tope - alto_logo - 6
+    else:
+        # Logotipo tipografico provisional: el nombre completo, achicado
+        # hasta 13 pt y, si igual no entra, en varias lineas (nunca cortado).
+        nombre = empresa.nombre.upper()
+        tamano = 19.0
+        while (
+            tamano > 13 and ancho_texto(nombre, tamano, True) > ancho_izquierda
+        ):
+            tamano -= 0.5
+        y = tope
+        for linea in _lineas(nombre, ancho_izquierda, tamano, negrita=True):
+            y -= tamano + 1
+            pdf.texto(
+                MARGEN, y, linea, tamano=tamano, negrita=True, color=NEGRO
+            )
+        pdf.texto(
+            MARGEN,
+            y - 12,
+            "SERVICIO TÉCNICO",
+            tamano=7.5,
+            negrita=True,
+            color=NARANJA,
+        )
+        y -= 18
+    contacto = [
+        dato
+        for dato in (
+            empresa.direccion,
+            " · ".join(
+                d
+                for d in (
+                    f"Tel. {empresa.telefono}" if empresa.telefono else None,
+                    empresa.email,
+                )
+                if d
+            ),
+            f"Horario: {empresa.horario}" if empresa.horario else None,
+        )
+        if dato
+    ]
+    for dato in contacto:
+        for linea in _lineas(dato, ancho_izquierda, 8.2):
+            y -= 11
+            pdf.texto(MARGEN, y, linea, tamano=8.2, gris=GRIS_SUAVE)
+    hoja.y = min(y - 4, abajo_caja) - 10
+    pdf.linea(MARGEN, hoja.y, DERECHA, hoja.y, grosor=0.6, gris=0.78)
+
+
+def _panel_cliente_y_equipo(hoja: _Hoja, contenido, zona: tzinfo) -> None:
+    """Cliente (o sector solicitante) y equipo, en un panel de dos columnas;
+    los textos largos se cortan en varias lineas, nunca se superponen.
+
+    Cada dato va como rotulo (gris, chico) y valor (negro) por separado."""
+    pdf = hoja.pdf
+    cliente = contenido.cliente
+    equipo = contenido.equipo
+    separacion = 18
+    ancho_columna = (ANCHO_UTIL - 24 - separacion) / 2
+    columnas_x = (MARGEN + 12, MARGEN + 12 + ancho_columna + separacion)
+
+    if cliente is not None:
+        izquierda = [
+            ("etiqueta", "CLIENTE"),
+            ("destacado", cliente.nombre_apellido),
+            # UX-06: si no se cargo el DNI, se dice; no se inventa.
+            ("dato", "DNI", cliente.dni)
+            if cliente.dni
+            else ("normal", "sin DNI"),
+        ]
+        if cliente.telefono:
+            izquierda.append(("dato", "Tel.", cliente.telefono))
+        if cliente.email:
+            izquierda.append(("dato", "Email", cliente.email))
+    else:
+        izquierda = [
+            ("etiqueta", "SECTOR SOLICITANTE"),
+            ("destacado", "Equipos RT"),
+        ]
+        if contenido.referencia_rt:
+            izquierda.append(("dato", "Gestión RT", contenido.referencia_rt))
+    derecha = [("etiqueta", "EQUIPO"), ("destacado", equipo.nombre)]
+    # VAL-01 (DEC-AJ-15): el IMEI real o, sin el, el identificador
+    # provisional (que no es un IMEI); el interno solo en documentos sin
+    # ninguno de los dos (UX-02, DEC-AJ-06). Los mismos textos que antes.
+    provisional = getattr(equipo, "identificador_provisional", None)
+    if equipo.imei:
+        derecha.append(("dato", "IMEI", equipo.imei))
+    elif provisional:
+        derecha.append(("dato", "Identificador provisorio", provisional))
+        derecha.append(
+            ("dato", "IMEI", "no disponible (el provisorio no es un IMEI)")
+        )
+    else:
+        derecha.append(("dato", "Identificador", equipo.id))
+        if getattr(contenido, "imei_no_disponible", False):
+            derecha.append(
+                ("dato", "IMEI", "no disponible (identificador provisorio)")
+            )
+    if equipo.capacidad:
+        derecha.append(("dato", "Capacidad", equipo.capacidad))
+    if equipo.color:
+        derecha.append(("dato", "Color", equipo.color))
+    if equipo.numero_serie:
+        derecha.append(("dato", "N.º de serie", equipo.numero_serie))
+    derecha.append(
+        ("dato", "Ingreso", fecha_hora(contenido.fecha_ingreso, zona))
+    )
+
+    # Cada linea: (alto, [(desplazamiento, texto, tamano, negrita, color)]).
+    def armar(filas):
+        lineas = []
+        for fila in filas:
+            estilo, texto = fila[0], fila[1]
+            if estilo == "etiqueta":
+                lineas.append((11, [(0, texto, 7, True, NARANJA)]))
+            elif estilo == "destacado":
+                for linea in _lineas(texto, ancho_columna, 10, negrita=True):
+                    lineas.append((13, [(0, linea, 10, True, NEGRO)]))
+            elif estilo == "dato":
+                rotulo, valor = texto, fila[2]
+                sangria = ancho_texto(rotulo, 7.5, True) + 5
+                partes = _lineas(valor, ancho_columna - sangria, 8.8)
+                lineas.append(
+                    (
+                        11.5,
+                        [
+                            (0, rotulo, 7.5, True, None),
+                            (sangria, partes[0], 8.8, False, NEGRO),
+                        ],
+                    )
+                )
+                for parte in partes[1:]:
+                    lineas.append(
+                        (11.5, [(sangria, parte, 8.8, False, NEGRO)])
+                    )
+            else:
+                for linea in _lineas(texto, ancho_columna, 8.8):
+                    lineas.append((11.5, [(0, linea, 8.8, False, None)]))
+        return lineas
+
+    bloques = [armar(izquierda), armar(derecha)]
+    alto = 10 + max(sum(salto for salto, _ in b) for b in bloques) + 8
+    hoja.asegurar(alto + 10)
+    hoja.bajar(10)
+    pdf.rectangulo(
+        MARGEN,
+        hoja.y - alto,
+        ANCHO_UTIL,
+        alto,
+        relleno=FONDO_SUAVE,
+        borde=None,
+    )
+    for x, lineas in zip(columnas_x, bloques, strict=True):
+        y = hoja.y - 10
+        for salto, partes in lineas:
+            y -= salto
+            for desplazamiento, texto, tamano, negrita, color in partes:
+                pdf.texto(
+                    x + desplazamiento,
+                    y + (salto - tamano) / 2,
+                    texto,
+                    tamano=tamano,
+                    negrita=negrita,
+                    color=color,
+                    gris=GRIS_SUAVE if color is None else 0,
+                )
+    hoja.bajar(alto)
+    # Lo declarado y observado (VAL-39: puede no haber observacion).
+    if observaciones_unificadas(contenido):
+        texto = (
+            getattr(contenido, "observaciones", None) or equipo.falla_reportada
+        )
+        etiqueta = "Observaciones del equipo"
+    else:
+        texto = equipo.falla_reportada
+        etiqueta = "Falla declarada"
+    hoja.bajar(4)
+    hoja.parrafo(
+        f"{etiqueta}: {texto.strip() or 'sin observaciones'}", tamano=9
+    )
 
 
 def observaciones_unificadas(contenido) -> bool:
@@ -603,8 +883,14 @@ def pdf_comprobante_autorizacion(
         autor=contenido.empresa.nombre,
     )
     hoja = _Hoja(pdf)
-    _encabezado(hoja, documento, zona_horaria)
-    _cliente_y_equipo(hoja, contenido, zona_horaria)
+    if contenido.plantilla == PLANTILLA_INSTITUCIONAL:
+        # VAL-40: lo emitido desde la plantilla institucional.
+        _cabecera_institucional(hoja, documento, zona_horaria)
+        _panel_cliente_y_equipo(hoja, contenido, zona_horaria)
+    else:
+        # Lo emitido antes: la cabecera de siempre (mismos bytes).
+        _encabezado(hoja, documento, zona_horaria)
+        _cliente_y_equipo(hoja, contenido, zona_horaria)
     if isinstance(contenido, ContenidoComprobanteIngreso):
         _recepcion(hoja, contenido, zona_horaria)
     _trabajos(hoja, contenido, zona_horaria)

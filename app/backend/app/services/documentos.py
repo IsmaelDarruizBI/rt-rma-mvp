@@ -30,6 +30,7 @@ from decimal import Decimal
 
 from app.domain.garantia import vencimiento_garantia
 from app.domain.models import (
+    PLANTILLA_INSTITUCIONAL,
     AjusteEnDocumento,
     CoberturaGarantia,
     ContenidoComprobanteAutorizacion,
@@ -1107,7 +1108,9 @@ def emitir_comprobante_ingreso(
             "autorizado."
         )
     motivo = None
-    if existente is not None and existente.contenido != contenido:
+    if existente is not None and not mismo_contenido(
+        existente.contenido, contenido
+    ):
         motivo = (
             _motivo_autorizacion(existente.contenido, contenido)
             if _firma_de(existente.contenido) != _firma_de(contenido)
@@ -1177,6 +1180,17 @@ def documento_emitido(
     )
 
 
+def mismo_contenido(
+    anterior: ContenidoDocumento, nuevo: ContenidoDocumento
+) -> bool:
+    """El mismo contenido, sin contar la plantilla (VAL-40): un documento
+    emitido antes, sin ella, no pasa a ser distinto por eso. Un reintento
+    no duplica y no aparece una version nueva que antes no habia."""
+    return anterior.model_copy(update={"plantilla": None}) == nuevo.model_copy(
+        update={"plantilla": None}
+    )
+
+
 def registrar_documento(
     orden: OrdenReparacion,
     *,
@@ -1194,7 +1208,7 @@ def registrar_documento(
     """
     tipo = contenido.tipo
     ultimo = ultimo_documento(orden, tipo)
-    if ultimo is not None and ultimo.contenido == contenido:
+    if ultimo is not None and mismo_contenido(ultimo.contenido, contenido):
         return orden, ultimo, False
     motivo = (motivo or "").strip() or None
     if ultimo is not None and motivo is None:
@@ -1213,7 +1227,10 @@ def registrar_documento(
         usuario_id=usuario_id,
         motivo=motivo,
         reemplaza_a=ultimo.id if ultimo else None,
-        contenido=contenido.model_copy(deep=True),
+        # VAL-40: lo que se emite desde ahora, con la cabecera institucional.
+        contenido=contenido.model_copy(
+            deep=True, update={"plantilla": PLANTILLA_INSTITUCIONAL}
+        ),
     )
     nueva_orden = orden.model_copy(deep=True)
     nueva_orden.documentos.emitidos.append(documento)
