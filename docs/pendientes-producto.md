@@ -34,7 +34,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-26 | Excluir las compatibilidades Apple que no correspondan (por ejemplo, Botón home en los iPhone sin botón) | Catálogo de reparaciones | Sin revisar |
 | P-27 | Identidad visual de los comprobantes: logo oficial, tono del naranja y remito de referencia | Documentos | Falta el material del negocio |
 | P-28 | Datos de la empresa en el UAT (razón social, CUIT, domicilio, teléfono, email, horario y pie) | Documentos | Faltan los datos |
-| P-29 | Corregir el ingreso de una Orden de Equipo RT creada sin observación | Equipos RT | Sin decidir |
+| P-29 | Corregir el ingreso de una Orden de Equipo RT creada sin observación | Equipos RT | Resuelto por DEC-AJ-49; implementado en local |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -177,11 +177,13 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
   Falta:
   - el logo oficial, en PNG con fondo transparente o en JPEG, de buena resolución. Se deja en `app/backend/app/datos/marca/logo.png` y en `app/frontend/public/marca/`, completando `LOGO_URL` en `marca.ts`;
   - el tono exacto del naranja;
-  - el remito de referencia «OV - 15680 … V11», que no estuvo disponible. No se tomó nada de él.
+  - el remito de referencia «OV - 15680 … V11», que no estuvo disponible. No se tomó nada de él. La comparación queda pendiente hasta recibirlo.
+
+  Las muestras para aprobar están fuera del repositorio, en `C:\Users\isma_\repositorios-rt\muestras-comprobantes-val40\`, con su README y el script que las genera. Una Orden de Equipo RT no emite comprobantes en el flujo actual: su muestra es ilustrativa.
 
   No se debe ampliar un logo chico o pixelado extraído de un PDF.
 - **P-28. Datos de la empresa:** el UAT tiene solo el nombre («Rosario Tecno»). La cabecera muestra la razón social, el CUIT, el domicilio, el teléfono, el email y el horario solo si están cargados. Los carga Administración en Configuración → Empresa (DEC-AJ-09), sin desplegar. Los documentos ya emitidos conservan los datos que copiaron.
-- **P-29. Corrección del ingreso sin observación:** con VAL-39 una Orden de Equipo RT puede crearse sin observación. Pero «Corregir los datos del ingreso» sigue exigiendo ese texto para guardar: el botón queda deshabilitado y la API pide `falla_reportada` no vacía. Decidir si la corrección también lo admite vacío. No se cambió: está fuera del alcance de VAL-39.
+- **P-29. Corrección del ingreso sin observación:** con VAL-39 una Orden de Equipo RT puede crearse sin observación. Pero «Corregir los datos del ingreso» sigue exigiendo ese texto para guardar: el botón queda deshabilitado y la API pide `falla_reportada` no vacía. **Resuelto el 30/11/2026** (DEC-AJ-49, `f9bfcc6`): en una Orden de Equipo RT la corrección también se guarda sin observación. En Cliente Externo y Garantía RMA sigue siendo obligatoria, con la misma respuesta que antes.
 
 ## Nota técnica: `capacidad` como texto
 

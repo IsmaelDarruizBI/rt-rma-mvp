@@ -881,8 +881,8 @@ Desde esta sesión no se pudieron verificar: `gcloud` pide un nuevo inicio de se
 
 **Versión:**
 
-- `rt-rma-mvp` `feat/val39-val40`: `0e93219` (VAL-39), `5b06c3f` (VAL-40) y la documentación, sobre `3e598b0` (VAL-38).
-- `rt-rma-app` `spec/ajustes-funcionales` `0c36afa`.
+- `rt-rma-mvp` `feat/val39-val40`: `0e93219` (VAL-39), `5b06c3f` (VAL-40), `f9bfcc6` (P-29) y la documentación, sobre `3e598b0` (VAL-38).
+- `rt-rma-app` `spec/ajustes-funcionales` `2640a9e`.
 
 **Sin migraciones:**
 
@@ -900,7 +900,7 @@ Desde esta sesión no se pudieron verificar: `gcloud` pide un nuevo inicio de se
    - registros sin errores ni credenciales.
 4. Corte coordinado: backend (`update-traffic --to-latest`) y frontend (`vercel deploy --prod`) juntos (sección 12, pasos 5 a 7). El frontend nuevo necesita el backend nuevo para «sin observación».
 5. Verificación (con escritura, autorizada aparte):
-   - una Orden desde un Equipo RT sin observación;
+   - una Orden desde un Equipo RT sin observación, y la corrección de sus datos del ingreso sin observación;
    - su comprobante de recepción con la cabecera institucional;
    - un comprobante emitido antes, abierto otra vez, con su cabecera anterior.
 

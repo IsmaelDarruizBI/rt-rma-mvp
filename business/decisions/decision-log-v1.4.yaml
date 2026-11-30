@@ -3229,7 +3229,7 @@ decisions:
 
   - id: DEC-AJ-49
     block: AJ
-    title: La observacion de la Orden creada desde un Equipo RT es opcional
+    title: La observacion de la Orden de un Equipo RT es opcional, al crearla y al corregir los datos del ingreso
     status: CONFIRMADA
     rules: [BR-REP-050, BR-REP-022]
     nodes: [PROC-REP-010, PROC-REP-020]
@@ -3244,10 +3244,15 @@ decisions:
       documentos dicen «sin observaciones» cuando no hay. (4) No cambian los
       permisos (crea quien tiene ORDEN_CREAR), el vinculo con el producto,
       la Orden activa unica, la confirmacion por coincidencias ni la
-      identificacion del equipo (IMEI o identificador provisional).
+      identificacion del equipo (IMEI o identificador provisional). (5)
+      Ampliada el 30/11/2026 (P-29, revision de VAL-39): «Corregir los
+      datos del ingreso» de una Orden de Equipo RT (RT_INTERNO) tambien se
+      guarda sin observacion, con la falla declarada vacia. En Cliente
+      Externo y Garantia RMA la falla sigue siendo obligatoria, con la
+      misma respuesta que antes.
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/val39-val40 0e93219 (application/productos_rt.py y api/productos_rt.py: observacion opcional; ReparacionRt.tsx con «Observacion (opcional)» y filtros.ts puedeCrearOrdenRt y observacionParaEnviar; tests/postgres/test_equipos_rt_postgres.py: test_val39_la_observacion_es_opcional y test_val39_roles_autorizados_y_no_autorizados; equipos-rt-observacion.test.ts; prueba en navegador), local"
+      evidence: "rt-rma-mvp feat/val39-val40 f9bfcc6 (P-29: services/custodia.py exige la falla salvo en RT_INTERNO; api/schemas.py EquipoCorreccionIn y api/ordenes.py con la validacion de siempre para los demas origenes; CustodiaOrden.tsx con recepcionUx.ts fallaObligatoriaAlCorregir y puedeGuardarIngreso; tests/test_val39_correccion_ingreso.py, test_val39_corregir_el_ingreso_sin_observacion en tests/postgres/test_equipos_rt_postgres.py y equipos-rt-observacion.test.ts; navegador 9 de 9) y 0e93219 (application/productos_rt.py y api/productos_rt.py: observacion opcional; ReparacionRt.tsx con «Observacion (opcional)» y filtros.ts puedeCrearOrdenRt y observacionParaEnviar; tests/postgres/test_equipos_rt_postgres.py: test_val39_la_observacion_es_opcional y test_val39_roles_autorizados_y_no_autorizados; equipos-rt-observacion.test.ts; prueba en navegador), local"
 
   - id: DEC-AJ-50
     block: AJ
