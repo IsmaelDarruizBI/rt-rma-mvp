@@ -512,6 +512,8 @@ Commit desplegado `0b63047` (`mvp-v2` por avance rápido desde `fd434ef`, CI en 
 > - El paso 8 es `inicializar-uat` en lugar de `cargar-base` y `depurar-tipos`.
 > - Los E2E de la iteración se corren antes de inicializar.
 >
+> **Procedimiento final ordenado: sección 13.5.**
+>
 > **RC6 (29/11/2026): usuarios y contraseñas (VAL-37, sección 13.4).** Una migración más: son **21** pendientes (63 en total). `20261202000100_credenciales_usuario` es aditiva y no agrega tablas (85). Candidata `uat1-rc6`.
 
 Publica sobre el par vigente `00042-suw` (`0b63047`) + `dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK` la versión candidata `uat1-rc5`: etiqueta local de `rt-rma-mvp` (`feat/ajustes-funcionales-uat`) y de `rt-rma-app` (`spec/ajustes-funcionales`).
@@ -733,24 +735,142 @@ Política y detalle: [`autenticacion.md`](autenticacion.md), sección 7. **No cr
    ```
 3. **Configuración** (con autorización; sin tocar la revisión publicada):
    - **Secret Manager:** un secreto con la clave secreta del proyecto São Paulo, con acceso solo para la cuenta de servicio de `rt-rma-uat-api`, montado como `RMA_AUTH_SUPABASE_SECRET_KEY` y con la versión fijada;
-   - **Cloud Run:** `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true`. Sin la primera, la revisión no arranca con la segunda;
-   - **Supabase Auth, *Password*:** decidir el largo mínimo. Con 10 (hoy, P1-11) rechaza `123456`. Hay que bajarlo a 6 para la temporal de UAT, o dejar `RMA_CONTRASENA_TEMPORAL_FIJA=false` (temporal aleatoria);
+   - **Cloud Run:** `RMA_ENTORNO=uat`. **No** definir `RMA_CONTRASENA_TEMPORAL_FIJA`: la temporal es aleatoria (decisión del 29/11/2026);
+   - **Supabase Auth, *Password*:** sin cambios (mínimo 10);
    - verificar que la API de datos de Supabase no exponga esquemas con datos.
 4. **Backend sin tráfico,** con la etiqueta. Humo:
    - `POST /api/admin/users` sin token responde 401;
    - con el token de una cuenta que no es de Administración responde 403;
    - `POST /api/me/password` sin token responde 401;
    - los registros no muestran la clave.
-5. **Cuentas de prueba** (con autorización y nombres definidos por negocio): Configuración → Usuarios → «+ Nuevo usuario», con nombre, usuario de acceso y rol. La pantalla informa la temporal (`123456`). Nunca con `cuentas_rma.py` ni por SQL.
-6. **Primer ingreso:** con una cuenta nueva y `123456`, la pantalla «Cambiá tu contraseña» es lo único accesible. Probar:
+5. **Cuentas de prueba** (con autorización y nombres definidos por negocio): Configuración → Usuarios → «+ Nuevo usuario», con nombre, usuario de acceso y rol. La pantalla muestra **una sola vez** la temporal aleatoria: se entrega en persona y no se copia a ningún registro. Nunca con `cuentas_rma.py` ni por SQL.
+6. **Primer ingreso:** con una cuenta nueva y su temporal, la pantalla «Cambiá tu contraseña» es lo único accesible. Probar:
    - que `#/ordenes` no sale de esa pantalla;
    - que una contraseña débil no se acepta;
    - que con una personal válida entra a su rol.
 7. **Restablecimiento:**
    - Administración → «Restablecer contraseña» de esa cuenta;
    - en el navegador de la persona, la sesión se cierra en el pedido siguiente;
-   - la contraseña anterior ya no entra y `123456` lleva al cambio obligatorio;
-   - en la auditoría aparece `RESTABLECIDA_TEMPORAL_FIJA_UAT` con el actor.
+   - la contraseña anterior ya no entra y la nueva temporal lleva al cambio obligatorio;
+   - en la auditoría aparece `RESTABLECIDA_TEMPORAL_ALEATORIA` con el actor.
 8. **Permisos por rol:** con una cuenta de cada rol (Recepción, Técnico, Coordinación), Configuración → Usuarios no aparece y `GET /api/admin/users` responde 403. Con Administración, sí. Los recorridos de Recepción y Taller siguen igual.
 
-**Vuelta atrás:** la migración es aditiva y `00042-suw` la ignora. Volver a una revisión anterior deja las cuentas creadas, que siguen entrando. Las que todavía tienen la temporal quedan sin cambio obligatorio: hay que restablecerlas con `cuentas_rma.py` o volver a la candidata. Quitar `RMA_CONTRASENA_TEMPORAL_FIJA` en cuanto termine UAT 1.
+**Vuelta atrás:** la migración es aditiva y `00042-suw` la ignora. Volver a una revisión anterior deja las cuentas creadas, que siguen entrando. Las que todavía tienen la temporal quedan sin cambio obligatorio: hay que restablecerlas con `cuentas_rma.py` o volver a la candidata.
+
+### 13.5 Procedimiento final de UAT 1 (29/11/2026, preparación final)
+
+Reúne en orden las secciones 13, 13.3 y 13.4 con lo decidido el 29/11/2026: **temporal aleatoria en todos los entornos**, sin `123456` ni cambios en el mínimo de Supabase Auth. Cada paso remoto necesita su autorización. Nada de esto se ejecutó.
+
+**Versión:**
+
+- `rt-rma-mvp` `feat/ajustes-funcionales-uat`, etiqueta local `uat1-rc7`. Tiene el mismo código de la aplicación que `uat1-rc6`, más:
+  - el inventario de solo lectura y el humo posterior;
+  - la corrección del control de secretos del CI (una clave ficticia de una prueba);
+  - los espacios que marcaba `git diff --check`.
+- `rt-rma-app` `spec/ajustes-funcionales` `1d7fd3f`.
+- El `fetch` del 29/11/2026 no mostró cambios remotos inesperados. `rt-rma-mvp` está 0 commits detrás de `origin/feat/ajustes-funcionales-uat` y de `origin/mvp-v2`: la integración es un avance rápido. `rt-rma-app` está 0 detrás de su `origin`.
+
+**Las 21 migraciones pendientes** (`db push --dry-run` tiene que listar exactamente estas, en este orden):
+
+1. a 17. Las de la sección 13 (`20261123000100_checkin_en_entrega` … `20261129000100_checkin_observaciones`);
+18. `20261130000100_depuracion_tipos_heredados`;
+19. `20261201000100_tipo_reparacion_con_categoria`;
+20. `20261201000200_compatibilidad_general_multimarca`;
+21. `20261202000100_credenciales_usuario`.
+
+Después: 63 migraciones y 85 tablas, con `verificar_integridad()` vacío. `00042-suw` sigue leyendo y listando (ensayado: 74 de 74).
+
+**Orden:**
+
+1. **Sesiones del operador:**
+   - `gcloud auth login` (la sesión de esta máquina venció);
+   - Supabase CLI y Vercel con su cuenta;
+   - las credenciales, solo en su sesión: nunca en un archivo, un argumento ni esta documentación.
+2. **Publicar:**
+   - push de `spec/ajustes-funcionales` (`rt-rma-app`) y de `feat/ajustes-funcionales-uat` (`rt-rma-mvp`);
+   - PR a `mvp-v2` por avance rápido, con los cinco workflows en verde.
+3. **Inventario de solo lectura** (antes de migrar), con la URL de `rma_respaldo` solo en `RMA_CARGA_DATABASE_URL`:
+
+   ```powershell
+   cd app/backend
+   .venv\Scripts\python -m scripts.catalogo_reparaciones inventario-uat1 --entorno uat-lectura --informe inventario-uat1.json
+   ```
+
+   Corre en una transacción READ ONLY y REPEATABLE READ, sin datos personales. Informa:
+   - las Órdenes y, por tabla, qué se eliminaría y qué queda, con la misma marca de `inicializar-uat` (probado contra su vista previa);
+   - los Tipos con su destino (`SE_ELIMINA`, `SE_CONSERVA` o `BLOQUEA` si tienen historial fuera de las Órdenes), su configuración y su historial;
+   - usuarios y roles, Clientes, modelos, insumos y stock;
+   - las copias de Ventas y de Productos RT, las equivalencias, la cantidad de archivos y la integridad;
+   - los bloqueos.
+
+   Ensayado sobre una base con las 42 migraciones del UAT. **Negocio confirma** la cantidad de Órdenes descartables y, si los hay, los Clientes de prueba. Un bloqueo detiene el procedimiento.
+4. **Respaldo previo** (el Job). Es evidencia: tiene 42 migraciones y no restaura sobre el esquema nuevo (sección 13.2).
+5. **Migraciones:**
+   - `db push --dry-run` lista las 21 de arriba; `db push` las aplica;
+   - verificación: 63 migraciones, 85 tablas e integridad vacía;
+   - los usuarios: la consulta de la sección 13.4, paso 1, da 0;
+   - subir las 21 a `_herramientas/migraciones/` (63 archivos, MD5 iguales al repositorio). Sin eso, el ensayo de restauración no reconstruye el esquema.
+6. **Punto de recuperación de los datos anteriores:** el Job y el ensayo de restauración en la nube (`--args /respaldos/_herramientas/ensayar_restauracion.sh`). Tiene que dar `ENSAYO_RESTAURACION_OK` con 63 migraciones y 85 tablas, y hay que anotar la copia `uat/<marca>`. Es **el único** respaldo que devuelve las Órdenes que se eliminan en el paso 8.
+7. **E2E de la iteración anterior,** opcionales, **antes** de inicializar (sección 13, paso 9): usan TR-001 y TR-002.
+8. **Inicialización** (sección 13.3, pasos 5 a 9):
+   - backend sin tráfico;
+   - vista previa y su huella;
+   - aplicación con la huella autorizada y `--ordenes-descartables N`;
+   - verificación;
+   - borrado por nombre de las fotos y los PDF que lista el informe.
+9. **Backend nuevo sin tráfico** (sección 12, paso 4) con la imagen de la candidata:
+   - el secreto nuevo en Secret Manager, con la clave secreta de São Paulo, montado como `RMA_AUTH_SUPABASE_SECRET_KEY`, versión fijada y acceso solo para la cuenta de servicio del backend;
+   - `RMA_ENTORNO=uat`; **sin** `RMA_CONTRASENA_TEMPORAL_FIJA`;
+   - el resto de la plantilla, igual (`RMA_AUTH_MODO=supabase`, `RMA_AUTH_SUPABASE_URL`, `RMA_DATABASE_URL`, CORS).
+
+   **Humo por la etiqueta:**
+   - `/health` 200;
+   - sin token, 401 en `/api/orders`, `/api/admin/users`, `/api/me/password` y `/api/admin/repair-catalog`;
+   - con el token de Recepción, `/api/admin/users` da 403;
+   - `/docs` da 404;
+   - los registros no tienen errores, la clave ni credenciales.
+10. **Corte coordinado:** `update-traffic --to-latest` del backend y `vercel deploy --prod` del frontend (sección 12, pasos 5 a 7).
+11. **Humo posterior** contra la API pública ([`probar_uat1_inicializado.py`](../supabase/scripts/validacion_uat/probar_uat1_inicializado.py), sin códigos TR fijos; ensayado localmente, 13 de 13). Pide las contraseñas sin eco.
+    - **Sin `--escribir` (solo lectura):**
+      - sesión de las cuatro cuentas, sin cambio obligatorio;
+      - 17 Categorías, 22 combinaciones, 433 compatibilidades y las 2 generales;
+      - ningún Tipo sin Categoría salvo TR-OTROS;
+      - cero Órdenes;
+      - Configuración → Usuarios: 200 para Administración y 403 para los demás roles;
+      - alta sin token: 401.
+    - **Con `--escribir`** (autorización aparte):
+      - una Orden de iPhone 13: Batería · Apple sí y Diagnóstico · Multimarca no;
+      - Check-in registrado;
+      - una Orden de Motorola sin modelo: Diagnóstico · Multimarca sí y Diagnóstico · Apple no.
+
+      Quedan dos Órdenes ficticias («Cliente Ficticio Humo UAT1»).
+12. **Sincronizar** Ventas y Productos RT, con autorización. Después, revisar las equivalencias AMBIGUA y PENDIENTE.
+13. **Candidatos de B y D:** `inventario-uat1` otra vez, de solo lectura. Lista hasta 10 Productos RT en reparación de cada grupo, solo con código, modelo y equivalencia:
+    - **B:** con equivalencia APROBADA y un modelo con compatibilidades;
+    - **D:** sin equivalencia aprobada.
+14. **Usuarios** (sección 13.4, pasos 5 a 8): cuentas de prueba, primer ingreso, restablecimiento y permisos por rol.
+15. **Punto de recuperación posterior** (sección 13.3, paso 12) y la **pasada en el navegador**: los escenarios A a E de [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), sección 6. B y D se hacen con los productos del paso 13.
+
+**Recuperación:**
+
+- **Un rollback de código no restaura datos ni migraciones.** Las migraciones son aditivas y `00042-suw` las ignora, pero no lee una Orden con un trabajo de Recepción (sección 13.1).
+- **Antes del paso 8:** vuelta atrás de código sin pérdida.
+- **Después del paso 8:**
+  - un error de código se corrige hacia adelante;
+  - volver a `00042-suw` justo después de inicializar no pierde nada (ensayado);
+  - recuperar las Órdenes eliminadas exige restaurar el punto del paso 6 (sección 13.2), y se pierde todo lo posterior a ese respaldo: Órdenes, usuarios nuevos, equivalencias decididas y la carga del catálogo. Antes de restaurar, `04_posteriores_al_respaldo.sql` dice qué se perdería.
+- **Archivos:** las fotos y los PDF borrados del bucket no vuelven con la base. Por eso se borran después de la verificación, por nombre y con autorización.
+
+**Pendientes de verificar por el operador (solo lectura):**
+
+- **Supabase Auth (São Paulo):**
+  - registro público deshabilitado;
+  - solo el proveedor email;
+  - largo mínimo 10;
+  - *Rate Limits* de inicio de sesión;
+  - JWT ES256;
+  - Site URL del frontend.
+- **Secret Manager:** que exista el secreto de la base del backend con la versión fijada en la plantilla, y que la cuenta de servicio pueda leer el secreto nuevo.
+- **API de datos de Supabase:** que no exponga el esquema `rma`.
+
+Desde esta sesión no se pudieron verificar: `gcloud` pide un nuevo inicio de sesión y no hay un token de administración de Supabase. No se trajo ninguna credencial a la sesión.

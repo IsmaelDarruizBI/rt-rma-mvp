@@ -117,25 +117,20 @@ Comandos y revisiones actuales: [`CHECKPOINT_UAT_OPTIMIZADO.md`](CHECKPOINT_UAT_
 - no contiene el usuario;
 - es distinta de la actual, y la confirmación coincide.
 
-**Política de la temporal por entorno:**
+**Política de la temporal (decisión del 29/11/2026): aleatoria en todos los entornos, UAT incluido.**
 
-| Entorno | Configuración | Temporal |
-|---|---|---|
-| UAT | `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true` | `123456`, la pidió negocio para las cuentas de prueba. La respuesta no la devuelve: la pantalla dice «la de UAT» |
-| Producción y cualquier otro | por defecto (`RMA_CONTRASENA_TEMPORAL_FIJA=false`) | 16 caracteres aleatorios, que Administración ve una sola vez para entregarlos en persona. La respuesta va con `Cache-Control: no-store` |
-
-- La app **no arranca** con la temporal fija si `RMA_ENTORNO` no es `uat`.
+- 16 caracteres aleatorios, que Administración ve una sola vez para entregarlos en persona. La respuesta va con `Cache-Control: no-store`.
+- No se usa `123456` y no se cambia el mínimo de Supabase Auth (10).
+- Es el comportamiento por defecto: `RMA_CONTRASENA_TEMPORAL_FIJA` queda sin definir (o `false`) en todos los entornos.
+- La opción técnica de la temporal fija existe pero está deshabilitada. Si alguien la activara, la app **no arranca** salvo con `RMA_ENTORNO=uat`, y Supabase la rechazaría igual por el mínimo de 10.
 - Sin la clave secreta, la app arranca igual: las funciones de cuentas responden 503 y lo demás sigue como antes.
 - En `demo` (local) no hay contraseñas: el alta crea solo el usuario de RMA, y las funciones de contraseña responden 409 `SIN_AUTENTICACION_REAL`.
 
 **Configuración que exige en UAT** (cada paso, con autorización):
 
 1. **Secret Manager:** un secreto con la clave secreta del proyecto São Paulo, montado en Cloud Run como `RMA_AUTH_SUPABASE_SECRET_KEY`. Solo lo lee la cuenta de servicio del backend.
-2. **Cloud Run:** `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true`.
-3. **Supabase Auth, *Password*:** el largo mínimo hoy es 10 (P1-11), y Supabase lo aplica también a la API de administración. Con 10, rechaza `123456` (409 `CONTRASENA_RECHAZADA`).
-   - Para usar la temporal de UAT hay que bajarlo a 6.
-   - La alternativa es `RMA_CONTRASENA_TEMPORAL_FIJA=false`, con temporal aleatoria también en UAT.
-   - El mínimo de 10 para la contraseña personal lo sigue exigiendo RMA.
+2. **Cloud Run:** `RMA_ENTORNO=uat`. **Sin** `RMA_CONTRASENA_TEMPORAL_FIJA` (temporal aleatoria).
+3. **Supabase Auth, *Password*:** el largo mínimo sigue en 10 (P1-11), sin cambios. La temporal aleatoria (16 caracteres) y la personal (10 o más) lo cumplen.
 4. ***Rate Limits*** de inicio de sesión por IP (sección 4), sin cambios.
 
 **Transición:**

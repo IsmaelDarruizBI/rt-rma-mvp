@@ -36,7 +36,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Cierre de bloqueantes de UAT 1** (27/11, misma rama, commits locales, sin push ni despliegue): carga del catálogo aplicada en `rma_validacion` (TR-003 y TR-004 reutilizados, 379 compatibilidades); E2E adaptados; ensayo del despliegue de UAT 1, 49 de 49; candidata `uat1-rc1` (sección B).
 - **Falta:**
   - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
-  - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC6» y «RC5»): la configuración de usuarios y contraseñas (clave secreta, entorno y largo mínimo de Supabase Auth; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.4) y la inicialización limpia del UAT con `uat1-rc6`, que reemplaza la carga y la depuración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3), la pasada en el navegador y la adaptación de los E2E al catálogo CR; y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
+  - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC6» y «RC5»): la configuración de usuarios y contraseñas (la clave secreta de Supabase en Secret Manager; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 13.4 y 13.5) y la inicialización limpia del UAT con `uat1-rc7`, que reemplaza la carga y la depuración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3), la pasada en el navegador y la adaptación de los E2E al catálogo CR; y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
   - conseguir la exportación de Ventas de ABI-43 (modelos que faltan en el catálogo técnico);
   - ABI-42: que Gestión RT indique qué columna (o tabla) de su catálogo es el Tipo de Equipo; con una columna `tp_*` alcanza con fijar `RMA_TIPO_EQUIPO_CAMPO` y sincronizar;
   - el UAT tiene 6 Órdenes de prueba creadas a mano (`OR-000001` a `OR-000006`, al 18/11); es solo de datos ficticios y su borrado o reinicio está autorizado cuando las pruebas lo requieran;
@@ -95,6 +95,28 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### Preparación final de UAT 1 (29/11/2026): candidata `uat1-rc7`, lista para la autorización final
+
+- **Decisión:** temporal aleatoria en todos los entornos, UAT incluido; sin `123456` ni cambios en Supabase Auth (DEC-AJ-48, `rt-rma-app` `1d7fd3f`; sin cambios de código).
+- **`rma_validacion`:** respaldo `rma_validacion_respaldo_val37` (verificado) y solo la migración `20261202000100`, sin cambios de datos. Usuarios probados 19 de 19; el usuario de prueba `USR-001` queda inactivo. Órdenes y catálogos, sin cambios.
+- **Inventario del UAT: no obtenido.** Sin acceso seguro desde esta sesión; queda `inventario-uat1` (solo lectura) para la persona responsable.
+- **Commits:**
+  - `0dfccb5` y `aa65d62`: inventario de solo lectura (con los candidatos de B y D) y humo posterior sin TR fijos;
+  - `937053e`: la clave ficticia que bloqueaba el control de secretos del CI;
+  - `6fea1a4`: `git diff --check`;
+  - la sincronización de `business/` y la documentación.
+- **Pruebas:**
+  - JSON 2427 pasan y 29 omitidas, sin fallas;
+  - PostgreSQL 710 de 710;
+  - frontend 419 de 419, typecheck, build, lint y validaciones;
+  - reutilizados: el ensayo del despliegue 74 de 74, el navegador 25 de 25 y el humo 13 de 13.
+- **Procedimiento:** [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.5; detalle en [`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «Preparación final».
+- **Falta (con autorización):**
+  - el inventario y la confirmación de las Órdenes descartables;
+  - el secreto de Supabase en Secret Manager;
+  - la verificación de Auth;
+  - los pasos 2 a 15 de la sección 13.5.
 
 ### Preparación del despliegue de producción (29/11/2026): ensayada en local, sin ejecutar
 

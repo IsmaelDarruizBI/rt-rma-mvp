@@ -11,6 +11,65 @@ Preparación y cierre de bloqueantes del 27/11/2026, cierre técnico y correccio
 - **dos pasos que necesitan autorización:** el inventario del UAT (no hubo un acceso seguro en esta sesión) y la carga del catálogo en el UAT, con sus vínculos aprobados;
 - **una aceptación:** después de la pasada manual, la única vuelta atrás a `00042-suw` es restaurar el punto de recuperación, perdiendo lo posterior (sección 9).
 
+### Preparación final (29/11/2026): candidata `uat1-rc7`, lista para la autorización final
+
+**Decisión:** la temporal es aleatoria en todos los entornos, UAT incluido. No se usa `123456` y no se toca el mínimo de Supabase Auth. Es el comportamiento por defecto del código: no hizo falta cambiarlo. DEC-AJ-48 se actualizó (`rt-rma-app` `1d7fd3f`).
+
+`uat1-rc7` tiene el mismo código de la aplicación que `uat1-rc6`, más:
+
+- `inventario-uat1`, el inventario de solo lectura con los candidatos de B y D;
+- `probar_uat1_inicializado.py`, el humo posterior sin códigos TR fijos;
+- la clave ficticia de una prueba, que el control de secretos del CI rechazaba (el workflow `seguridad` habría fallado);
+- los espacios que marcaba `git diff --check`.
+
+**`rma_validacion`:**
+
+- solo la migración `20261202000100`, después del respaldo verificado `rma_validacion_respaldo_val37` (85 tablas y 2209 filas idénticas);
+- la migración no cambió ningún dato: las huellas de las 85 tablas son iguales;
+- tu backend del 8000, con el código anterior, siguió respondiendo;
+- con el código de la candidata y Supabase simulado, 19 de 19: alta de un Técnico con temporal aleatoria, cambio obligatorio (`123456` rechazada como personal), sesiones cerradas, restablecimiento y auditoría sin secretos;
+- queda el usuario de prueba `USR-001` «Prueba VAL-37», **inactivo** (la base no permite borrar usuarios), con 7 filas de auditoría;
+- las Órdenes (15), los Detalles (16) y los catálogos (17 / 24 / 433), sin cambios.
+
+**Inventario del UAT: NO OBTENIDO.**
+
+- Desde esta sesión no hay acceso seguro: la sesión de `gcloud` venció y traer la credencial de `rma_respaldo` la expondría.
+- La persona responsable lo obtiene con un solo comando de solo lectura ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.5, paso 3).
+- La herramienta coincide con la vista previa real de `inicializar-uat` (prueba PostgreSQL) y corre sobre el esquema de hoy del UAT (42 migraciones; ensayado).
+- Lo esperado, según el registro del 20/11/2026 y sin confirmar:
+  - TR-001 a TR-003 de la carga de desarrollo, TR-004 a TR-009 «Ficticio E2E» inactivos y TR-OTROS;
+  - las Órdenes de prueba `OR-000001` a `OR-000006` (al 18/11);
+  - cuatro usuarios vinculados;
+  - unos 1500 productos de Ventas y la copia de Productos RT.
+
+**Pruebas (secuenciales, en un *worktree* limpio en `6fea1a4`, sin los archivos sin commitear de otra sesión):**
+
+- backend JSON completo: 2427 pasan y 29 omitidas, sin fallas;
+- `tests/postgres` completo: 710 de 710;
+- frontend 419 de 419, typecheck, build, lint, `validate:all` y `validate:v1.4`;
+- control de secretos y `git diff --check` contra `mvp-v2`, sin hallazgos.
+
+**Evidencia reutilizada** (el código que prueban no cambió desde entonces):
+
+- el ensayo del despliegue, 74 de 74;
+- el recorrido en el navegador de usuarios, 25 de 25;
+- el humo posterior, 13 de 13, sobre la base del ensayo inicializada.
+
+**No verificado:** la imagen de Docker. Docker Desktop no estaba corriendo; desde `0b63047` solo se agregó `openpyxl` y el CI la construye.
+
+**E2E con TR-001 y TR-002** (V1.4, UX e integral):
+
+- no se adaptaron, para no ampliar el alcance: se corren antes de inicializar;
+- después de inicializar los reemplaza `probar_uat1_inicializado.py`, que resuelve las combinaciones por Categoría y Variante y los modelos por nombre;
+- sigue la deuda P2-25.
+
+**Bloqueantes para habilitar UAT 1** (operativos; ninguno de código):
+
+1. El inventario de solo lectura y la confirmación del negocio de las Órdenes descartables.
+2. El secreto nuevo en Secret Manager (`RMA_AUTH_SUPABASE_SECRET_KEY`). Sin él, la aplicación funciona, pero Configuración → Usuarios no puede crear cuentas ni restablecer contraseñas (503).
+3. La verificación de solo lectura de Supabase Auth y Secret Manager por el operador.
+4. Las autorizaciones de cada paso de la sección 13.5.
+
 ### RC6 (29/11/2026): usuarios, roles y contraseñas (VAL-37); candidata `uat1-rc6`
 
 Decisión DEC-AJ-48 (`rt-rma-app` `3abef0f`). Administración gestiona usuarios y contraseñas desde Configuración → Usuarios y cada persona cambia la suya. Supabase Auth sigue autenticando y guardando las contraseñas: no hay un segundo sistema ni contraseñas en RMA. Política, endpoints, sesiones, configuración y riesgos: [`autenticacion.md`](autenticacion.md), sección 7. Sin push, merge ni despliegue; nada ejecutado en el UAT; no se crearon cuentas ni se restableció ninguna contraseña.
@@ -21,7 +80,7 @@ Decisión DEC-AJ-48 (`rt-rma-app` `3abef0f`). Administración gestiona usuarios 
 
   Los usuarios actuales siguen igual (ensayado).
 - **Administración** (`ROLES_ADMINISTRAR`): alta con rol y usuario de acceso, nombre, activar o desactivar, rol, restablecer contraseña y habilitar acceso. Nunca se desactiva el propio usuario ni el último Administrador activo. Sin el permiso, la API responde 403 aunque se la llame directamente.
-- **Contraseña temporal:** `123456` solo con `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true`; si no, una aleatoria que se muestra una vez. Vence a las 72 h. Con ella, la API solo responde `/api/me` y el cambio (403 `CAMBIO_CONTRASENA_REQUERIDO`).
+- **Contraseña temporal:** aleatoria, se muestra una vez y vence a las 72 h. La fija (`123456`) solo arrancaría con `RMA_ENTORNO=uat`, y quedó descartada el 29/11/2026: aleatoria en todos los entornos. Con ella, la API solo responde `/api/me` y el cambio (403 `CAMBIO_CONTRASENA_REQUERIDO`).
 - **Cambio propio:** contraseña actual, nueva y confirmación, con la misma política en el backend y el frontend. Cierra las sesiones anteriores, también las renovadas. Después de 5 intentos fallidos se bloquea 15 minutos.
 - **Auditoría** con actor, fecha, acción y usuario afectado; nunca con el secreto.
 
@@ -50,8 +109,8 @@ El recorrido encontró un error, ya corregido: el restablecimiento toleraba 2 s 
 **Antes de habilitar UAT 1** ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.4), cada paso con autorización:
 
 - la clave secreta de Supabase en Secret Manager;
-- `RMA_ENTORNO=uat` y `RMA_CONTRASENA_TEMPORAL_FIJA=true` en Cloud Run;
-- **decidir el largo mínimo de Supabase Auth**. Hoy es 10, y así rechaza `123456`. Hay que bajarlo a 6 o usar la temporal aleatoria también en UAT.
+- `RMA_ENTORNO=uat` en Cloud Run, sin la temporal fija;
+- el largo mínimo de Supabase Auth queda en 10 (decisión del 29/11/2026).
 
 ### RC5 (29/11/2026): inicialización limpia de UAT 1, Categoría obligatoria y Multimarca general; candidata `uat1-rc5`
 
