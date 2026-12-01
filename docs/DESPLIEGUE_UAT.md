@@ -1368,3 +1368,34 @@ PowerShell pasa cada elemento de `$ordenes` y `$clientes` como un argumento sepa
 7. Verificación de solo lectura y punto de recuperación posterior.
 
 **Vuelta atrás:** el respaldo del paso 1 con `restaurar.sh` en el mismo proyecto (sección 13.2). Antes de usar el UAT con el catálogo nuevo no hay nada más que revertir.
+
+## 17. Ajuste rápido: «Repuestos necesarios» del Tipo de Reparación (publicado el 01/12/2026)
+
+Solo frontend, commit `4573d0a` (rama `fix/uat-repuestos-necesarios`). Sin backend, migraciones, catálogo, stock ni Órdenes. El backend sigue en `rt-rma-uat-api-00049-dux`.
+
+**Qué cambia:** la ventana de los materiales previstos de un Tipo de Reparación se llama «Repuestos necesarios» y su selector ofrece solo productos y categorías de Clase REPUESTO. Antes ofrecía también Insumos y Herramientas, que el backend y el trigger `exigir_repuesto` ya rechazaban (DEC-AJ-54). Los textos «Editar repuestos», «Sin repuestos necesarios», «Repuestos previstos» y la nota «Una categoría de repuesto o un repuesto específico…» reemplazan a los de «insumos» donde el término es la pieza que consume una reparación. La Clase INSUMO y los textos de Inventario y Reportes no cambian.
+
+**Validación previa:** pruebas focalizadas `requisitos-pieza` y `catalogo-productos` (43/43), `tsc --noEmit` y `npm run build`. Con los 279 productos reales en la base local descartable: 19 categorías de Repuestos ofrecidas, las 2 de Insumos excluidas, ningún producto ofrecido que no sea Repuesto, y rechazo de un Insumo y de una categoría de Insumos.
+
+**Procedimiento** (exportación limpia, `vercel link --project rt-rma-uat` explícito, sin `.env.local`, CLI 48.12.1):
+
+```bash
+git archive 4573d0a | tar -x -C /tmp/rma-uat-repuestos
+cd /tmp/rma-uat-repuestos && vercel deploy --prod --skip-domain --yes --scope ismaeldarruizbis-projects
+vercel promote dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4 --scope ismaeldarruizbis-projects
+```
+
+`vercel curl` desde Git Bash necesita `MSYS_NO_PATHCONV=1`; si no, la ruta `/` se convierte en una ruta de Windows y la URL queda mal formada.
+
+| Paso | Resultado |
+|---|---|
+| Anterior (vuelta atrás) | `dpl_fLq2gSM4q2majN3oise13GMsnWSM` (`uat2-rc1`) |
+| Variables | Las mismas 5 `VITE_*` de Production, sin cambios desde hace 20 días |
+| Despliegue sin dominio | `dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4` (`rt-rma-1ng85zalu-…`), Ready, bundle `index-BowjJ3kG.js` |
+| Bundle | Supabase `pcdnmhzwhzymznojndrn` (São Paulo); API `rt-rma-uat-api-…southamerica-east1.run.app`; solo `sb_publishable_` (`sb_secret_` y `service_role` aparecen solo en el control que los rechaza); «Repuestos necesarios», «Editar repuestos», «Ver repuestos», «Sin repuestos necesarios», «Una categoría de repuesto o un repuesto específico», «Repuestos previstos» y «Ejecuciones y repuestos» presentes; «Insumos necesarios», «Editar insumos» y «Sin insumos necesarios» ausentes |
+| Promoción | 16:38:22 UTC; `rt-rma-uat.vercel.app` sirve `dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4` y `index-BowjJ3kG.js` (200); `/health` del backend 200 |
+| Datos del UAT (solo lectura) | Productos activos: 272 REPUESTO y 7 INSUMO; categorías activas: 19 REPUESTO y 2 INSUMO; ninguna HERRAMIENTA; 0 productos con Clase distinta de su categoría; 0 previstos o requisitos que no sean Repuestos; 279 productos y stock 1985 sin cambios |
+
+**Limitación conocida:** ningún Repuesto del UAT es universal (sin marca ni compatibilidades), pero el selector de repuestos específicos ofrece los dos Face ID (INS-120 e INS-130), que tienen marca Apple y compatibilidades solo PENDIENTE. Si se eligen, el backend los rechaza con «solo sirve para algunos modelos: agregalo como requisito por categoría». Se corrige en otra iteración ([`pendientes-producto.md`](pendientes-producto.md), P-34).
+
+**Vuelta atrás:** `vercel promote dpl_fLq2gSM4q2majN3oise13GMsnWSM --scope ismaeldarruizbis-projects`. No hay datos que revertir.

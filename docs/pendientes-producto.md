@@ -39,6 +39,8 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-31 | Aprobar las compatibilidades compartidas pendientes (Motorola G60…, Samsung A13…, cámara iPhone 13 Pro) | Catálogo de productos | Pendiente de revisión física |
 | P-32 | Descuentos de Insumos y Herramientas | Inventario | Funcionalidad futura (fuera de DEC-AJ-54) |
 | P-33 | Ejecutar VAL-41 en un entorno real (respaldo, inventario, autorización) | Catálogo de productos | Sin autorizar |
+| P-34 | Ocultar en «Repuestos necesarios» los repuestos específicos con marca o compatibilidades pendientes | Tipos de reparación | Sin implementar; necesita un campo aditivo en la API |
+| P-35 | Nombre completo del Tipo de Reparación en el selector de reparaciones adicionales | Órdenes | Sin implementar |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -188,6 +190,11 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
   No se debe ampliar un logo chico o pixelado extraído de un PDF.
 - **P-28. Datos de la empresa:** el UAT tiene solo el nombre («Rosario Tecno»). La cabecera muestra la razón social, el CUIT, el domicilio, el teléfono, el email y el horario solo si están cargados. Los carga Administración en Configuración → Empresa (DEC-AJ-09), sin desplegar. Los documentos ya emitidos conservan los datos que copiaron.
 - **P-29. Corrección del ingreso sin observación:** con VAL-39 una Orden de Equipo RT puede crearse sin observación. Pero «Corregir los datos del ingreso» sigue exigiendo ese texto para guardar: el botón queda deshabilitado y la API pide `falla_reportada` no vacía. **Resuelto el 30/11/2026** (DEC-AJ-49, `f9bfcc6`): en una Orden de Equipo RT la corrección también se guarda sin observación. En Cliente Externo y Garantía RMA sigue siendo obligatoria, con la misma respuesta que antes.
+
+## P-34 y P-35. Seguimiento de «Repuestos necesarios» (01/12/2026)
+
+- **P-34. Repuestos específicos con compatibilidades pendientes:** el selector de «Repuestos necesarios» ofrece como repuesto específico todo Repuesto activo sin modelos compatibles aprobados. Incluye los dos Face ID (INS-120 e INS-130), que tienen marca Apple y compatibilidades solo PENDIENTE; el backend los rechaza al guardar («solo sirve para algunos modelos»). Ocultarlos necesita un cambio aditivo del backend: agregar la marca y los modelos pendientes a `GET /api/admin/repair-types/supplies`. Ver [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 17.
+- **P-35. Selector de reparaciones adicionales:** debe mostrar el nombre completo del Tipo de Reparación (pedido del 01/12/2026, para otra iteración).
 
 ## Nota técnica: `capacidad` como texto
 
