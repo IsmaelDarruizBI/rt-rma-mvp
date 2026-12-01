@@ -6,10 +6,11 @@
  * - Solo Repuestos (DEC-AJ-54): los productos y las categorías de Insumos y
  *   Herramientas no se ofrecen ni se aceptan. La Clase de un producto es la
  *   de su categoría (la base lo exige); sin ninguna de las dos, Repuesto.
- * - Repuestos previstos concretos (repuesto y cantidad, una línea por cada uno).
- *   Lo que se agrega tiene que estar vigente y ser UNIVERSAL (sin modelos
- *   compatibles): una pieza que depende del modelo va como requisito por
- *   categoría. Lo que ya estaba se conserva aunque no lo sea.
+ * - Solo requisitos por categoría (01/12/2026): los repuestos específicos (un
+ *   SKU fijo por Tipo) se retiraron de la configuración. El repuesto concreto
+ *   se elige en cada trabajo, según compatibilidad y disponibilidad. Los que
+ *   un Tipo ya tenía se conservan sin cambios (no se borran ni se modifican
+ *   solos); no se agrega ninguno nuevo.
  * - Requisitos (categoría o subcategoría y cantidad, uno por categoría, en
  *   el orden de la lista). Lo que se agrega tiene que estar vigente (una
  *   subcategoría de una categoría dada de baja cuenta como dada de baja).
@@ -176,25 +177,6 @@ export function categoriaVigente(
   return categorias.find((c) => c.id === categoria.padre_id)?.activo ?? false;
 }
 
-/**
- * Los insumos que se pueden AGREGAR como previstos concretos: vigentes y
- * universales. `conservar`: los que el Tipo ya tiene (se siguen mostrando
- * aunque no cumplan).
- */
-export function insumosAgregables<T extends InsumoParaTipo>(
-  insumos: readonly T[],
-  conservar: readonly string[] = [],
-  categorias: readonly CategoriaInsumo[] = [],
-): T[] {
-  return insumos.filter(
-    (i) =>
-      conservar.includes(i.id) ||
-      (i.activo &&
-        (i.modelos_compatibles ?? []).length === 0 &&
-        claseDeProducto(i, categorias) === "REPUESTO"),
-  );
-}
-
 /** Mueve la línea `indice` un lugar (`-1` arriba, `1` abajo). */
 export function moverLinea<T>(lista: readonly T[], indice: number, delta: -1 | 1): T[] {
   const destino = indice + delta;
@@ -238,15 +220,11 @@ export function validarInsumosNecesarios(
     }
     vistos.add(insumoId);
     if (!actuales.has(insumoId)) {
+      // Solo se conservan los que el Tipo ya tenía: un SKU fijo nuevo no va.
       if (!insumo) errores.push(`No existe el repuesto ${insumoId}.`);
-      else if (claseDeProducto(insumo, datos.categorias) !== "REPUESTO") {
+      else {
         errores.push(
-          `${nombre} es de ${NOMBRE_CLASE[claseDeProducto(insumo, datos.categorias)]}: solo los Repuestos se prevén en un Tipo de reparación.`,
-        );
-      } else if (!insumo.activo) errores.push(`${nombre} está dado de baja: no se agrega.`);
-      else if ((insumo.modelos_compatibles ?? []).length > 0) {
-        errores.push(
-          `${nombre} solo sirve para algunos modelos: agregalo como requisito por categoría (la pieza se elige según el modelo del equipo).`,
+          `${nombre}: un Tipo de reparación no lleva repuestos específicos. Agregá un requisito por categoría de Repuestos; el repuesto concreto se elige en cada trabajo.`,
         );
       }
     }

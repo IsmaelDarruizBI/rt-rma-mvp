@@ -1,12 +1,15 @@
 /**
- * «Repuestos necesarios» de un Tipo de reparación (DEC-AJ-14, D-14.4): los
- * repuestos previstos concretos y los requisitos por categoría de Repuestos,
- * en una ventana. Solo se ofrecen Repuestos (DEC-AJ-54). Se editan con TIPO_REPARACION_EDITAR (VAL-11); sin él, o en el
- * modo JSON, de solo lectura.
+ * «Repuestos necesarios» de un Tipo de reparación (DEC-AJ-14, D-14.4): solo
+ * requisitos por categoría de Repuestos (categoría y cantidad). El repuesto
+ * concreto se elige en cada trabajo, según compatibilidad y disponibilidad.
+ * Los repuestos específicos (un SKU fijo por Tipo) se retiraron de la
+ * configuración el 01/12/2026: los que un Tipo ya tenía se muestran de solo
+ * lectura y se envían sin cambios. Solo Repuestos (DEC-AJ-54). Se edita con
+ * TIPO_REPARACION_EDITAR (VAL-11); sin él, o en el modo JSON, de solo lectura.
  *
- * Se guarda el conjunto completo (lo que se quita deja de preverse; un
- * requisito quitado queda inactivo). Las Órdenes ya cargadas no cambian:
- * un trabajo con la pieza elegida sigue con su elección.
+ * Se guarda el conjunto completo (un requisito quitado queda inactivo). Las
+ * Órdenes ya cargadas no cambian: un trabajo con la pieza elegida sigue con
+ * su elección.
  *
  * Las reglas están en `insumosNecesarios.ts`; la API las vuelve a validar.
  */
@@ -16,7 +19,7 @@ import { useState } from "react";
 import * as api from "../../api/configuracion";
 import type { InsumosNecesariosAdmin } from "../../api/configuracion";
 import { FormularioModal } from "../../components/FormularioModal";
-import { SelectorInsumo, useClasificacionInsumos } from "../../components/SelectorInsumo";
+import { useClasificacionInsumos } from "../../components/SelectorInsumo";
 import { Boton, colores, estiloInput } from "../../components/ui";
 import type { TipoReparacion, Usuario } from "../../types/api";
 import { etiquetaInsumo, opcionesCategoria } from "../inventario/clasificacion";
@@ -26,9 +29,7 @@ import {
   type RequisitoDeTipo,
   categoriasDeRepuestos,
   editorInicial,
-  insumosAgregables,
   moverLinea,
-  previstosDelTipo,
   requisitosDelTipo,
   validarInsumosNecesarios,
 } from "./insumosNecesarios";
@@ -58,23 +59,12 @@ export function VentanaInsumosNecesarios({
     editorInicial(datos, tipo.id),
   );
   const { pedido, errores, sinCambios } = validarInsumosNecesarios(editor, datos, tipo.id);
-  const actuales = previstosDelTipo(datos, tipo.id).map((p) => p.insumo_id);
   const vigentes = requisitosDelTipo(datos, tipo.id).map((r) => r.categoria_id);
-  const elegidos = editor.previstos.map((fila) => fila.insumo_id);
   const deRepuestos = {
     ...clasificacion,
     categorias: categoriasDeRepuestos(datos.categorias, vigentes),
   };
-  const agregables = insumosAgregables(datos.insumos, actuales, datos.categorias).filter(
-    (insumo) => !elegidos.includes(insumo.id),
-  );
   const bloqueado = !editable;
-
-  const cambiarPrevisto = (indice: number, cantidad: string) =>
-    setEditor({
-      ...editor,
-      previstos: editor.previstos.map((fila, i) => (i === indice ? { ...fila, cantidad } : fila)),
-    });
   const cambiarRequisito = (indice: number, cambio: Partial<{ categoria_id: string; cantidad: string }>) =>
     setEditor({
       ...editor,
@@ -95,86 +85,42 @@ export function VentanaInsumosNecesarios({
       }}
     >
       <p style={{ margin: "0 0 0.6rem", fontSize: "0.8rem", color: colores.suave }}>
-        Solo Repuestos. Un repuesto específico es un SKU que sirve para cualquier equipo; un
-        repuesto que depende del modelo va como requisito por categoría de Repuestos: en cada
-        trabajo se elige el compatible antes de reservar. Los trabajos ya cargados no cambian.
+        Cada requisito es una categoría de Repuestos y la cantidad que necesita cada trabajo
+        (por ejemplo, Batería × 1). El repuesto concreto se elige al planificar o ejecutar la
+        reparación, según la compatibilidad con el equipo y la disponibilidad. Los trabajos ya
+        cargados no cambian.
         {!editable && " En este entorno (modo JSON) son de solo lectura."}
       </p>
 
-      <h4 style={{ margin: "0 0 0.3rem" }}>Repuestos específicos</h4>
-      {editor.previstos.length === 0 ? (
-        <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", color: colores.suave }}>
-          Ninguno.
-        </p>
-      ) : (
-        <table style={{ borderCollapse: "collapse", fontSize: "0.85rem", width: "100%", marginBottom: "0.5rem" }}>
-          <tbody>
-            {editor.previstos.map((fila, indice) => {
+      {editor.previstos.length > 0 && (
+        <div
+          style={{
+            margin: "0 0 0.6rem",
+            padding: "0.4rem 0.6rem",
+            border: `1px solid ${colores.alerta}`,
+            borderRadius: 4,
+            fontSize: "0.8rem",
+          }}
+        >
+          <p style={{ margin: "0 0 0.3rem" }}>
+            Este Tipo conserva repuestos específicos configurados antes. Ya no se agregan ni se
+            editan aquí; se mantienen sin cambios al guardar.
+          </p>
+          <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
+            {editor.previstos.map((fila) => {
               const insumo = datos.insumos.find((i) => i.id === fila.insumo_id);
-              const conservado =
-                insumo !== undefined &&
-                (!insumo.activo || (insumo.modelos_compatibles ?? []).length > 0);
               return (
-                <tr key={fila.insumo_id}>
-                  <td style={celda}>
-                    {insumo ? etiquetaInsumo(insumo, clasificacion) : fila.insumo_id}
-                    {conservado && (
-                      <span style={{ display: "block", fontSize: "0.75rem", color: colores.alerta }}>
-                        {insumo.activo ? "Depende del modelo" : "Dado de baja"}: se conserva, pero
-                        no se podría agregar de nuevo.
-                      </span>
-                    )}
-                  </td>
-                  <td style={{ ...celda, width: "7rem" }}>
-                    <input
-                      aria-label={`Cantidad de ${insumo?.codigo ?? fila.insumo_id}`}
-                      inputMode="decimal"
-                      value={fila.cantidad}
-                      readOnly={bloqueado}
-                      onChange={(e) => cambiarPrevisto(indice, e.target.value)}
-                      style={estiloInput}
-                    />
-                  </td>
-                  <td style={{ ...celda, color: colores.suave }}>{insumo?.unidad ?? ""}</td>
-                  <td style={celda}>
-                    {editable && (
-                      <Boton
-                        variante="secundario"
-                        onClick={() =>
-                          setEditor({
-                            ...editor,
-                            previstos: editor.previstos.filter((_, i) => i !== indice),
-                          })
-                        }
-                      >
-                        Quitar
-                      </Boton>
-                    )}
-                  </td>
-                </tr>
+                <li key={fila.insumo_id}>
+                  {insumo ? etiquetaInsumo(insumo, clasificacion) : fila.insumo_id} × {fila.cantidad}
+                  {insumo?.unidad ? ` ${insumo.unidad}` : ""}
+                </li>
               );
             })}
-          </tbody>
-        </table>
-      )}
-      {editable && (
-        <SelectorInsumo
-          insumos={agregables}
-          clasificacion={deRepuestos}
-          valor=""
-          onCambiar={(insumoId) =>
-            insumoId &&
-            setEditor({
-              ...editor,
-              previstos: [...editor.previstos, { insumo_id: insumoId, cantidad: "1" }],
-            })
-          }
-          etiqueta="Agregar un repuesto específico (solo vigentes y universales)"
-          opcionVacia="Elegir el repuesto…"
-        />
+          </ul>
+        </div>
       )}
 
-      <h4 style={{ margin: "0.6rem 0 0.3rem" }}>Requisitos por categoría de Repuestos</h4>
+      <h4 style={{ margin: "0 0 0.3rem" }}>Requisitos por categoría de Repuestos</h4>
       {editor.requisitos.length === 0 ? (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", color: colores.suave }}>
           Ninguno.

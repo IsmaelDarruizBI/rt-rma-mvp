@@ -17,7 +17,6 @@ import {
   categoriaVigente,
   conInsumosDelTipo,
   editorInicial,
-  insumosAgregables,
   categoriasDeRepuestos,
   claseDeProducto,
   moverLinea,
@@ -334,11 +333,6 @@ describe("repuestos necesarios del Tipo: solo Repuestos (DEC-AJ-54)", () => {
     assert.equal(claseDeProducto(conClases.insumos[0], conClases.categorias), "REPUESTO");
   });
 
-  test("el selector ofrece solo Repuestos (ni Insumos ni Herramientas)", () => {
-    const ids = insumosAgregables(conClases.insumos, [], conClases.categorias).map((i) => i.id);
-    assert.deepEqual(ids, ["INS-001", "INS-002", "INS-003", "INS-063"]);
-  });
-
   test("las categorías para requisitos: solo de Repuestos, con sus subcategorías", () => {
     const ids = categoriasDeRepuestos(conClases.categorias).map((c) => c.id);
     assert.ok(ids.includes("CAT-022") && ids.includes("CAT-023"));
@@ -364,22 +358,54 @@ describe("repuestos necesarios del Tipo: solo Repuestos (DEC-AJ-54)", () => {
       "TR-009",
     );
     assert.equal(pedido, null);
+    // Ningún SKU fijo nuevo (ni siquiera un Repuesto universal) y ninguna
+    // categoría que no sea de Repuestos.
     assert.deepEqual(errores, [
-      "ALCOHOL es de Insumos: solo los Repuestos se prevén en un Tipo de reparación.",
-      "PINZA es de Herramientas: solo los Repuestos se prevén en un Tipo de reparación.",
+      "ALCOHOL: un Tipo de reparación no lleva repuestos específicos. Agregá un requisito por categoría de Repuestos; el repuesto concreto se elige en cada trabajo.",
+      "PINZA: un Tipo de reparación no lleva repuestos específicos. Agregá un requisito por categoría de Repuestos; el repuesto concreto se elige en cada trabajo.",
+      "TORNILLO-U: un Tipo de reparación no lleva repuestos específicos. Agregá un requisito por categoría de Repuestos; el repuesto concreto se elige en cada trabajo.",
       "Soldadura es una categoría de Herramientas: un requisito es una categoría de Repuestos.",
     ]);
-    // Un repuesto específico y una categoría (o subcategoría) de Repuestos, sí.
+    // Una categoría (o subcategoría) de Repuestos con su cantidad, sí.
     const valido = validarInsumosNecesarios(
-      { previstos: [{ insumo_id: "INS-063", cantidad: "2" }], requisitos: [{ categoria_id: "CAT-023", cantidad: "1" }] },
+      { previstos: [], requisitos: [{ categoria_id: "CAT-023", cantidad: "1" }] },
       conClases,
       "TR-009",
     );
     assert.deepEqual(valido.errores, []);
     assert.deepEqual(valido.pedido, {
-      insumos: [{ insumo_id: "INS-063", cantidad: "2" }],
+      insumos: [],
       requisitos: [{ categoria_id: "CAT-023", cantidad: "1" }],
     });
+  });
+
+  test("repuestos específicos retirados: un SKU fijo nuevo se rechaza aunque sea universal", () => {
+    // INS-003 es un Repuesto vigente y universal que TR-001 no tenía.
+    const { pedido, errores } = validarInsumosNecesarios(
+      { ...editorInicial(datos, "TR-001"), previstos: [...editorInicial(datos, "TR-001").previstos, { insumo_id: "INS-003", cantidad: "1" }] },
+      datos,
+      "TR-001",
+    );
+    assert.equal(pedido, null);
+    assert.deepEqual(errores, ["INS-003: un Tipo de reparación no lleva repuestos específicos. Agregá un requisito por categoría de Repuestos; el repuesto concreto se elige en cada trabajo."]);
+  });
+
+  test("los repuestos específicos que el Tipo ya tenía se conservan sin cambios al guardar", () => {
+    // Solo se cambia un requisito: los tres previstos anteriores van tal cual
+    // (INS-050 depende del modelo y se conserva igual).
+    const editor = editorInicial(datos, "TR-001");
+    const resultado = validarInsumosNecesarios(
+      { ...editor, requisitos: [{ categoria_id: "CAT-001", cantidad: "2" }] },
+      datos,
+      "TR-001",
+    );
+    assert.deepEqual(resultado.errores, []);
+    assert.deepEqual(resultado.pedido?.insumos, [
+      { insumo_id: "INS-001", cantidad: "2" },
+      { insumo_id: "INS-002", cantidad: "1" },
+      { insumo_id: "INS-050", cantidad: "1" },
+    ]);
+    assert.equal(resultado.sinCambios, false);
   });
 });
 
@@ -415,17 +441,6 @@ describe("insumos necesarios del Tipo: editor", () => {
     assert.equal(cantidadValida("abc"), null);
     assert.equal(cantidadValida(""), null);
     assert.equal(normalizarCantidad("2.000"), "2");
-  });
-
-  test("agregables: vigentes y universales, más los que el Tipo ya tiene", () => {
-    assert.deepEqual(
-      insumosAgregables(datos.insumos).map((i) => i.id),
-      ["INS-001", "INS-002", "INS-003"],
-    );
-    assert.deepEqual(
-      insumosAgregables(datos.insumos, ["INS-050"]).map((i) => i.id),
-      ["INS-001", "INS-002", "INS-003", "INS-050"],
-    );
   });
 
   test("categoría vigente: la subcategoría de una dada de baja cuenta como de baja", () => {
@@ -474,7 +489,7 @@ describe("insumos necesarios del Tipo: validación y pedido", () => {
   test("el pedido es el conjunto completo: lo que se quita no va", () => {
     const resultado = validarInsumosNecesarios(
       {
-        previstos: [{ insumo_id: "INS-003", cantidad: "0,25" }],
+        previstos: [{ insumo_id: "INS-001", cantidad: "0,25" }],
         requisitos: [{ categoria_id: "CAT-004", cantidad: "2" }],
       },
       datos,
@@ -482,7 +497,7 @@ describe("insumos necesarios del Tipo: validación y pedido", () => {
     );
     assert.deepEqual(resultado, {
       pedido: {
-        insumos: [{ insumo_id: "INS-003", cantidad: "0.25" }],
+        insumos: [{ insumo_id: "INS-001", cantidad: "0.25" }],
         requisitos: [{ categoria_id: "CAT-004", cantidad: "2" }],
       },
       errores: [],
@@ -493,7 +508,7 @@ describe("insumos necesarios del Tipo: validación y pedido", () => {
     assert.equal(vacio.sinCambios, false);
   });
 
-  test("un insumo nuevo tiene que ser vigente y universal; el que ya estaba se conserva", () => {
+  test("un repuesto específico nuevo no va (ni vigente, ni de baja, ni por modelo); el que ya estaba se conserva", () => {
     const conservado = validarInsumosNecesarios(
       { previstos: [{ insumo_id: "INS-050", cantidad: "1" }], requisitos: [] },
       datos,
@@ -513,8 +528,8 @@ describe("insumos necesarios del Tipo: validación y pedido", () => {
       "TR-001",
     ).errores;
     assert.equal(errores.length, 3);
-    assert.match(errores[0], /INS-051 solo sirve para algunos modelos: agregalo como requisito/);
-    assert.match(errores[1], /INS-004 está dado de baja/);
+    assert.match(errores[0], /^INS-051: un Tipo de reparación no lleva repuestos específicos/);
+    assert.match(errores[1], /^INS-004: un Tipo de reparación no lleva repuestos específicos/);
     assert.match(errores[2], /No existe el repuesto INS-999/);
   });
 

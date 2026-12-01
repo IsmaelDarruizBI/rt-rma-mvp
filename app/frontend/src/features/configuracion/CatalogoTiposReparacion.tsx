@@ -608,7 +608,7 @@ function DetalleTipo({
       </Seccion>
 
       <Seccion numero={5} titulo="Repuestos necesarios">
-        <p style={nota}>Una categoría de repuesto o un repuesto específico, con la cantidad que necesita cada trabajo.</p>
+        <p style={nota}>Una categoría de repuesto y la cantidad que necesita cada trabajo. El repuesto concreto se elige al ejecutar la reparación, según el equipo y la disponibilidad.</p>
         {necesarios ? (
           <TablaPorVariante
             tipos={tipos}
