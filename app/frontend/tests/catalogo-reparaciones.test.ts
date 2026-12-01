@@ -13,8 +13,9 @@ import {
   avisoDeCompatibilidad,
   esCompatible,
   gruposDeTipos,
-  nombreEnGrupo,
+  nombreCompletoDeTipo,
   SIN_CLASIFICAR,
+  textoOpcionDeTipo,
   tiposParaElEquipo,
 } from "../src/features/ordenes-reparacion/compatibilidad.ts";
 import {
@@ -141,8 +142,49 @@ describe("«+ Trabajo»: solo los compatibles con el equipo", () => {
         [SIN_CLASIFICAR, ["TR-001"]],
       ],
     );
-    assert.equal(nombreEnGrupo(bateriaExpress), "Apple-express");
-    assert.equal(nombreEnGrupo(anterior), "Diagnóstico");
+  });
+});
+
+describe("P-35: cada opción dice el Tipo completo", () => {
+  test("Tipo y Variante del catálogo; sin clasificar, su nombre", () => {
+    assert.equal(nombreCompletoDeTipo(bateriaApple), "Cambio de batería — Apple");
+    assert.equal(nombreCompletoDeTipo(bateriaExpress), "Cambio de batería — Apple-express");
+    assert.equal(nombreCompletoDeTipo(moduloApple), "Cambio de módulo — Apple");
+    assert.equal(nombreCompletoDeTipo(anterior), "Diagnóstico");
+    // Sin texto fijo: un cambio de nombre en el catálogo se ve igual.
+    assert.equal(
+      nombreCompletoDeTipo(tipo({ ...bateriaApple, clase_nombre: "Reemplazo de batería" })),
+      "Reemplazo de batería — Apple",
+    );
+    // Sin los nombres del catálogo, el nombre del Tipo (no queda vacío).
+    assert.equal(
+      nombreCompletoDeTipo(tipo({ ...bateriaApple, clase_nombre: null })),
+      "Cambio de batería · Apple",
+    );
+  });
+
+  test("Tipo — Variante — precio o su estado", () => {
+    const pesos = (x: string) => `$ ${x}`;
+    assert.equal(
+      textoOpcionDeTipo(bateriaApple, IPHONE_13, pesos),
+      "Cambio de batería — Apple — $ 45000",
+    );
+    assert.equal(
+      textoOpcionDeTipo(bateriaApple, IPHONE_16E, pesos),
+      "Cambio de batería — Apple — Sin precio para este modelo",
+    );
+    assert.equal(
+      textoOpcionDeTipo(bateriaExpress, IPHONE_13),
+      "Cambio de batería — Apple-express — Sin precio para este modelo",
+    );
+  });
+
+  test("en un grupo, las variantes de Tipos distintos se distinguen", () => {
+    const textos = gruposDeTipos([bateriaApple, moduloApple]).flatMap((g) =>
+      g.tipos.map((t) => textoOpcionDeTipo(t, IPHONE_16E)),
+    );
+    assert.equal(new Set(textos).size, 2);
+    assert.ok(textos.every((t) => !t.startsWith("Apple")));
   });
 });
 

@@ -23,11 +23,10 @@ import {
   etiquetaOrigenPrecio,
   pedidoPrecioManual,
   precioDelTipo,
-  textoPrecioDelTipo,
   type EstadoPrecioManual,
   type PedidoPrecioManual,
 } from "./precioModelo";
-import { gruposDeTipos, nombreEnGrupo, SIN_CLASIFICAR } from "./compatibilidad";
+import { gruposDeTipos, SIN_CLASIFICAR, textoOpcionDeTipo } from "./compatibilidad";
 import {
   combinacionDeLaOpcion,
   combinacionDelTrabajo,
@@ -101,15 +100,19 @@ export function puedePrecioManual(actor: Usuario | null): boolean {
   return puede(actor, PERMISO_PRECIO_MANUAL, POR_DEFECTO);
 }
 
-/** «Cambio de batería — $ 60.000» o «… — Sin precio para este modelo». */
+/**
+ * P-35: «Cambio de batería — Apple — $ 60.000» o «… — Sin precio para este
+ * modelo»: Tipo, Variante y el precio o su estado.
+ */
 export function opcionDeTipo(tipo: TipoReparacion, modeloId: string | null | undefined): string {
-  return `${tipo.nombre} — ${textoPrecioDelTipo(tipo, modeloId, importe)}`;
+  return textoOpcionDeTipo(tipo, modeloId, importe);
 }
 
 /**
  * DEC-AJ-34: las opciones del selector de trabajos. Con Tipos clasificados,
- * agrupadas por Tipo de Reparación con sus variantes («Cambio de batería»
- * › «Apple — $ 45.000»); sin ninguno, la lista de siempre.
+ * agrupadas por Tipo de Reparación con sus variantes. Cada opción dice el
+ * nombre completo (P-35: «Cambio de batería — Apple — $ 45.000»), porque la
+ * lista cerrada no muestra el grupo; el `title` repite el texto entero.
  */
 export function OpcionesTipos({
   tipos,
@@ -122,11 +125,14 @@ export function OpcionesTipos({
   if (grupos.length === 1 && grupos[0].etiqueta === SIN_CLASIFICAR) {
     return (
       <>
-        {tipos.map((tipo) => (
-          <option key={tipo.id} value={tipo.id}>
-            {opcionDeTipo(tipo, modeloId)}
-          </option>
-        ))}
+        {tipos.map((tipo) => {
+          const texto = opcionDeTipo(tipo, modeloId);
+          return (
+            <option key={tipo.id} value={tipo.id} title={texto}>
+              {texto}
+            </option>
+          );
+        })}
       </>
     );
   }
@@ -134,11 +140,14 @@ export function OpcionesTipos({
     <>
       {grupos.map((grupo) => (
         <optgroup key={grupo.etiqueta} label={grupo.etiqueta}>
-          {grupo.tipos.map((tipo) => (
-            <option key={tipo.id} value={tipo.id}>
-              {`${nombreEnGrupo(tipo)} — ${textoPrecioDelTipo(tipo, modeloId, importe)}`}
-            </option>
-          ))}
+          {grupo.tipos.map((tipo) => {
+            const texto = opcionDeTipo(tipo, modeloId);
+            return (
+              <option key={tipo.id} value={tipo.id} title={texto}>
+                {texto}
+              </option>
+            );
+          })}
         </optgroup>
       ))}
     </>

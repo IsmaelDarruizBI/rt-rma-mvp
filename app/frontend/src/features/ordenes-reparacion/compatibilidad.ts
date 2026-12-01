@@ -17,6 +17,7 @@
  */
 
 import type { TipoReparacion } from "../../types/api";
+import { textoPrecioDelTipo } from "./precioModelo.ts";
 
 export interface EquipoDeLaOrden {
   marca: string;
@@ -91,9 +92,28 @@ export function gruposDeTipos(tipos: readonly TipoReparacion[]): GrupoDeTipos[] 
   return sueltos.length > 0 ? [...ordenados, { etiqueta: SIN_CLASIFICAR, tipos: sueltos }] : ordenados;
 }
 
-/** En un grupo, la opción dice solo la variante («Apple-express»). */
-export function nombreEnGrupo(tipo: TipoReparacion): string {
-  return tipo.clase_id && tipo.variante_nombre ? tipo.variante_nombre : tipo.nombre;
+/**
+ * P-35: el nombre completo de un Tipo en los selectores, desde el catálogo:
+ * «Cambio de batería — Apple» (Tipo de nivel 1 y Variante). Un tipo sin
+ * clasificar (o sin los nombres del catálogo) usa su nombre. Así cada opción
+ * se entiende sola, aunque el grupo no se vea (lista cerrada o en el celular).
+ */
+export function nombreCompletoDeTipo(tipo: TipoReparacion): string {
+  const clase = tipo.clase_nombre?.trim();
+  const variante = tipo.variante_nombre?.trim();
+  return tipo.clase_id && clase && variante ? `${clase} — ${variante}` : tipo.nombre;
+}
+
+/**
+ * P-35: el texto de una opción del selector de trabajos: «Cambio de batería
+ * — Apple — $ 45.000» o «… — Sin precio para este modelo».
+ */
+export function textoOpcionDeTipo(
+  tipo: TipoReparacion,
+  modeloId: string | null | undefined,
+  formato?: (importe: string) => string,
+): string {
+  return `${nombreCompletoDeTipo(tipo)} — ${textoPrecioDelTipo(tipo, modeloId, formato)}`;
 }
 
 /** Aviso del selector, o `null` si no hace falta. */

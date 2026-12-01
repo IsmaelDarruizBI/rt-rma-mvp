@@ -62,7 +62,7 @@ import {
   nombreTrabajo,
 } from "./etiquetas";
 import { accionesConFormularioDelFlujo, trabajosDeLaAccion } from "./acciones";
-import { avisoDeCompatibilidad, tiposParaElEquipo } from "./compatibilidad";
+import { avisoDeCompatibilidad, nombreCompletoDeTipo, tiposParaElEquipo } from "./compatibilidad";
 import { Confirmacion } from "./PagosOrden";
 import {
   CamposPrecioManual,
@@ -2986,8 +2986,10 @@ function FormularioEvaluacionTecnica({
     useState<ResultadoEvaluacionTecnica>("CONFIRMADO");
   const [adicionales, setAdicionales] = useState<string[]>([]);
   const [adicional, setAdicional] = useState(tipos[0]?.id ?? "");
-  const nombreTipo = (id: string) =>
-    tipos.find((tipo) => tipo.id === id)?.nombre ?? id;
+  const nombreTipo = (id: string) => {
+    const tipo = tipos.find((t) => t.id === id);
+    return tipo ? nombreCompletoDeTipo(tipo) : id;
+  };
   const [observaciones, setObservaciones] = useState("");
   const [tipoId, setTipoId] = useState(
     detalle?.tipo_reparacion_id ?? tipos[0]?.id ?? "",
@@ -3078,7 +3080,7 @@ function FormularioEvaluacionTecnica({
             value={adicional}
             onChange={(evento) => setAdicional(evento.target.value)}
             disabled={deshabilitado}
-            style={estiloInput}
+            style={{ ...estiloInput, flex: 1, minWidth: 0 }}
           >
             <OpcionesTipos tipos={tipos} modeloId={modeloId} />
           </select>
