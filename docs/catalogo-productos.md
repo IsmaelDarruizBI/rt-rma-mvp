@@ -278,6 +278,8 @@ Aplica las mismas reglas que Productos: Clase y Categoría válidas, sin duplica
 | 1 | «Flex de Power» sin modelo en el nombre (el SKU sugiere iPhone 11; no se deduce del SKU) |
 | 2 | Marca a confirmar: «GOLD EDITION - MAXIMUS» y «INCELL» (es una tecnología) |
 
+**Identificados para una carga posterior, sin pérdida de información:** las 15 filas (15 SKU distintos, 105 unidades) están completas en la tabla maestra (`REQUIERE_DECISION`: el importador las deja pendientes, nunca las descarta) y además en `pendientes_carga_posterior.csv`, junto al archivo definitivo. Decididas, se cambia su estado a `VALIDADO` y se vuelve a importar el mismo archivo: lo ya cargado queda igual (idempotente).
+
 Un producto con modelos fuera del maestro no se importa: sin el modelo, la marca del equipo sola lo haría compatible con todos los equipos de esa marca.
 
 ## 7. VAL-41: depuración del catálogo heredado (DEC-AJ-56)

@@ -96,14 +96,15 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Publicación conjunta en UAT preparada (01/12/2026): candidata `uat2-rc1`, sin desplegar
+### Publicación de `uat2-rc1` preparada (01/12/2026): VAL-39, VAL-40 y catálogo de productos, sin desplegar
 
-**UAT sigue en `0b63047` (42 migraciones): UAT 1 nunca se publicó.** Como el catálogo está encima de UAT 1 y de VAL-39/VAL-40, la publicación es conjunta: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 14 (comandos, respaldos y vuelta atrás).
+**Estado real del UAT, verificado de solo lectura** ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 14.0): UAT 1 y VAL-38 se publicaron el 30/11/2026 (backend `00047-hey`, `3e598b0`; 63 migraciones; inicialización de UAT 1 aplicada a las 01:57 UTC) sin quedar registrados en este repositorio. Hoy hay 8 Órdenes (`OR-000007` a `OR-000019`) y se preservan: **sin inicialización ni eliminación**.
 
-- **Candidata:** `feat/catalogo-productos-v2` (etiqueta local `uat2-rc1`), avance rápido sobre `origin/mvp-v2` y `origin/feat/ajustes-funcionales-uat`; `rt-rma-app` `spec/catalogo-productos-v2` `adf6fe0`. Sin RMA-REPORT-01.
-- **23 migraciones aditivas** (65 en total, 85 tablas). Ensayo local del despliegue conjunto: 91 de 91, incluida la carga del archivo definitivo, los saldos y la edición desde Productos.
-- **Archivo definitivo de la carga:** 279 productos (1985 unidades), 15 pendientes de decisión y 19 servicios excluidos, fuera del repositorio ([`catalogo-productos.md`](catalogo-productos.md), sección 6.7).
-- **No ejecutado:** el despliegue, la depuración VAL-41, la carga del catálogo y los saldos. La carga en el UAT necesita habilitar un entorno remoto en `scripts.catalogo_productos` (sección 14.4).
+- **Candidata:** `feat/catalogo-productos-v2`, etiqueta local `uat2-rc1`; CI en verde (cinco workflows, `7c24963`). Faltan **2 migraciones** aditivas (65 en total).
+- **Ensayos:** sobre el estado real, 27 de 27 (convivencia con `00047-hey`, versión nueva y vuelta atrás con una Orden de Recepción); despliegue completo con la carga, los saldos y la edición, 91 de 91.
+- **Autenticación y Secret Manager:** listos en la plantilla publicada (secreto de Auth con versión fijada y acceso solo del backend; `RMA_ENTORNO=uat`).
+- **Mesas:** la única Mesa activa no tiene ningún Tipo habilitado (faltan 22): ningún técnico puede tomar Órdenes. Se corrige desde Configuración, sin código (sección 14.4).
+- **No ejecutado:** el despliegue, VAL-41, la carga del catálogo y los saldos. La carga en el UAT necesita habilitar un entorno remoto en `scripts.catalogo_productos`.
 
 ### Cierre del catálogo y preparación de la carga inicial (01/12/2026): en local, sin cargar datos reales
 
