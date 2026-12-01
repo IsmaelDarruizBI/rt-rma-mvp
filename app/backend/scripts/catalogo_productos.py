@@ -23,6 +23,22 @@ Desde ``app/backend``::
   archivo normalizado (revisado con el negocio); las compras historicas no
   se importan.
 
+Conciliacion con las compras y Excel para el negocio (solo lectura)::
+
+    python -m scripts.catalogo_productos conciliar --entorno rma_validacion \
+        --archivo tabla_maestra.csv --compras compras.csv --excel revision.xlsx
+
+Saldos iniciales (despues de importar el catalogo; nunca las compras)::
+
+    python -m scripts.catalogo_productos saldos --entorno E --archivo tabla_maestra.csv
+    python -m scripts.catalogo_productos registrar-saldos --entorno E \
+        --archivo tabla_maestra.csv --usuario ADMIN-… --huella H \
+        --autorizacion REF --respaldo R
+
+``registrar-saldos`` registra un INGRESO auditado por producto (referencia
+``INV-INICIAL-<fecha>``, idempotente) solo si el producto no tiene stock ni
+movimientos; el resto queda para conciliar.
+
 VAL-41 (DEC-AJ-56), depuracion del catalogo heredado::
 
     python -m scripts.catalogo_productos inventario-heredado --entorno E \
@@ -45,6 +61,11 @@ import json
 import sys
 from pathlib import Path
 
+from app.application.conciliacion_catalogo import (
+    COLUMNAS_COMPRAS,
+    conciliar,
+    escribir_excel,
+)
 from app.application.depuracion_productos import (
     DepuracionRechazada,
     depurar,
@@ -54,35 +75,67 @@ from app.application.importacion_productos import (
     COLUMNAS,
     ImportacionRechazada,
     importar,
+    leer_categorias_base,
     leer_reglas,
+    registrar_saldos,
     vista_previa,
+    vista_previa_saldos,
 )
 
 from . import carga_entorno as entorno_mod
 
-REGLAS = (
+DATOS = (
     Path(__file__).resolve().parents[1]
     / "app"
     / "datos"
     / "catalogo_productos"
-    / "compatibilidades_compartidas.json"
 )
-OBLIGATORIAS = ("descripcion_original", "clase", "categoria", "nombre")
+REGLAS = DATOS / "compatibilidades_compartidas.json"
+CATEGORIAS_BASE = DATOS / "categorias_base.json"
+OBLIGATORIAS = ("clase", "categoria")
+# Una de las dos: el nombre original del inventario (tabla maestra) o la
+# descripcion original (formato anterior).
+ORIGEN = ("nombre_original", "descripcion_original")
+
+
+def _leer_csv(ruta: Path) -> tuple[list[str], list[dict]]:
+    texto = ruta.read_text(encoding="utf-8-sig")
+    lector = csv.DictReader(io.StringIO(texto))
+    return list(lector.fieldnames or []), [dict(fila) for fila in lector]
 
 
 def leer_archivo(ruta: Path) -> list[dict]:
-    texto = ruta.read_text(encoding="utf-8-sig")
-    lector = csv.DictReader(io.StringIO(texto))
-    faltan = [c for c in OBLIGATORIAS if c not in (lector.fieldnames or [])]
+    columnas, filas = _leer_csv(ruta)
+    faltan = [c for c in OBLIGATORIAS if c not in columnas]
+    if not any(c in columnas for c in ORIGEN):
+        faltan.append(" o ".join(ORIGEN))
     if faltan:
         raise entorno_mod.Rechazo(
             f"El archivo no tiene las columnas {', '.join(faltan)} (formato normalizado: {', '.join(COLUMNAS)})."
         )
-    return [dict(fila) for fila in lector]
+    return filas
+
+
+def leer_compras(ruta: Path) -> list[dict]:
+    columnas, filas = _leer_csv(ruta)
+    faltan = [
+        c for c in ("sku", "descripcion", "cantidad") if c not in columnas
+    ]
+    if faltan:
+        raise entorno_mod.Rechazo(
+            f"Las compras no tienen las columnas {', '.join(faltan)} (formato normalizado: {', '.join(COLUMNAS_COMPRAS)})."
+        )
+    return filas
 
 
 def reglas():
     return leer_reglas(json.loads(REGLAS.read_text(encoding="utf-8")))
+
+
+def categorias_base():
+    return leer_categorias_base(
+        json.loads(CATEGORIAS_BASE.read_text(encoding="utf-8"))
+    )
 
 
 def _contexto(nombre: str):
@@ -159,12 +212,21 @@ def main(argv=None) -> int:
             p.add_argument("--huella", required=True)
             p.add_argument("--autorizacion", required=True)
             p.add_argument("--respaldo", required=True)
-    for nombre in ("vista-previa", "importar"):
+    for nombre in (
+        "vista-previa",
+        "importar",
+        "conciliar",
+        "saldos",
+        "registrar-saldos",
+    ):
         p = sub.add_parser(nombre)
         p.add_argument("--entorno", required=True)
         p.add_argument("--archivo", required=True, type=Path)
         p.add_argument("--informe", type=Path)
-        if nombre == "importar":
+        if nombre == "conciliar":
+            p.add_argument("--compras", required=True, type=Path)
+            p.add_argument("--excel", required=True, type=Path)
+        if nombre in ("importar", "registrar-saldos"):
             p.add_argument("--usuario", required=True)
             p.add_argument("--huella", required=True)
             p.add_argument("--autorizacion", required=True)
@@ -192,14 +254,83 @@ def main(argv=None) -> int:
         filas = leer_archivo(args.archivo)
         entorno, url, contexto = _contexto(args.entorno)
         try:
+            base = categorias_base()
             if args.comando == "vista-previa":
                 informe = {
                     "entorno": entorno.nombre,
                     "destino": entorno_mod.describir(url),
                     "archivo": args.archivo.name,
                     **vista_previa(
-                        contexto, filas=filas, reglas=reglas()
+                        contexto,
+                        filas=filas,
+                        reglas=reglas(),
+                        categorias_base=base,
                     ).json(),
+                }
+            elif args.comando == "conciliar":
+                plan = vista_previa(
+                    contexto,
+                    filas=filas,
+                    reglas=reglas(),
+                    categorias_base=base,
+                )
+                conciliacion = conciliar(
+                    filas, leer_compras(args.compras), plan
+                )
+                escribir_excel(conciliacion, args.excel)
+                informe = {
+                    "entorno": entorno.nombre,
+                    "archivo": args.archivo.name,
+                    "compras": args.compras.name,
+                    "excel": str(args.excel),
+                    "conteos": conciliacion["resumen"],
+                    "huella": plan.huella,
+                }
+            elif args.comando == "saldos":
+                informe = {
+                    "entorno": entorno.nombre,
+                    "destino": entorno_mod.describir(url),
+                    "archivo": args.archivo.name,
+                    **vista_previa_saldos(
+                        contexto,
+                        filas=filas,
+                        reglas=reglas(),
+                        categorias_base=base,
+                    ),
+                }
+            elif args.comando == "registrar-saldos":
+                if not args.autorizacion.strip():
+                    raise entorno_mod.Rechazo("Falta la autorizacion.")
+                if not (args.respaldo or "").strip():
+                    raise entorno_mod.Rechazo(
+                        "Los saldos iniciales exigen --respaldo (el previo a la carga)."
+                    )
+                resultado = registrar_saldos(
+                    contexto,
+                    usuario_id=args.usuario,
+                    filas=filas,
+                    reglas=reglas(),
+                    categorias_base=base,
+                    huella=args.huella,
+                )
+                repetidos = vista_previa_saldos(
+                    contexto,
+                    filas=filas,
+                    reglas=reglas(),
+                    categorias_base=base,
+                )
+                informe = {
+                    "entorno": entorno.nombre,
+                    "autorizacion": args.autorizacion,
+                    "respaldo": args.respaldo,
+                    **resultado,
+                    "verificacion": {
+                        "repeticion_sin_registros": repetidos["conteos"].get(
+                            "REGISTRAR", 0
+                        )
+                        == 0,
+                        "conteos": repetidos["conteos"],
+                    },
                 }
             else:
                 if not args.autorizacion.strip():
@@ -215,8 +346,14 @@ def main(argv=None) -> int:
                     filas=filas,
                     reglas=reglas(),
                     huella=args.huella,
+                    categorias_base=base,
                 )
-                repetida = vista_previa(contexto, filas=filas, reglas=reglas())
+                repetida = vista_previa(
+                    contexto,
+                    filas=filas,
+                    reglas=reglas(),
+                    categorias_base=base,
+                )
                 informe = {
                     "entorno": entorno.nombre,
                     "autorizacion": args.autorizacion,
