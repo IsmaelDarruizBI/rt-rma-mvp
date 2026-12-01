@@ -96,6 +96,20 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
+### Catálogo de productos v2 y VAL-41 (30/11/2026): en local, sin desplegar
+
+Rama `feat/catalogo-productos-v2` (worktree propio) sobre `feat/val39-val40` (`199b9ba`), commits locales, sin push. **No se despliega ni se carga el catálogo hasta validar la estructura y la carga.** Detalle en [`catalogo-productos.md`](catalogo-productos.md).
+
+- **Modelo (`2ba84f9`):** Producto → Clase (Repuesto, Insumo, Herramienta) → Categoría de esa Clase, sobre `rma.insumo` (mismos IDs e historial). Migración aditiva `20261203000100`: lo existente queda Repuesto y heredado. Además:
+  - compatibilidades de Repuestos aprobadas y pendientes, con la marca del equipo;
+  - solo los Repuestos se reservan y descuentan por Detalle;
+  - cambio de Clase con historial, auditado: la reserva activa bloquea y la pieza sin empezar se anula con `RECLASIFICACION`.
+- **Pantalla (`8d79a81`):** Configuración → Productos, con tabla, filtros, selección de fila, «Editar producto» y Categorías con Clase.
+- **Importación (`139b93c`):** formato normalizado, vista previa con huella, importar todo o nada; solo bases locales. **El archivo «Pedidos para sistema» no se recibió:** no se cargó nada.
+- **VAL-41 (`ed48f21`):** inventario de solo lectura y depuración controlada (eliminable, conservar inactivo, requiere tratamiento), ensayada en base descartable. Sin ejecución real.
+- **Especificación:** `rt-rma-app` `spec/catalogo-productos-v2` `06f8e9d` (DEC-AJ-51 a 56); `business/` sincronizado.
+- **Pruebas:** JSON 2475 pasan y 29 omitidas, más la matriz de permisos corregida (10 de 10); PostgreSQL 735 de 735; frontend 437 de 437, typecheck y build; navegador (tabla y edición) 14 de 14.
+
 ### VAL-39 y VAL-40 (30/11/2026): en local, sin desplegar
 
 Rama `feat/val39-val40` sobre `3e598b0` (VAL-38), commits locales, sin push. **No se despliega hasta que el negocio apruebe visualmente los comprobantes.**

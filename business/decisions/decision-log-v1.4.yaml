@@ -3292,6 +3292,162 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/val39-val40 1702171 (acento violeta: core/marca.py ACENTO_HEX y ACENTO, marca.ts ACENTO y la prueba de que son el mismo) y 5b06c3f (core/pdf.py con imagenes JPEG y PNG y color; core/marca.py; application/documentos_pdf.py _cabecera_institucional y _panel_cliente_y_equipo; contenido.plantilla = institucional-1 en la copia de cada documento y services/documentos.py mismo_contenido (la columna plantilla_version sigue vacia; sin migracion); CabeceraInstitucional.tsx y marca.ts; tests/test_cabecera_institucional.py con la huella de los PDF anteriores; test_val40 en tests/postgres/test_comprobantes_postgres.py; marca-documentos.test.ts), local"
 
+  - id: DEC-AJ-51
+    block: AJ
+    title: El catalogo de productos es Producto -> Clase (Repuesto, Insumo o Herramienta) -> Categoria de esa Clase, con alta y edicion completas desde Configuracion -> Productos
+    status: CONFIRMADA
+    rules: [BR-REP-040, BR-REP-049]
+    nodes: [PROC-REP-075]
+    features: [FEAT-REP-005, FEAT-REP-010]
+    notes: >
+      Aprobada el 30/11/2026 (catalogo de productos v2). Evoluciona DEC-AJ-14:
+      el insumo (SKU real, INS-NNN) es el Producto maestro, con su stock,
+      lotes, costos y movimientos sin cambios ni migracion de historial. (1)
+      Todo producto tiene ID unico y estable, Clase obligatoria (REPUESTO,
+      INSUMO o HERRAMIENTA), Categoria obligatoria de esa Clase (reemplaza
+      al «tipo de repuesto / familia»), nombre, Marca fabricante opcional,
+      caracteristicas opcionales, unidad de medida cuando corresponda y
+      estado activo/inactivo. (2) Cada Categoria (y sus subcategorias) es de
+      una Clase, fija despues del alta; no se asigna a productos de otra
+      Clase. (3) No se duplican productos por diferencias de escritura:
+      misma Clase, Categoria, Marca, nombre y caracteristicas sin tildes,
+      mayusculas, signos ni espacios de mas. (4) Configuracion -> Productos:
+      tabla con busqueda y filtros por Clase, Categoria, Marca y Modelo,
+      seleccion de fila y «Editar producto» con todos los datos (tambien
+      control por lote, stock minimo y precio, este con PRECIOS_GESTIONAR);
+      con los permisos de insumos (VAL-11). (5) Los productos existentes
+      quedan como Repuestos y marcados como catalogo heredado (VAL-41).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/catalogo-productos-v2 2ba84f9 (migracion 20261203000100_catalogo_productos; ClaseProducto; application/productos.py; /api/admin/products; tests/test_catalogo_productos.py y tests/postgres/test_catalogo_productos_postgres.py) y 8d79a81 (Productos.tsx, catalogoProductos.ts, Categorias de productos con Clase; catalogo-productos.test.ts; navegador 14 de 14), local"
+
+  - id: DEC-AJ-52
+    block: AJ
+    title: Los Repuestos tienen marca del equipo y uno o varios modelos compatibles del catalogo maestro, aprobados o pendientes; distinto de la compatibilidad de un Tipo de Reparacion
+    status: CONFIRMADA
+    rules: [BR-REP-049, BR-REP-048]
+    nodes: [PROC-REP-127, PROC-REP-185]
+    features: [FEAT-REP-005, FEAT-REP-010]
+    notes: >
+      Aprobada el 30/11/2026. (1) Solo los Repuestos tienen compatibilidad
+      con equipos: marca del equipo (Apple, Samsung, Motorola...), modelos
+      tecnicos compatibles del unico catalogo maestro modelo_equipo (sin otra
+      tabla de modelos; relacion muchos a muchos), caracteristicas y Marca
+      fabricante. (2) Con modelos, sirve solo para esos; sin modelos y con
+      marca del equipo, para todos los modelos de esa marca (decision del
+      30/11/2026); sin ninguno de los dos, universal. Los modelos de un
+      repuesto con marca son de esa marca. (3) Una compatibilidad compartida
+      puede quedar PENDIENTE de aprobacion: se conserva pero no se ofrece
+      como pieza hasta aprobarla. Quedan pendientes los modulos Motorola
+      G60/G60S/G51/G40 Fusion, Samsung universal A13/A23/M13/M23/M33 y
+      variantes, y la camara trasera iPhone 13 Pro/13 Pro Max (no se asumen
+      compatibilidades fisicas confirmadas); queda aprobada la de los
+      repuestos compartidos entre iPhone 12 y 12 Pro. (4) Es independiente
+      de la compatibilidad de un Tipo de Reparacion con un modelo
+      (DEC-AJ-32): son relaciones distintas.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/catalogo-productos-v2 2ba84f9 (insumo.marca_equipo, insumo_compatibilidad.estado, services/clasificacion_insumos.py compatible con la marca) e 139b93c (app/datos/catalogo_productos/compatibilidades_compartidas.json), local"
+
+  - id: DEC-AJ-53
+    block: AJ
+    title: La Clase de un producto se puede cambiar aunque tenga historial; se conserva todo y se audita, y lo que dependia de ser Repuesto se resuelve en la misma operacion
+    status: CONFIRMADA
+    rules: [BR-REP-040, BR-REP-049, BR-REP-005]
+    nodes: [PROC-REP-127, PROC-REP-185]
+    features: [FEAT-REP-010]
+    notes: >
+      Aprobada el 30/11/2026. (1) Se permite cambiar la Clase aun con
+      compras, movimientos o historial: conserva el ID, las compras y los
+      movimientos, exige una Categoria de la Clase nueva, adapta sus campos
+      (fuera de Repuestos pierde la marca del equipo y los modelos) y las
+      reglas de la Clase nueva rigen las operaciones futuras. Se audita con
+      actor, fecha, valor anterior y valor nuevo. (2) Si deja de ser
+      Repuesto (decision del 30/11/2026): una reserva activa, que es un
+      trabajo en ejecucion, bloquea el cambio hasta sustituir la pieza o
+      terminar el trabajo; la pieza elegida en un trabajo que no empezo se
+      anula (o se reemplaza por la unica compatible) con causa
+      RECLASIFICACION y el trabajo vuelve a pedir su pieza; se quita de los
+      insumos previstos de los Tipos, auditado. Nunca quedan referencias
+      invalidas ni se pierde historial. El historial nunca bloquea en forma
+      permanente.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/catalogo-productos-v2 2ba84f9 (application/productos.py _sale_de_repuestos; services/piezas.py conciliar con RECLASIFICACION; detalle_pieza.causa; tests de cambio de Clase con historial, con reserva activa, con pieza sin empezar y con previstos), local"
+
+  - id: DEC-AJ-54
+    block: AJ
+    title: Solo los Repuestos se reservan y se descuentan por Detalle de Reparacion; Insumos y Herramientas registran compras e ingresos sin descuentos automaticos
+    status: CONFIRMADA
+    rules: [BR-REP-002, BR-REP-005, BR-REP-006]
+    nodes: [PROC-REP-080, PROC-REP-185, PROC-REP-210]
+    features: [FEAT-REP-003, FEAT-REP-005]
+    notes: >
+      Aprobada el 30/11/2026. (1) Repuestos: compras e ingresos, stock,
+      reserva y descuento por cada Detalle segun las reglas actuales del
+      workflow, con la trazabilidad de reservas, consumos, devoluciones y
+      desperdicios (DEVOLUCION no es DESPERDICIO, DEC-MI-10). (2) Insumos y
+      Herramientas: compras e ingresos y stock; no se preven en un Tipo, no
+      se piden como requisito, no se eligen como pieza y no se reservan por
+      Detalle. Sus descuentos llegan despues, en una funcionalidad propia
+      (fuera de este alcance). (3) Los calculos de stock, factibilidad y
+      disponibilidad no cambian para los Repuestos.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/catalogo-productos-v2 2ba84f9 (rma.exigir_repuesto en compatibilidades, previstos, requisitos, piezas y reservas; services/configuracion.py insumos_necesarios; suites de inventario, piezas, lotes, reservas y compras en verde), local"
+
+  - id: DEC-AJ-55
+    block: AJ
+    title: El catalogo se importa desde un archivo normalizado con vista previa, sin inventar categorias, marcas ni compatibilidades y con las compras historicas separadas
+    status: CONFIRMADA
+    rules: [BR-REP-040]
+    nodes: [PROC-REP-075]
+    features: [FEAT-REP-010]
+    notes: >
+      Aprobada el 30/11/2026. (1) La fuente del negocio (Pedidos para
+      sistema) se normaliza a un archivo revisado: descripcion original,
+      Clase, Categoria y subcategoria, nombre, Marca fabricante,
+      caracteristicas, unidad, marca del equipo y modelos aprobados y
+      pendientes. No se reconstruye desde ejemplos ni se deducen datos. (2)
+      La vista previa informa cada fila (nueva, ya existente, duplicada o
+      rechazada con su motivo), las categorias y marcas a crear, los modelos
+      no reconocidos del catalogo maestro, las compatibilidades pendientes y
+      los datos de compra que no se importan. (3) Importar exige la huella
+      de la vista previa y la autorizacion: todo o nada, auditado e
+      idempotente. (4) No se carga en UAT ni en produccion sin una
+      autorizacion aparte; por ahora la herramienta solo admite bases
+      locales. Pendiente: recibir el archivo y normalizarlo con el negocio.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/catalogo-productos-v2 139b93c (application/importacion_productos.py, scripts.catalogo_productos vista-previa e importar, plantilla_normalizada.csv; tests/test_importacion_productos.py y postgres), local"
+
+  - id: DEC-AJ-56
+    block: AJ
+    title: VAL-41, el catalogo heredado se depura en forma controlada; se elimina lo que no tiene historial, se conserva inactivo lo que tiene historial y se informa lo que requiere tratamiento
+    status: CONFIRMADA
+    rules: [BR-REP-040]
+    nodes: [PROC-REP-075]
+    features: [FEAT-REP-010]
+    notes: >
+      Aprobada el 30/11/2026 (VAL-41, primera y segunda etapa; sin
+      ejecucion real). (1) No se borran tablas ni el modulo de inventario ni
+      se usan eliminaciones en cascada. (2) Inventario de solo lectura de
+      productos, categorias, stock, movimientos, compras y lotes, reservas,
+      consumos por Detalle, relaciones con Tipos y referencias. (3) Cada
+      producto heredado es eliminable (sin historial: se borra con su
+      configuracion propia), se conserva inactivo y fuera de los previstos
+      (con historial) o requiere tratamiento (stock, reservas, pieza elegida
+      sin consumir en una Orden abierta o compra pendiente; no se toca). (4)
+      Exige respaldo previo, vista previa con huella, autorizacion
+      explicita, transaccion, auditoria, verificacion de integridad e
+      idempotencia; las Ordenes y su historial no cambian. (5) Ensayada en
+      base descartable; no se ejecuta en UAT ni en produccion sin una
+      autorizacion aparte, ni se asume que las Ordenes de UAT se pueden
+      eliminar.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/catalogo-productos-v2 ed48f21 (migracion 20261203000200_val41_depuracion_productos; application/depuracion_productos.py; scripts.catalogo_productos inventario-heredado y depurar-heredado; tests/postgres/test_val41_depuracion_postgres.py), local"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE

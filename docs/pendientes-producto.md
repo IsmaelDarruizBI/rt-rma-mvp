@@ -35,6 +35,10 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-27 | Identidad visual de los comprobantes: logo oficial, valor oficial del violeta y remito de referencia | Documentos | Falta el material del negocio |
 | P-28 | Datos de la empresa en el UAT (razón social, CUIT, domicilio, teléfono, email, horario y pie) | Documentos | Faltan los datos |
 | P-29 | Corregir el ingreso de una Orden de Equipo RT creada sin observación | Equipos RT | Resuelto por DEC-AJ-49; implementado en local |
+| P-30 | Archivo «Pedidos para sistema - Hoja 1.csv» y su normalización | Catálogo de productos | Falta el archivo |
+| P-31 | Aprobar las compatibilidades compartidas pendientes (Motorola G60…, Samsung A13…, cámara iPhone 13 Pro) | Catálogo de productos | Pendiente de revisión física |
+| P-32 | Descuentos de Insumos y Herramientas | Inventario | Funcionalidad futura (fuera de DEC-AJ-54) |
+| P-33 | Ejecutar VAL-41 en un entorno real (respaldo, inventario, autorización) | Catálogo de productos | Sin autorizar |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
