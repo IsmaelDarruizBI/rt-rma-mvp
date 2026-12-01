@@ -48,6 +48,10 @@ TABLA_MAESTRA = (
     ("Cantidad inicial", "cantidad_inicial"),
     ("Fecha de inventario", "fecha_inventario"),
     ("Estado de validación", "estado_validacion"),
+    ("Observación", "observacion"),
+    # Solo como referencia: la categoria del inventario original no es la
+    # Categoria RMA.
+    ("Categoría del inventario original (referencia)", "categoria_origen"),
 )
 
 
