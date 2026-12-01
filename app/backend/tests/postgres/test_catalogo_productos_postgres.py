@@ -727,3 +727,84 @@ def test_la_tabla_filtra_por_clase_categoria_y_texto(admin, clases):
     ]
     por_texto = f.ok(cliente.get("/api/admin/products?q=b-7000"))
     assert [p["nombre"] for p in por_texto["productos"]] == ["Adhesivo B-7000"]
+
+
+# --- Ruta anterior /api/admin/supplies -------------------------------------
+
+
+def test_la_ruta_anterior_no_crea_productos_incompletos(admin, base, clases):
+    """Regresion: /api/admin/supplies aplica las reglas del catalogo v2
+    (Clase y Categoria validas, sin duplicados). Solo un heredado que nunca
+    tuvo categoria se puede seguir manteniendo."""
+    _, cliente = admin
+
+    def alta(**cuerpo):
+        return cliente.post(
+            "/api/admin/supplies",
+            json={"usuario_id": f.ADMINISTRADOR, **cuerpo},
+        )
+
+    assert "necesita una categoria" in f.conflicto(
+        alta(nombre="Sin categoría")
+    )
+    assert "es de la clase REPUESTO" in f.conflicto(
+        alta(nombre="Alcohol", clase="INSUMO", categoria_id=clases["REPUESTO"])
+    )
+    insumo = f.ok(
+        alta(nombre="Alcohol", clase="INSUMO", categoria_id=clases["INSUMO"])
+    )
+    assert (insumo["clase"], insumo["heredado"]) == ("INSUMO", False)
+    assert "Ya existe" in f.conflicto(
+        alta(nombre=" alcohol ", clase="INSUMO", categoria_id=clases["INSUMO"])
+    )
+    # Editar sin informar la categoria la conserva; quitarla no se puede.
+    f.ok(
+        cliente.put(
+            f"/api/admin/supplies/{insumo['id']}",
+            json={"usuario_id": f.ADMINISTRADOR, "nombre": "Alcohol 99%"},
+        )
+    )
+    assert "necesita una categoria" in f.conflicto(
+        cliente.put(
+            f"/api/admin/supplies/{insumo['id']}",
+            json={
+                "usuario_id": f.ADMINISTRADOR,
+                "nombre": "Alcohol 99%",
+                "categoria_id": None,
+            },
+        )
+    )
+    # Un heredado sin categoria se sigue pudiendo mantener (desactivar).
+    heredado = _sql(
+        base,
+        "select clave, nombre from rma.insumo "
+        "where heredado and categoria_id is null order by clave limit 1",
+    )
+    if heredado:
+        clave, nombre = heredado[0]
+    else:
+        clave, nombre = f.INSUMO_BATERIA, "Batería"
+        with psycopg.connect(base, autocommit=True) as conexion:
+            conexion.execute(
+                "update rma.insumo set heredado = true, categoria_id = null "
+                "where clave = %s",
+                (clave,),
+            )
+    f.ok(
+        cliente.put(
+            f"/api/admin/supplies/{clave}",
+            json={
+                "usuario_id": f.ADMINISTRADOR,
+                "nombre": nombre,
+                "activo": False,
+            },
+        )
+    )
+    # El alta por la ruta anterior quedo completa en la base.
+    assert _sql(
+        base,
+        "select i.clase, c.clase from rma.insumo i "
+        "join rma.categoria_insumo c on c.id = i.categoria_id "
+        "where i.clave = %s",
+        (insumo["id"],),
+    ) == [("INSUMO", "INSUMO")]

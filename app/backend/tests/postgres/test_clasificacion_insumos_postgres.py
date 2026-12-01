@@ -446,21 +446,32 @@ def test_clasificacion_y_compatibilidad_del_insumo(admin, base):
             },
         )
     )
-    # Volver a universal y desclasificar.
-    universal = f.ok(
+    # DEC-AJ-51: la categoria ya no se quita (Clase y Categoria
+    # obligatorias tambien en la ruta anterior).
+    assert "necesita una categoria" in f.conflicto(
         cliente.put(
             f"/api/admin/supplies/{clave}",
             json={
                 "usuario_id": f.ADMINISTRADOR,
                 "nombre": "Batería iPhone 14",
                 "categoria_id": None,
+            },
+        )
+    )
+    # Volver a universal y quitar el fabricante.
+    universal = f.ok(
+        cliente.put(
+            f"/api/admin/supplies/{clave}",
+            json={
+                "usuario_id": f.ADMINISTRADOR,
+                "nombre": "Batería iPhone 14",
                 "fabricante_id": None,
                 "modelos_compatibles": [],
             },
         )
     )
     assert universal["modelos_compatibles"] == []
-    assert universal["categoria_id"] is None
+    assert universal["categoria_id"] == "CAT-001"
     assert universal["variante"] == "alta capacidad"
     auditoria = _auditoria(base, "INSUMO", clave)
     assert ("categoria", None, "CAT-001") in auditoria
@@ -476,7 +487,9 @@ def test_clasificacion_y_compatibilidad_del_insumo(admin, base):
         ),
         ("compatibilidad", "MOD-0002, MOD-0004, MOD-0005", None),
     ]
-    assert ("categoria", "CAT-001", None) in auditoria
+    # DEC-AJ-51: la categoria no se quito (ni se audito como quitada).
+    assert ("categoria", "CAT-001", None) not in auditoria
+    assert ("fabricante", "FAB-001", None) in auditoria
     # D-14.5: la clasificacion no mueve stock.
     assert (
         _sql(base, "select count(*) from rma.movimiento_inventario")
@@ -546,7 +559,12 @@ def test_la_compatibilidad_se_escribe_con_el_insumo_o_nada(
     """Si la compatibilidad no queda como se pidio (un modelo que no existe
     y paso la validacion), se revierte tambien el insumo y su auditoria."""
     app, cliente = admin
-    insumo = _alta(cliente, "/api/admin/supplies", nombre="Adhesivo")
+    insumo = _alta(
+        cliente,
+        "/api/admin/supplies",
+        nombre="Adhesivo",
+        categoria_id=f.categoria_repuesto(cliente),
+    )
     clave = insumo["id"]
     auditoria = _auditoria(base, "INSUMO", clave)
     monkeypatch.setattr(

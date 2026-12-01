@@ -986,6 +986,10 @@ class InsumoIn(BaseModel):
     variante: str | None = None
     codigo_fabricante: str | None = None
     modelos_compatibles: list[str] | None = None
+    # DEC-AJ-51: la Clase (en el alta, sin informar: REPUESTO; en la
+    # edicion, sin informar se conserva). La Categoria tiene que ser de esa
+    # Clase y es obligatoria, como en Productos.
+    clase: ClaseProducto | None = None
 
     def pedido(self, campo: str):
         """El valor informado, o ``MANTENER`` si el pedido no lo trae."""
@@ -1009,7 +1013,7 @@ class InsumoIn(BaseModel):
                 "codigo_fabricante",
                 "modelos_compatibles",
             )
-        }
+        } | {"clase": self.clase if self.clase is not None else MANTENER}
 
 
 class AltaInsumoIn(InsumoIn):
@@ -1043,6 +1047,8 @@ def post_insumo(cuerpo: AltaInsumoIn, contexto: ContextoDep) -> dict:
         precio=cuerpo.precio,
         stock_minimo=cuerpo.stock_minimo,
         **cuerpo.clasificacion_pedida(),
+        # Las mismas reglas que Productos (DEC-AJ-51).
+        exigir_categoria=True,
     ).model_dump(mode="json")
 
 
@@ -1061,6 +1067,8 @@ def put_insumo(clave: str, cuerpo: InsumoIn, contexto: ContextoDep) -> dict:
         precio=cuerpo.precio,
         stock_minimo=cuerpo.stock_minimo_pedido(),
         **cuerpo.clasificacion_pedida(),
+        exigir_categoria=True,
+        permitir_heredado_sin_categoria=True,
     ).model_dump(mode="json")
 
 

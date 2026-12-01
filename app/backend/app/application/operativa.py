@@ -21,6 +21,7 @@ from app.domain.models.operativa import (
 from app.services import permisos
 from app.services.autorizacion import validar_alguno_de
 from app.services.clasificacion_insumos import (
+    duplicado_de,
     exigir_clase_y_categoria,
     nombre_limpio,
     normalizar_modelos,
@@ -319,6 +320,7 @@ def guardar_insumo(
     marca_equipo: str | None | object = MANTENER,
     modelos_pendientes: Sequence[str] | object = MANTENER,
     exigir_categoria: bool = False,
+    permitir_heredado_sin_categoria: bool = False,
     al_guardar: Callable[[Insumo | None, Insumo], None] | None = None,
 ) -> Insumo:
     """Alta o edicion de un insumo (DEC-MI-13), con auditoria. El stock de
@@ -337,8 +339,11 @@ def guardar_insumo(
 
     DEC-AJ-51 a 53 (catalogo de productos v2): ``clase``, ``marca_equipo``
     y ``modelos_pendientes`` siguen la misma regla (``MANTENER`` conserva).
-    ``exigir_categoria``: Productos y la importacion exigen Clase y
-    Categoria. ``al_guardar(anterior, insumo)`` corre en la misma
+    ``exigir_categoria``: Clase y Categoria validas y sin duplicados
+    (Productos, la importacion y la ruta anterior de insumos).
+    ``permitir_heredado_sin_categoria``: la ruta anterior puede seguir
+    manteniendo un heredado que nunca tuvo categoria.
+    ``al_guardar(anterior, insumo)`` corre en la misma
     transaccion, despues de guardar (el cambio de Clase revisa ahi las
     Ordenes abiertas y los Tipos; si rechaza, no queda nada).
 
@@ -432,7 +437,25 @@ def guardar_insumo(
                 ),
             )
             if exigir_categoria:
-                exigir_clase_y_categoria(insumo)
+                # DEC-AJ-51: Clase y Categoria validas, sin duplicados.
+                # Unica excepcion (ruta anterior): mantener un producto
+                # heredado que nunca tuvo categoria (VAL-41 lo resuelve).
+                sin_categoria_heredado = (
+                    permitir_heredado_sin_categoria
+                    and anterior is not None
+                    and anterior.heredado
+                    and anterior.categoria_id is None
+                    and insumo.categoria_id is None
+                )
+                if not sin_categoria_heredado:
+                    exigir_clase_y_categoria(insumo)
+                repetido = duplicado_de(insumo, existentes.values())
+                if repetido is not None and insumo.categoria_id is not None:
+                    raise PrecondicionInvalidaError(
+                        f"Ya existe {repetido.id} «{repetido.nombre}» con la "
+                        "misma Clase, Categoria, Marca y caracteristicas: "
+                        "edita ese."
+                    )
             _validar_clasificacion(contexto, repositorio, anterior, insumo)
             if anterior is not None and insumo.control is not anterior.control:
                 # DEC-MI-10: transicion controlada del stock existente.

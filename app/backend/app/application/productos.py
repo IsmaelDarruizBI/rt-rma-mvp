@@ -34,7 +34,6 @@ from app.domain.models.lotes import ControlInsumo
 from app.services.clasificacion_insumos import (
     categoria_padre,
     categorias_por_id,
-    duplicado_de,
     misma_marca,
 )
 from app.services.configuracion import insumos_necesarios
@@ -143,13 +142,6 @@ def guardar_producto(
     resultado = ProductoGuardado(producto=None)  # type: ignore[arg-type]
 
     def al_guardar(anterior: Insumo | None, producto: Insumo) -> None:
-        repetido = duplicado_de(producto, contexto.catalogos.listar_insumos())
-        if repetido is not None:
-            # DEC-AJ-51: no duplicar por diferencias menores de escritura.
-            raise PrecondicionInvalidaError(
-                f"Ya existe {repetido.id} «{repetido.nombre}» con la misma "
-                "Clase, Categoria, Marca y caracteristicas: edita ese."
-            )
         if anterior is None or anterior.clase is producto.clase:
             return
         if (

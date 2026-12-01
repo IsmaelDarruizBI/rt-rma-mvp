@@ -131,6 +131,7 @@ def test_el_minimo_se_edita_con_permiso_y_auditoria(cliente_insumos, base):
                 "nombre": "Modulo A10",
                 "unidad": "unidad",
                 "stock_minimo": "3",
+                "categoria_id": f.categoria_repuesto(cliente),
             },
         )
     )

@@ -156,6 +156,7 @@ def test_recepcion_crea_tipos_insumos_y_mesas_pero_no_los_edita(admin, base):
                 "usuario_id": f.RECEPCION,
                 "nombre": "Flex de carga",
                 "unidad": "UNIDAD",
+                "categoria_id": f.categoria_repuesto(admin),
             },
         )
     )
@@ -178,6 +179,7 @@ def test_sin_relaciones_se_elimina_y_queda_en_la_auditoria(admin, base):
                 "usuario_id": f.ADMINISTRADOR,
                 "nombre": "Insumo cargado por error",
                 "unidad": "UNIDAD",
+                "categoria_id": f.categoria_repuesto(admin),
             },
         )
     )

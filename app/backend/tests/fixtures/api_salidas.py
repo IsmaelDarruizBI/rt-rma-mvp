@@ -170,6 +170,29 @@ def conflicto(respuesta, codigo: str = "PRECONDICION_INVALIDA") -> str:
 # --- Recorrido ---------------------------------------------------------------
 
 
+def categoria_repuesto(
+    cliente, nombre: str = "Repuestos de prueba", headers=None
+) -> str:
+    """DEC-AJ-51: una categoria de Repuestos para dar de alta productos
+    (la crea si no esta). Con ``headers``, la sesion de quien administra."""
+    vista = ok(
+        cliente.get("/api/admin/supply-classification", headers=headers)
+    )
+    for categoria in vista["categorias"]:
+        if (
+            categoria["nombre"] == nombre
+            and categoria.get("clase", "REPUESTO") == "REPUESTO"
+        ):
+            return categoria["id"]
+    return ok(
+        cliente.post(
+            "/api/admin/supply-categories",
+            json={"usuario_id": ADMINISTRADOR, "nombre": nombre},
+            headers=headers,
+        )
+    )["id"]
+
+
 def crear(cliente: TestClient) -> str:
     return ok(
         cliente.post(

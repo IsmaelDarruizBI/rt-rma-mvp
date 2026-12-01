@@ -49,6 +49,7 @@ def test_alta_y_edicion_de_un_insumo_auditadas(cliente_insumos, base):
         "codigo": "FLEX-A54",
         "nombre": "Flex de carga A54",
         "unidad": "unidad",
+        "categoria_id": f.categoria_repuesto(cliente),
     }
     # VAL-11: el Tecnico no crea insumos (Recepcion si, por defecto).
     f.conflicto(

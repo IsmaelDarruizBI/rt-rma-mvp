@@ -44,6 +44,7 @@ from tests.fixtures.api_salidas import (  # noqa: E402
     COORDINADOR,
     RECEPCION,
     TECNICO,
+    categoria_repuesto,
 )
 from tests.postgres.base_local import (  # noqa: E402
     VARIABLE,
@@ -221,6 +222,10 @@ def test_administracion_delega_insumos_y_el_precio_queda_aparte(api):
         "usuario_id": RECEPCION,
         "nombre": "Flex de carga",
         "unidad": "unidad",
+        # DEC-AJ-51: con una categoria (la crea Administracion).
+        "categoria_id": categoria_repuesto(
+            cliente, headers=sesion(ADMINISTRADOR)
+        ),
     }
     # VAL-11: por defecto Recepcion consulta y crea insumos, pero no los
     # edita (antes, D2: no los administraba).

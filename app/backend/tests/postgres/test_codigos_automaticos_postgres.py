@@ -466,6 +466,7 @@ def test_alta_de_motivos_e_insumos_sin_codigo(cliente):
         )
     )
 
+    categoria = f.categoria_repuesto(cliente)
     insumo = f.ok(
         cliente.post(
             "/api/admin/supplies",
@@ -473,6 +474,7 @@ def test_alta_de_motivos_e_insumos_sin_codigo(cliente):
                 "usuario_id": f.ADMINISTRADOR,
                 "nombre": "Pantalla A54",
                 "unidad": "unidad",
+                "categoria_id": categoria,
             },
         )
     )
@@ -500,6 +502,7 @@ def test_alta_de_motivos_e_insumos_sin_codigo(cliente):
                 "clave": "INS-500",
                 "codigo": "FLEX-A54",
                 "nombre": "Flex",
+                "categoria_id": categoria,
             },
         )
     )
@@ -510,6 +513,7 @@ def test_alta_de_motivos_e_insumos_sin_codigo(cliente):
                 "usuario_id": f.ADMINISTRADOR,
                 "clave": "ins-500",
                 "nombre": "Otro",
+                "categoria_id": categoria,
             },
         )
     )
@@ -520,6 +524,7 @@ def test_alta_de_motivos_e_insumos_sin_codigo(cliente):
                 "usuario_id": f.ADMINISTRADOR,
                 "codigo": "flex-a54",
                 "nombre": "Otro",
+                "categoria_id": categoria,
             },
         )
     )
