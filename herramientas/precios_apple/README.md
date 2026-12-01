@@ -22,10 +22,10 @@ Todos fuera del repositorio, en `C:\Users\isma_\repositorios-rt\datos-catalogo\p
 
 | Archivo | Quién lo provee | Estado |
 |---|---|---|
-| Matriz Apple original (`.xlsx` o `.csv`), sin editar | El negocio | **Pendiente de acceso** |
-| Si la matriz tiene varias hojas: cuál usar, en qué fila está el encabezado y en qué columna los modelos | El negocio | Pendiente |
+| Matriz Apple original (`.xlsx` o `.csv`), sin editar | El negocio: pestaña «Precios APPLE» de su hoja de Google, exportada como CSV (el enlace no va en el repositorio) | `precios_apple_20261201.csv`, del 01/12/2026. Se exporta de nuevo el día de la carga |
+| Forma de la matriz | Revisión de la matriz | Encabezado en la fila 2, modelos en la columna A, importes con coma de miles (`--formato-importes miles-coma`) |
 | Instantánea del catálogo del UAT (`catalogo_uat_AAAAMMDD.json`, de [`catalogo_uat.sql`](catalogo_uat.sql)) | Consulta de solo lectura | Hay una del 01/12/2026. Se repite el día de la carga |
-| Correspondencias revisadas (`correspondencia_modelos.csv` y `correspondencia_columnas.csv`) | `proponer` y la revisión del negocio | Se generan con la matriz |
+| Correspondencias revisadas (`correspondencia_modelos.csv` y `correspondencia_columnas.csv`) | `proponer` y la revisión del negocio | Confirmadas el 01/12/2026 en `correspondencias_20261201/`. Las propuestas originales están en `propuesta_original/` |
 
 ## Procedimiento
 
@@ -43,7 +43,7 @@ npx -y supabase@3.1.0 db query --remote=pcdnmhzwhzymznojndrn --read-only \
 
 # 2. Plantillas de correspondencias.
 #    Opcional: --hoja NOMBRE, --fila-encabezado N, --filas-encabezado 2
-#    y --columna-modelo A.
+#    y --columna-modelo A. Para la hoja del negocio: --fila-encabezado 2.
 $PY herramientas/precios_apple/normalizar_precios.py proponer \
   --matriz "$D/entrada/<matriz>.xlsx" \
   --catalogo "$D/entrada/catalogo_uat_AAAAMMDD.json" \
@@ -57,8 +57,17 @@ $PY herramientas/precios_apple/normalizar_precios.py normalizar \
   --matriz "$D/entrada/<matriz>.xlsx" \
   --catalogo "$D/entrada/catalogo_uat_AAAAMMDD.json" \
   --correspondencias "$D/correspondencias" \
-  --salida "$D/normalizacion_AAAAMMDD"
+  --salida "$D/normalizacion_AAAAMMDD" \
+  --fila-encabezado 2 --formato-importes miles-coma
 ```
+
+**Formato de los importes (`--formato-importes`):**
+
+- `importador` (por defecto): las reglas del importador. Acepta `80.000,50` y `80000.50`, y rechaza `80,000` por ambiguo.
+- `miles-coma`: el formato de la hoja de Google del negocio, con coma para los miles y punto para los decimales (`$67,800` o `$38,400.00`).
+  - Solo acepta ese patrón. Cualquier otro texto, como `80.000` o `1.000,50`, queda `NO_RECONOCIDO`.
+  - Lee el importe visible, sin inferir decimales ocultos.
+  - El valor original se conserva siempre en `valor_original`.
 
 **Reglas de la revisión (paso 3):**
 
@@ -73,8 +82,9 @@ $PY herramientas/precios_apple/normalizar_precios.py normalizar \
 | `precios_normalizados.csv` | Todos los registros: una fila por celda y por modelo de su fila |
 | `importables.csv` | `IMPORTABLE` (precio nuevo o que cambia) y `SIN_CAMBIO` |
 | `requieren_decision.csv` | `REQUIERE_DECISION`, con su motivo |
+| `celdas_ignoradas.csv` | El contenido de las filas y columnas marcadas `IGNORAR`. No se importa, pero se conserva |
 | `matriz_importable.csv` y `.xlsx` | La matriz para Configuración → Importar precios: `MOD-…` en filas y `TR-…` en columnas, solo con precios importables |
-| `resumen.json` | Huellas SHA-256 de la matriz, del catálogo y de las correspondencias; conteos; resultado de la vista previa local; `lista_para_vista_previa_uat` |
+| `resumen.json` | Huellas SHA-256 de la matriz, del catálogo y de las correspondencias; el formato de los importes; conteos; los importables sin compatibilidad activa (tiene que estar vacío); resultado de la vista previa local; `lista_para_vista_previa_uat` |
 
 **Columnas de cada registro:**
 
@@ -82,7 +92,7 @@ $PY herramientas/precios_apple/normalizar_precios.py normalizar \
 - etiqueta y código `MOD` del modelo, y su nombre en el catálogo;
 - encabezado de la columna, código `TR`, Tipo de Reparación y Variante;
 - `valor_original` tal como está en la matriz, y `precio` (solo si es un importe);
-- `estado_comercial`: `PRECIO`, `CERO`, `CONSULTAR`, `NO_HAY`, `FALTA`, `VACIO` o `NO_RECONOCIDO`;
+- `estado_comercial`: `PRECIO`, `CERO`, `CONSULTAR`, `NO_HAY`, `NO_TIENEN`, `FALTA`, `VACIO` o `NO_RECONOCIDO`;
 - `compatibilidad_activa` (`SI`/`NO`) y `precio_actual_uat`;
 - `estado_validacion` y `motivo`.
 
@@ -93,14 +103,14 @@ $PY herramientas/precios_apple/normalizar_precios.py normalizar \
 | `IMPORTABLE` | Precio mayor que 0, fila y columna confirmadas, Tipo importable, modelo Apple vigente y compatibilidad activa |
 | `SIN_CAMBIO` | Lo mismo, con el precio igual al vigente |
 | `REQUIERE_DECISION` | CONSULTAR, NO HAY, falta, 0 o un texto no reconocido; correspondencia sin confirmar o ambigua; sin compatibilidad activa; celda combinada; modelo o `TR` repetidos |
-| `SIN_EFECTO` | Celda vacía: el importador no la modifica y la combinación queda sin precio |
+| `SIN_EFECTO` | Celda vacía: el importador no la modifica y la combinación queda sin precio. También NO TIENEN en un modelo sin compatibilidad (no tiene la pieza). NO TIENEN con compatibilidad activa queda en `REQUIERE_DECISION` |
 
-Nunca se convierte un texto en 0 ni se crea una compatibilidad. Un precio sin compatibilidad activa queda en `REQUIERE_DECISION`: se guardaría, pero el trabajo no se ofrece para ese modelo.
+Nunca se convierte un texto (CONSULTAR, NO HAY, NO TIENEN, falta) en un precio ni se crea una compatibilidad. Un precio sin compatibilidad activa queda en `REQUIERE_DECISION`: se guardaría, pero el trabajo no se ofrece para ese modelo.
 
 **Códigos de salida:**
 
 - `0`: correcto, o sin precios importables;
-- `1`: la vista previa local no coincide con lo esperado (errores, o un conteo distinto de nuevos y actualizados);
+- `1`: la vista previa local no coincide con lo esperado (errores, un conteo distinto de nuevos y actualizados, o un importable sin compatibilidad activa);
 - `2`: una entrada inválida, por ejemplo un código confirmado que no existe o una salida dentro del repositorio.
 
 ## Después: carga en el UAT (con autorización explícita para cada paso)

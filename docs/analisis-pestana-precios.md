@@ -1,0 +1,129 @@
+# Pestaña «Precios»: análisis funcional y técnico (P-37)
+
+**Estado:** propuesta para revisión, sin implementar (01/12/2026). Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
+
+Origen: la carga de la matriz Apple (P-36, [`pendientes-producto.md`](pendientes-producto.md)). Hoy el negocio mantiene los precios en una hoja de Google con el mismo formato de matriz. La pestaña lleva esa forma de trabajo a la aplicación, sobre el modelo de precios que ya existe.
+
+## 1. Objetivo
+
+Una matriz editable de precios por modelo, dentro de Configuración:
+
+- **filas:** los modelos;
+- **columnas:** los Tipos de Reparación con su Variante;
+- **celdas:** el precio vigente, editable.
+
+Tiene que admitir copiar y pegar rangos, guardar todos los cambios juntos después de una vista previa, mostrar el historial y respetar los permisos.
+
+## 2. Qué se reutiliza (sin cambios de modelo de datos)
+
+| Pieza | Uso en la pestaña |
+|---|---|
+| `precio_tipo_modelo` (DEC-AJ-12) | Precio vigente de cada celda. Único por Tipo y modelo, sin borrado: retirar un precio lo deja inactivo |
+| Importación (DEC-AJ-13): `POST /api/admin/model-prices/import/preview` e `/import` | Vista previa y guardado agrupado. Ya acepta las celdas pegadas como texto separado por tabulaciones. Valida en el servidor, aplica todo o nada, agrupa la auditoría con `importacion_id` y es idempotente |
+| `GET /api/admin/model-prices/template` | Valores vigentes de la matriz, con las mismas filas y columnas que acepta el importador |
+| `GET /api/admin/repair-catalog` | Compatibilidades activas: qué celdas se pueden editar |
+| `cambio_configuracion` y la vista `historial_precio` (`GET /api/admin/config-changes?entidad=PRECIO_MODELO&clave=…`) | Historial de cada celda: quién, cuándo, valor anterior y nuevo, y la importación que lo cambió |
+| `PRECIOS_GESTIONAR` (Administración) | Editar y guardar |
+| `parsear_importe` | Formato de los importes al pegar (80.000,50 u 80000.50; «80,000» es ambiguo y se rechaza) |
+| Edición por Tipo (Tipos de reparación → Precios por modelo, `PUT /repair-types/{codigo}/model-prices`) | Sigue igual. Es la forma de retirar un precio mientras la pestaña no lo haga |
+
+## 3. Comportamiento propuesto
+
+**Grilla:**
+
+- Filas: los modelos Apple vigentes, por código y nombre, con filtro por texto. Columnas: los Tipos importables (Apple y Apple-express, con precio por modelo), con el nombre completo «Tipo — Variante».
+- Una celda sin compatibilidad activa se ve deshabilitada, con el motivo «No compatible». Tiene que ser explícito: hoy el importador guarda un precio así y el trabajo no se ofrece en la Orden.
+- Una celda sin precio dice «Sin precio», igual que el selector de trabajos de la Orden.
+- Cada celda cambiada se resalta, con el valor anterior a la vista.
+
+**Edición:**
+
+- Edición en la celda. Pegar un rango copiado de Google Sheets o Excel desde la celda activa. Copiar un rango al portapapeles como texto separado por tabulaciones.
+- Al pegar, cada valor se valida con las reglas del importador. Un texto (CONSULTAR, NO HAY, «-») no se convierte en 0: la celda queda marcada como error y no se guarda.
+- Deshacer los cambios no guardados, por celda o todos.
+
+**Guardado:**
+
+1. «Revisar cambios» arma la matriz solo con las celdas cambiadas y llama a la vista previa del importador. Muestra los nuevos, los que cambian (anterior → nuevo), los errores con su celda y los avisos.
+2. «Guardar» aplica con la misma matriz, todo o nada, con una clave de idempotencia. La auditoría queda agrupada en una sola importación.
+3. Si otro usuario cambió algún precio entre la carga de la grilla y el guardado, se avisa antes de pisarlo (ver 4.2).
+
+**Historial:** un panel lateral de la celda, con los cambios de ese Tipo y modelo, y un enlace a cada importación.
+
+**Permisos:**
+
+- Editar y guardar: `PRECIOS_GESTIONAR`.
+- Ver la grilla sin editar: falta decidir si alcanza con `TIPOS_REPARACION` (consultar) o hace falta un permiso nuevo de solo lectura (decisión P1).
+
+## 4. Brechas frente al importador actual
+
+### 4.1. Retirar un precio
+
+En la importación una celda vacía no cambia nada (DEC-AJ-13). Para borrar un precio desde la grilla hay dos opciones:
+
+- **(a) Primera etapa:** sin borrar desde la grilla. El precio se retira en la edición por Tipo, que ya existe. No hay cambios de backend.
+- **(b) Después:** un guardado por lotes que también retire precios, todo o nada y con la misma auditoría agrupada. Puede ser un endpoint nuevo o una marca explícita en la importación. Amplía DEC-AJ-13 (decisión P2).
+
+### 4.2. Cambios concurrentes
+
+Al aplicar, la importación vuelve a validar en el servidor, pero no compara contra el valor que vio el usuario: un cambio de otra persona en el medio se pisa sin aviso.
+
+- **Primera etapa:** antes de «Guardar», volver a pedir la vista previa y advertir si cambió el «anterior» de alguna celda.
+- **Después:** enviar el precio base de cada celda y rechazar el guardado si no coincide (concurrencia optimista, cambio de backend).
+
+### 4.3. Precio sin compatibilidad
+
+La importación no valida la compatibilidad. La grilla no deja editar esas celdas, pero la API las seguiría aceptando. Conviene que la importación lo rechace o lo avise; esto ya figura entre los cambios que dependen de D2 a D6 en P-36.
+
+### 4.4. Estados comerciales
+
+CONSULTAR, NO HAY y NO TIENEN no tienen representación: la celda solo puede tener precio o estar vacía. Si el negocio decide mostrarlos (D2 y D3 de P-36), hace falta un estado en `precio_tipo_modelo` (migración), y la grilla lo editaría como un valor más de la celda.
+
+## 5. Diseño técnico
+
+**Frontend:** una subsección nueva «Precios» en Configuración, grupo Taller, junto a «Importar precios» (`secciones.ts`).
+
+- **Datos:** la plantilla vigente y el catálogo de reparaciones. Son 36 modelos por 17 Tipos, unas 600 celdas: no hace falta virtualizar.
+- **Estado local:** el valor vigente, el valor editado y el error de cada celda.
+- **Sin dependencias nuevas:**
+  - una tabla HTML con navegación por teclado;
+  - los eventos `paste` y `copy` del navegador;
+  - el análisis de texto pegado que ya usa «Importar precios» (`planillaPegada`);
+  - la serialización de los cambios como texto separado por tabulaciones: es el mismo cuerpo que ya acepta la importación.
+
+**Backend, primera etapa:** sin cambios. La grilla usa la plantilla, la vista previa, la importación, el catálogo y el historial existentes.
+
+**Backend, etapas siguientes** (cada una con su decisión en `rt-rma-app`):
+
+- retirar precios en lote (4.1);
+- concurrencia optimista (4.2);
+- validar la compatibilidad en la importación (4.3);
+- estado comercial (4.4).
+
+**Pruebas:**
+
+- Unitarias de la grilla: pegar rangos, validar importes, celdas no compatibles y armar la matriz de cambios.
+- Una prueba de punta a punta de editar, revisar, guardar y ver el historial.
+- El backend reutilizado ya tiene sus pruebas de importación.
+
+## 6. Etapas sugeridas
+
+1. **Grilla con edición y guardado por la importación:**
+   - ver y editar celdas, pegar y copiar rangos;
+   - vista previa y guardado agrupado;
+   - historial por celda;
+   - celdas no compatibles deshabilitadas.
+
+   Sin cambios de backend ni de base.
+2. **Retirar precios en lote y concurrencia optimista:** cambio de backend aditivo, sin migración.
+3. **Estado comercial**, si D2 y D3 lo piden: migración, API y grilla.
+
+## 7. Decisiones para revisar
+
+| N.º | Decisión |
+|---|---|
+| P1 | Quién ve la grilla sin editar: ¿alcanza con consultar Tipos de Reparación o hace falta un permiso de solo lectura de precios? |
+| P2 | ¿Retirar precios desde la grilla entra en la primera etapa (cambio de backend) o queda en la edición por Tipo? |
+| P3 | ¿La grilla incluye solo Apple (como el importador) o también los Tipos Multimarca con precio por modelo? Multimarca hoy no se importa |
+| P4 | ¿Se muestran también los modelos sin compatibilidad (con todas sus celdas deshabilitadas) o se ocultan? |
+| P5 | ¿La pestaña reemplaza a «Importar precios» o conviven? Se sugiere que convivan: la importación sigue sirviendo para cargas desde archivo |

@@ -19,10 +19,13 @@ Dos pasos:
   del importador (codigos MOD por TR) y la verifica con la misma vista
   previa del importador, contra la instantanea.
 
-Reglas: no inventa valores ni correspondencias; CONSULTAR, NO HAY, falta,
-0 y cualquier texto no reconocido nunca son un precio; una celda vacia no
-cambia nada; un precio sin compatibilidad activa no se importa (la
-importacion no crea compatibilidades); un modelo agrupado se importa solo
+Reglas: no inventa valores ni correspondencias; CONSULTAR, NO HAY,
+NO TIENEN, falta, 0 y cualquier texto no reconocido nunca son un precio;
+los importes se leen con las reglas del importador o, si se elige de forma
+explicita, con coma para los miles (``--formato-importes miles-coma``),
+siempre conservando el valor original; una celda vacia no cambia nada;
+un precio sin compatibilidad activa no se importa (la importacion no crea
+compatibilidades); un modelo agrupado se importa solo
 si cada uno de sus MOD se confirmo por separado.
 """
 
@@ -83,9 +86,28 @@ CERO = "CERO"
 CONSULTAR = "CONSULTAR"
 NO_HAY = "NO_HAY"
 FALTA = "FALTA"
+NO_TIENEN = "NO_TIENEN"
 VACIO = "VACIO"
 NO_RECONOCIDO = "NO_RECONOCIDO"
-_PALABRAS = {"consultar": CONSULTAR, "no hay": NO_HAY, "falta": FALTA}
+_PALABRAS = {
+    "consultar": CONSULTAR,
+    "no hay": NO_HAY,
+    "falta": FALTA,
+    "no tienen": NO_TIENEN,
+    "no tiene": NO_TIENEN,
+}
+
+# Formato de los importes escritos como texto en la matriz.
+# - importador: las reglas de ``parsear_importe`` (80.000,50 u 80000.50;
+#   «80,000» es ambiguo y se rechaza).
+# - miles-coma: el formato de la hoja de Google del negocio, elegido de forma
+#   explicita: coma para los miles y punto para los decimales ($67,800 o
+#   $38,400.00). Solo acepta ese patron exacto; cualquier otro texto queda
+#   NO_RECONOCIDO. No infiere decimales ocultos: lee el importe visible.
+FORMATO_IMPORTADOR = "importador"
+FORMATO_MILES_COMA = "miles-coma"
+FORMATOS_IMPORTE = (FORMATO_IMPORTADOR, FORMATO_MILES_COMA)
+_IMPORTE_MILES_COMA = re.compile(r"\$?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?")
 
 # Estado de validacion de cada registro.
 IMPORTABLE = "IMPORTABLE"
@@ -143,6 +165,13 @@ MOTIVO_ESTADO = {
     FALTA: "falta: la matriz no informa el precio (D2); no se importa",
     CERO: "precio 0: confirmar si es un precio real o falta (D4)",
 }
+MOTIVO_NO_TIENEN = (
+    "NO TIENEN: el modelo no tiene esa pieza; no se carga precio"
+)
+MOTIVO_NO_TIENEN_COMPATIBLE = (
+    "NO TIENEN con compatibilidad activa: revisar la compatibilidad "
+    "(la normalizacion no la modifica); no se carga precio"
+)
 
 
 class EntradaInvalidaError(Exception):
@@ -191,14 +220,32 @@ class Clasificacion:
     detalle: str = ""
 
 
-def clasificar(valor: Valor) -> Clasificacion:
+def _importe_miles_coma(texto: str) -> Decimal:
+    """«$67,800» -> 67800 y «$38,400.00» -> 38400.00, solo con ese patron."""
+    coincidencia = _IMPORTE_MILES_COMA.fullmatch(re.sub(r"\s+", "", texto))
+    if coincidencia is None:
+        raise ImporteInvalidoError(
+            f"«{texto}» no es un importe con el formato miles-coma "
+            "($1,234 o $1,234.56)"
+        )
+    entero, decimales = coincidencia.groups()
+    return Decimal(entero.replace(",", "") + (decimales or ""))
+
+
+def clasificar(
+    valor: Valor, formato: str = FORMATO_IMPORTADOR
+) -> Clasificacion:
     """El estado comercial original de la celda.
 
-    Un importe valido (con las reglas del importador, ``parsear_importe``)
-    es PRECIO o CERO. CONSULTAR, NO HAY y falta se reconocen solo escritos
-    asi (sin distinguir mayusculas, acentos ni signos al borde); cualquier
-    otro texto es NO_RECONOCIDO. Nunca se convierte un texto en 0.
+    Un importe valido es PRECIO o CERO: con las reglas del importador
+    (``parsear_importe``) o, con ``formato="miles-coma"``, con coma para los
+    miles y punto para los decimales. CONSULTAR, NO HAY, NO TIENEN y falta
+    se reconocen solo escritos asi (sin distinguir mayusculas, acentos ni
+    signos al borde); cualquier otro texto es NO_RECONOCIDO. Nunca se
+    convierte un texto en 0.
     """
+    if formato not in FORMATOS_IMPORTE:
+        raise ValueError(f"formato de importes desconocido: {formato}")
     texto = texto_original(valor)
     if not texto:
         return Clasificacion(VACIO)
@@ -206,7 +253,10 @@ def clasificar(valor: Valor) -> Clasificacion:
     if palabra is not None:
         return Clasificacion(palabra)
     try:
-        precio = parsear_importe(valor)
+        if formato == FORMATO_MILES_COMA and not isinstance(valor, Decimal):
+            precio = parsear_importe(_importe_miles_coma(texto))
+        else:
+            precio = parsear_importe(valor)
     except ImporteInvalidoError as error:
         return Clasificacion(NO_RECONOCIDO, detalle=str(error))
     return Clasificacion(CERO if precio == 0 else PRECIO, precio)
@@ -815,6 +865,7 @@ def normalizar(
     columnas_resueltas: dict[str, Resolucion],
     columnas: Sequence[Columna],
     filas: Sequence[Fila],
+    formato_importes: str = FORMATO_IMPORTADOR,
 ) -> list[dict[str, str]]:
     """Un registro por celda de precio y por modelo de su fila."""
     etiquetas: dict[str, list[int]] = defaultdict(list)
@@ -862,7 +913,8 @@ def normalizar(
             if resuelta.ignorar:
                 continue
             valor = matriz.valor(fila.indice, columna.indice)
-            clasificacion = clasificar(valor)
+            clasificacion = clasificar(valor, formato_importes)
+            no_tienen = clasificacion.estado == NO_TIENEN
             tipo_codigo = resuelta.codigos[0] if resuelta.codigos else ""
             tipo = catalogo.tipos.get(tipo_codigo) if tipo_codigo else None
             for modelo_codigo in codigos_mod:
@@ -909,16 +961,27 @@ def normalizar(
                             "el precio de cada combinacion"
                         )
                     if tipo_codigo and modelo_codigo:
+                        # NO TIENEN sin compatibilidad es lo esperable: el
+                        # modelo no tiene la pieza y no se carga precio.
                         problemas.extend(
                             _problemas_de_combinacion(
                                 tipo,
                                 tipo_codigo,
                                 modelo,
                                 modelo_codigo,
-                                compatible,
+                                compatible or no_tienen,
                             )
                         )
-                    if problemas:
+                    if no_tienen and compatible:
+                        problemas.append(MOTIVO_NO_TIENEN_COMPATIBLE)
+                    if no_tienen and not problemas:
+                        estado = SIN_EFECTO
+                        notas.append(MOTIVO_NO_TIENEN)
+                    elif no_tienen:
+                        estado = REQUIERE_DECISION
+                        if not compatible:
+                            problemas.append(MOTIVO_NO_TIENEN)
+                    elif problemas:
                         estado = REQUIERE_DECISION
                     elif actual is not None and actual == clasificacion.precio:
                         estado = SIN_CAMBIO
@@ -962,6 +1025,53 @@ def normalizar(
                     }
                 )
     return registros
+
+
+CAMPOS_IGNORADAS = [
+    "celda",
+    "fila",
+    "columna",
+    "etiqueta_modelo",
+    "encabezado_columna",
+    "valor_original",
+    "motivo",
+]
+
+
+def celdas_ignoradas(
+    matriz: Matriz,
+    modelos: dict[str, Resolucion],
+    columnas_resueltas: dict[str, Resolucion],
+    columnas: Sequence[Columna],
+    filas: Sequence[Fila],
+) -> list[dict[str, str]]:
+    """Las celdas con contenido de las filas y columnas marcadas IGNORAR.
+    No se importan, pero su contenido queda en el diagnostico."""
+    ignoradas: list[dict[str, str]] = []
+    for fila in filas:
+        clave = normalizado(fila.etiqueta) if fila.etiqueta else ""
+        fila_ignorada = clave in modelos and modelos[clave].ignorar
+        for columna in columnas:
+            columna_ignorada = columnas_resueltas[columna.letra].ignorar
+            if not (fila_ignorada or columna_ignorada):
+                continue
+            valor = texto_original(matriz.valor(fila.indice, columna.indice))
+            if not valor:
+                continue
+            ignoradas.append(
+                {
+                    "celda": f"{columna.letra}{fila.numero}",
+                    "fila": str(fila.numero),
+                    "columna": columna.letra,
+                    "etiqueta_modelo": fila.etiqueta,
+                    "encabezado_columna": columna.encabezado,
+                    "valor_original": valor,
+                    "motivo": "fila ignorada"
+                    if fila_ignorada
+                    else "columna ignorada",
+                }
+            )
+    return ignoradas
 
 
 def matriz_importable(
@@ -1099,8 +1209,16 @@ def comando_normalizar(args: argparse.Namespace) -> int:
         leer_csv(carpeta / ARCHIVO_COLUMNAS), columnas, catalogo
     )
     registros = normalizar(
-        matriz, forma, catalogo, modelos, cols, columnas, filas
+        matriz,
+        forma,
+        catalogo,
+        modelos,
+        cols,
+        columnas,
+        filas,
+        args.formato_importes,
     )
+    ignoradas = celdas_ignoradas(matriz, modelos, cols, columnas, filas)
     importables = [
         r
         for r in registros
@@ -1115,6 +1233,9 @@ def comando_normalizar(args: argparse.Namespace) -> int:
     escribir_tabla(salida / "importables.csv", CAMPOS_REGISTRO, importables)
     escribir_tabla(
         salida / "requieren_decision.csv", CAMPOS_REGISTRO, decisiones
+    )
+    escribir_tabla(
+        salida / "celdas_ignoradas.csv", CAMPOS_IGNORADAS, ignoradas
     )
     verificacion: dict[str, object] | None = None
     if importables:
@@ -1132,8 +1253,15 @@ def comando_normalizar(args: argparse.Namespace) -> int:
     nuevos = sum(
         1 for r in importables if r["estado_validacion"] == IMPORTABLE
     )
+    # Cada precio importable tiene que tener una compatibilidad activa.
+    sin_compatibilidad = [
+        r["celda"] + " " + r["modelo_codigo"]
+        for r in importables
+        if r["compatibilidad_activa"] != "SI"
+    ]
     coincide = verificacion is not None and (
         not verificacion["errores"]
+        and not sin_compatibilidad
         and verificacion["nuevos"] + verificacion["actualizados"] == nuevos
     )
     resumen = {
@@ -1146,6 +1274,7 @@ def comando_normalizar(args: argparse.Namespace) -> int:
             "fila_encabezado": forma.fila_encabezado + 1,
             "filas_encabezado": forma.filas_encabezado,
             "columna_modelo": letra_de_columna(forma.columna_modelo + 1),
+            "formato_importes": args.formato_importes,
         },
         "catalogo": {
             "archivo": Path(args.catalogo).name,
@@ -1159,6 +1288,8 @@ def comando_normalizar(args: argparse.Namespace) -> int:
         "registros": len(registros),
         "por_estado_validacion": dict(cuenta["estado_validacion"]),
         "por_estado_comercial": dict(cuenta["estado_comercial"]),
+        "importables_sin_compatibilidad_activa": sin_compatibilidad,
+        "celdas_ignoradas": len(ignoradas),
         "verificacion_importador": verificacion,
         "lista_para_vista_previa_uat": coincide,
     }
@@ -1210,6 +1341,15 @@ def _argumentos() -> argparse.ArgumentParser:
                 "--correspondencias",
                 required=True,
                 help="carpeta con las correspondencias revisadas",
+            )
+            p.add_argument(
+                "--formato-importes",
+                choices=FORMATOS_IMPORTE,
+                default=FORMATO_IMPORTADOR,
+                help=(
+                    "importador (80.000,50) o miles-coma ($80,000.50), "
+                    "segun la matriz"
+                ),
             )
     return analizador
 

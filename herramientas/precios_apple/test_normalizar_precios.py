@@ -418,3 +418,157 @@ def test_celda_combinada_requiere_revision(tmp_path, entradas):
     for clave in (("C3", "MOD-0003"), ("C4", "MOD-0004")):
         assert r[clave]["estado_validacion"] == n.REQUIERE_DECISION
         assert "celda combinada" in r[clave]["motivo"]
+
+
+# --- Formato miles-coma (la hoja de Google del negocio) ----------------------
+
+
+@pytest.mark.parametrize(
+    ("valor", "estado", "precio"),
+    [
+        ("$67,800", n.PRECIO, Decimal("67800.00")),
+        ("$38,400.00", n.PRECIO, Decimal("38400.00")),
+        ("$ 1,234,567.5", n.PRECIO, Decimal("1234567.50")),
+        ("115000", n.PRECIO, Decimal("115000.00")),
+        ("$189", n.PRECIO, Decimal("189.00")),
+        (Decimal("85000"), n.PRECIO, Decimal("85000.00")),
+        ("$0.00", n.CERO, Decimal("0.00")),
+        # Otros formatos no se reinterpretan: quedan sin precio.
+        ("80.000", n.NO_RECONOCIDO, None),
+        ("1.000,50", n.NO_RECONOCIDO, None),
+        ("80,00", n.NO_RECONOCIDO, None),
+        ("1,2345", n.NO_RECONOCIDO, None),
+        ("$67,800.123", n.NO_RECONOCIDO, None),
+        ("$-5", n.NO_RECONOCIDO, None),
+        ("1000 / 1200", n.NO_RECONOCIDO, None),
+        ("NO TIENEN", n.NO_TIENEN, None),
+        ("CONSULTAR", n.CONSULTAR, None),
+        ("", n.VACIO, None),
+    ],
+)
+def test_clasificar_miles_coma(valor, estado, precio):
+    resultado = n.clasificar(valor, n.FORMATO_MILES_COMA)
+    assert resultado.estado == estado
+    assert resultado.precio == precio
+
+
+def test_sin_elegir_el_formato_la_coma_de_miles_se_rechaza():
+    assert n.clasificar("$67,800").estado == n.NO_RECONOCIDO
+    assert n.clasificar("$38,400.00").estado == n.NO_RECONOCIDO
+    assert n.clasificar("no tienen").estado == n.NO_TIENEN
+
+
+def test_formato_desconocido_falla():
+    with pytest.raises(ValueError):
+        n.clasificar("$1,000", "otro")
+
+
+def _matriz_miles_coma(entradas) -> None:
+    """CSV como el de la exportacion de Google, con importes ficticios."""
+    destino = entradas["matriz"].with_suffix(".csv")
+    with open(destino, "w", encoding="utf-8", newline="") as archivo:
+        escritor = csv.writer(archivo)
+        escritor.writerow(["TITULO", "", "", "", ""])
+        escritor.writerow(
+            ["MODELOS:", "Cambio de batería", "Cambio de módulo",
+             "Limpieza externa", ""]
+        )
+        escritor.writerow(
+            ["iPhone 11", "$1,000", "$2,500.00", "NO TIENEN", "nota x"]
+        )
+        escritor.writerow(
+            ["iPhone 11 Pro", "$1,200", "1.000", "NO TIENEN", ""]
+        )
+    entradas["matriz"] = destino
+    carpeta = entradas["correspondencias"]
+    carpeta.mkdir(parents=True, exist_ok=True)
+    _escribir(
+        carpeta / n.ARCHIVO_MODELOS,
+        n.CAMPOS_MODELOS,
+        [
+            {"etiqueta_matriz": "iPhone 11", "modelo_codigo": "MOD-0003",
+             "estado": n.CONFIRMADA},
+            {"etiqueta_matriz": "iPhone 11 Pro", "modelo_codigo": "MOD-0004",
+             "estado": n.CONFIRMADA},
+        ],
+    )
+    _escribir(
+        carpeta / n.ARCHIVO_COLUMNAS,
+        n.CAMPOS_COLUMNAS,
+        [
+            {"columna": "B", "encabezado_matriz": "Cambio de batería",
+             "tipo_codigo": "TR-010", "estado": n.CONFIRMADA},
+            {"columna": "C", "encabezado_matriz": "Cambio de módulo",
+             "tipo_codigo": "TR-013", "estado": n.CONFIRMADA},
+            {"columna": "D", "encabezado_matriz": "Limpieza externa",
+             "tipo_codigo": "TR-018", "estado": n.CONFIRMADA},
+            {"columna": "E", "encabezado_matriz": "", "estado": n.IGNORAR},
+        ],
+    )
+
+
+def _normalizar_miles_coma(entradas, *formato: str) -> int:
+    return n.main(
+        ["normalizar", *_base(entradas), "--fila-encabezado", "2",
+         "--correspondencias", str(entradas["correspondencias"]),
+         "--salida", str(entradas["salida"]), *formato]
+    )
+
+
+def test_normalizar_miles_coma_conserva_el_original(entradas):
+    _matriz_miles_coma(entradas)
+    codigo = _normalizar_miles_coma(
+        entradas, "--formato-importes", n.FORMATO_MILES_COMA
+    )
+    assert codigo == 0
+    r = _registros(entradas)
+
+    bateria = r[("B3", "MOD-0003")]
+    assert bateria["valor_original"] == "$1,000"
+    assert bateria["precio"] == "1000,00"
+    assert bateria["estado_validacion"] == n.IMPORTABLE
+    assert r[("C3", "MOD-0003")]["valor_original"] == "$2,500.00"
+    assert r[("C3", "MOD-0003")]["precio"] == "2500,00"
+    # «1.000» no sigue el formato elegido: no se adivina.
+    punto = r[("C4", "MOD-0004")]
+    assert punto["estado_comercial"] == n.NO_RECONOCIDO
+    assert punto["precio"] == ""
+    assert punto["estado_validacion"] == n.REQUIERE_DECISION
+
+    # NO TIENEN sin compatibilidad: sin efecto. Con compatibilidad: revisar.
+    sin_compat = r[("D4", "MOD-0004")]
+    assert sin_compat["estado_comercial"] == n.NO_TIENEN
+    assert sin_compat["estado_validacion"] == n.SIN_EFECTO
+    assert sin_compat["precio"] == ""
+    con_compat = r[("D3", "MOD-0003")]
+    assert con_compat["estado_validacion"] == n.REQUIERE_DECISION
+    assert "compatibilidad activa" in con_compat["motivo"]
+
+    # La columna ignorada no se importa, pero su contenido se conserva.
+    assert not any(k[0].startswith("E") for k in r)
+    ignoradas = _leer(entradas["salida"] / "celdas_ignoradas.csv")
+    assert [(i["celda"], i["valor_original"]) for i in ignoradas] == [
+        ("E3", "nota x")
+    ]
+
+    resumen = json.loads(
+        (entradas["salida"] / "resumen.json").read_text(encoding="utf-8")
+    )
+    assert resumen["matriz"]["formato_importes"] == n.FORMATO_MILES_COMA
+    assert resumen["importables_sin_compatibilidad_activa"] == []
+    assert resumen["lista_para_vista_previa_uat"] is True
+    verificacion = resumen["verificacion_importador"]
+    assert verificacion["errores"] == []
+    assert verificacion["nuevos"] + verificacion["actualizados"] == 3
+
+
+def test_misma_matriz_sin_el_formato_no_importa_nada(entradas):
+    _matriz_miles_coma(entradas)
+    assert _normalizar_miles_coma(entradas) == 0
+    r = _registros(entradas)
+    # Con las reglas del importador la coma de miles es ambigua: sin precio.
+    for clave in (("B3", "MOD-0003"), ("C3", "MOD-0003"), ("B4", "MOD-0004")):
+        assert r[clave]["estado_comercial"] == n.NO_RECONOCIDO
+        assert r[clave]["estado_validacion"] == n.REQUIERE_DECISION
+    # «1.000» si es un importe del importador (punto de miles).
+    assert r[("C4", "MOD-0004")]["precio"] == "1000,00"

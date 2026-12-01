@@ -96,7 +96,21 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Precios Apple (01/12/2026): diagnóstico y normalización preparada, sin cargar
+### Precios Apple (01/12/2026): matriz real normalizada, 292 precios listos, sin cargar
+
+Se procesó la matriz real del negocio (pestaña «Precios APPLE» de su hoja de Google, exportada como CSV sin editar y guardada fuera del repositorio). La herramienta suma una lectura explícita de importes con coma de miles (`--formato-importes miles-coma`), el estado NO TIENEN y el archivo `celdas_ignoradas.csv`. No cambian backend, frontend ni base. Pruebas de la herramienta: 47/47, y `ruff` sin observaciones.
+
+Con las correspondencias confirmadas por el negocio:
+
+- 292 precios listos para cargar, de 25 modelos y 15 Tipos, todos con compatibilidad activa;
+- la vista previa local del importador da 292 nuevos y 0 errores;
+- 38 registros requieren decisión: D2 a D4 y la fila agrupada «12 - 13 MINI».
+
+No se cargó nada en el UAT. Detalle: [`pendientes-producto.md`](pendientes-producto.md), P-36.
+
+Se registró P-37, la pestaña «Precios» con una matriz editable. El análisis funcional y técnico, para revisión y sin implementar, está en [`analisis-pestana-precios.md`](analisis-pestana-precios.md).
+
+#### Antes: diagnóstico y normalización preparada
 
 Diagnóstico de los precios por modelo y de la importación existente (DEC-AJ-12 y 13). El importador ya cubre la vista previa, la aplicación todo o nada, la auditoría y la idempotencia. Rechaza CONSULTAR y NO HAY, acepta un 0 con solo un aviso y no valida la compatibilidad. El UAT no tiene precios. Detalle, inconsistencias y decisiones pendientes D1 a D6: [`pendientes-producto.md`](pendientes-producto.md), P-36.
 

@@ -41,7 +41,8 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-33 | Ejecutar VAL-41 en un entorno real (respaldo, inventario, autorización) | Catálogo de productos | Sin autorizar |
 | P-34 | Ocultar en «Repuestos necesarios» los repuestos específicos con marca o compatibilidades pendientes | Tipos de reparación | Resuelto el 01/12/2026: se retiraron los repuestos específicos de la configuración (sin cambios de backend) |
 | P-35 | Nombre completo del Tipo de Reparación en el selector de reparaciones adicionales | Órdenes | Publicado en el UAT el 01/12/2026 (`536ff4e`, `dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk`) |
-| P-36 | Precios de reparación Apple por modelo: carga de la matriz del negocio en el UAT | Precios | Normalización preparada, sin cargar; matriz pendiente de acceso y decisiones D1 a D6 |
+| P-36 | Precios de reparación Apple por modelo: carga de la matriz del negocio en el UAT | Precios | Matriz real normalizada el 01/12/2026: 292 precios listos, sin cargar; pendientes D2 a D4, D6 y la fila «12 - 13 MINI» |
+| P-37 | Pestaña «Precios»: matriz editable de precios por modelo | Precios | Análisis para revisión ([`analisis-pestana-precios.md`](analisis-pestana-precios.md)); sin implementar |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -236,12 +237,39 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 
 | N.º | Decisión |
 |---|---|
-| D1 | Acceso a la matriz Apple original (archivo o enlace), sin editar. No se reconstruyen valores desde ejemplos |
+| D1 | Acceso a la matriz Apple original (archivo o enlace), sin editar. No se reconstruyen valores desde ejemplos. **Resuelta el 01/12/2026:** pestaña «Precios APPLE» de la hoja de Google del negocio (el enlace no se guarda en el repositorio) |
 | D2 | CONSULTAR y falta: ¿alcanza con «sin precio de catálogo» (precio manual autorizado o pendiente, ya implementado) o la pantalla tiene que decir «CONSULTAR»? |
 | D3 | NO HAY: ¿falta de repuesto o reparación no ofrecida para ese modelo? Si es lo segundo, ¿se desactiva esa compatibilidad? |
 | D4 | Precio 0: ¿es un precio real (por ejemplo, un diagnóstico sin cargo) o falta? |
-| D5 | Columnas ambiguas: a qué `TR` va cada columna de limpieza, de cámara y de batería (Apple o Apple-express) |
-| D6 | Modelos sin compatibilidad, iPhone 16 Plus y Botón home: ¿se completan antes de importar o esos precios quedan afuera? |
+| D5 | Columnas ambiguas: a qué `TR` va cada columna de limpieza, de cámara y de batería (Apple o Apple-express). **Resuelta el 01/12/2026** (ver «Matriz real») |
+| D6 | Modelos sin compatibilidad, iPhone 16 Plus y Botón home: ¿se completan antes de importar o esos precios quedan afuera? **En parte resuelta el 01/12/2026:** los modelos que no están en la matriz quedan sin precio y no se crean modelos ni compatibilidades. Falta decidir si se completan después |
+| D7 | Formato de los importes de la hoja ($67,800 y $38,400.00, con coma de miles). **Resuelta el 01/12/2026:** lectura explícita «miles-coma» en la herramienta, con el importe visible del CSV, sin inferir decimales ocultos y conservando el valor original |
+
+**Matriz real (01/12/2026):**
+
+- **Fuente:** la pestaña «Precios APPLE», exportada como CSV sin editar, con su huella SHA-256 registrada. Está en `datos-catalogo/precios_apple/entrada/`, fuera del repositorio. Tiene 26 filas de modelos y 15 columnas de reparaciones: 390 celdas.
+- **Contenido:**
+  - 301 precios;
+  - 19 NO HAY, 16 NO TIENEN (Botón home), 6 falta, 2 CONSULTAR y 2 en $0.00;
+  - 44 celdas vacías.
+- **Correspondencias:**
+  - 25 modelos y 12 columnas con coincidencia exacta, única y verificable, confirmados.
+  - Además, por decisión del negocio: CAMBIO DE BATERIA → TR-010, CAMBIO DE BATERIA EXPRESS → TR-011 y «FLEW BOTON VOLUMEN» (error de tipeo) → TR-024.
+  - Las columnas Q y R, sin encabezado, se ignoran. Su contenido queda en `celdas_ignoradas.csv`: una nota de cotizaciones faltantes y dos importes en la fila del iPhone 14.
+  - La fila agrupada «IPHONE 12 - 13 MINI» queda pendiente.
+  - TR-028 Diagnóstico y TR-030 Limpieza y mantenimiento no tienen columna: no se les asigna precio.
+- **Resultado:**
+  - **292 precios listos para cargar** (`IMPORTABLE`), de 25 modelos y 15 Tipos. Todos tienen compatibilidad activa.
+  - La vista previa del importador da 292 nuevos y 0 errores.
+  - Comprobación aparte: cada precio coincide con su valor original.
+  - 38 requieren decisión:
+    - 19 NO HAY (D3);
+    - 6 falta y 2 CONSULTAR (D2);
+    - 2 en cero (D4);
+    - 9 precios de la fila agrupada.
+  - 60 quedan sin efecto: 44 vacías y 16 NO TIENEN de modelos sin Botón home.
+- Las salidas están en `datos-catalogo/precios_apple/normalizacion_20261201/`. No se cargó nada en el UAT.
+- **Acceso a la hoja:** la exportación funcionó sin iniciar sesión, así que la hoja se puede leer con el enlace. Otras pestañas tienen datos de clientes (IMEI, nombres y teléfonos). Conviene restringir el acceso.
 
 **Preparado:** la herramienta [`herramientas/precios_apple`](../herramientas/precios_apple/README.md), sin cambiar backend, frontend ni base.
 
@@ -249,7 +277,8 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 - Escribe la matriz por códigos y la verifica con la vista previa del importador.
 - La tabla conserva modelo y `MOD`, Tipo, Variante y `TR`, valor original, precio, estado comercial, compatibilidad activa, estado de validación y motivo.
 - Las correspondencias ambiguas quedan pendientes hasta que el negocio las confirme.
-- Pruebas con datos ficticios: 26/26.
+- Lee los importes con las reglas del importador o, si se elige, con el formato «miles-coma» de la hoja del negocio (D7), siempre conservando el valor original.
+- Pruebas con datos ficticios: 47/47.
 - Instantánea del catálogo del UAT (solo lectura) en `datos-catalogo/precios_apple/entrada/`, fuera del repositorio.
 
 **Cambios que dependen de las decisiones (sin hacer):**
@@ -263,7 +292,7 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
   - los cambios de API y frontend;
   - qué permite el workflow en cada estado.
 
-**Siguiente paso:** recibir la matriz (D1), correr `proponer`, revisar las correspondencias con el negocio y normalizar. La carga en el UAT sigue el procedimiento de la herramienta, con autorización para cada paso.
+**Siguiente paso:** revisar con el negocio `requieren_decision.csv` (D2 a D4 y la fila «12 - 13 MINI»). Con autorización, cargar los 292 precios en el UAT siguiendo el procedimiento de la herramienta: instantánea y normalización el mismo día, vista previa en la aplicación, respaldo y aplicación. La pestaña «Precios» se analiza aparte (P-37).
 
 ## Nota técnica: `capacidad` como texto
 
