@@ -384,6 +384,12 @@ MATRIZ = {
     ("PUT", "/api/admin/supplies/{clave}"): API(
         "INSUMO_EDITAR", "INSUMO_DESACTIVAR"
     ),
+    # DEC-AJ-51: Configuracion -> Productos, con los permisos de insumos.
+    ("GET", "/api/admin/products"): API("INSUMO_CONSULTAR"),
+    ("POST", "/api/admin/products"): API("INSUMO_CREAR"),
+    ("PUT", "/api/admin/products/{clave}"): API(
+        "INSUMO_EDITAR", "INSUMO_DESACTIVAR"
+    ),
     # DEC-AJ-14: categorias y fabricantes (VAL-11: «Marcas»).
     ("GET", "/api/admin/supply-classification"): API(
         "INSUMO_CONSULTAR", "CATEGORIA_INSUMO_CONSULTAR", "MARCA_CONSULTAR"
