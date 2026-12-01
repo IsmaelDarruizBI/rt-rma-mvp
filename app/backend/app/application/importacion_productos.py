@@ -917,6 +917,26 @@ def vista_previa(
         return _plan_actual(contexto, filas, reglas, categorias_base)
 
 
+def _auditar(
+    contexto, usuario_id: str, operacion: str, resumen: dict, huella: str
+) -> None:
+    """Una accion de Administracion con el resumen, en la misma
+    transaccion (solo PostgreSQL; la persistencia JSON no la registra)."""
+    conexion = getattr(contexto.unidad_de_trabajo, "_conexion_actual", None)
+    if conexion is None:
+        return
+    conexion().execute(
+        "insert into rma.accion_usuario (usuario_id, rol_codigo, operacion, resultado, respuesta, huella)"
+        " select u.id, 'ADMINISTRADOR', %s, 'CONFIRMADA', %s::jsonb, %s from rma.usuario u where u.codigo = %s",
+        (
+            operacion,
+            json.dumps(resumen, ensure_ascii=False, default=str),
+            huella,
+            usuario_id,
+        ),
+    )
+
+
 def importar(
     contexto,
     *,
@@ -925,6 +945,7 @@ def importar(
     reglas=(),
     huella: str,
     categorias_base=(),
+    auditoria: dict | None = None,
 ) -> dict:
     """Aplica el plan autorizado: una transaccion SERIALIZABLE, todo o nada.
     Dentro de la transaccion se recalcula el plan: si su huella no es la
@@ -943,6 +964,18 @@ def importar(
                 "vista previa. No se aplico nada."
             )
         creados = aplicar(contexto, usuario_id=usuario_id, plan=plan)
+        if auditoria is not None:
+            _auditar(
+                contexto,
+                usuario_id,
+                "IMPORTACION_CATALOGO_PRODUCTOS",
+                {
+                    **auditoria,
+                    "conteos": plan.conteos(),
+                    "productos": len(creados.get("productos", [])),
+                },
+                huella,
+            )
         return {"plan": plan.conteos(), "creados": creados}
 
 
@@ -1044,6 +1077,7 @@ def registrar_saldos(
     reglas=(),
     categorias_base=(),
     huella: str,
+    auditoria: dict | None = None,
 ) -> dict:
     """Registra los saldos REGISTRAR como INGRESO auditados (motivo y
     referencia del inventario), todo o nada y con la huella autorizada."""
@@ -1070,6 +1104,18 @@ def registrar_saldos(
                 referencia=linea["referencia"],
             )
             registrados.append(linea["producto"])
+        if auditoria is not None and registrados:
+            _auditar(
+                contexto,
+                usuario_id,
+                "SALDOS_INICIALES_CATALOGO",
+                {
+                    **auditoria,
+                    "conteos": saldos["conteos"],
+                    "registrados": len(registrados),
+                },
+                huella,
+            )
         return {"registrados": registrados, "conteos": saldos["conteos"]}
 
 

@@ -173,10 +173,44 @@ def test_la_huella_cambia_con_el_archivo_o_la_base():
     assert _plan(filas).huella != _plan(otra).huella
 
 
-def test_un_entorno_remoto_se_rechaza_antes_de_conectarse(monkeypatch):
+def test_el_uat_exige_la_url_exacta_antes_de_conectarse(monkeypatch):
+    """01/12/2026: el importador se habilita para el UAT, pero sin la URL
+    de la sesion o con la de otro destino se rechaza sin conectarse."""
     monkeypatch.delenv("RMA_CARGA_DATABASE_URL", raising=False)
-    with pytest.raises(carga_entorno.Rechazo, match="remoto"):
+    with pytest.raises(carga_entorno.Rechazo, match="RMA_CARGA_DATABASE_URL"):
         _contexto("uat")
+    monkeypatch.setenv(
+        "RMA_CARGA_DATABASE_URL",
+        "postgresql://rma_api.otroproyecto:x@aws-0-sa-east-1.pooler.supabase.com:5432/postgres",
+    )
+    with pytest.raises(carga_entorno.Rechazo, match="usuario"):
+        _contexto("uat")
+
+
+def test_un_entorno_de_solo_lectura_se_rechaza():
+    with pytest.raises(carga_entorno.Rechazo, match="solo de lectura"):
+        _contexto("uat-lectura")
+
+
+def test_un_remoto_sin_respaldo_ni_usuario_vinculado_no_se_habilita(
+    monkeypatch,
+):
+    from dataclasses import replace
+
+    entornos = carga_entorno.leer_entornos()
+    flojo = replace(
+        entornos["uat"],
+        nombre="remoto-flojo",
+        exige_respaldo=False,
+        exige_usuario_vinculado=False,
+    )
+    monkeypatch.setattr(
+        carga_entorno,
+        "leer_entornos",
+        lambda *a, **k: {**entornos, "remoto-flojo": flojo},
+    )
+    with pytest.raises(carga_entorno.Rechazo, match="sin respaldo"):
+        _contexto("remoto-flojo")
 
 
 def test_las_reglas_versionadas_tienen_los_grupos_aprobados():

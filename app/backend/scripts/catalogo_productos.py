@@ -144,19 +144,51 @@ def _contexto(nombre: str):
     entorno = entorno_mod.entorno_permitido(
         nombre, entorno_mod.leer_entornos()
     )
-    if entorno.remoto:
-        raise entorno_mod.Rechazo(
-            f"«{entorno.nombre}» es remoto: la importacion del catalogo todavia no se habilita fuera de las bases locales."
-        )
     if entorno.solo_lectura:
         raise entorno_mod.Rechazo(f"«{entorno.nombre}» es solo de lectura.")
+    if entorno.remoto and not (
+        entorno.exige_respaldo and entorno.exige_usuario_vinculado
+    ):
+        # Remoto solo con respaldo y usuario vinculado obligatorios (el UAT).
+        raise entorno_mod.Rechazo(
+            f"«{entorno.nombre}» es remoto sin respaldo ni usuario vinculado obligatorios: no se habilita."
+        )
     url = entorno_mod.url_del_entorno()
     entorno_mod.verificar_url(entorno, url)
+    if entorno.remoto:
+        # Antes de cualquier escritura: el servidor es el del entorno.
+        with entorno_mod.conexion_lectura(entorno, url) as conexion:
+            entorno_mod.identificar(conexion, entorno)
+            conexion.rollback()
     return (
         entorno,
         url,
         construir_contexto(entorno_mod._settings(entorno, url)),
     )
+
+
+def _comprobar_operador(entorno, url: str, usuario: str) -> None:
+    """Quien escribe es un Administrador activo (con cuenta vinculada si el
+    entorno lo exige). De solo lectura, antes de la transaccion."""
+    with entorno_mod.conexion_lectura(entorno, url) as conexion:
+        entorno_mod.comprobar_usuario(conexion, usuario, entorno)
+        entorno_mod.comprobar_administracion(conexion, usuario)
+
+
+def _auditoria(entorno, url: str, args) -> dict:
+    import hashlib
+
+    return {
+        "herramienta": f"scripts.catalogo_productos {args.comando}",
+        "entorno": entorno.nombre,
+        "destino": entorno_mod.describir(url),
+        "autorizacion": args.autorizacion.strip(),
+        "respaldo": (args.respaldo or "").strip() or None,
+        "archivo": args.archivo.name,
+        "archivo_sha256": hashlib.sha256(
+            args.archivo.read_bytes()
+        ).hexdigest(),
+    }
 
 
 def _entorno_local(nombre: str):
@@ -361,6 +393,7 @@ def main(argv=None) -> int:
             elif args.comando == "registrar-saldos":
                 if not args.autorizacion.strip():
                     raise entorno_mod.Rechazo("Falta la autorizacion.")
+                _comprobar_operador(entorno, url, args.usuario)
                 if not (args.respaldo or "").strip():
                     raise entorno_mod.Rechazo(
                         "Los saldos iniciales exigen --respaldo (el previo a la carga)."
@@ -372,6 +405,7 @@ def main(argv=None) -> int:
                     reglas=reglas(),
                     categorias_base=base,
                     huella=args.huella,
+                    auditoria=_auditoria(entorno, url, args),
                 )
                 repetidos = vista_previa_saldos(
                     contexto,
@@ -400,6 +434,7 @@ def main(argv=None) -> int:
                     and not (args.respaldo or "").strip()
                 ):
                     raise entorno_mod.Rechazo("El entorno exige --respaldo.")
+                _comprobar_operador(entorno, url, args.usuario)
                 resultado = importar(
                     contexto,
                     usuario_id=args.usuario,
@@ -407,6 +442,7 @@ def main(argv=None) -> int:
                     reglas=reglas(),
                     huella=args.huella,
                     categorias_base=base,
+                    auditoria=_auditoria(entorno, url, args),
                 )
                 repetida = vista_previa(
                     contexto,
