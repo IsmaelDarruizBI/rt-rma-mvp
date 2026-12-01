@@ -1177,3 +1177,50 @@ $clientes = "CLI-5c2a558b7dcb","CLI-582f8d8d9fa4","CLI-e2356a20279c","CLI-1bffa7
 ```
 
 Cada aplicación termina con «Verificación: CORRECTA» y «Repetida: sin cambios». Después: verificación de solo lectura (15.5) y punto de recuperación posterior.
+
+### 15.7 Controles previos a la ejecución (01/12/2026 13:45 UTC)
+
+**Decisión del negocio:** eliminar las 8 Órdenes (`OR-000007`, `OR-000008`, `OR-000014` … `OR-000019`), sus dependencias, los 9 Clientes de prueba con sus documentos y sus 8 Equipos, y los 5 productos heredados con su historial (opción B). **`OR-000020` (creada a las 13:34 UTC) se conserva** con su Cliente `CLI-77bed04757b5`, su Equipo, su recepción, su comprobante, sus 6 eventos y sus 2 acciones: `inicializar-uat --conservar-ordenes` (`bdddbd3`).
+
+| Control | Resultado |
+|---|---|
+| Triggers desactivados | Solo los triggers de usuario (`DISABLE TRIGGER USER`) de cada tabla, solo durante su DELETE y dentro de la transacción. En las 48 tablas hay 78, todos `BEFORE` y activos: guardas de inmutabilidad, de no borrado y de transiciones (`impedir_modificacion`, `impedir_borrado`, `orden_cerrada_no_cambia`, `movimiento_inmutable`, `orden_compra_transicion`…) y validaciones o valores por defecto de INSERT y UPDATE. Ninguno audita ni mueve stock en un DELETE. Las claves foráneas (triggers internos) siguen activas. Un `ALTER TABLE` dentro de la transacción toma un bloqueo exclusivo de esa tabla: ninguna otra sesión ve los triggers desactivados, y si algo falla, se revierte también eso. Los productos los elimina VAL-41 por su camino autorizado, sin desactivar los triggers de `insumo`. No se tocan RLS, roles, permisos ni la auditoría |
+| CI focalizado | `bdddbd3` (y antes `ba89b75`): `backend` y `seguridad` en verde; los demás no aplican |
+| Entorno | `uat-inicializacion`: `postgres.pcdnmhzwhzymznojndrn` en el pooler de São Paulo, el proyecto `db-rt-rma` (UAT). El otro proyecto de la cuenta es Oregón, inactivo; producción no existe todavía. Las herramientas verifican la URL exacta y el servidor (`current_database`, rol) antes de escribir |
+| Clientes | Los 9 solo tienen Órdenes de las 8 a eliminar (o ninguna) y documentos; ni consentimientos ni eventos propios. 5 tienen nombres con marcas de prueba; los otros 4 los confirmó el negocio. El 10.º (`CLI-77bed04757b5`) es el de `OR-000020` y se conserva |
+| Ensayo | 30 de 30, conservando una Orden; `test_inicializacion_uat_postgres.py` 7 de 7 |
+| Actividad | La última escritura fue a las 13:34:12 UTC (`OR-000020`); después, solo lecturas (13:35 y 13:40 UTC). Avisar a los usuarios antes de aplicar |
+| Respaldo | `uat/20261201T134243Z` (`rt-rma-respaldo-db-22rxz`): 65 migraciones, 85 tablas, 9 Órdenes, 10 Clientes, 9 Equipos, 5 productos, 22 relaciones de Mesa. Ensayo `rt-rma-respaldo-db-tdlfb`: `ENSAYO_RESTAURACION_OK` |
+
+**Vistas previas esperadas:**
+
+- **Paso 1 (`inicializar-uat`):**
+  - Órdenes: las 8, con `OR-000020` en `ordenes_conservadas`;
+  - `eliminadas`: `orden` 8, `detalle` 6, `detalle_version` 6, `decision_cliente` 2, `documento_emitido` 10, `recepcion` 8, `salida` 5, `checkin` 2, `toma` 2, `ejecucion` 1, `control_tecnico` 1, `informacion_faltante_confirmacion` 3, `comunicacion_cliente` 1, `evento_negocio` 117, `accion_usuario` 47, `equipo` 8, `cliente` 9, `documento_cliente` 7;
+  - sin cambios de stock, Tipos ni catálogo.
+- **Paso 2 (`reiniciar-inventario-heredado`):**
+  - heredados: `INS-001`, `INS-010`, `INS-011`, `INS-012` e `INS-013`;
+  - marcadas: `movimiento_inventario` 3, `orden_compra` 2, `orden_compra_item` 2, `recepcion_compra` 2, `recepcion_compra_linea` 2 y `solicitud_compra` 1 (`OC-000001`, `OC-000002`, `SC-000001`);
+  - verificación correcta.
+
+**Comandos** (PowerShell, desde `C:\Users\isma_\repositorios-rt\rt-rma-mvp-catalogo\app\backend`; la URL se escribe sin eco y solo vive en la sesión; los informes, fuera de los repositorios):
+
+```powershell
+$py = "C:\Users\isma_\repositorios-rt\rt-rma-mvp\app\backend\.venv\Scripts\python.exe"
+$sal = "C:\Users\isma_\repositorios-rt\datos-catalogo\salida\limpieza"; New-Item -ItemType Directory -Force $sal | Out-Null
+$s = Read-Host "URL del rol postgres del UAT (pooler de São Paulo, puerto 5432)" -AsSecureString
+$env:RMA_CARGA_DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password; Remove-Variable s
+
+# Paso 1, vista previa (no escribe)
+& $py -m scripts.catalogo_reparaciones inicializar-uat --entorno uat-inicializacion --usuario <CODIGO_ADMIN> --conservar-ordenes OR-000020 --clientes-de-prueba CLI-5c2a558b7dcb CLI-582f8d8d9fa4 CLI-e2356a20279c CLI-1bffa7af2a51 CLI-bbf1d8f123a7 CLI-14bec03bede1 CLI-da8281c8e366 CLI-cfc1dc72e702 CLI-a89dbb43b38e --informe "$sal\1_previa.json"
+# Paso 2, vista previa (no escribe; con las Órdenes todavía presentes da el mismo alcance)
+& $py -m scripts.catalogo_productos reiniciar-inventario-heredado --entorno uat-inicializacion --usuario <CODIGO_ADMIN> --informe "$sal\2_previa.json"
+
+# --- Solo después de revisar las dos huellas y autorizar ---
+& $py -m scripts.catalogo_reparaciones inicializar-uat --entorno uat-inicializacion --usuario <CODIGO_ADMIN> --conservar-ordenes OR-000020 --clientes-de-prueba CLI-5c2a558b7dcb CLI-582f8d8d9fa4 CLI-e2356a20279c CLI-1bffa7af2a51 CLI-bbf1d8f123a7 CLI-14bec03bede1 CLI-da8281c8e366 CLI-cfc1dc72e702 CLI-a89dbb43b38e --ordenes-descartables 8 --aplicar --huella <H1> --autorizacion "<referencia>" --respaldo uat/20261201T134243Z --informe "$sal\1_aplicada.json"
+& $py -m scripts.catalogo_productos reiniciar-inventario-heredado --entorno uat-inicializacion --usuario <CODIGO_ADMIN> --aplicar --huella <H2> --autorizacion "<referencia>" --respaldo uat/20261201T134243Z --informe "$sal\2_aplicada.json"
+
+Remove-Item Env:RMA_CARGA_DATABASE_URL
+```
+
+`<CODIGO_ADMIN>` es el código RMA de un Administrador con cuenta vinculada: el que mostró `habilitar_tipos_mesa.py` en «Sesión: …».
