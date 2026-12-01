@@ -96,7 +96,11 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Publicación de `uat2-rc1` preparada (01/12/2026): VAL-39, VAL-40 y catálogo de productos, sin desplegar
+### `uat2-rc1` publicado en UAT (01/12/2026): VAL-39, VAL-40 y catálogo de productos
+
+**Publicado a las 13:01 UTC:** backend `rt-rma-uat-api-00049-dux` (`7c24963`) y frontend `dpl_fLq2gSM4q2majN3oise13GMsnWSM`; 65 migraciones; las 8 Órdenes preservadas; sin errores desde el corte. Vuelta atrás: `00047-hey` + `dpl_9GRWCCRVu76NJgrV7Nz2rB8jbRtr`. Detalle: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 14.5. Siguen sin ejecutar VAL-41, la carga del catálogo y los saldos; lo próximo: los Tipos de la Mesa activa.
+
+Preparación:
 
 **Estado real del UAT, verificado de solo lectura** ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 14.0): UAT 1 y VAL-38 se publicaron el 30/11/2026 (backend `00047-hey`, `3e598b0`; 63 migraciones; inicialización de UAT 1 aplicada a las 01:57 UTC) sin quedar registrados en este repositorio. Hoy hay 8 Órdenes (`OR-000007` a `OR-000019`) y se preservan: **sin inicialización ni eliminación**.
 

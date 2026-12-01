@@ -919,7 +919,7 @@ Desde esta sesión no se pudieron verificar: `gcloud` pide un nuevo inicio de se
 
 > **Absorbida por la sección 14 (01/12/2026):** VAL-39 y VAL-40 se publican junto con el catálogo de productos, sobre `00047-hey` (VAL-38), que es lo que el UAT tiene desde el 30/11/2026 (sección 14.0).
 
-## 14. Publicación de `uat2-rc1`: VAL-39, VAL-40 y Catálogo de productos v2, sin inicialización (preparado el 01/12/2026, sin ejecutar)
+## 14. Publicación de `uat2-rc1`: VAL-39, VAL-40 y Catálogo de productos v2, sin inicialización (preparado y ejecutado el 01/12/2026)
 
 ### 14.0 Estado real del UAT (verificado el 01/12/2026, solo lectura)
 
@@ -1036,6 +1036,33 @@ Cada paso remoto, con su autorización. Las credenciales, solo en la sesión del
 | Datos dañados | Restaurar el respaldo del paso 4 en un proyecto nuevo, o el del paso 10 en el mismo (sección 13.2: corte, respaldo del estado actual, `restaurar.sh` en ensayo y después aplicado, secuencias adelantadas) | Lo posterior a ese respaldo |
 
 **Nunca** volver a `00042-suw` ni antes: no lee Órdenes con trabajos de Recepción (sección 13.1) y hoy hay una.
+
+### 14.5 Resultado (01/12/2026): publicado
+
+| Paso | Resultado |
+|---|---|
+| Integración | `rt-rma-app` `spec/ajustes-funcionales` → `adf6fe0`; `rt-rma-mvp` `mvp-v2` → `77f01ee`, por avance rápido |
+| Preflight | 63 migraciones, 8 Órdenes (`OR-000007` … `OR-000019`) con su huella |
+| Respaldo previo | `rt-rma-respaldo-db-m4mw4`, copia `uat/20261201T121346Z`: 63 migraciones, 85 tablas, 8 Órdenes |
+| Ensayo de restauración | `rt-rma-respaldo-db-xft6f`: `ENSAYO_RESTAURACION_OK` (85 tablas con sus conteos, integridad, secuencias, 9 cuentas) |
+| `_herramientas/migraciones/` | 63 archivos con el contenido del repositorio (dos subidos el 30/11 con fin de línea CRLF: el mismo contenido; el ensayo dio bien) |
+| Migraciones | `--dry-run`: solo `20261203000100` y `20261203000200`; aplicadas a las 12:15 UTC. 65 migraciones, 85 tablas, las 8 Órdenes con la misma huella; los 5 insumos, Repuestos heredados; VAL-41 sin ejecutar. Subidas al bucket (65, MD5 iguales) |
+| Backend sin tráfico | `rt-rma-uat-api-00049-dux` (`7c24963`, etiqueta `uat2`), la plantilla de `00047-hey` (secretos con versión fijada, `RMA_ENTORNO=uat`). `/health` 200; 401 sin token y con token inválido; `/docs` y `/openapi.json` 404; CORS ajeno rechazado; con la sesión de Administración (`medir_api.py`), lecturas en 200 sin errores |
+| Frontend sin publicar | `dpl_fLq2gSM4q2majN3oise13GMsnWSM` (`--prod --skip-domain`, `vercel link --project rt-rma-uat` explícito, sin `.env.local`; CLI 48.12.1 porque la 39 ya no despliega): construcción limpia, las mismas 5 `VITE_*` |
+| Corte | 13:01:40 UTC backend al 100 % en `00049-dux`; 13:01:46 UTC `vercel promote`. Etiqueta `uat2` quitada |
+| Humo posterior | Bundle público con «Categorías de productos», ref de São Paulo, la misma URL de la API y solo `sb_publishable_`; API `/health` 200, 401 sin token, `/docs` 404, CORS del frontend. 0 errores ni 5xx desde el corte |
+| Estado final | 65 migraciones, 85 tablas, 8 Órdenes (ninguna eliminada ni creada) |
+
+**Uso real durante la convivencia (12:21 a 12:38 UTC):** tres usuarios trabajaron `OR-000017` a `OR-000019` con `00047-hey` sobre el esquema nuevo, sin errores (984 respuestas 200). Por eso la huella de esas tres Órdenes cambió después del preflight; no fue el despliegue.
+
+**Observaciones:**
+
+- **Mesas:** siete intentos de tomar Órdenes (`/take`) dieron 409 antes del corte: la Mesa activa no tiene Tipos habilitados (sección 14.0). Es el paso siguiente (14.4, punto 1).
+- **`verificar_escalado_uat.py`:** falla solo por dos etiquetas que dejó la publicación del 30/11 (`uat1-eb7be2d` en `00045-vax` y `val38-3e598b0` en `00047-hey`), las dos con mínimo 0, sin costo. No se tocaron; quitarlas es un `--remove-tags` aparte.
+
+**Vuelta atrás vigente:** `gcloud run services update-traffic rt-rma-uat-api --region southamerica-east1 --project rosariotecno-460217 --to-revisions rt-rma-uat-api-00047-hey=100` y `vercel promote dpl_9GRWCCRVu76NJgrV7Nz2rB8jbRtr --scope ismaeldarruizbis-projects`, juntos (ensayado: `00047-hey` lee las Órdenes de las dos versiones).
+
+**Pendiente:** el punto de recuperación posterior (el Job y su ensayo, con 65 migraciones) y las pruebas con escritura de VAL-39, VAL-40 y Productos (con autorización y datos ficticios).
 
 ### 14.4 Fuera de esta publicación (cada paso con su autorización)
 
