@@ -11,9 +11,11 @@ entorno ``ensayo-inicializacion``; nunca ``rma_validacion`` ni Supabase):
    solicitud descartada, dos compras recibidas del producto con stock,
    Órdenes de Cliente Externo (con DNI y trabajo de Recepción, una
    cancelada), Clientes sin Órdenes y un producto heredado sin historial.
-3. ``inicializar-uat`` (la CLI): vista previa, rechazos (sin huella, otra
-   cantidad), aplicación con las Órdenes y los Clientes de prueba
-   aprobados, y repetición sin cambios.
+3. ``inicializar-uat`` (la CLI) conservando una Orden (como ``OR-000020``
+   del UAT) con su Cliente y su Equipo: vista previa, rechazos (sin huella,
+   otra cantidad, un Cliente a eliminar con la Orden conservada),
+   aplicación con las demás Órdenes y los Clientes de prueba aprobados, y
+   repetición sin cambios.
 4. ``reiniciar-inventario-heredado`` (la CLI): vista previa con el alcance
    exacto, rechazos (sin huella, huella distinta) y una compra mixta
    rechazada sin escribir; aplicación, verificación y repetición sin
@@ -132,7 +134,10 @@ def main() -> int:
             for nombre, activo in (("Face-ID (ensayo)", True), ("Ficticio E2E Insumo (ensayo)", False)):
                 post("/api/admin/products", {"usuario_id": "ADMIN-001", "nombre": nombre, "clase": "REPUESTO", "categoria_id": cat, "activo": activo})
             em.ejecutar(url, "update rma.insumo set heredado = true")
-            clientes = [c for (c,) in em.filas(url, "select codigo from rma.cliente order by codigo")]
+            # Como OR-000020 del UAT: se conserva con su Cliente y su Equipo.
+            conservada = ordenes[2]
+            cliente_conservado = em.filas(url, f"select c.codigo from rma.orden o join rma.cliente c on c.id = o.cliente_id where o.codigo = '{conservada}'")[0][0]
+            clientes = [c for (c,) in em.filas(url, "select codigo from rma.cliente order by codigo") if c != cliente_conservado]
             anotar("2", f"datos de prueba: {len(ordenes)} Órdenes, {len(clientes)} Clientes, 2 compras recibidas y una solicitud descartada", len(ordenes) == 3)
         antes = conteos(url, CONSERVADAS)
         relaciones = em.filas(url, "select count(*) from rma.mesa_tipo_reparacion")[0][0]
@@ -143,16 +148,21 @@ def main() -> int:
 
         # 3. Órdenes y Clientes de prueba.
         ordenes_antes = em.filas(url, "select count(*) from rma.orden")[0][0]
-        codigo, previa, salida = cli(url_admin, "scripts.catalogo_reparaciones", "inicializar-uat", "--clientes-de-prueba", *clientes)
+        huella_conservada = em.filas(url, f"select md5((to_jsonb(o) - 'modificado_en' - 'version')::text) from rma.orden o where codigo = '{conservada}'")[0][0]
+        codigo, _, salida = cli(url_admin, "scripts.catalogo_reparaciones", "inicializar-uat", "--conservar-ordenes", conservada, "--clientes-de-prueba", *clientes, cliente_conservado)
+        anotar("3", "un Cliente a eliminar con la Orden conservada: rechazado sin escribir", codigo == 2 and "se conserva" in salida and em.filas(url, "select count(*) from rma.orden")[0][0] == ordenes_antes, salida[-300:])
+        descartables = ordenes_antes - 1
+        codigo, previa, salida = cli(url_admin, "scripts.catalogo_reparaciones", "inicializar-uat", "--conservar-ordenes", conservada, "--clientes-de-prueba", *clientes)
         informe = previa.get("informe") or {}
-        anotar("3", f"inicializar-uat, vista previa: {ordenes_antes} Órdenes y los {len(clientes)} Clientes", codigo == 0 and previa.get("aplicada") is False and (informe.get("eliminadas") or {}).get("orden") == ordenes_antes and (informe.get("eliminadas") or {}).get("cliente") == len(clientes), salida[-400:])
-        codigo, _, salida = cli(url_admin, "scripts.catalogo_reparaciones", "inicializar-uat", "--clientes-de-prueba", *clientes, "--aplicar", "--ordenes-descartables", str(ordenes_antes), "--autorizacion", "ENSAYO", "--respaldo", "local/ensayo")
+        anotar("3", f"inicializar-uat, vista previa: {descartables} Órdenes y {len(clientes)} Clientes; {conservada} se conserva", codigo == 0 and previa.get("aplicada") is False and (informe.get("eliminadas") or {}).get("orden") == descartables and (informe.get("eliminadas") or {}).get("cliente") == len(clientes) and informe.get("ordenes_conservadas") == [conservada] and conservada not in (informe.get("ordenes") or {}).get("codigos", []), salida[-400:])
+        codigo, _, salida = cli(url_admin, "scripts.catalogo_reparaciones", "inicializar-uat", "--conservar-ordenes", conservada, "--clientes-de-prueba", *clientes, "--aplicar", "--ordenes-descartables", str(descartables), "--autorizacion", "ENSAYO", "--respaldo", "local/ensayo")
         anotar("3", "sin la huella no se aplica", codigo == 2 and em.filas(url, "select count(*) from rma.orden")[0][0] == ordenes_antes, salida[-200:])
-        codigo, _, salida = cli(url_admin, "scripts.catalogo_reparaciones", "inicializar-uat", "--clientes-de-prueba", *clientes, "--aplicar", "--huella", previa.get("huella", ""), "--ordenes-descartables", str(ordenes_antes + 1), "--autorizacion", "ENSAYO", "--respaldo", "local/ensayo")
+        codigo, _, salida = cli(url_admin, "scripts.catalogo_reparaciones", "inicializar-uat", "--conservar-ordenes", conservada, "--clientes-de-prueba", *clientes, "--aplicar", "--huella", previa.get("huella", ""), "--ordenes-descartables", str(ordenes_antes), "--autorizacion", "ENSAYO", "--respaldo", "local/ensayo")
         anotar("3", "con otra cantidad de Órdenes no se aplica", codigo == 2 and em.filas(url, "select count(*) from rma.orden")[0][0] == ordenes_antes, salida[-200:])
-        codigo, aplicada, salida = cli(url_admin, "scripts.catalogo_reparaciones", "inicializar-uat", "--clientes-de-prueba", *clientes, "--aplicar", "--huella", previa.get("huella", ""), "--ordenes-descartables", str(ordenes_antes), "--autorizacion", "ENSAYO", "--respaldo", "local/ensayo")
+        codigo, aplicada, salida = cli(url_admin, "scripts.catalogo_reparaciones", "inicializar-uat", "--conservar-ordenes", conservada, "--clientes-de-prueba", *clientes, "--aplicar", "--huella", previa.get("huella", ""), "--ordenes-descartables", str(descartables), "--autorizacion", "ENSAYO", "--respaldo", "local/ensayo")
         anotar("3", "aplicada, verificada y repetida sin cambios", codigo == 0 and aplicada.get("aplicada") is True and (aplicada.get("verificacion") or {}).get("correcta") is True and aplicada.get("repeticion_sin_cambios") is True, salida[-400:])
-        anotar("3", "0 Órdenes, 0 Detalles, 0 Equipos y 0 Clientes", em.filas(url, "select (select count(*) from rma.orden), (select count(*) from rma.detalle), (select count(*) from rma.equipo), (select count(*) from rma.cliente), (select count(*) from rma.documento_cliente)") == [(0, 0, 0, 0, 0)])
+        anotar("3", f"queda solo {conservada}, intacta, con su Cliente y su Equipo", em.filas(url, "select string_agg(codigo, ',') from rma.orden") == [(conservada,)] and em.filas(url, f"select md5((to_jsonb(o) - 'modificado_en' - 'version')::text) from rma.orden o where codigo = '{conservada}'")[0][0] == huella_conservada and em.filas(url, "select (select string_agg(codigo, ',') from rma.cliente), (select count(*) from rma.equipo), (select count(*) from rma.recepcion)") == [(cliente_conservado, 1, 1)])
+        anotar("3", "0 Detalles (la conservada no tenía) y los Clientes de prueba eliminados", em.filas(url, "select count(*) from rma.detalle") == [(0,)] and em.filas(url, f"select count(*) from rma.cliente where codigo <> '{cliente_conservado}'") == [(0,)])
         anotar("3", "el stock y las compras no cambian", em.filas(url, "select coalesce(sum(stock_fisico), 0) from rma.insumo where heredado")[0][0] == stock_heredado and em.filas(url, "select count(*) from rma.orden_compra") == [(2,)])
 
         # 4. Productos heredados y su historial de prueba.
@@ -201,7 +211,8 @@ def main() -> int:
         with em.servidor(em.BACKEND, url_api, a.puerto, registro) as api:
             lista = httpx.get(f"{api}/api/orders", timeout=60)
             productos = httpx.get(f"{api}/api/admin/products", timeout=60)
-            anotar("5", "el backend lista 0 Órdenes y 0 productos", lista.status_code == 200 and lista.json() == [] and productos.status_code == 200 and productos.json()["productos"] == [])
+            anotar("5", f"el backend lista solo {conservada} y 0 productos", lista.status_code == 200 and [o["id"] for o in lista.json()] == [conservada] and productos.status_code == 200 and productos.json()["productos"] == [])
+            anotar("5", f"y abre {conservada} con sus finanzas", httpx.get(f"{api}/api/orders/{conservada}", timeout=60).status_code == 200 and httpx.get(f"{api}/api/orders/{conservada}/finances", timeout=60).status_code == 200)
             categoria = httpx.post(f"{api}/api/admin/supply-categories", json={"usuario_id": "ADMIN-001", "nombre": "Batería"}, timeout=60)
             alta = httpx.post(f"{api}/api/admin/products", json={"usuario_id": "ADMIN-001", "nombre": "Batería iPhone 13 (ensayo)", "clase": "REPUESTO", "categoria_id": categoria.json().get("id")}, timeout=60)
             anotar("5", "y da de alta un producto nuevo (no heredado)", alta.status_code == 200 and alta.json()["producto"].get("heredado") in (False, None), alta.text[:200])

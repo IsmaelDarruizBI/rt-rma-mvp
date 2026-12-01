@@ -1338,6 +1338,7 @@ def _inicializar(args, directorio: Path) -> int:
             usuario=args.usuario,
             clientes_de_prueba=args.clientes_de_prueba,
             ordenes_descartables=args.ordenes_descartables,
+            conservar_ordenes=args.conservar_ordenes,
             aplicar=args.aplicar,
             huella=args.huella,
             autorizacion=args.autorizacion,
@@ -1436,6 +1437,7 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--entorno", required=True)
     n.add_argument("--usuario", required=True, help="Código de un usuario de Administración del entorno.")
     n.add_argument("--clientes-de-prueba", nargs="*", default=[], help="Códigos de Clientes de prueba aprobados para eliminar (por defecto, ninguno).")
+    n.add_argument("--conservar-ordenes", nargs="*", default=[], help="Códigos de Órdenes que se conservan con todo lo suyo (por defecto, ninguna). --ordenes-descartables cuenta las demás.")
     n.add_argument("--ordenes-descartables", type=int, help="Cantidad de Órdenes confirmadas como descartables.")
     n.add_argument("--aplicar", action="store_true")
     n.add_argument("--huella", help="Huella de la vista previa autorizada.")

@@ -13,8 +13,8 @@ Desde ``app/backend``, con la URL SOLO en ``RMA_CARGA_DATABASE_URL``::
 Una operacion especifica (no un borrado generico), en UNA transaccion
 ``SERIALIZABLE`` sobre la conexion de la carga del catalogo:
 
-1. **Datos operativos.** Elimina TODAS las Ordenes y lo que depende de
-   ellas: el cierre de claves foraneas desde ``rma.orden``, revisado en
+1. **Datos operativos.** Elimina TODAS las Ordenes (salvo las de
+   ``--conservar-ordenes``, con todo lo suyo) y lo que depende de ellas: el cierre de claves foraneas desde ``rma.orden``, revisado en
    ``TABLAS_DEPENDIENTES`` (si el esquema tiene otra tabla dependiente, se
    rechaza antes de borrar). En las tablas mixtas (acciones, eventos,
    movimientos de stock) solo las filas que referencian lo eliminado. Los
@@ -304,6 +304,7 @@ def _ejecutar(
     aplicar: bool,
     autorizada: str | None,
     ejecucion: dict | None,
+    conservar_ordenes: list[str] | None = None,
 ) -> dict:
     """Todo en una transaccion. Sin ``aplicar`` (o con nada que hacer)
     revierte; con ``aplicar``, confirma solo si la huella es la autorizada
@@ -333,7 +334,24 @@ def _ejecutar(
                     f"ausentes {sorted(TABLAS_DEPENDIENTES - dependientes)}. No se borra nada."
                 )
             tablas = _tablas(cx)
+            conservar = sorted({c.strip().upper() for c in conservar_ordenes or [] if c.strip()})
+            if conservar:
+                existen = {c for (c,) in cx.execute(
+                    "select upper(codigo) from rma.orden where upper(codigo) = any(%s)", (conservar,)
+                ).fetchall()}
+                if faltan := sorted(set(conservar) - existen):
+                    raise ce.Rechazo(f"Órdenes a conservar inexistentes: {', '.join(faltan)}.")
             clientes = sorted({c.strip().upper() for c in clientes_de_prueba if c.strip()})
+            if conservar and clientes:
+                if propios := cx.execute(
+                    "select c.codigo || ' (' || o.codigo || ')' from rma.orden o join rma.cliente c on c.id = o.cliente_id"
+                    " where upper(o.codigo) = any(%s) and upper(c.codigo) = any(%s) order by 1",
+                    (conservar, clientes),
+                ).fetchall():
+                    raise ce.Rechazo(
+                        "Un Cliente de prueba tiene una Orden que se conserva: "
+                        + ", ".join(p for (p,) in propios) + ". No se borra nada."
+                    )
             if clientes:
                 existentes = {
                     c for (c,) in cx.execute(
@@ -353,7 +371,9 @@ def _ejecutar(
                 "modelos": _modelos(cx),
                 "stock": _stock(cx),
             }
-            ordenes = [c for (c,) in cx.execute("select codigo from rma.orden order by codigo").fetchall()]
+            ordenes = [c for (c,) in cx.execute(
+                "select codigo from rma.orden where upper(codigo) <> all(%s) order by codigo", (conservar,)
+            ).fetchall()]
             # Lo que queda en el almacenamiento sin su Orden: se borra por
             # nombre (nunca por prefijo), aparte y con autorizacion.
             archivos_sin_orden = {
@@ -367,16 +387,29 @@ def _ejecutar(
             }
 
             # 1. Datos operativos.
-            semillas = {"orden": "true"}
+            semillas = {"orden": "upper(codigo) <> all(array[" + ",".join(
+                "'" + c.replace("'", "''") + "'" for c in conservar) + "]::text[])" if conservar else "true"}
             if clientes:
                 semillas["cliente"] = "upper(codigo) = any(array[" + ",".join(
                     "'" + c.replace("'", "''") + "'" for c in clientes) + "])"
             marcadas = marcar(cx, claves, semillas)
-            # Los Equipos de las Ordenes (solo ellas los referencian).
+            # Una Orden conservada nunca se marca (por ejemplo, si referencia
+            # a una que se elimina): se rechaza sin borrar.
+            if conservar and (alcanzadas := cx.execute(
+                "select o.codigo from inicializacion_borrar b join rma.orden o on o.ctid = b.fila"
+                " where b.tabla = 'orden' and upper(o.codigo) = any(%s) order by 1", (conservar,)
+            ).fetchall()):
+                raise ce.Rechazo(
+                    "Una Orden a conservar depende de las que se eliminan: "
+                    + ", ".join(c for (c,) in alcanzadas) + ". No se borra nada."
+                )
+            # Los Equipos de las Ordenes que se eliminan (y de ninguna que se conserva).
             cx.execute(
                 "insert into inicializacion_borrar select 'equipo', e.ctid from rma.equipo e"
-                " where exists (select 1 from rma.orden o where o.equipo_id = e.id)"
-                " on conflict do nothing"
+                " where exists (select 1 from rma.orden o where o.equipo_id = e.id and upper(o.codigo) <> all(%s))"
+                " and not exists (select 1 from rma.orden o where o.equipo_id = e.id and upper(o.codigo) = any(%s))"
+                " on conflict do nothing",
+                (conservar, conservar),
             )
             equipos = cx.execute(
                 "select count(*) from inicializacion_borrar where tabla = 'equipo'"
@@ -453,6 +486,7 @@ def _ejecutar(
                 "quedan": quedan,
                 "integridad_antes": integridad_antes,
                 "clientes_de_prueba": clientes,
+                "ordenes_conservadas": conservar,
                 "stock": stock,
                 "tipos_heredados": diagnostico,
                 "bloqueados": bloqueados,
@@ -499,7 +533,7 @@ def _ejecutar(
             resultado["carga"] = carga.json()
 
             # 4. Verificacion, antes de confirmar.
-            verificacion = _verificar(cx, conservadas, antes, quedan)
+            verificacion = _verificar(cx, conservadas, antes, quedan, conservar)
             resultado["verificacion"] = verificacion
             if not verificacion["correcta"]:
                 raise ce.Rechazo(
@@ -528,11 +562,11 @@ def _ejecutar(
     return resultado
 
 
-def _verificar(cx, conservadas: list[str], antes: dict, quedan: dict) -> dict:
+def _verificar(cx, conservadas: list[str], antes: dict, quedan: dict, conservar: list[str] | None = None) -> dict:
     problemas: list[str] = []
-    ordenes = cx.execute("select count(*) from rma.orden").fetchone()[0]
-    if ordenes:
-        problemas.append(f"quedan {ordenes} Órdenes")
+    quedan_ordenes = sorted(c.upper() for (c,) in cx.execute("select codigo from rma.orden").fetchall())
+    if quedan_ordenes != sorted(conservar or []):
+        problemas.append(f"quedan las Órdenes {quedan_ordenes}; se esperaban {sorted(conservar or [])}")
     # Exactamente lo no marcado: ni una fila de mas ni de menos. Con cero
     # Ordenes y las claves foraneas, no queda nada que las referencie.
     ahora_revisadas = _conteos(cx, quedan)
@@ -570,6 +604,7 @@ def inicializar(
     usuario: str,
     clientes_de_prueba: list[str] | None = None,
     ordenes_descartables: int | None = None,
+    conservar_ordenes: list[str] | None = None,
     aplicar: bool = False,
     huella: str | None = None,
     autorizacion: str | None = None,
@@ -625,7 +660,10 @@ def inicializar(
         )
     if aplicar:
         with ce.conexion_lectura(entorno, url) as conexion:
-            (cantidad,) = conexion.execute("select count(*) from rma.orden").fetchone()
+            (cantidad,) = conexion.execute(
+                "select count(*) from rma.orden where upper(codigo) <> all(%s)",
+                (sorted({c.strip().upper() for c in conservar_ordenes or [] if c.strip()}),),
+            ).fetchone()
             conexion.rollback()
         if cantidad != ordenes_descartables:
             raise ce.Rechazo(
@@ -650,6 +688,7 @@ def inicializar(
             usuario=usuario,
             plan=plan,
             clientes_de_prueba=list(clientes_de_prueba or []),
+            conservar_ordenes=list(conservar_ordenes or []),
             aplicar=aplicar,
             autorizada=huella,
             ejecucion=ejecucion,
@@ -668,6 +707,7 @@ def inicializar(
                 usuario=usuario,
                 plan=plan,
                 clientes_de_prueba=[],
+                conservar_ordenes=list(conservar_ordenes or []),
                 aplicar=False,
                 autorizada=None,
                 ejecucion=None,
