@@ -1069,3 +1069,61 @@ Cada paso remoto, con su autorización. Las credenciales, solo en la sesión del
 1. **Mesas (pendiente, sin código):** habilitar los 22 Tipos activos en la Mesa activa desde Configuración → Mesas de trabajo (o `PUT /api/admin/stations/<mesa>/repair-types`), con auditoría. No hay una regla que habilite automáticamente los Tipos nuevos en todas las Mesas: si se quiere, es un cambio de código y de especificación.
 2. **Catálogo de productos:** inventario de VAL-41 → respaldo → depuración VAL-41 → carga → saldos → conciliación ([`catalogo-productos.md`](catalogo-productos.md), sección 8). En el UAT, VAL-41 diagnosticaría hoy el insumo con stock como «requiere tratamiento». **Bloqueo:** `scripts.catalogo_productos` solo acepta bases locales; para el UAT hay que habilitar un entorno remoto con respaldo y usuario vinculado obligatorios, con su prueba, CI y autorización.
 3. **Carga posterior:** los 15 productos retenidos (105 unidades) esperan decisiones ([`catalogo-productos.md`](catalogo-productos.md), sección 6.7).
+
+## 15. Limpieza integral de datos heredados del UAT (preparado el 01/12/2026, sin ejecutar)
+
+**Decisión del negocio (01/12/2026):** eliminar todos los datos operativos de prueba y los productos heredados, para cargar después el catálogo y el stock reales. Se conservan usuarios y roles, configuración institucional, Mesas, Tipos y Categorías de reparación, modelos, compatibilidades y catálogos de referencia.
+
+### 15.1 Inventario previo (solo lectura, 01/12/2026 13:10 UTC)
+
+**Órdenes y lo que depende de ellas** (las 8, `OR-000007` … `OR-000019`; 6 canceladas, 1 entregada y 1 en cola): `detalle` 6, `detalle_version` 6, `decision_cliente` 2, `documento_emitido` 10, `recepcion` 8, `salida` 5, `checkin` 2, `toma` 1, `ejecucion` 1, `control_tecnico` 1, `comunicacion_cliente` 1, `informacion_faltante_confirmacion` 3, `equipo` 8 (solo de esas Órdenes), y las filas de `accion_usuario` (50) y `evento_negocio` (115) que las referencian. **Sin** pagos, reservas, consumos, piezas elegidas, fotos ni firmas.
+
+**Clientes:** 9. Con Órdenes: `CLI-582f8d8d9fa4` (2), `CLI-14bec03bede1`, `CLI-da8281c8e366`, `CLI-cfc1dc72e702`, `CLI-a89dbb43b38e` (1 cada uno). Sin Órdenes: `CLI-5c2a558b7dcb`, `CLI-e2356a20279c`, `CLI-1bffa7af2a51`, `CLI-bbf1d8f123a7`. 7 documentos de cliente (`documento_cliente`). 2 Órdenes no tienen Cliente (Equipos RT).
+
+**Productos heredados (5) y su historial** (referencias por clave foránea, las 11 tablas que apuntan a `insumo`):
+
+| Producto | Estado | Historial | Diagnóstico VAL-41 |
+|---|---|---|---|
+| `INS-010` `FAC-010` «Face-ID» | activo, stock 0 | ninguno | ELIMINABLE |
+| `INS-011`, `INS-012`, `INS-013` «Ficticio E2E Insumo …» | inactivos, stock 0 | ninguno | ELIMINABLE |
+| `INS-001` `BAT-IP14` «Bateria iPhone 14» | activo, **stock 30** | 3 INGRESO de 10 (inicial del 12/11 y dos recepciones de compra), `orden_compra_item` 2, `recepcion_compra_linea` 2, `solicitud_compra` 1 | REQUIERE_TRATAMIENTO; con el stock en 0, CONSERVAR_INACTIVO (nunca eliminable) |
+
+**Compras de prueba:** `SC-000001` (DESCARTADA), `OC-000001` y `OC-000002` (proveedor «Proveedor Ficticio E2E», 10 de `INS-001` cada una, recibidas: `REC-01`). Todas sus líneas son de `INS-001`; nada las comparte con otro producto. Las Órdenes no tienen movimientos de stock: limpiarlas no cambia ningún saldo.
+
+**Almacenamiento:** el bucket `rt-rma-uat-fotos` está vacío y ninguna fila apunta a archivos (`foto`, `firma_documento` y `documento_emitido.archivo_clave` en 0).
+
+**Se conservan (no se tocan):** usuarios 9 y roles, permisos 30, empresa, textos legales, plantillas, medios de pago, motivos, parámetros, Mesas, 23 Tipos, 17 Categorías, 3 Variantes, 433 compatibilidades, 36 modelos, equivalencias, copias de Ventas (1489) y de Productos RT (121), proveedores (4, ficticios: catálogo de referencia), la auditoría de configuración (`cambio_configuracion`) y las secuencias (la próxima Orden sigue en `OR-000020`).
+
+### 15.2 Respaldo y recuperación
+
+- **Punto de recuperación:** `uat/20261201T131245Z` (`rt-rma-respaldo-db-sfkdm`): 65 migraciones, 85 tablas, 8 Órdenes, 5 insumos, 3 movimientos, 9 Clientes, 9 cuentas. Ensayo en la nube `rt-rma-respaldo-db-lr74h`: `ENSAYO_RESTAURACION_OK` (85 tablas con sus conteos, integridad y secuencias).
+- **Justo antes de limpiar** se repite el respaldo con su ensayo si hubo actividad después de esa copia.
+- **Vuelta atrás de datos:** con el mismo esquema (65 migraciones), `restaurar.sh` restaura esa copia en el mismo proyecto. Pasos de la sección 13.2: corte con `04_posteriores_al_respaldo.sql`, respaldo del estado actual, backend sin tráfico, `restaurar.sh` en ensayo y después aplicado, verificación y secuencias adelantadas.
+
+### 15.3 Plan
+
+1. **Mesas** ([`habilitar_tipos_mesa.py`](../supabase/scripts/validacion_uat/habilitar_tipos_mesa.py), con la sesión de Administración, auditado): los 22 Tipos activos en la Mesa activa, guardando el estado inicial. Ensayado en local.
+2. **Ventana:** el UAT está en uso; avisar a los usuarios. Las dos operaciones son SERIALIZABLE con huella: un cambio concurrente las hace fallar sin escribir.
+3. **Órdenes y Clientes** (`inicializar-uat`, herramienta de DEC-AJ-44, ya aplicada el 30/11): vista previa con huella → aplicación con `--ordenes-descartables 8` y los Clientes aprobados por código. Elimina las Órdenes y todo lo que depende de ellas por el cierre de claves foráneas (sin cascada; los triggers de inmutabilidad se desactivan solo durante cada DELETE, dentro de la transacción), los Equipos que solo ellas usaban y los Clientes aprobados con sus documentos. Verifica en la misma transacción e idempotente.
+4. **Productos heredados:** ver 15.4.
+5. **Verificación de solo lectura** y **punto de recuperación posterior** (respaldo y ensayo).
+
+### 15.4 Productos heredados: lo que VAL-41 permite y lo que no
+
+- **VAL-41 elimina** `INS-010` a `INS-013` (sin historial).
+- **VAL-41 no elimina `INS-001`**, por diseño: tiene historial (compras y movimientos). Con su stock ajustado a 0 quedaría inactivo con su historial.
+
+**Opción A (sin eludir protecciones):** `INS-010` a `INS-013` eliminados; `INS-001` con un ajuste negativo auditado de 30 y desactivado por VAL-41. Resultado: 0 stock, **1 producto heredado inactivo** con su historial de prueba.
+
+**Opción B (reinicialización específica, requiere autorización):** una operación nueva, `reiniciar-inventario-heredado`, con las mismas garantías que `inicializar-uat`:
+
+- **Alcance cerrado:** las semillas son los productos heredados; se eliminan sus movimientos y las compras cuyas líneas son **todas** de productos heredados (`SC-000001`, `OC-000001`, `OC-000002`, sus 2 ítems, 2 recepciones y 2 líneas). Si una compra mezcla productos nuevos y heredados, se rechaza sin escribir.
+- **Después, VAL-41** (`rma.depurar_producto_heredado`) elimina cada producto, ya sin historial, con su propia auditoría.
+- **Mecanismo:** una transacción SERIALIZABLE; triggers de inmutabilidad desactivados solo durante cada DELETE; claves foráneas activas; sin cascada; vista previa exacta con huella; aplicación con la huella, la autorización y el respaldo; verificación en la misma transacción (0 productos heredados, 0 movimientos y 0 compras de prueba, integridad, lo demás igual); idempotente.
+- **Antes de usarla:** implementación, prueba focalizada en PostgreSQL y ensayo sobre una copia como el UAT. Además, `scripts.catalogo_productos` hoy solo acepta bases locales: se habilita el entorno `uat-inicializacion` (respaldo y usuario vinculado obligatorios) solo para esta operación y para VAL-41.
+
+Resultado de B: **0 productos heredados, 0 stock**, las compras y movimientos de prueba eliminados (queda su rastro en la auditoría de configuración).
+
+### 15.5 Verificación final (solo lectura)
+
+0 Órdenes, 0 Detalles y 0 filas en cada tabla dependiente; 0 Clientes aprobados; 0 productos heredados y 0 stock (B); 0 compras y movimientos de prueba (B); `verificar_integridad()` vacío (dentro de cada operación); 22 Tipos habilitados en la Mesa activa, sin duplicados; 65 migraciones; lo conservado de 15.1 con los mismos conteos; backend y frontend respondiendo.
