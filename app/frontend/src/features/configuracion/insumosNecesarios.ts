@@ -1,8 +1,12 @@
 /**
- * «Insumos necesarios» de un Tipo de reparación (DEC-AJ-14, D-14.4), sin
- * React: lo que se edita, cómo se valida y qué se envía.
+ * «Repuestos necesarios» de un Tipo de reparación (DEC-AJ-14, D-14.4), sin
+ * React: lo que se edita, cómo se valida y qué se envía. Los nombres internos
+ * (insumo, `insumos_previstos`) se conservan: son los de la API y la base.
  *
- * - Insumos previstos concretos (insumo y cantidad, una línea por insumo).
+ * - Solo Repuestos (DEC-AJ-54): los productos y las categorías de Insumos y
+ *   Herramientas no se ofrecen ni se aceptan. La Clase de un producto es la
+ *   de su categoría (la base lo exige); sin ninguna de las dos, Repuesto.
+ * - Repuestos previstos concretos (repuesto y cantidad, una línea por cada uno).
  *   Lo que se agrega tiene que estar vigente y ser UNIVERSAL (sin modelos
  *   compatibles): una pieza que depende del modelo va como requisito por
  *   categoría. Lo que ya estaba se conserva aunque no lo sea.
@@ -38,7 +42,40 @@ export interface RequisitoDeTipo {
 export interface InsumoParaTipo extends InsumoClasificable {
   unidad: string;
   activo: boolean;
+  /** Si la API la informa; si no, la de su categoría. */
+  clase?: "REPUESTO" | "INSUMO" | "HERRAMIENTA";
 }
+
+type Clase = "REPUESTO" | "INSUMO" | "HERRAMIENTA";
+
+/** La Clase de una categoría (sin informar: Repuesto, como en la API). */
+export function claseDeCategoria(categoria: CategoriaInsumo | undefined): Clase {
+  return categoria?.clase ?? "REPUESTO";
+}
+
+/** La Clase de un producto: la suya o la de su categoría (sin ninguna: Repuesto). */
+export function claseDeProducto(
+  insumo: Pick<InsumoParaTipo, "clase" | "categoria_id">,
+  categorias: readonly CategoriaInsumo[],
+): Clase {
+  if (insumo.clase) return insumo.clase;
+  if (!insumo.categoria_id) return "REPUESTO";
+  return claseDeCategoria(categorias.find((c) => c.id === insumo.categoria_id));
+}
+
+/** Las categorías de Repuestos (y las que el Tipo ya tiene, para mostrarlas). */
+export function categoriasDeRepuestos<T extends CategoriaInsumo>(
+  categorias: readonly T[],
+  conservar: readonly string[] = [],
+): T[] {
+  return categorias.filter((c) => conservar.includes(c.id) || claseDeCategoria(c) === "REPUESTO");
+}
+
+const NOMBRE_CLASE: Record<Clase, string> = {
+  REPUESTO: "Repuestos",
+  INSUMO: "Insumos",
+  HERRAMIENTA: "Herramientas",
+};
 
 /** Lo mínimo de los datos de la API que usan estas reglas. */
 export interface DatosInsumosNecesarios {
@@ -117,15 +154,15 @@ export function editorInicial(datos: DatosInsumosNecesarios, tipoId: string): Ed
   };
 }
 
-/** «2 insumos · 1 requisito», «Sin insumos necesarios». */
+/** «2 repuestos · 1 requisito», «Sin repuestos necesarios». */
 export function resumenInsumosNecesarios(datos: DatosInsumosNecesarios, tipoId: string): string {
   const insumos = previstosDelTipo(datos, tipoId).length;
   const requisitos = requisitosDelTipo(datos, tipoId).length;
   const partes = [
-    insumos ? `${insumos} ${insumos === 1 ? "insumo" : "insumos"}` : null,
+    insumos ? `${insumos} ${insumos === 1 ? "repuesto" : "repuestos"}` : null,
     requisitos ? `${requisitos} ${requisitos === 1 ? "requisito" : "requisitos"}` : null,
   ].filter(Boolean);
-  return partes.length ? partes.join(" · ") : "Sin insumos necesarios";
+  return partes.length ? partes.join(" · ") : "Sin repuestos necesarios";
 }
 
 /** La categoría está vigente (y su padre, si es una subcategoría). */
@@ -147,11 +184,14 @@ export function categoriaVigente(
 export function insumosAgregables<T extends InsumoParaTipo>(
   insumos: readonly T[],
   conservar: readonly string[] = [],
+  categorias: readonly CategoriaInsumo[] = [],
 ): T[] {
   return insumos.filter(
     (i) =>
       conservar.includes(i.id) ||
-      (i.activo && (i.modelos_compatibles ?? []).length === 0),
+      (i.activo &&
+        (i.modelos_compatibles ?? []).length === 0 &&
+        claseDeProducto(i, categorias) === "REPUESTO"),
   );
 }
 
@@ -185,10 +225,10 @@ export function validarInsumosNecesarios(
   const vistos = new Set<string>();
   const insumos: PedidoInsumosNecesarios["insumos"] = [];
   editor.previstos.forEach((fila, indice) => {
-    const linea = `Insumo ${indice + 1}`;
+    const linea = `Repuesto ${indice + 1}`;
     const insumoId = fila.insumo_id.trim();
     if (!insumoId) {
-      errores.push(`${linea}: falta elegir el insumo.`);
+      errores.push(`${linea}: falta elegir el repuesto.`);
       return;
     }
     const insumo = datos.insumos.find((i) => i.id === insumoId);
@@ -198,8 +238,12 @@ export function validarInsumosNecesarios(
     }
     vistos.add(insumoId);
     if (!actuales.has(insumoId)) {
-      if (!insumo) errores.push(`No existe el insumo ${insumoId}.`);
-      else if (!insumo.activo) errores.push(`${nombre} está dado de baja: no se agrega.`);
+      if (!insumo) errores.push(`No existe el repuesto ${insumoId}.`);
+      else if (claseDeProducto(insumo, datos.categorias) !== "REPUESTO") {
+        errores.push(
+          `${nombre} es de ${NOMBRE_CLASE[claseDeProducto(insumo, datos.categorias)]}: solo los Repuestos se prevén en un Tipo de reparación.`,
+        );
+      } else if (!insumo.activo) errores.push(`${nombre} está dado de baja: no se agrega.`);
       else if ((insumo.modelos_compatibles ?? []).length > 0) {
         errores.push(
           `${nombre} solo sirve para algunos modelos: agregalo como requisito por categoría (la pieza se elige según el modelo del equipo).`,
@@ -231,7 +275,11 @@ export function validarInsumosNecesarios(
     }
     pedidas.add(categoriaId);
     if (!categoria) errores.push(`No existe la categoría ${categoriaId}.`);
-    else if (!vigentes.has(categoriaId) && !categoriaVigente(categoriaId, datos.categorias)) {
+    else if (!vigentes.has(categoriaId) && claseDeCategoria(categoria) !== "REPUESTO") {
+      errores.push(
+        `${nombre} es una categoría de ${NOMBRE_CLASE[claseDeCategoria(categoria)]}: un requisito es una categoría de Repuestos.`,
+      );
+    } else if (!vigentes.has(categoriaId) && !categoriaVigente(categoriaId, datos.categorias)) {
       errores.push(`${nombre} está dada de baja: no se agrega como requisito.`);
     }
     const cantidad = cantidadValida(fila.cantidad);

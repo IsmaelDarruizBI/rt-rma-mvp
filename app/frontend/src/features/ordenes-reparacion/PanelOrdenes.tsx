@@ -1405,7 +1405,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
               {veDetalleTecnico && (
                 <SeccionPlegable
                   key={`${orden.id}-${actorId}-ejecuciones`}
-                  titulo="Ejecuciones e insumos"
+                  titulo="Ejecuciones y repuestos"
                   resumen={resumenEjecuciones(orden)}
                   abierta={abiertaPara("ejecuciones")}
                 >

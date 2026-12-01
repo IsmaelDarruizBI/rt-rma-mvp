@@ -1,7 +1,7 @@
 /**
- * «Insumos necesarios» de un Tipo de reparación (DEC-AJ-14, D-14.4): los
- * insumos previstos concretos y los requisitos por categoría, en una
- * ventana. Se editan con TIPO_REPARACION_EDITAR (VAL-11); sin él, o en el
+ * «Repuestos necesarios» de un Tipo de reparación (DEC-AJ-14, D-14.4): los
+ * repuestos previstos concretos y los requisitos por categoría de Repuestos,
+ * en una ventana. Solo se ofrecen Repuestos (DEC-AJ-54). Se editan con TIPO_REPARACION_EDITAR (VAL-11); sin él, o en el
  * modo JSON, de solo lectura.
  *
  * Se guarda el conjunto completo (lo que se quita deja de preverse; un
@@ -24,6 +24,7 @@ import {
   type EditorInsumosNecesarios,
   type PrevistoDeTipo,
   type RequisitoDeTipo,
+  categoriasDeRepuestos,
   editorInicial,
   insumosAgregables,
   moverLinea,
@@ -51,7 +52,7 @@ export function VentanaInsumosNecesarios({
 }) {
   const leida = useClasificacionInsumos();
   // Las categorías de esta lectura (activas o no): un Tipo puede conservar
-  // una dada de baja.
+  // una dada de baja. Para elegir, solo las de Repuestos.
   const clasificacion = { ...leida, categorias: datos.categorias };
   const [editor, setEditor] = useState<EditorInsumosNecesarios>(() =>
     editorInicial(datos, tipo.id),
@@ -60,7 +61,11 @@ export function VentanaInsumosNecesarios({
   const actuales = previstosDelTipo(datos, tipo.id).map((p) => p.insumo_id);
   const vigentes = requisitosDelTipo(datos, tipo.id).map((r) => r.categoria_id);
   const elegidos = editor.previstos.map((fila) => fila.insumo_id);
-  const agregables = insumosAgregables(datos.insumos, actuales).filter(
+  const deRepuestos = {
+    ...clasificacion,
+    categorias: categoriasDeRepuestos(datos.categorias, vigentes),
+  };
+  const agregables = insumosAgregables(datos.insumos, actuales, datos.categorias).filter(
     (insumo) => !elegidos.includes(insumo.id),
   );
   const bloqueado = !editable;
@@ -79,7 +84,7 @@ export function VentanaInsumosNecesarios({
   return (
     <FormularioModal
       amplio
-      titulo={`Insumos necesarios · ${tipo.id} ${tipo.nombre}`}
+      titulo={`Repuestos necesarios · ${tipo.id} ${tipo.nombre}`}
       textoConfirmar={editable ? "Guardar" : "Cerrar"}
       listo={!editable || (pedido !== null && !sinCambios)}
       onCerrar={onCerrar}
@@ -90,13 +95,13 @@ export function VentanaInsumosNecesarios({
       }}
     >
       <p style={{ margin: "0 0 0.6rem", fontSize: "0.8rem", color: colores.suave }}>
-        Los insumos previstos son SKU concretos que sirven para cualquier equipo. Una pieza que
-        depende del modelo va como requisito por categoría: en cada trabajo se elige la pieza
-        compatible antes de reservar. Los trabajos ya cargados no cambian.
+        Solo Repuestos. Un repuesto específico es un SKU que sirve para cualquier equipo; un
+        repuesto que depende del modelo va como requisito por categoría de Repuestos: en cada
+        trabajo se elige el compatible antes de reservar. Los trabajos ya cargados no cambian.
         {!editable && " En este entorno (modo JSON) son de solo lectura."}
       </p>
 
-      <h4 style={{ margin: "0 0 0.3rem" }}>Insumos previstos</h4>
+      <h4 style={{ margin: "0 0 0.3rem" }}>Repuestos específicos</h4>
       {editor.previstos.length === 0 ? (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", color: colores.suave }}>
           Ninguno.
@@ -155,7 +160,7 @@ export function VentanaInsumosNecesarios({
       {editable && (
         <SelectorInsumo
           insumos={agregables}
-          clasificacion={clasificacion}
+          clasificacion={deRepuestos}
           valor=""
           onCambiar={(insumoId) =>
             insumoId &&
@@ -164,12 +169,12 @@ export function VentanaInsumosNecesarios({
               previstos: [...editor.previstos, { insumo_id: insumoId, cantidad: "1" }],
             })
           }
-          etiqueta="Agregar un insumo previsto (solo vigentes y universales)"
-          opcionVacia="Elegir el insumo…"
+          etiqueta="Agregar un repuesto específico (solo vigentes y universales)"
+          opcionVacia="Elegir el repuesto…"
         />
       )}
 
-      <h4 style={{ margin: "0.6rem 0 0.3rem" }}>Requisitos por categoría</h4>
+      <h4 style={{ margin: "0.6rem 0 0.3rem" }}>Requisitos por categoría de Repuestos</h4>
       {editor.requisitos.length === 0 ? (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", color: colores.suave }}>
           Ninguno.
@@ -189,7 +194,7 @@ export function VentanaInsumosNecesarios({
                     style={estiloInput}
                   >
                     <option value="">Elegir la categoría…</option>
-                    {opcionesCategoria(clasificacion, {
+                    {opcionesCategoria(deRepuestos, {
                       soloVigentes: true,
                       conservar: vigentes.includes(fila.categoria_id) ? fila.categoria_id : null,
                     }).map((opcion) => (

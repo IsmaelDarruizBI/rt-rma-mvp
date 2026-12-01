@@ -18,6 +18,8 @@ import {
   conInsumosDelTipo,
   editorInicial,
   insumosAgregables,
+  categoriasDeRepuestos,
+  claseDeProducto,
   moverLinea,
   normalizarCantidad,
   resumenInsumosNecesarios,
@@ -304,6 +306,83 @@ const datos: DatosInsumosNecesarios = {
   ],
 };
 
+describe("repuestos necesarios del Tipo: solo Repuestos (DEC-AJ-54)", () => {
+  const conClases: DatosInsumosNecesarios = {
+    ...datos,
+    insumos: [
+      ...datos.insumos,
+      // Clase por su categoría (la API no la informa) o informada.
+      { id: "INS-060", codigo: "ALCOHOL", nombre: "Alcohol isopropílico", unidad: "l", activo: true, modelos_compatibles: [], categoria_id: "CAT-020" },
+      { id: "INS-061", codigo: "SOLDADOR", nombre: "Soldador", unidad: "u", activo: true, modelos_compatibles: [], categoria_id: "CAT-021" },
+      { id: "INS-062", codigo: "PINZA", nombre: "Pinza", unidad: "u", activo: true, modelos_compatibles: [], clase: "HERRAMIENTA" },
+      { id: "INS-063", codigo: "TORNILLO-U", nombre: "Tornillo universal", unidad: "u", activo: true, modelos_compatibles: [], categoria_id: "CAT-022" },
+    ],
+    categorias: [
+      ...datos.categorias,
+      { id: "CAT-020", nombre: "Químicos y limpieza", padre_id: null, activo: true, clase: "INSUMO" },
+      { id: "CAT-021", nombre: "Soldadura", padre_id: null, activo: true, clase: "HERRAMIENTA" },
+      { id: "CAT-022", nombre: "Tornillos", padre_id: null, activo: true, clase: "REPUESTO" },
+      { id: "CAT-023", nombre: "Tornillos especiales", padre_id: "CAT-022", activo: true, clase: "REPUESTO" },
+    ],
+  };
+
+  test("la Clase de un producto: la suya, la de su categoría o Repuesto", () => {
+    assert.equal(claseDeProducto(conClases.insumos[6], conClases.categorias), "INSUMO");
+    assert.equal(claseDeProducto(conClases.insumos[7], conClases.categorias), "HERRAMIENTA");
+    assert.equal(claseDeProducto(conClases.insumos[8], conClases.categorias), "HERRAMIENTA");
+    assert.equal(claseDeProducto(conClases.insumos[9], conClases.categorias), "REPUESTO");
+    assert.equal(claseDeProducto(conClases.insumos[0], conClases.categorias), "REPUESTO");
+  });
+
+  test("el selector ofrece solo Repuestos (ni Insumos ni Herramientas)", () => {
+    const ids = insumosAgregables(conClases.insumos, [], conClases.categorias).map((i) => i.id);
+    assert.deepEqual(ids, ["INS-001", "INS-002", "INS-003", "INS-063"]);
+  });
+
+  test("las categorías para requisitos: solo de Repuestos, con sus subcategorías", () => {
+    const ids = categoriasDeRepuestos(conClases.categorias).map((c) => c.id);
+    assert.ok(ids.includes("CAT-022") && ids.includes("CAT-023"));
+    assert.ok(!ids.includes("CAT-020") && !ids.includes("CAT-021"));
+    // Una que el Tipo ya tiene se muestra igual (para poder quitarla).
+    assert.ok(categoriasDeRepuestos(conClases.categorias, ["CAT-020"]).some((c) => c.id === "CAT-020"));
+  });
+
+  test("validación: un Insumo, una Herramienta o su categoría se rechazan", () => {
+    const { pedido, errores } = validarInsumosNecesarios(
+      {
+        previstos: [
+          { insumo_id: "INS-060", cantidad: "1" },
+          { insumo_id: "INS-062", cantidad: "1" },
+          { insumo_id: "INS-063", cantidad: "2" },
+        ],
+        requisitos: [
+          { categoria_id: "CAT-021", cantidad: "1" },
+          { categoria_id: "CAT-023", cantidad: "1" },
+        ],
+      },
+      conClases,
+      "TR-009",
+    );
+    assert.equal(pedido, null);
+    assert.deepEqual(errores, [
+      "ALCOHOL es de Insumos: solo los Repuestos se prevén en un Tipo de reparación.",
+      "PINZA es de Herramientas: solo los Repuestos se prevén en un Tipo de reparación.",
+      "Soldadura es una categoría de Herramientas: un requisito es una categoría de Repuestos.",
+    ]);
+    // Un repuesto específico y una categoría (o subcategoría) de Repuestos, sí.
+    const valido = validarInsumosNecesarios(
+      { previstos: [{ insumo_id: "INS-063", cantidad: "2" }], requisitos: [{ categoria_id: "CAT-023", cantidad: "1" }] },
+      conClases,
+      "TR-009",
+    );
+    assert.deepEqual(valido.errores, []);
+    assert.deepEqual(valido.pedido, {
+      insumos: [{ insumo_id: "INS-063", cantidad: "2" }],
+      requisitos: [{ categoria_id: "CAT-023", cantidad: "1" }],
+    });
+  });
+});
+
 describe("insumos necesarios del Tipo: editor", () => {
   test("al abrir: los previstos del Tipo y sus requisitos vigentes en orden", () => {
     assert.deepEqual(editorInicial(datos, "TR-001"), {
@@ -321,9 +400,9 @@ describe("insumos necesarios del Tipo: editor", () => {
   });
 
   test("resumen por Tipo", () => {
-    assert.equal(resumenInsumosNecesarios(datos, "TR-001"), "3 insumos · 2 requisitos");
-    assert.equal(resumenInsumosNecesarios(datos, "TR-002"), "1 insumo · 1 requisito");
-    assert.equal(resumenInsumosNecesarios(datos, "TR-009"), "Sin insumos necesarios");
+    assert.equal(resumenInsumosNecesarios(datos, "TR-001"), "3 repuestos · 2 requisitos");
+    assert.equal(resumenInsumosNecesarios(datos, "TR-002"), "1 repuesto · 1 requisito");
+    assert.equal(resumenInsumosNecesarios(datos, "TR-009"), "Sin repuestos necesarios");
   });
 
   test("cantidades: mayores que cero, hasta tres decimales, coma o punto", () => {
@@ -436,7 +515,7 @@ describe("insumos necesarios del Tipo: validación y pedido", () => {
     assert.equal(errores.length, 3);
     assert.match(errores[0], /INS-051 solo sirve para algunos modelos: agregalo como requisito/);
     assert.match(errores[1], /INS-004 está dado de baja/);
-    assert.match(errores[2], /No existe el insumo INS-999/);
+    assert.match(errores[2], /No existe el repuesto INS-999/);
   });
 
   test("repetidos, cantidades inválidas y líneas sin elegir", () => {
@@ -461,7 +540,7 @@ describe("insumos necesarios del Tipo: validación y pedido", () => {
     assert.equal(pedido, null);
     assert.deepEqual(errores, [
       "INS-001 está repetido: va una sola línea con la cantidad total.",
-      "Insumo 3: falta elegir el insumo.",
+      "Repuesto 3: falta elegir el repuesto.",
       "La cantidad de INS-002 tiene que ser mayor que cero, con hasta tres decimales.",
       "Módulos está repetida: va un solo requisito con la cantidad total.",
       "Requisito 3: falta elegir la categoría.",

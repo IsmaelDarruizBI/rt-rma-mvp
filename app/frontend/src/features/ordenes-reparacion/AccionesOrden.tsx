@@ -2862,7 +2862,7 @@ function ImpactoEnStock({
           >
             <thead>
               <tr style={{ color: colores.suave }}>
-                <th style={{ ...celda, textAlign: "left" }}>Insumo</th>
+                <th style={{ ...celda, textAlign: "left" }}>Repuesto</th>
                 <th style={celda}>Físico</th>
                 <th style={celda}>Reservado otras OR</th>
                 <th style={celda}>Reservado esta OR</th>

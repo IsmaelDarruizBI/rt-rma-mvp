@@ -209,7 +209,7 @@ export function avisoCambioDeClase(anterior: Producto | null, datos: DatosProduc
   return (
     `${base} Deja de usarse como pieza: si está reservado en un trabajo en ejecución no se puede ` +
     "cambiar todavía; en los trabajos que no empezaron se anula su elección (vuelven a pedir la " +
-    "pieza); se quita de los insumos previstos de los Tipos y pierde sus modelos compatibles."
+    "pieza); se quita de los repuestos previstos de los Tipos y pierde sus modelos compatibles."
   );
 }
 

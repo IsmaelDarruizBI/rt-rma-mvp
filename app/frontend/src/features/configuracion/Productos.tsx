@@ -96,7 +96,7 @@ export function ProductosAdmin({ actor }: { actor: Usuario }) {
         ? ` Se revisó la pieza elegida en ${resultado.ordenes_revisadas.join(", ")}.`
         : "",
       resultado.tipos_actualizados.length
-        ? ` Se quitó de los insumos previstos de ${resultado.tipos_actualizados.join(", ")}.`
+        ? ` Se quitó de los repuestos previstos de ${resultado.tipos_actualizados.join(", ")}.`
         : "",
     ].join("");
     setAviso(texto + revisado);

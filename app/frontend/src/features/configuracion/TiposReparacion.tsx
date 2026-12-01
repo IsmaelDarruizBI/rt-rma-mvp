@@ -243,7 +243,7 @@ export function TiposReparacion({
             <>
               {resumenInsumosNecesarios(necesarios, tipo.id)}{" "}
               <Boton variante="secundario" disabled={ocupado} onClick={() => setInsumosDe(tipo)}>
-                {necesarios.editable && permitidas.editar ? "Editar insumos" : "Ver insumos"}
+                {necesarios.editable && permitidas.editar ? "Editar repuestos" : "Ver repuestos"}
               </Boton>
             </>
           )}
@@ -290,7 +290,7 @@ export function TiposReparacion({
               "Precio",
               "Puntaje",
               "Garantía (días)",
-              ...(necesarios ? ["Insumos necesarios"] : []),
+              ...(necesarios ? ["Repuestos necesarios"] : []),
               "Vigente",
               "",
             ].map((titulo) => (
@@ -388,7 +388,7 @@ export function TiposReparacion({
             setResaltado(insumosDe.id);
             setError(null);
             setAviso(
-              `Se guardaron los insumos necesarios de ${insumosDe.id} (${cambios} ${
+              `Se guardaron los repuestos necesarios de ${insumosDe.id} (${cambios} ${
                 cambios === 1 ? "cambio" : "cambios"
               }).`,
             );

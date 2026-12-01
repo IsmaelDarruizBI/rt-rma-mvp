@@ -552,7 +552,7 @@ function Trabajo({
       )}
       {informacionTecnica && concretos.length > 0 && !cancelado && (
         <Linea>
-          Insumos previstos:{" "}
+          Repuestos previstos:{" "}
           {concretos
             .map((previsto) => `${previsto.nombre} × ${previsto.cantidad_prevista}`)
             .join(", ")}

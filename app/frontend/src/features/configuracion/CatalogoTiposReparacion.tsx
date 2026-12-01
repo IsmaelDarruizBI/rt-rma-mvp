@@ -607,15 +607,15 @@ function DetalleTipo({
         />
       </Seccion>
 
-      <Seccion numero={5} titulo="Insumos necesarios">
-        <p style={nota}>Una categoría de pieza o un insumo concreto, con la cantidad que necesita cada trabajo.</p>
+      <Seccion numero={5} titulo="Repuestos necesarios">
+        <p style={nota}>Una categoría de repuesto o un repuesto específico, con la cantidad que necesita cada trabajo.</p>
         {necesarios ? (
           <TablaPorVariante
             tipos={tipos}
             valor={(tipo) => resumenInsumosNecesarios(necesarios, tipo.id)}
             accion={(tipo) => (
               <Boton variante="secundario" disabled={ocupado} onClick={() => setInsumosDe(tipo)}>
-                {necesarios.editable && permitidas.editar ? "Editar insumos" : "Ver insumos"}
+                {necesarios.editable && permitidas.editar ? "Editar repuestos" : "Ver repuestos"}
               </Boton>
             )}
           />
@@ -789,7 +789,7 @@ function DetalleTipo({
           onCerrar={() => setInsumosDe(null)}
           onGuardado={(previstos, requisitos, cantidad) => {
             onNecesarios(conInsumosDelTipo(necesarios, insumosDe.id, previstos, requisitos));
-            setAviso(`Se guardaron los insumos necesarios de ${insumosDe.id} (${cantidad} ${cantidad === 1 ? "cambio" : "cambios"}).`);
+            setAviso(`Se guardaron los repuestos necesarios de ${insumosDe.id} (${cantidad} ${cantidad === 1 ? "cambio" : "cambios"}).`);
             setInsumosDe(null);
           }}
         />
