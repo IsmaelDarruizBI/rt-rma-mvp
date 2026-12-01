@@ -10,10 +10,12 @@ nunca ``rma_validacion`` ni Supabase):
    cargas, Tipos heredados (los de desarrollo y los «Ficticio E2E»,
    inactivos) y una Orden PREVIA creada con el backend publicado
    (``0b63047``).
-2. Con el backend anterior en marcha se aplican las 21 migraciones nuevas
-   (la 21, VAL-37: el estado de la credencial de los usuarios): la Orden
-   previa no cambia, el backend anterior sigue listándola y los usuarios
-   existentes quedan sin cambio obligatorio ni sesiones cerradas.
+2. Con el backend anterior en marcha se aplican las 23 migraciones nuevas
+   (la 21, VAL-37: el estado de la credencial de los usuarios; la 22 y la
+   23, el catálogo de productos v2 y VAL-41): la Orden previa no cambia, el
+   backend anterior sigue listándola y listando los insumos, los usuarios
+   existentes quedan sin cambio obligatorio ni sesiones cerradas y los
+   productos existentes quedan Repuestos heredados.
 3. Backend nuevo (el árbol actual) sobre los datos anteriores, sin el
    catálogo: ``probar_ux_recepcion.py``, ``probar_macro_v14.py`` y
    ``probar_macro_integral.py`` (usan TR-001 y TR-002, que la
@@ -32,7 +34,15 @@ nunca ``rma_validacion`` ni Supabase):
    Samsung con modelo técnico y uno sin modelo), el Check-in, una Mesa
    editada con los Tipos nuevos y el catálogo cargado otra vez sin cambios.
 
-    app/backend/.venv/Scripts/python supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py --admin-url postgresql://postgres@127.0.0.1:54329/postgres --anterior 0b63047
+8. Catálogo de productos v2 (despliegue conjunto con VAL-39 y VAL-40):
+   VAL-41 de solo lectura (ningún producto con stock, reservas o historial
+   es eliminable) y, con ``--tabla-maestra``, la carga del archivo
+   definitivo (vista previa, importación, repetición), los saldos iniciales
+   (vista previa, registro, repetición) y la edición desde Productos, que
+   conserva SKU, ID, stock e historial. El archivo de la carga real vive
+   fuera del repositorio: el ensayo solo informa conteos.
+
+    app/backend/.venv/Scripts/python supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py --admin-url postgresql://postgres@127.0.0.1:54329/postgres --anterior 0b63047 [--tabla-maestra <ruta fuera del repositorio>]
 
 Datos ficticios. Sin credenciales: el servidor local confía en las
 conexiones locales.
@@ -61,7 +71,7 @@ em.PRIMERA_NUEVA = "20261123000100"
 em.BASE = "rma_ensayo_inicializacion"
 anotar = em.anotar
 PREVIA = el.PREVIA
-NUEVAS = 21
+NUEVAS = 23
 ANTERIORES = 42
 ENTORNO = "ensayo-inicializacion"
 # La vista previa ejecuta la depuracion y la revierte: solo la secuencia de
@@ -142,6 +152,25 @@ def inicializar(url: str, *extra: str) -> tuple[int, dict, str]:
     return r.returncode, datos, (r.stdout + r.stderr)[-1500:]
 
 
+def cli_productos(url: str, *argumentos: str) -> tuple[int, dict, str]:
+    """``scripts.catalogo_productos`` (la CLI) contra la base del ensayo."""
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as archivo:
+        informe = Path(archivo.name)
+    informe.unlink()
+    r = subprocess.run(
+        [sys.executable, "-m", "scripts.catalogo_productos", argumentos[0], "--entorno", ENTORNO, "--informe", str(informe), *argumentos[1:]],
+        cwd=em.BACKEND,
+        env={**os.environ, "RMA_CARGA_DATABASE_URL": url},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    datos = json.loads(informe.read_text(encoding="utf-8")) if informe.exists() else {}
+    return r.returncode, datos, (r.stdout + r.stderr)[-1500:]
+
+
 def _sin_auditoria(huella: dict) -> dict:
     return {k: v for k, v in huella.items() if k != SECUENCIA_AUDITORIA}
 
@@ -183,6 +212,7 @@ def main() -> int:
     p.add_argument("--anterior", default="0b63047", help="commit del backend publicado")
     p.add_argument("--puerto", type=int, default=8791)
     p.add_argument("--informe")
+    p.add_argument("--tabla-maestra", help="archivo definitivo de la carga del catálogo de productos (fuera del repositorio)")
     a = p.parse_args()
     carpeta = Path(tempfile.mkdtemp(prefix="rma-ensayo-uat1-"))
     registro = carpeta / "registro.txt"
@@ -237,6 +267,14 @@ def main() -> int:
                 ) == [(0,)],
             )
             leer_todo(api_anterior, "2", "el backend anterior, con el esquema nuevo,")
+            insumos_viejo = httpx.get(f"{api_anterior}/api/admin/supplies", timeout=60)
+            anotar("2", "el backend anterior lista los insumos con el catálogo v2", insumos_viejo.status_code == 200, f"HTTP {insumos_viejo.status_code}")
+            anotar(
+                "2",
+                "catálogo v2: los productos existentes quedan Repuestos heredados",
+                em.filas(url, "select count(*) from rma.insumo where not heredado or clase <> 'REPUESTO'") == [(0,)]
+                and em.filas(url, "select count(*) from rma.insumo")[0][0] > 0,
+            )
 
         # 3. Backend nuevo, sobre los datos anteriores (sin el catálogo).
         with em.servidor(em.BACKEND, url_api, a.puerto, registro) as api:
@@ -389,6 +427,7 @@ def main() -> int:
             otra_vez = cargar_catalogo(api)
             vp = otra_vez.get("vista_previa") or {}
             anotar("7", "el catálogo se carga otra vez sin duplicados ni cambios", vp.get("errores") == [] and not any((vp.get(k) or {}).get("nuevas") for k in ("clases", "variantes", "tipos_variante", "modelos", "compatibilidades", "compatibilidad_general")), str({k: vp.get(k) for k in ("tipos_variante", "compatibilidades", "compatibilidad_general")}))
+        paso_8_catalogo_productos(a, url, url_admin, url_api)
     except Exception:
         anotar("x", "excepción", False, traceback.format_exc())
     fallas = [x for x in em.resultados if not x["ok"]]
@@ -398,6 +437,79 @@ def main() -> int:
     if a.informe:
         Path(a.informe).write_text(json.dumps(em.resultados, ensure_ascii=False, indent=2), encoding="utf-8")
     return 0 if not fallas else 1
+
+
+def paso_8_catalogo_productos(a, url: str, url_admin: str, url_api: str) -> None:
+    """VAL-41 de solo lectura y, con ``--tabla-maestra``, la carga del
+    catálogo, los saldos iniciales y la edición desde Productos."""
+    import csv
+    from decimal import Decimal
+
+    import httpx
+
+    codigo, inv, salida = cli_productos(url_admin, "inventario-heredado")
+    productos = inv.get("productos") or []
+    con_algo = [d for d in productos if d.get("estado") == "ELIMINABLE" and (Decimal(str(d.get("stock_fisico") or 0)) != 0 or Decimal(str(d.get("stock_reservado") or 0)) > 0 or d.get("historial"))]
+    anotar("8", f"VAL-41 (solo lectura): {inv.get('por_estado')}", codigo == 0 and productos != [], salida[-300:])
+    anotar("8", "VAL-41: ningún producto con stock, reservas o historial es eliminable", con_algo == [], str([d.get("clave") for d in con_algo]))
+    anotar("8", "VAL-41: lo que tiene stock requiere tratamiento", all(d.get("estado") == "REQUIERE_TRATAMIENTO" for d in productos if Decimal(str(d.get("stock_fisico") or 0)) != 0))
+    if not a.tabla_maestra:
+        return
+    filas_archivo = list(csv.DictReader(open(a.tabla_maestra, encoding="utf-8-sig")))
+    validas = [f for f in filas_archivo if f["estado_validacion"] == "VALIDADO" and f["clase"] != "SERVICIO"]
+    declarado = sum((Decimal(f["cantidad_inicial"] or 0) for f in validas), Decimal(0))
+    con_saldo = [f for f in validas if Decimal(f["cantidad_inicial"] or 0) > 0]
+    ruta = str(Path(a.tabla_maestra).resolve())
+    codigo, previa, salida = cli_productos(url_admin, "vista-previa", "--archivo", ruta)
+    conteos = previa.get("conteos") or {}
+    anotar("8", f"carga: vista previa con {len(validas)} productos nuevos y ninguno rechazado", codigo == 0 and conteos.get("nuevos") == len(validas) and conteos.get("rechazados") == 0, str(conteos))
+    codigo, carga, salida = cli_productos(url_admin, "importar", "--archivo", ruta, "--usuario", "ADMIN-001", "--huella", previa.get("huella", ""), "--autorizacion", "ENSAYO-CATALOGO", "--respaldo", "local/ensayo")
+    anotar("8", "carga: importada, todo o nada, con la huella", codigo == 0 and len((carga.get("creados") or {}).get("productos", [])) == len(validas), salida[-400:])
+    codigo, otra, salida = cli_productos(url_admin, "vista-previa", "--archivo", ruta)
+    anotar("8", "carga: repetida, sin nuevos", codigo == 0 and (otra.get("conteos") or {}).get("nuevos") == 0 and (otra.get("conteos") or {}).get("ya_existen") == len(validas), str(otra.get("conteos")))
+    categorias = {(c, n) for c, n in em.filas(url, "select clase, nombre from rma.categoria_insumo where padre_id is null")}
+    anotar("8", "categorías: Batería, Batería autoprogramable y los dos flex nuevos, sin «Baterías» duplicada", {("REPUESTO", "Batería"), ("REPUESTO", "Batería autoprogramable"), ("REPUESTO", "Flex de Power y Volumen"), ("REPUESTO", "Flex de Parlante y Sensor")} <= categorias and not {("REPUESTO", "Batería"), ("REPUESTO", "Baterías")} <= categorias, str(sorted(categorias)))
+    skus = {f["sku_original"] for f in validas}
+    en_base = {c: s for c, s in em.filas(url, "select codigo, stock_fisico from rma.insumo") if c in skus}
+    anotar("8", "carga: cada SKU exacto como código, sin stock todavía", set(en_base) == skus and all(s == 0 for s in en_base.values()), f"faltan {sorted(skus - set(en_base))[:5]}")
+    codigo, saldos, salida = cli_productos(url_admin, "saldos", "--archivo", ruta)
+    sc = saldos.get("conteos") or {}
+    anotar("8", f"saldos: vista previa {sc}", codigo == 0 and sc.get("REGISTRAR") == len(con_saldo) and sc.get("CERO") == len(validas) - len(con_saldo), salida[-300:])
+    codigo, registro, salida = cli_productos(url_admin, "registrar-saldos", "--archivo", ruta, "--usuario", "ADMIN-001", "--huella", saldos.get("huella", ""), "--autorizacion", "ENSAYO-SALDOS", "--respaldo", "local/ensayo")
+    anotar("8", "saldos: registrados como INGRESO auditados", codigo == 0 and len(registro.get("registrados") or []) == len(con_saldo), salida[-400:])
+    en_base = {c: s for c, s in em.filas(url, "select codigo, stock_fisico from rma.insumo") if c in skus}
+    anotar("8", f"saldos: el stock es el declarado ({declarado}), nunca las compras", sum(en_base.values(), Decimal(0)) == declarado, str(sum(en_base.values(), Decimal(0))))
+    codigo, otra, salida = cli_productos(url_admin, "saldos", "--archivo", ruta)
+    anotar("8", "saldos: repetidos, ya registrados", codigo == 0 and (otra.get("conteos") or {}).get("YA_REGISTRADO") == len(con_saldo) and "REGISTRAR" not in (otra.get("conteos") or {}), str(otra.get("conteos")))
+    anotar("8", "integridad y stock conciliado después de la carga", em.filas(url, "select count(*) from rma.verificar_integridad()") == [(0,)] and all("concilia" in s for s in el.verificar(url)["stock"]))
+    # Edición desde Configuración → Productos: conserva SKU, ID, stock e historial.
+    with em.servidor(em.BACKEND, url_api, a.puerto, Path(tempfile.mkdtemp()) / "registro.txt") as api:
+        lista = httpx.get(f"{api}/api/admin/products", timeout=60).json()["productos"]
+        producto = next(x for x in lista if x["codigo"] == con_saldo[0]["sku_original"])
+        clave = producto["id"]
+        movimientos = em.filas(url, f"select count(*) from rma.movimiento_inventario m join rma.insumo i on i.id = m.insumo_id where i.clave = '{clave}'")
+        cuerpo = {
+            "usuario_id": "ADMIN-001",
+            "nombre": producto["nombre"],
+            "clase": producto["clase"],
+            "categoria_id": producto["categoria_id"],
+            "fabricante_id": producto["fabricante_id"],
+            "caracteristicas": "Editado en el ensayo",
+            "unidad": producto.get("unidad"),
+            "marca_equipo": producto.get("marca_equipo"),
+            "modelos_compatibles": producto.get("modelos_compatibles", []),
+            "modelos_pendientes": producto.get("modelos_pendientes", []),
+            "activo": True,
+        }
+        r = httpx.put(f"{api}/api/admin/products/{clave}", json=cuerpo, timeout=60)
+        editado = r.json().get("producto", {}) if r.status_code == 200 else {}
+        anotar(
+            "8",
+            "edición desde Productos: conserva SKU, ID y stock",
+            r.status_code == 200 and editado.get("id") == clave and editado.get("codigo") == producto["codigo"] and Decimal(str(editado.get("stock_fisico"))) == Decimal(str(producto["stock_fisico"])) and editado.get("variante") == "Editado en el ensayo",
+            r.text[:300],
+        )
+        anotar("8", "edición: el historial de movimientos no cambia y queda auditada", em.filas(url, f"select count(*) from rma.movimiento_inventario m join rma.insumo i on i.id = m.insumo_id where i.clave = '{clave}'") == movimientos and em.filas(url, f"select count(*) from rma.cambio_configuracion where entidad = 'INSUMO' and clave = '{clave}' and campo = 'variante'") == [(1,)])
 
 
 if __name__ == "__main__":
