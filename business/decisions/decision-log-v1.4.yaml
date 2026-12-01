@@ -2254,9 +2254,25 @@ decisions:
       reserva nueva son una sola operacion, con motivo. (e) Los trabajos sin
       requisitos funcionan como hoy. (f) Las sugerencias de compra por
       faltante usan la pieza elegida.
+      Actualizada el 01/12/2026 (revision de UAT de «Repuestos necesarios»;
+      reemplaza la precision (a) en lo que respecta a los insumos previstos
+      concretos): los requisitos de un Tipo de Reparacion se definen solo
+      por categoria (o subcategoria) de Repuestos y cantidad; por ejemplo,
+      Cambio de bateria - Apple: categoria Bateria, cantidad 1. No se fija
+      un SKU concreto como requisito de un Tipo: la configuracion ya no
+      ofrece «repuestos especificos» y no se agrega ninguno nuevo. El
+      repuesto concreto se elige durante la planificacion o ejecucion del
+      trabajo, con la compatibilidad, la disponibilidad y las reglas de
+      reserva y consumo vigentes (puntos 4 y b a d). Los insumos previstos
+      concretos que un Tipo ya tenia no se borran ni se modifican
+      automaticamente: se conservan y se muestran de solo lectura. Se
+      retira de forma temporal; productos, compatibilidades, stock, compras
+      y movimientos no cambian. Limitacion conocida: la API todavia acepta
+      un previsto concreto universal llamada directamente con
+      TIPO_REPARACION_EDITAR; la configuracion no lo ofrece.
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 108840e (migracion 20261124000500_clasificacion_insumos: categoria_insumo de dos niveles, fabricante_repuesto, variante y codigo del fabricante en insumo, e insumo_compatibilidad, sin filas universal; ningun insumo, lote ni movimiento cambia; services/clasificacion_insumos.py; administracion con INSUMO_GESTIONAR y auditoria; tests/test_clasificacion_insumos.py y tests/postgres/test_clasificacion_insumos_postgres.py), 1bfe356 (categorias, fabricantes, clasificacion y compatibilidad en Insumos y selector con filtros en Inventario y Compras), 508cbaa (migracion 20261124000600_requisitos_pieza: tipo_reparacion_requisito y detalle_pieza, inmutable; services/piezas.py: eleccion automatica con una sola pieza compatible, eleccion y sustitucion con el permiso PIEZA_ELEGIR, de Tecnico, Coordinacion RMA y Administracion, factibilidad sobre la pieza elegida, inicio rechazado con PIEZA_SIN_ELEGIR, sustitucion de una pieza reservada con la liberacion y la reserva nueva en una transaccion, y sugerencias de Compras con la pieza elegida; historial: system action nueva ACC-REP-084, elegir, sustituir o revisar la pieza de un trabajo, en PostgreSQL EV-REP-010 y la sustitucion de una pieza reservada EV-REP-024; tests/test_requisitos_pieza.py y tests/postgres/test_requisitos_pieza_postgres.py) y 7fc4114 (piezas por categoria del trabajo, Elegir pieza y Sustituir, Insumos necesarios del tipo y Trabajos sin pieza elegida en Compras), local"
+      evidence: "rt-rma-mvp fix/uat-repuestos-necesarios d087f2c (actualizacion del 01/12/2026: VentanaInsumosNecesarios.tsx solo con requisitos por categoria de Repuestos y los previstos anteriores de solo lectura; insumosNecesarios.ts rechaza un previsto concreto nuevo; requisitos-pieza.test.ts; sin cambios de backend ni de base), 4573d0a (solo Repuestos en la configuracion, DEC-AJ-54); rt-rma-mvp feat/ajustes-funcionales-uat 108840e (migracion 20261124000500_clasificacion_insumos: categoria_insumo de dos niveles, fabricante_repuesto, variante y codigo del fabricante en insumo, e insumo_compatibilidad, sin filas universal; ningun insumo, lote ni movimiento cambia; services/clasificacion_insumos.py; administracion con INSUMO_GESTIONAR y auditoria; tests/test_clasificacion_insumos.py y tests/postgres/test_clasificacion_insumos_postgres.py), 1bfe356 (categorias, fabricantes, clasificacion y compatibilidad en Insumos y selector con filtros en Inventario y Compras), 508cbaa (migracion 20261124000600_requisitos_pieza: tipo_reparacion_requisito y detalle_pieza, inmutable; services/piezas.py: eleccion automatica con una sola pieza compatible, eleccion y sustitucion con el permiso PIEZA_ELEGIR, de Tecnico, Coordinacion RMA y Administracion, factibilidad sobre la pieza elegida, inicio rechazado con PIEZA_SIN_ELEGIR, sustitucion de una pieza reservada con la liberacion y la reserva nueva en una transaccion, y sugerencias de Compras con la pieza elegida; historial: system action nueva ACC-REP-084, elegir, sustituir o revisar la pieza de un trabajo, en PostgreSQL EV-REP-010 y la sustitucion de una pieza reservada EV-REP-024; tests/test_requisitos_pieza.py y tests/postgres/test_requisitos_pieza_postgres.py) y 7fc4114 (piezas por categoria del trabajo, Elegir pieza y Sustituir, Insumos necesarios del tipo y Trabajos sin pieza elegida en Compras), local"
 
   # ------------------------------------------------------------------ Ajustes funcionales, iteracion 3 (VAL-01 a VAL-11)
   - id: DEC-AJ-15

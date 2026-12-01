@@ -1404,7 +1404,7 @@ vercel promote dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4 --scope ismaeldarruizbis-project
 
 Solo frontend (rama `fix/uat-repuestos-necesarios`, sobre la sección 17). Sin backend, migraciones, catálogo, stock, compras, movimientos ni Órdenes. El backend sigue en `rt-rma-uat-api-00049-dux`.
 
-**Decisión del negocio (01/12/2026):** los requisitos de un Tipo de Reparación son solo una categoría de Repuestos y una cantidad (por ejemplo, Cambio de batería — Apple → Batería × 1). No se fija un SKU por Tipo. El repuesto concreto se elige al planificar o ejecutar el trabajo, con la compatibilidad, la disponibilidad y las reglas de reserva y consumo vigentes.
+**Decisión del negocio (01/12/2026, DEC-AJ-14 actualizada en `rt-rma-app` `594b81a`, `business/` sincronizado):** los requisitos de un Tipo de Reparación son solo una categoría de Repuestos y una cantidad (por ejemplo, Cambio de batería — Apple → Batería × 1). No se fija un SKU por Tipo. El repuesto concreto se elige al planificar o ejecutar el trabajo, con la compatibilidad, la disponibilidad y las reglas de reserva y consumo vigentes.
 
 **Qué cambia:**
 
@@ -1426,7 +1426,7 @@ Solo frontend (rama `fix/uat-repuestos-necesarios`, sobre la sección 17). Sin b
 **Publicación** (con autorización; mismo procedimiento que la sección 17):
 
 ```bash
-git archive <commit> | tar -x -C /tmp/rma-uat-repuestos-cat
+git archive d087f2c | tar -x -C /tmp/rma-uat-repuestos-cat
 cd /tmp/rma-uat-repuestos-cat && vercel link --yes --project rt-rma-uat --scope ismaeldarruizbis-projects && rm -f .env.local
 vercel deploy --prod --skip-domain --yes --scope ismaeldarruizbis-projects
 # bundle: Supabase y API del UAT, sin claves secretas, sin «Agregar un repuesto específico»
