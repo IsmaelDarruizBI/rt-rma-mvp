@@ -13,8 +13,10 @@ Desde ``app/backend``, con la URL SOLO en ``RMA_CARGA_DATABASE_URL``::
 Una operacion especifica (no un borrado generico), en UNA transaccion
 ``SERIALIZABLE`` sobre la conexion de la carga del catalogo:
 
-1. **Datos operativos.** Elimina TODAS las Ordenes (salvo las de
-   ``--conservar-ordenes``, con todo lo suyo) y lo que depende de ellas: el cierre de claves foraneas desde ``rma.orden``, revisado en
+1. **Datos operativos.** Elimina TODAS las Ordenes, o solo la lista
+   cerrada de ``--ordenes-a-eliminar`` (las demas, existentes o creadas
+   despues, se conservan con sus Clientes y Equipos), y lo que depende de
+   ellas: el cierre de claves foraneas desde ``rma.orden``, revisado en
    ``TABLAS_DEPENDIENTES`` (si el esquema tiene otra tabla dependiente, se
    rechaza antes de borrar). En las tablas mixtas (acciones, eventos,
    movimientos de stock) solo las filas que referencian lo eliminado. Los
@@ -51,6 +53,11 @@ mensajes):
   ``INICIALIZACION_UAT1``) con el resumen, la huella, la autorizacion y el
   respaldo; la depuracion de cada Tipo (``cambio_configuracion``) y el
   registro de la carga (``carga_catalogo_reparaciones``).
+- Con ``--ordenes-a-eliminar`` la huella protege el alcance: las Ordenes
+  de la lista, el contenido de cada fila a eliminar, los Clientes y los
+  Equipos. Una Orden nueva fuera de la lista no la cambia; cualquier
+  cambio en lo que se elimina, si. Un Cliente de prueba con una Orden
+  fuera de la lista se conserva y se informa.
 - Idempotente: repetida, no encuentra nada que eliminar ni cargar y no
   escribe (ni otra auditoria). Despues de aplicar se repite la vista
   previa y tiene que dar «sin cambios».
@@ -304,7 +311,7 @@ def _ejecutar(
     aplicar: bool,
     autorizada: str | None,
     ejecucion: dict | None,
-    conservar_ordenes: list[str] | None = None,
+    ordenes_a_eliminar: list[str] | None = None,
 ) -> dict:
     """Todo en una transaccion. Sin ``aplicar`` (o con nada que hacer)
     revierte; con ``aplicar``, confirma solo si la huella es la autorizada
@@ -334,24 +341,31 @@ def _ejecutar(
                     f"ausentes {sorted(TABLAS_DEPENDIENTES - dependientes)}. No se borra nada."
                 )
             tablas = _tablas(cx)
-            conservar = sorted({c.strip().upper() for c in conservar_ordenes or [] if c.strip()})
-            if conservar:
-                existen = {c for (c,) in cx.execute(
-                    "select upper(codigo) from rma.orden where upper(codigo) = any(%s)", (conservar,)
-                ).fetchall()}
-                if faltan := sorted(set(conservar) - existen):
-                    raise ce.Rechazo(f"Órdenes a conservar inexistentes: {', '.join(faltan)}.")
+            # Lista cerrada: nunca se eligen Ordenes por fecha, estado o numero.
+            lista = sorted({c.strip().upper() for c in ordenes_a_eliminar or [] if c.strip()})
+            presentes = [c for (c,) in cx.execute(
+                "select upper(codigo) from rma.orden where upper(codigo) = any(%s) order by 1", (lista,)
+            ).fetchall()] if lista else []
+            ya_eliminadas = sorted(set(lista) - set(presentes))
+            if lista and aplicar and ya_eliminadas:
+                raise ce.Rechazo(f"Órdenes de la lista que ya no existen: {', '.join(ya_eliminadas)}. No se aplica nada.")
+            fuera_de_lista = [c for (c,) in cx.execute(
+                "select codigo from rma.orden where upper(codigo) <> all(%s) order by codigo", (lista,)
+            ).fetchall()] if lista else []
             clientes = sorted({c.strip().upper() for c in clientes_de_prueba if c.strip()})
-            if conservar and clientes:
-                if propios := cx.execute(
-                    "select c.codigo || ' (' || o.codigo || ')' from rma.orden o join rma.cliente c on c.id = o.cliente_id"
-                    " where upper(o.codigo) = any(%s) and upper(c.codigo) = any(%s) order by 1",
-                    (conservar, clientes),
+            clientes_conservados = []
+            if clientes and lista:
+                # Un Cliente de prueba con una Orden fuera de la lista se conserva.
+                for codigo, ordenes_fuera in cx.execute(
+                    "select c.codigo, string_agg(o.codigo, ',' order by o.codigo)"
+                    " from rma.cliente c join rma.orden o on o.cliente_id = c.id"
+                    " where upper(c.codigo) = any(%s) and upper(o.codigo) <> all(%s)"
+                    " group by 1 order by 1",
+                    (clientes, lista),
                 ).fetchall():
-                    raise ce.Rechazo(
-                        "Un Cliente de prueba tiene una Orden que se conserva: "
-                        + ", ".join(p for (p,) in propios) + ". No se borra nada."
-                    )
+                    clientes_conservados.append({"cliente": codigo, "ordenes_conservadas": ordenes_fuera.split(",")})
+                conservados = {c["cliente"].upper() for c in clientes_conservados}
+                clientes = [c for c in clientes if c not in conservados]
             if clientes:
                 existentes = {
                     c for (c,) in cx.execute(
@@ -372,7 +386,8 @@ def _ejecutar(
                 "stock": _stock(cx),
             }
             ordenes = [c for (c,) in cx.execute(
-                "select codigo from rma.orden where upper(codigo) <> all(%s) order by codigo", (conservar,)
+                "select codigo from rma.orden" + (" where upper(codigo) = any(%s)" if lista else "") + " order by codigo",
+                (presentes,) if lista else (),
             ).fetchall()]
             # Lo que queda en el almacenamiento sin su Orden: se borra por
             # nombre (nunca por prefijo), aparte y con autorizacion.
@@ -387,29 +402,33 @@ def _ejecutar(
             }
 
             # 1. Datos operativos.
-            semillas = {"orden": "upper(codigo) <> all(array[" + ",".join(
-                "'" + c.replace("'", "''") + "'" for c in conservar) + "]::text[])" if conservar else "true"}
+            semillas = {"orden": (
+                "upper(codigo) = any(array[" + ",".join("'" + c.replace("'", "''") + "'" for c in presentes) + "]::text[])"
+                if presentes else "false"
+            ) if lista else "true"}
             if clientes:
                 semillas["cliente"] = "upper(codigo) = any(array[" + ",".join(
                     "'" + c.replace("'", "''") + "'" for c in clientes) + "])"
             marcadas = marcar(cx, claves, semillas)
-            # Una Orden conservada nunca se marca (por ejemplo, si referencia
-            # a una que se elimina): se rechaza sin borrar.
-            if conservar and (alcanzadas := cx.execute(
+            if lista and (alcanzadas := cx.execute(
                 "select o.codigo from inicializacion_borrar b join rma.orden o on o.ctid = b.fila"
-                " where b.tabla = 'orden' and upper(o.codigo) = any(%s) order by 1", (conservar,)
+                " where b.tabla = 'orden' and upper(o.codigo) <> all(%s) order by 1", (lista,)
             ).fetchall()):
+                # Nunca se elimina una Orden fuera de la lista (por ejemplo, una
+                # que referencia a una de la lista): no se borra nada.
                 raise ce.Rechazo(
-                    "Una Orden a conservar depende de las que se eliminan: "
+                    "Órdenes fuera de la lista alcanzadas por las dependencias: "
                     + ", ".join(c for (c,) in alcanzadas) + ". No se borra nada."
                 )
-            # Los Equipos de las Ordenes que se eliminan (y de ninguna que se conserva).
+            # Los Equipos de las Ordenes que se eliminan, si ninguna otra los usa.
             cx.execute(
                 "insert into inicializacion_borrar select 'equipo', e.ctid from rma.equipo e"
-                " where exists (select 1 from rma.orden o where o.equipo_id = e.id and upper(o.codigo) <> all(%s))"
-                " and not exists (select 1 from rma.orden o where o.equipo_id = e.id and upper(o.codigo) = any(%s))"
-                " on conflict do nothing",
-                (conservar, conservar),
+                " where exists (select 1 from rma.orden o where o.equipo_id = e.id"
+                + (" and upper(o.codigo) = any(%s))"
+                   " and not exists (select 1 from rma.orden o where o.equipo_id = e.id and upper(o.codigo) <> all(%s))"
+                   if lista else ")")
+                + " on conflict do nothing",
+                (presentes, lista) if lista else (),
             )
             equipos = cx.execute(
                 "select count(*) from inicializacion_borrar where tabla = 'equipo'"
@@ -424,6 +443,16 @@ def _ejecutar(
                 t: n - marcadas.get(t, 0) for t, n in _conteos(cx, revisadas).items()
             }
             integridad_antes = cx.execute("select count(*) from rma.verificar_integridad()").fetchone()[0]
+            # El alcance exacto (contenido de cada fila a eliminar), antes de borrar.
+            filas_alcance = {
+                tabla: cx.execute(
+                    f"select md5(coalesce(string_agg(h, ',' order by h), '')) from ("
+                    f"select md5(to_jsonb(t)::text) as h from rma.{tabla} t"
+                    " where t.ctid = any (array(select fila from inicializacion_borrar where tabla = %s))) x",
+                    (tabla,),
+                ).fetchone()[0]
+                for tabla in sorted(tocadas)
+            }
             borradas = borrar(cx, orden_de_borrado(tocadas, claves), marcadas)
 
             # El stock vuelve al libro de los movimientos que quedan.
@@ -486,7 +515,10 @@ def _ejecutar(
                 "quedan": quedan,
                 "integridad_antes": integridad_antes,
                 "clientes_de_prueba": clientes,
-                "ordenes_conservadas": conservar,
+                "ordenes_a_eliminar": lista or None,
+                "ordenes_conservadas": fuera_de_lista if lista else None,
+                "ordenes_ya_eliminadas": ya_eliminadas if lista else None,
+                "clientes_conservados": clientes_conservados if lista else None,
                 "stock": stock,
                 "tipos_heredados": diagnostico,
                 "bloqueados": bloqueados,
@@ -497,7 +529,21 @@ def _ejecutar(
                 "archivos_sin_orden": archivos_sin_orden,
             }
             informe["sin_cambios"] = not (borradas or stock or heredados or previa.hay_cambios)
-            resultado = {"informe": informe, "huella": huella(informe)}
+            if lista:
+                # La huella protege el alcance, no el resto de la base: una
+                # Orden nueva fuera de la lista no la cambia.
+                informe["alcance"] = {
+                    "ordenes_a_eliminar": presentes,
+                    "clientes_a_eliminar": clientes,
+                    "eliminadas": borradas,
+                    "filas": filas_alcance,
+                    "stock": stock,
+                    "tipos_heredados": [d["codigo"] for d in diagnostico],
+                    "catalogo": huella_carga,
+                }
+                resultado = {"informe": informe, "huella": huella(informe["alcance"])}
+            else:
+                resultado = {"informe": informe, "huella": huella(informe)}
             if bloqueados:
                 resultado["aplicable"] = False
                 if aplicar:
@@ -533,7 +579,7 @@ def _ejecutar(
             resultado["carga"] = carga.json()
 
             # 4. Verificacion, antes de confirmar.
-            verificacion = _verificar(cx, conservadas, antes, quedan, conservar)
+            verificacion = _verificar(cx, conservadas, antes, quedan, fuera_de_lista if lista else [])
             resultado["verificacion"] = verificacion
             if not verificacion["correcta"]:
                 raise ce.Rechazo(
@@ -562,11 +608,11 @@ def _ejecutar(
     return resultado
 
 
-def _verificar(cx, conservadas: list[str], antes: dict, quedan: dict, conservar: list[str] | None = None) -> dict:
+def _verificar(cx, conservadas: list[str], antes: dict, quedan: dict, esperadas: list[str] | None = None) -> dict:
     problemas: list[str] = []
-    quedan_ordenes = sorted(c.upper() for (c,) in cx.execute("select codigo from rma.orden").fetchall())
-    if quedan_ordenes != sorted(conservar or []):
-        problemas.append(f"quedan las Órdenes {quedan_ordenes}; se esperaban {sorted(conservar or [])}")
+    quedan_ordenes = [c for (c,) in cx.execute("select codigo from rma.orden order by codigo").fetchall()]
+    if quedan_ordenes != sorted(esperadas or []):
+        problemas.append(f"quedan las Órdenes {quedan_ordenes}; se esperaban {sorted(esperadas or [])}")
     # Exactamente lo no marcado: ni una fila de mas ni de menos. Con cero
     # Ordenes y las claves foraneas, no queda nada que las referencie.
     ahora_revisadas = _conteos(cx, quedan)
@@ -604,7 +650,7 @@ def inicializar(
     usuario: str,
     clientes_de_prueba: list[str] | None = None,
     ordenes_descartables: int | None = None,
-    conservar_ordenes: list[str] | None = None,
+    ordenes_a_eliminar: list[str] | None = None,
     aplicar: bool = False,
     huella: str | None = None,
     autorizacion: str | None = None,
@@ -660,10 +706,17 @@ def inicializar(
         )
     if aplicar:
         with ce.conexion_lectura(entorno, url) as conexion:
-            (cantidad,) = conexion.execute(
-                "select count(*) from rma.orden where upper(codigo) <> all(%s)",
-                (sorted({c.strip().upper() for c in conservar_ordenes or [] if c.strip()}),),
-            ).fetchone()
+            lista = sorted({c.strip().upper() for c in ordenes_a_eliminar or [] if c.strip()})
+            if lista:
+                (cantidad,) = conexion.execute(
+                    "select count(*) from rma.orden where upper(codigo) = any(%s)", (lista,)
+                ).fetchone()
+                if cantidad != len(lista):
+                    raise ce.Rechazo(
+                        f"De las {len(lista)} Órdenes de la lista existen {cantidad}. No se aplicó nada."
+                    )
+            else:
+                (cantidad,) = conexion.execute("select count(*) from rma.orden").fetchone()
             conexion.rollback()
         if cantidad != ordenes_descartables:
             raise ce.Rechazo(
@@ -688,7 +741,7 @@ def inicializar(
             usuario=usuario,
             plan=plan,
             clientes_de_prueba=list(clientes_de_prueba or []),
-            conservar_ordenes=list(conservar_ordenes or []),
+            ordenes_a_eliminar=list(ordenes_a_eliminar or []),
             aplicar=aplicar,
             autorizada=huella,
             ejecucion=ejecucion,
@@ -707,7 +760,7 @@ def inicializar(
                 usuario=usuario,
                 plan=plan,
                 clientes_de_prueba=[],
-                conservar_ordenes=list(conservar_ordenes or []),
+                ordenes_a_eliminar=list(ordenes_a_eliminar or []),
                 aplicar=False,
                 autorizada=None,
                 ejecucion=None,
