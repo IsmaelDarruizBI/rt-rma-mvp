@@ -1289,3 +1289,82 @@ Remove-Item Env:RMA_CARGA_DATABASE_URL
 ```
 
 PowerShell pasa cada elemento de `$ordenes` y `$clientes` como un argumento separado a un programa externo. Si después de la vista previa se crea otra Orden, la huella sigue valiendo. Si cambia una de las 8, la aplicación se rechaza y hay que repetir la vista previa.
+
+### 15.9 Resultado de la limpieza (01/12/2026): aplicada
+
+| Paso | Resultado |
+|---|---|
+| Respaldo previo | `uat/20261201T142311Z` (`rt-rma-respaldo-db-qzw9d`; ensayo `rt-rma-respaldo-db-kb8w9`: `ENSAYO_RESTAURACION_OK`) |
+| Órdenes (14:25:46 UTC, `ADMIN-001`) | Huella `6a487716…f93c`; verificación CORRECTA; repetida sin cambios. Eliminadas: 8 Órdenes, 6 Detalles, 6 versiones, 2 decisiones, 10 comprobantes, 8 recepciones, 5 salidas, 2 check-ins, 2 tomas, 1 ejecución, 1 control técnico, 3 confirmaciones de información faltante, 1 comunicación, 117 eventos, 47 acciones, 8 Equipos, 9 Clientes y 7 documentos. Conservadas `OR-000020` y `OR-000021`; ningún Cliente de prueba conservado |
+| Inventario heredado (14:27:09 UTC, `ADMIN-001`) | Huella `17d7b43e…d86d`; verificación CORRECTA; repetida sin cambios. Eliminados 3 movimientos, `OC-000001`, `OC-000002` (2 ítems, 2 recepciones, 2 líneas) y `SC-000001`; VAL-41 eliminó `INS-001`, `INS-010`, `INS-011`, `INS-012` e `INS-013` |
+| Verificación de solo lectura | 65 migraciones; Órdenes `OR-000020` (misma huella que antes de la limpieza) y `OR-000021` (cambió por uso posterior: pago y entrega a las 14:29 UTC); 0 Órdenes sin Cliente o sin Equipo; 0 productos, 0 stock, 0 movimientos, 0 compras; Mesa con 22 relaciones distintas; los 144 triggers de `rma` activos; auditoría: las dos operaciones y 5 registros de VAL-41; backend y frontend en 200 |
+| Respaldo posterior | `uat/20261201T143007Z` (`rt-rma-respaldo-db-mds2q`): 2 Órdenes, 2 Clientes, 0 productos, 22 relaciones de Mesa, 65 migraciones, 9 cuentas. Ensayo `rt-rma-respaldo-db-4gmzw`: `ENSAYO_RESTAURACION_OK` |
+
+## 16. Carga del catálogo de productos y saldos iniciales en el UAT (preparado el 01/12/2026, sin ejecutar)
+
+**Qué se carga:** el archivo definitivo `datos-catalogo/salida/carga_definitiva/tabla_maestra_carga.csv` (fuera de los repositorios). Son 279 productos (272 Repuestos y 7 Insumos) y 1985 unidades en 239 saldos (40 productos con stock cero). Quedan fuera 15 filas pendientes de decisión y 19 servicios ([`catalogo-productos.md`](catalogo-productos.md), 6.7).
+
+**Herramienta habilitada para el UAT** (`4df2830`, local):
+
+- **Entorno `uat`:** rol `rma_api`, el mismo del backend, con los permisos mínimos. Un entorno remoto se admite solo si no es de solo lectura y exige respaldo y usuario vinculado.
+- **Antes de escribir:** URL exacta (sin conectarse), identidad del servidor (de solo lectura) y operador Administrador activo con cuenta vinculada.
+- **`importar` y `registrar-saldos`:**
+  - exigen la huella de su vista previa, la autorización y el respaldo;
+  - corren en una transacción SERIALIZABLE, todo o nada;
+  - dejan una acción de Administración (`IMPORTACION_CATALOGO_PRODUCTOS`, `SALDOS_INICIALES_CATALOGO`) con la autorización, el respaldo, la huella y el SHA-256 del archivo;
+  - cada alta queda auditada en `cambio_configuracion`, y cada saldo es un INGRESO con su usuario y la referencia `INV-INICIAL-2026-11-30`.
+- **Idempotentes:** repetidas, no crean productos ni duplican saldos.
+
+**Pruebas:**
+
+- **Focalizadas:** 18 de 18. Incluyen los controles de entorno sin conectarse: sin URL, URL de otro destino, entorno de solo lectura, remoto sin respaldo ni usuario vinculado.
+- **Ensayo** [`ensayar_carga_catalogo_uat.py`](../supabase/scripts/validacion_uat/ensayar_carga_catalogo_uat.py), **17 de 17**, sobre una base como el UAT después de la limpieza:
+  - el catálogo: vista previa con 279 nuevos y 0 rechazados; rechazos sin autorización y con otra huella; 279 importados y auditados; repetida sin nuevos;
+  - las 4 categorías nuevas sin duplicar;
+  - los saldos: 239 a registrar y 40 en cero; registrados y auditados; stock 1985; repetidos sin duplicar;
+  - lo conservado: las Órdenes intactas, la Mesa, usuarios y configuración; integridad y stock conciliado; el backend lista los 279 con su SKU.
+
+**Procedimiento** (PowerShell, desde `C:\Users\isma_\repositorios-rt\rt-rma-mvp-catalogo\app\backend`; la URL del rol `rma_api` del UAT se escribe sin eco: pooler de São Paulo, puerto 5432, usuario `rma_api.pcdnmhzwhzymznojndrn`, base `postgres`):
+
+1. Actividad: sin escrituras sobre productos e inventario durante la carga. Respaldo previo y ensayo de restauración.
+2. Preparar la sesión:
+
+   ```powershell
+   $py = "C:\Users\isma_\repositorios-rt\rt-rma-mvp\app\backend\.venv\Scripts\python.exe"
+   $archivo = "C:\Users\isma_\repositorios-rt\datos-catalogo\salida\carga_definitiva\tabla_maestra_carga.csv"
+   $sal = "C:\Users\isma_\repositorios-rt\datos-catalogo\salida\carga_uat"; New-Item -ItemType Directory -Force $sal | Out-Null
+   $s = Read-Host "URL del rol rma_api del UAT (pooler de São Paulo, puerto 5432)" -AsSecureString
+   $env:RMA_CARGA_DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password; Remove-Variable s
+   ```
+3. **Vista previa del catálogo** (no escribe):
+
+   ```powershell
+   & $py -m scripts.catalogo_productos vista-previa --entorno uat --archivo $archivo --informe "$sal\catalogo_previa.json"
+   ```
+
+   Esperado: 313 filas, **279 nuevos**, 0 ya existentes, 0 rechazados, 2 posibles duplicados, 13 pendientes de revisión y 19 servicios excluidos. Categorías a crear: 21, entre ellas «Batería», «Batería autoprogramable», «Flex de Power y Volumen» y «Flex de Parlante y Sensor». Marcas a crear: 12 (Ampsentrix Plus, BEEWAN, Cell Rescue Center, EVOPHONE, FOXCONN, Gold Edition, JCID, JK, MECHANIC, REPART, VEZR y WUZIP). Compatibilidades pendientes: 2.
+4. **Importar** (con autorización):
+
+   ```powershell
+   & $py -m scripts.catalogo_productos importar --entorno uat --archivo $archivo --usuario <CODIGO_ADMIN> --huella <HC> --autorizacion "<referencia>" --respaldo uat/<marca> --informe "$sal\catalogo_aplicada.json"
+   ```
+
+   Termina con la repetición en 0 nuevos.
+5. **Vista previa de los saldos** (después de importar; antes, todos dan SIN_PRODUCTO):
+
+   ```powershell
+   & $py -m scripts.catalogo_productos saldos --entorno uat --archivo $archivo --informe "$sal\saldos_previa.json"
+   ```
+
+   Esperado: `REGISTRAR` 239, `CERO` 40.
+6. **Registrar los saldos** (con autorización):
+
+   ```powershell
+   & $py -m scripts.catalogo_productos registrar-saldos --entorno uat --archivo $archivo --usuario <CODIGO_ADMIN> --huella <HS> --autorizacion "<referencia>" --respaldo uat/<marca> --informe "$sal\saldos_aplicada.json"
+   Remove-Item Env:RMA_CARGA_DATABASE_URL
+   ```
+
+   Termina con la repetición sin registros: stock total 1985.
+7. Verificación de solo lectura y punto de recuperación posterior.
+
+**Vuelta atrás:** el respaldo del paso 1 con `restaurar.sh` en el mismo proyecto (sección 13.2). Antes de usar el UAT con el catálogo nuevo no hay nada más que revertir.
