@@ -1444,3 +1444,31 @@ vercel promote <despliegue nuevo> --scope ismaeldarruizbis-projects
 | Después (focalizada) | Backend `/health` 200 y `GET /api/admin/repair-types/supplies` sin token 401. UAT de solo lectura: 0 repuestos específicos, 3 requisitos por categoría activos en 3 Tipos, 279 productos, stock 1985, categorías activas 19 REPUESTO y 2 INSUMO, 0 incoherencias de Clase: sin cambios |
 
 **Vuelta atrás:** `vercel promote dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4 --scope ismaeldarruizbis-projects` (la sección 17). No hay datos que revertir.
+
+## 19. P-35: nombre completo del Tipo de Reparación en los selectores (preparado el 01/12/2026, sin publicar)
+
+Solo frontend, commit `536ff4e` (rama `fix/uat-repuestos-necesarios`, sobre la sección 18). Sin backend, migraciones, IDs, precios, compatibilidades, workflow, productos, stock, Órdenes ni movimientos. El backend sigue en `rt-rma-uat-api-00049-dux`.
+
+**Problema:** en «Agregar una reparación adicional» y en los demás selectores de trabajos, las opciones agrupadas por Tipo mostraban solo la Variante («Apple — Sin precio para este modelo»). El Tipo estaba solo en el título del grupo, que la lista cerrada y muchos celulares no muestran.
+
+**Cambio:**
+
+- Cada opción dice «Tipo — Variante — precio o su estado», por ejemplo «Cambio de batería — Apple — Sin precio para este modelo».
+- Los nombres salen del catálogo (`clase_nombre` y `variante_nombre`, que la API ya envía), sin textos fijos. Un tipo sin clasificar usa su nombre.
+- **Selectores alcanzados:** «+ Trabajo», «Nueva definición», reparaciones adicionales, el trabajo de la redefinición y el trabajo inicial del ingreso, más la lista de adicionales elegidas.
+- **Textos largos:** el `title` de cada opción repite el texto entero, y el selector de adicionales se achica en su fila sin desbordar.
+- **Sin cambios:** el selector «Variante» de Configuración, que está dentro de un Tipo ya elegido; las casillas de las Mesas, que ya muestran el nombre completo; y «Tipo de equipo» del checklist, que no es un Tipo de Reparación.
+
+**Validación:** `catalogo-reparaciones`, `precio-modelo` y `combinacion-trabajo` 27/27 (3 pruebas nuevas de P-35); `requisitos-pieza` sigue en verde; `tsc --noEmit` y `npm run build` sin errores. No se probó en el navegador.
+
+**Publicación** (con autorización; mismo procedimiento que las secciones 17 y 18):
+
+```bash
+git archive 536ff4e | tar -x -C /tmp/rma-uat-p35
+cd /tmp/rma-uat-p35 && vercel link --yes --project rt-rma-uat --scope ismaeldarruizbis-projects && rm -f .env.local
+vercel deploy --prod --skip-domain --yes --scope ismaeldarruizbis-projects
+# bundle: Supabase y API del UAT, sin claves secretas; «Requisitos por categoría de Repuestos» sigue (incluye la sección 18)
+vercel promote <despliegue nuevo> --scope ismaeldarruizbis-projects
+```
+
+**Vuelta atrás:** `vercel promote dpl_B2SJhwBPXWk4vemgpHqYzbcHxbvK --scope ismaeldarruizbis-projects` (la sección 18). No hay datos que revertir.
