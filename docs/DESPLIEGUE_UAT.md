@@ -1400,9 +1400,9 @@ vercel promote dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4 --scope ismaeldarruizbis-project
 
 **Vuelta atrás:** `vercel promote dpl_fLq2gSM4q2majN3oise13GMsnWSM --scope ismaeldarruizbis-projects`. No hay datos que revertir.
 
-## 18. Ajuste: «Repuestos necesarios» solo por categoría (preparado el 01/12/2026, sin publicar)
+## 18. Ajuste: «Repuestos necesarios» solo por categoría (publicado el 01/12/2026)
 
-Solo frontend (rama `fix/uat-repuestos-necesarios`, sobre la sección 17). Sin backend, migraciones, catálogo, stock, compras, movimientos ni Órdenes. El backend sigue en `rt-rma-uat-api-00049-dux`.
+Solo frontend, commit `d087f2c` (rama `fix/uat-repuestos-necesarios`, sobre la sección 17). Sin backend, migraciones, catálogo, stock, compras, movimientos ni Órdenes. El backend sigue en `rt-rma-uat-api-00049-dux`.
 
 **Decisión del negocio (01/12/2026, DEC-AJ-14 actualizada en `rt-rma-app` `594b81a`, `business/` sincronizado):** los requisitos de un Tipo de Reparación son solo una categoría de Repuestos y una cantidad (por ejemplo, Cambio de batería — Apple → Batería × 1). No se fija un SKU por Tipo. El repuesto concreto se elige al planificar o ejecutar el trabajo, con la compatibilidad, la disponibilidad y las reglas de reserva y consumo vigentes.
 
@@ -1423,7 +1423,7 @@ Solo frontend (rama `fix/uat-repuestos-necesarios`, sobre la sección 17). Sin b
 - Backend, elección, reserva y consumo de la pieza de un requisito: `test_requisitos_pieza.py`, `test_pieza_automatica_reserva.py` y `test_override_reservas_ajenas.py`, 56/56.
 - PostgreSQL local: `tests/postgres/test_requisitos_pieza_postgres.py`, 7/7.
 
-**Publicación** (con autorización; mismo procedimiento que la sección 17):
+**Publicación** (autorizada el 01/12/2026; mismo procedimiento que la sección 17):
 
 ```bash
 git archive d087f2c | tar -x -C /tmp/rma-uat-repuestos-cat
@@ -1432,5 +1432,15 @@ vercel deploy --prod --skip-domain --yes --scope ismaeldarruizbis-projects
 # bundle: Supabase y API del UAT, sin claves secretas, sin «Agregar un repuesto específico»
 vercel promote <despliegue nuevo> --scope ismaeldarruizbis-projects
 ```
+
+| Paso | Resultado |
+|---|---|
+| Anterior (vuelta atrás) | `dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4` (sección 17) |
+| Código | `app/` de `d3b13e2` idéntico al de `d087f2c` (después solo hubo documentación y `business/`) |
+| Variables | Las mismas 5 `VITE_*` de Production, sin cambios |
+| Despliegue sin dominio | `dpl_B2SJhwBPXWk4vemgpHqYzbcHxbvK` (`rt-rma-l271vero6-…`), Ready, bundle `index-DrKw6YvF.js` |
+| Bundle | Supabase `pcdnmhzwhzymznojndrn`; API `rt-rma-uat-api-…southamerica-east1.run.app`; una sola clave `sb_publishable_`, ninguna `sb_secret_` ni JWT; «Requisitos por categoría de Repuestos», el ejemplo «Batería × 1», el rechazo de un SKU fijo, el aviso de los específicos anteriores y la nota de la sección 5 presentes; «Agregar un repuesto específico», «solo vigentes y universales», «Elegir el repuesto…» e «Insumos necesarios» ausentes |
+| Promoción | 17:20:26 UTC; `rt-rma-uat.vercel.app` sirve `dpl_B2SJhwBPXWk4vemgpHqYzbcHxbvK` y `index-DrKw6YvF.js` (200) |
+| Después (focalizada) | Backend `/health` 200 y `GET /api/admin/repair-types/supplies` sin token 401. UAT de solo lectura: 0 repuestos específicos, 3 requisitos por categoría activos en 3 Tipos, 279 productos, stock 1985, categorías activas 19 REPUESTO y 2 INSUMO, 0 incoherencias de Clase: sin cambios |
 
 **Vuelta atrás:** `vercel promote dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4 --scope ismaeldarruizbis-projects` (la sección 17). No hay datos que revertir.
