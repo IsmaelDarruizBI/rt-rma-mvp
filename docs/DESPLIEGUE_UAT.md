@@ -1399,3 +1399,38 @@ vercel promote dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4 --scope ismaeldarruizbis-project
 **Limitación conocida:** ningún Repuesto del UAT es universal (sin marca ni compatibilidades), pero el selector de repuestos específicos ofrece los dos Face ID (INS-120 e INS-130), que tienen marca Apple y compatibilidades solo PENDIENTE. Si se eligen, el backend los rechaza con «solo sirve para algunos modelos: agregalo como requisito por categoría». Se corrige en otra iteración ([`pendientes-producto.md`](pendientes-producto.md), P-34).
 
 **Vuelta atrás:** `vercel promote dpl_fLq2gSM4q2majN3oise13GMsnWSM --scope ismaeldarruizbis-projects`. No hay datos que revertir.
+
+## 18. Ajuste: «Repuestos necesarios» solo por categoría (preparado el 01/12/2026, sin publicar)
+
+Solo frontend (rama `fix/uat-repuestos-necesarios`, sobre la sección 17). Sin backend, migraciones, catálogo, stock, compras, movimientos ni Órdenes. El backend sigue en `rt-rma-uat-api-00049-dux`.
+
+**Decisión del negocio (01/12/2026):** los requisitos de un Tipo de Reparación son solo una categoría de Repuestos y una cantidad (por ejemplo, Cambio de batería — Apple → Batería × 1). No se fija un SKU por Tipo. El repuesto concreto se elige al planificar o ejecutar el trabajo, con la compatibilidad, la disponibilidad y las reglas de reserva y consumo vigentes.
+
+**Qué cambia:**
+
+- La ventana «Repuestos necesarios» ya no tiene «Repuestos específicos» ni su selector. Queda solo «Requisitos por categoría de Repuestos», con textos que lo explican.
+- La validación del frontend rechaza un repuesto específico nuevo, aunque sea un Repuesto universal.
+- Los repuestos específicos que un Tipo ya tenía se muestran de solo lectura y se envían sin cambios al guardar: no se borran ni se modifican solos.
+- Cierra P-34: la configuración ya no ofrece INS-120 ni INS-130.
+
+**Datos del UAT antes del cambio (solo lectura):** 0 repuestos específicos (`tipo_reparacion_insumo`) y 3 requisitos por categoría activos, en 3 Tipos. No hay nada que migrar ni tratar.
+
+**Backend:** sin cambios. Ya valida lo necesario: solo Repuestos (trigger `exigir_repuesto`), categorías vigentes de Repuestos y, al elegir la pieza del trabajo, la compatibilidad (con motivo si no está verificada), el stock y la reserva. La API sigue aceptando un repuesto específico universal si se la llama directamente con TIPO_REPARACION_EDITAR. Prohibirlo también en la API es un cambio aparte, que necesita backend y publicación.
+
+**Validación:**
+
+- Frontend: `requisitos-pieza`, `catalogo-productos` y `clasificacion-insumos`, 53/53; `tsc --noEmit` y `npm run build` sin errores. En el bundle no está «Agregar un repuesto específico» y sí «Requisitos por categoría de Repuestos».
+- Backend, elección, reserva y consumo de la pieza de un requisito: `test_requisitos_pieza.py`, `test_pieza_automatica_reserva.py` y `test_override_reservas_ajenas.py`, 56/56.
+- PostgreSQL local: `tests/postgres/test_requisitos_pieza_postgres.py`, 7/7.
+
+**Publicación** (con autorización; mismo procedimiento que la sección 17):
+
+```bash
+git archive <commit> | tar -x -C /tmp/rma-uat-repuestos-cat
+cd /tmp/rma-uat-repuestos-cat && vercel link --yes --project rt-rma-uat --scope ismaeldarruizbis-projects && rm -f .env.local
+vercel deploy --prod --skip-domain --yes --scope ismaeldarruizbis-projects
+# bundle: Supabase y API del UAT, sin claves secretas, sin «Agregar un repuesto específico»
+vercel promote <despliegue nuevo> --scope ismaeldarruizbis-projects
+```
+
+**Vuelta atrás:** `vercel promote dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4 --scope ismaeldarruizbis-projects` (la sección 17). No hay datos que revertir.

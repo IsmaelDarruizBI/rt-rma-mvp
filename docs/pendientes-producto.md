@@ -39,7 +39,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-31 | Aprobar las compatibilidades compartidas pendientes (Motorola G60…, Samsung A13…, cámara iPhone 13 Pro) | Catálogo de productos | Pendiente de revisión física |
 | P-32 | Descuentos de Insumos y Herramientas | Inventario | Funcionalidad futura (fuera de DEC-AJ-54) |
 | P-33 | Ejecutar VAL-41 en un entorno real (respaldo, inventario, autorización) | Catálogo de productos | Sin autorizar |
-| P-34 | Ocultar en «Repuestos necesarios» los repuestos específicos con marca o compatibilidades pendientes | Tipos de reparación | Sin implementar; necesita un campo aditivo en la API |
+| P-34 | Ocultar en «Repuestos necesarios» los repuestos específicos con marca o compatibilidades pendientes | Tipos de reparación | Resuelto el 01/12/2026: se retiraron los repuestos específicos de la configuración (sin cambios de backend) |
 | P-35 | Nombre completo del Tipo de Reparación en el selector de reparaciones adicionales | Órdenes | Sin implementar |
 
 ## P-01. Buscador técnico para RT_INTERNO
@@ -193,7 +193,7 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 
 ## P-34 y P-35. Seguimiento de «Repuestos necesarios» (01/12/2026)
 
-- **P-34. Repuestos específicos con compatibilidades pendientes:** el selector de «Repuestos necesarios» ofrece como repuesto específico todo Repuesto activo sin modelos compatibles aprobados. Incluye los dos Face ID (INS-120 e INS-130), que tienen marca Apple y compatibilidades solo PENDIENTE; el backend los rechaza al guardar («solo sirve para algunos modelos»). Ocultarlos necesita un cambio aditivo del backend: agregar la marca y los modelos pendientes a `GET /api/admin/repair-types/supplies`. Ver [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 17.
+- **P-34. Repuestos específicos con compatibilidades pendientes:** el selector de «Repuestos necesarios» ofrece como repuesto específico todo Repuesto activo sin modelos compatibles aprobados. Incluye los dos Face ID (INS-120 e INS-130), que tienen marca Apple y compatibilidades solo PENDIENTE; el backend los rechaza al guardar («solo sirve para algunos modelos»). Ocultarlos necesitaba un cambio aditivo del backend: agregar la marca y los modelos pendientes a `GET /api/admin/repair-types/supplies`. Ver [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 17. **Resuelto el 01/12/2026 sin cambiar el backend:** por decisión del negocio, los requisitos de un Tipo de Reparación son solo por categoría de Repuestos (categoría y cantidad), y el repuesto concreto se elige en cada trabajo, con la compatibilidad, la disponibilidad y las reglas de reserva y consumo de siempre. La configuración ya no ofrece ningún SKU (tampoco INS-120 ni INS-130) y rechaza uno nuevo. Los repuestos específicos que un Tipo ya tenía se muestran de solo lectura y se conservan sin cambios (en el UAT no hay ninguno). La API sigue aceptando un repuesto específico universal; eso solo es posible llamándola directamente con TIPO_REPARACION_EDITAR. Ver [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 18.
 - **P-35. Selector de reparaciones adicionales:** debe mostrar el nombre completo del Tipo de Reparación (pedido del 01/12/2026, para otra iteración).
 
 ## Nota técnica: `capacidad` como texto

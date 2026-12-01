@@ -100,6 +100,8 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 Frontend `dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4` (`4573d0a`, rama `fix/uat-repuestos-necesarios`) promovido a las 16:38 UTC: el selector de los materiales previstos de un Tipo de Reparación ofrece solo Repuestos y los textos dicen «Repuestos necesarios». Backend `00049-dux` sin cambios. Vuelta atrás: `vercel promote dpl_fLq2gSM4q2majN3oise13GMsnWSM`. Detalle: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 17. Pendientes para otra iteración: P-34 y P-35 de [`pendientes-producto.md`](pendientes-producto.md).
 
+**Preparado, sin publicar:** «Repuestos necesarios» solo por categoría de Repuestos (decisión del negocio del 01/12/2026). Se retiran los repuestos específicos de la configuración, los que ya existían se conservan y P-34 queda cerrado. Solo frontend; en el UAT no había repuestos específicos configurados. Detalle: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 18. Falta registrar la regla en `rt-rma-app` (DEC-AJ-14) y sincronizar `business/`.
+
 ### `uat2-rc1` publicado en UAT (01/12/2026): VAL-39, VAL-40 y catálogo de productos
 
 **Publicado a las 13:01 UTC:** backend `rt-rma-uat-api-00049-dux` (`7c24963`) y frontend `dpl_fLq2gSM4q2majN3oise13GMsnWSM`; 65 migraciones; las 8 Órdenes preservadas; sin errores desde el corte. Vuelta atrás: `00047-hey` + `dpl_9GRWCCRVu76NJgrV7Nz2rB8jbRtr`. Detalle: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 14.5. Siguen sin ejecutar VAL-41, la carga del catálogo y los saldos; lo próximo: los Tipos de la Mesa activa.
