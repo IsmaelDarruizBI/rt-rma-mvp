@@ -1224,3 +1224,68 @@ Remove-Item Env:RMA_CARGA_DATABASE_URL
 ```
 
 `<CODIGO_ADMIN>` es el código RMA de un Administrador con cuenta vinculada: el que mostró `habilitar_tipos_mesa.py` en «Sesión: …».
+
+### 15.8 Lista cerrada de Órdenes a eliminar (01/12/2026 14:05 UTC); reemplaza el paso 1 de 15.7
+
+**Regla del negocio:** eliminar **solo** las 8 Órdenes del inventario original (`OR-000007`, `OR-000008`, `OR-000014`, `OR-000015`, `OR-000016`, `OR-000017`, `OR-000018`, `OR-000019`). Se conservan `OR-000020`, `OR-000021` y cualquier Orden que se cree antes de la ejecución, con sus Clientes y Equipos.
+
+**`inicializar-uat --ordenes-a-eliminar`** (`2323844`; reemplaza a `--conservar-ordenes`):
+
+- **Alcance:** las semillas son solo las Órdenes de la lista; nunca se eligen por fecha, estado ni numeración. Se elimina lo que depende de ellas por clave foránea.
+- **Equipos:** se elimina un Equipo solo si ninguna Orden fuera de la lista lo usa.
+- **Clientes:** un Cliente de prueba con alguna Orden fuera de la lista se conserva y la vista previa lo informa (`clientes_conservados`).
+- **Rechazo sin escribir:** si las dependencias alcanzaran una Orden fuera de la lista, o si al aplicar falta alguna Orden de la lista.
+- **Huella:** protege el alcance (las Órdenes de la lista, el contenido de cada fila a eliminar, Clientes y Equipos, y el catálogo). Una Orden nueva fuera de la lista no la cambia. Un cambio en una Orden de la lista o en algo que se elimina, sí: hay que repetir la vista previa.
+- **Concurrencia:** la aplicación corre en una transacción SERIALIZABLE y bloquea cada tabla mientras borra. Una escritura concurrente sobre lo afectado la hace fallar sin escribir (se repite la vista previa).
+- **Verificación:** quedan exactamente las Órdenes que no estaban en la lista; cada tabla dependiente queda con sus filas no marcadas; lo conservado no cambia; integridad sin problemas.
+- **Vista previa:** muestra `ordenes` (a eliminar), `ordenes_conservadas`, `ordenes_ya_eliminadas` y `clientes_conservados`.
+- **Sin la opción,** el comportamiento es el de siempre (todas las Órdenes).
+
+**Ensayo** ([`ensayar_limpieza_integral_uat.py`](../supabase/scripts/validacion_uat/ensayar_limpieza_integral_uat.py)), **31 de 31**, más `test_inicializacion_uat_postgres.py` **7 de 7**:
+
+- **Datos:** una lista de 3 Órdenes y 2 fuera de ella, una con un Cliente de prueba compartido y otra con un Equipo compartido.
+- **Vista previa:** muestra las eliminadas y las conservadas, e informa el Cliente compartido.
+- **Rechazos:** sin huella, con otra cantidad y con un cambio en una Orden de la lista después de la vista previa (la huella anterior deja de valer).
+- **Orden nueva:** creada después de la vista previa, no la bloquea.
+- **Aplicación:** verificada y repetida sin cambios.
+- **Resultado:** se eliminaron solo las 3; las 3 conservadas quedaron intactas (misma huella por Orden); el Cliente y el Equipo compartidos se conservaron; los exclusivos se eliminaron.
+- **Productos:** sigue el paso 2 de 15.7.
+- **Lo conservado:** con los mismos conteos y la Mesa con sus 22 Tipos; el backend lista y abre las Órdenes conservadas con sus finanzas.
+
+**Estado del UAT (14:00 UTC):**
+
+- **Órdenes:** 10. Fuera de la lista: `OR-000020` (13:34) y `OR-000021` (13:44, con un trabajo y un mensaje de WhatsApp a las 13:49).
+- **Clientes:** los 9 Clientes de prueba siguen siendo exclusivos de las 8 Órdenes de la lista (o no tienen Órdenes). Ninguno quedó vinculado a `OR-000020` ni a `OR-000021`, cuyos Clientes son `CLI-77bed04757b5` y `CLI-cef45584d707`.
+- **Respaldo:** `uat/20261201T140143Z` (`rt-rma-respaldo-db-lbszr`): 10 Órdenes, 11 Clientes, 10 Equipos, 22 relaciones de Mesa y 65 migraciones. Ensayo `rt-rma-respaldo-db-fvh5h`: `ENSAYO_RESTAURACION_OK`.
+
+**Vista previa esperada del paso 1:**
+
+- `ordenes.codigos`: las 8;
+- `ordenes_conservadas`: `OR-000020`, `OR-000021` (y las que se hayan creado);
+- `clientes_conservados`: vacío;
+- `eliminadas`: `orden` 8, `cliente` 9, `documento_cliente` 7, `equipo` 8, `detalle` 6, y el resto como en 15.7;
+- sin cambios de stock, Tipos ni catálogo.
+
+**Comandos** (PowerShell, desde `C:\Users\isma_\repositorios-rt\rt-rma-mvp-catalogo\app\backend`):
+
+```powershell
+$py = "C:\Users\isma_\repositorios-rt\rt-rma-mvp\app\backend\.venv\Scripts\python.exe"
+$sal = "C:\Users\isma_\repositorios-rt\datos-catalogo\salida\limpieza"; New-Item -ItemType Directory -Force $sal | Out-Null
+$s = Read-Host "URL del rol postgres del UAT (pooler de São Paulo, puerto 5432)" -AsSecureString
+$env:RMA_CARGA_DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password; Remove-Variable s
+$ordenes = "OR-000007","OR-000008","OR-000014","OR-000015","OR-000016","OR-000017","OR-000018","OR-000019"
+$clientes = "CLI-5c2a558b7dcb","CLI-582f8d8d9fa4","CLI-e2356a20279c","CLI-1bffa7af2a51","CLI-bbf1d8f123a7","CLI-14bec03bede1","CLI-da8281c8e366","CLI-cfc1dc72e702","CLI-a89dbb43b38e"
+
+# Paso 1, vista previa (no escribe)
+& $py -m scripts.catalogo_reparaciones inicializar-uat --entorno uat-inicializacion --usuario <CODIGO_ADMIN> --ordenes-a-eliminar $ordenes --clientes-de-prueba $clientes --informe "$sal\1_previa.json"
+# Paso 2, vista previa (no escribe)
+& $py -m scripts.catalogo_productos reiniciar-inventario-heredado --entorno uat-inicializacion --usuario <CODIGO_ADMIN> --informe "$sal\2_previa.json"
+
+# --- Solo después de revisar las huellas y autorizar ---
+& $py -m scripts.catalogo_reparaciones inicializar-uat --entorno uat-inicializacion --usuario <CODIGO_ADMIN> --ordenes-a-eliminar $ordenes --clientes-de-prueba $clientes --ordenes-descartables 8 --aplicar --huella <H1> --autorizacion "<referencia>" --respaldo uat/20261201T140143Z --informe "$sal\1_aplicada.json"
+& $py -m scripts.catalogo_productos reiniciar-inventario-heredado --entorno uat-inicializacion --usuario <CODIGO_ADMIN> --aplicar --huella <H2> --autorizacion "<referencia>" --respaldo uat/20261201T140143Z --informe "$sal\2_aplicada.json"
+
+Remove-Item Env:RMA_CARGA_DATABASE_URL
+```
+
+PowerShell pasa cada elemento de `$ordenes` y `$clientes` como un argumento separado a un programa externo. Si después de la vista previa se crea otra Orden, la huella sigue valiendo. Si cambia una de las 8, la aplicación se rechaza y hay que repetir la vista previa.
