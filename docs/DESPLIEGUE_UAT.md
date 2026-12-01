@@ -1445,7 +1445,7 @@ vercel promote <despliegue nuevo> --scope ismaeldarruizbis-projects
 
 **Vuelta atrás:** `vercel promote dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4 --scope ismaeldarruizbis-projects` (la sección 17). No hay datos que revertir.
 
-## 19. P-35: nombre completo del Tipo de Reparación en los selectores (preparado el 01/12/2026, sin publicar)
+## 19. P-35: nombre completo del Tipo de Reparación en los selectores (publicado el 01/12/2026)
 
 Solo frontend, commit `536ff4e` (rama `fix/uat-repuestos-necesarios`, sobre la sección 18). Sin backend, migraciones, IDs, precios, compatibilidades, workflow, productos, stock, Órdenes ni movimientos. El backend sigue en `rt-rma-uat-api-00049-dux`.
 
@@ -1461,7 +1461,7 @@ Solo frontend, commit `536ff4e` (rama `fix/uat-repuestos-necesarios`, sobre la s
 
 **Validación:** `catalogo-reparaciones`, `precio-modelo` y `combinacion-trabajo` 27/27 (3 pruebas nuevas de P-35); `requisitos-pieza` sigue en verde; `tsc --noEmit` y `npm run build` sin errores. No se probó en el navegador.
 
-**Publicación** (con autorización; mismo procedimiento que las secciones 17 y 18):
+**Publicación** (autorizada el 01/12/2026; mismo procedimiento que las secciones 17 y 18):
 
 ```bash
 git archive 536ff4e | tar -x -C /tmp/rma-uat-p35
@@ -1470,5 +1470,18 @@ vercel deploy --prod --skip-domain --yes --scope ismaeldarruizbis-projects
 # bundle: Supabase y API del UAT, sin claves secretas; «Requisitos por categoría de Repuestos» sigue (incluye la sección 18)
 vercel promote <despliegue nuevo> --scope ismaeldarruizbis-projects
 ```
+
+| Paso | Resultado |
+|---|---|
+| Anterior (vuelta atrás) | `dpl_B2SJhwBPXWk4vemgpHqYzbcHxbvK` (sección 18) |
+| Ramas | `536ff4e` y `d9fba8a` en `origin/fix/uat-repuestos-necesarios`, sin merge a `mvp-v2`. `rt-rma-app` `594b81a` (DEC-AJ-14) en `origin/spec/catalogo-productos-v2` |
+| Código | Desde lo publicado en la sección 18 (`d087f2c`, ancestro de `536ff4e`) solo cambian los 4 archivos de P-35; `app/` de `d9fba8a` idéntico al de `536ff4e` |
+| Variables | Las mismas 5 `VITE_*` de Production, sin cambios; `.env.local` de `vercel link` borrado antes de construir |
+| Despliegue sin dominio | `dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk` (`rt-rma-igc99fopt-…`), Ready, bundle `index-pWHRkNQS.js` |
+| Bundle | Supabase `pcdnmhzwhzymznojndrn`; API `rt-rma-uat-api-…southamerica-east1.run.app`; una sola clave `sb_publishable_`, ninguna `sb_secret_` con valor ni JWT («sb_secret_» y «service_role» solo en el control que los rechaza); el nombre «Tipo — Variante» y el texto de la opción con el precio, con `title`, presentes; de la sección 18 siguen «Requisitos por categoría de Repuestos» y «Batería × 1», y siguen ausentes «Agregar un repuesto específico» e «Insumos necesarios» |
+| Promoción | 19:24:45 UTC; `rt-rma-uat.vercel.app` sirve `index-pWHRkNQS.js` (200) |
+| Después (focalizada) | Backend `/health` 200 y `GET /api/admin/repair-types/supplies` sin token 401. UAT de solo lectura: 23 Tipos de Reparación, 0 repuestos específicos, 3 requisitos por categoría, 279 productos, stock 1985, 239 movimientos, 4 Órdenes (la última modificación, 19:01:45 UTC, es anterior a la publicación) y 65 migraciones: sin cambios de datos |
+
+No se probó en el navegador: la revisión visual de los selectores queda para el UAT.
 
 **Vuelta atrás:** `vercel promote dpl_B2SJhwBPXWk4vemgpHqYzbcHxbvK --scope ismaeldarruizbis-projects` (la sección 18). No hay datos que revertir.
