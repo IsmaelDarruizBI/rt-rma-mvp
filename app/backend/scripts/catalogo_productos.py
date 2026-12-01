@@ -200,9 +200,39 @@ def _val41(args) -> dict:
         }
 
 
+def _reiniciar(args) -> dict:
+    """La reinicializacion del inventario heredado: el unico comando que
+    admite un entorno remoto, y solo con «inicializacion»: true."""
+    from .reinicializacion_inventario import reiniciar
+
+    entorno = entorno_mod.entorno_permitido(
+        args.entorno, entorno_mod.leer_entornos()
+    )
+    return reiniciar(
+        entorno,
+        entorno_mod.url_del_entorno(),
+        usuario=args.usuario,
+        aplicar=args.aplicar,
+        huella=args.huella,
+        autorizacion=args.autorizacion,
+        respaldo=args.respaldo,
+    )
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="scripts.catalogo_productos")
     sub = parser.add_subparsers(dest="comando", required=True)
+    r = sub.add_parser(
+        "reiniciar-inventario-heredado",
+        help="elimina el historial de prueba de los productos heredados y los productos (VAL-41); solo entornos de inicializacion",
+    )
+    r.add_argument("--entorno", required=True)
+    r.add_argument("--usuario", required=True)
+    r.add_argument("--informe", type=Path)
+    r.add_argument("--aplicar", action="store_true")
+    r.add_argument("--huella")
+    r.add_argument("--autorizacion")
+    r.add_argument("--respaldo")
     for nombre in ("inventario-heredado", "depurar-heredado"):
         p = sub.add_parser(nombre)
         p.add_argument("--entorno", required=True)
@@ -232,6 +262,36 @@ def main(argv=None) -> int:
             p.add_argument("--autorizacion", required=True)
             p.add_argument("--respaldo")
     args = parser.parse_args(argv)
+    if args.comando == "reiniciar-inventario-heredado":
+        try:
+            informe = _reiniciar(args)
+        except entorno_mod.Rechazo as error:
+            print(f"Rechazado: {error}", file=sys.stderr)
+            return 2
+        salida = json.dumps(informe, ensure_ascii=False, indent=1, default=str)
+        if args.informe:
+            args.informe.write_text(salida, encoding="utf-8")
+            print(f"Informe: {args.informe}")
+        resumen = informe.get("informe") or {}
+        print(
+            json.dumps(
+                {
+                    "heredados": [
+                        h["clave"] for h in resumen.get("heredados", [])
+                    ],
+                    "marcadas": resumen.get("marcadas"),
+                    "compras": resumen.get("compras"),
+                    "sin_cambios": resumen.get("sin_cambios"),
+                },
+                ensure_ascii=False,
+            )
+        )
+        print(f"Huella: {informe.get('huella', '-')}")
+        if informe.get("aplicada"):
+            print(
+                f"Aplicada. Verificación: {'CORRECTA' if (informe.get('verificacion') or {}).get('correcta') else 'REVISAR'}. Repetida: {'sin cambios' if informe.get('repeticion_sin_cambios') else 'REVISAR'}"
+            )
+        return 0
     if args.comando in ("inventario-heredado", "depurar-heredado"):
         try:
             informe = _val41(args)

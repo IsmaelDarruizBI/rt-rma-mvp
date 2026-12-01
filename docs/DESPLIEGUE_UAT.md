@@ -1127,3 +1127,53 @@ Resultado de B: **0 productos heredados, 0 stock**, las compras y movimientos de
 ### 15.5 Verificación final (solo lectura)
 
 0 Órdenes, 0 Detalles y 0 filas en cada tabla dependiente; 0 Clientes aprobados; 0 productos heredados y 0 stock (B); 0 compras y movimientos de prueba (B); `verificar_integridad()` vacío (dentro de cada operación); 22 Tipos habilitados en la Mesa activa, sin duplicados; 65 migraciones; lo conservado de 15.1 con los mismos conteos; backend y frontend respondiendo.
+
+### 15.6 Opción B preparada y ensayada (01/12/2026), sin ejecutar
+
+**Mesas (hecho, 13:18 UTC):** `EST-001` con los 22 Tipos activos, sin duplicados ni otros cambios, una fila de auditoría (`habilitar_tipos_mesa.py`, `RESULTADO: CORRECTO`; verificado de solo lectura). Desde las 13:20 UTC un técnico pudo tomar `OR-000018`.
+
+**Herramienta nueva:** `scripts.catalogo_productos reiniciar-inventario-heredado` ([`reinicializacion_inventario.py`](../app/backend/scripts/reinicializacion_inventario.py)), solo para entornos con `"inicializacion": true` (`uat-inicializacion`, `ensayo-inicializacion`); nunca `rma_validacion`. Es el único comando de `scripts.catalogo_productos` que admite un entorno remoto.
+
+**Ensayo** ([`ensayar_limpieza_integral_uat.py`](../supabase/scripts/validacion_uat/ensayar_limpieza_integral_uat.py)), **27 de 27**, sobre una base local como el UAT (65 migraciones, UAT 1 inicializado, la Mesa con sus 22 Tipos), con datos por la API: un ingreso directo, una solicitud descartada, dos compras recibidas del producto con stock, tres Órdenes (con DNI y trabajo de Recepción) y tres Clientes, y dos heredados sin historial (uno inactivo):
+
+- `inicializar-uat`: vista previa exacta, rechazos (sin huella y con otra cantidad de Órdenes), aplicación verificada y repetición sin cambios; 0 Órdenes, Detalles, Equipos, Clientes y documentos; el stock y las compras sin cambios;
+- `reiniciar-inventario-heredado`: vista previa con el alcance exacto y sin escribir, rechazos (sin huella y con otra huella), una **compra mixta rechazada sin escribir**, aplicación verificada, VAL-41 eliminó cada producto, repetición sin cambios; 0 productos heredados, stock, movimientos, compras, recepciones, solicitudes y lotes; auditada (una acción y la eliminación de cada producto);
+- conservado: usuarios, roles, permisos, empresa, textos, plantillas, medios de pago, motivos, parámetros, Mesas y sus 22 Tipos, Tipos, Categorías, Variantes, compatibilidades, modelos y proveedores con los mismos conteos; 65 migraciones; integridad sin problemas; el backend lista 0 Órdenes y 0 productos, da de alta un producto nuevo y crea una Orden.
+
+**Actividad reciente:** la última acción en el UAT es de las 13:20 UTC (`OR-000018` tomada).
+
+**Punto de recuperación para la limpieza:** `uat/20261201T132821Z` (`rt-rma-respaldo-db-7wxk9`): 65 migraciones, 85 tablas, 8 Órdenes, 9 Clientes, 8 Equipos, 5 productos, 3 movimientos, 2 compras, la Mesa con 22 Tipos, 9 cuentas. Ensayo `rt-rma-respaldo-db-z9dww`: `ENSAYO_RESTAURACION_OK`.
+
+**Conteos esperados:**
+
+| Tabla | Antes | Después |
+|---|---|---|
+| `orden` / `detalle` / `detalle_version` | 8 / 6 / 6 | 0 / 0 / 0 |
+| `decision_cliente` / `documento_emitido` / `recepcion` / `salida` | 2 / 10 / 8 / 5 | 0 |
+| `checkin` / `toma` / `ejecucion` / `control_tecnico` / `informacion_faltante_confirmacion` / `comunicacion_cliente` | 2 / 2 / 1 / 1 / 3 / 1 | 0 |
+| `evento_negocio` | 117 (todas de las Órdenes) | 0 |
+| `accion_usuario` | 51 (47 de las Órdenes) | 4 + 2 de auditoría de la limpieza = 6 |
+| `equipo` / `cliente` / `documento_cliente` | 8 / 9 / 7 | 0 |
+| `insumo` (heredados) / stock | 5 / 30 | 0 / 0 |
+| `movimiento_inventario` / `orden_compra` / `orden_compra_item` / `recepcion_compra` / `recepcion_compra_linea` / `solicitud_compra` | 3 / 2 / 2 / 2 / 2 / 1 | 0 |
+| `cambio_configuracion` | 3496 | + 5 (VAL-41, un registro por producto) |
+| `mesa_tipo_reparacion` | 22 | 22 |
+| Usuarios, roles, permisos, configuración, Tipos, Categorías, compatibilidades, modelos, proveedores, copias de Ventas y Productos RT | — | sin cambios |
+| Migraciones | 65 | 65 |
+
+Las vistas previas dan los conteos exactos del momento; si alguno difiere, se revisa antes de aplicar.
+
+**Ejecución** (cada `--aplicar`, con su autorización; desde `rt-rma-mvp-catalogo\app\backend`, con la URL del rol `postgres` del UAT solo en `RMA_CARGA_DATABASE_URL` de la sesión; `<USR>` es un Administrador vinculado):
+
+```powershell
+$py = "C:\Users\isma_\repositorios-rt\rt-rma-mvp\app\backend\.venv\Scripts\python.exe"
+$clientes = "CLI-5c2a558b7dcb","CLI-582f8d8d9fa4","CLI-e2356a20279c","CLI-1bffa7af2a51","CLI-bbf1d8f123a7","CLI-14bec03bede1","CLI-da8281c8e366","CLI-cfc1dc72e702","CLI-a89dbb43b38e"
+# 1. Órdenes, Equipos y Clientes: vista previa, después aplicar con su huella
+& $py -m scripts.catalogo_reparaciones inicializar-uat --entorno uat-inicializacion --usuario <USR> --clientes-de-prueba @clientes --informe limpieza_1_previa.json
+& $py -m scripts.catalogo_reparaciones inicializar-uat --entorno uat-inicializacion --usuario <USR> --clientes-de-prueba @clientes --ordenes-descartables 8 --aplicar --huella <H1> --autorizacion "<referencia>" --respaldo uat/20261201T132821Z --informe limpieza_1_aplicada.json
+# 2. Productos heredados y su historial de prueba: vista previa, después aplicar con su huella
+& $py -m scripts.catalogo_productos reiniciar-inventario-heredado --entorno uat-inicializacion --usuario <USR> --informe limpieza_2_previa.json
+& $py -m scripts.catalogo_productos reiniciar-inventario-heredado --entorno uat-inicializacion --usuario <USR> --aplicar --huella <H2> --autorizacion "<referencia>" --respaldo uat/20261201T132821Z --informe limpieza_2_aplicada.json
+```
+
+Cada aplicación termina con «Verificación: CORRECTA» y «Repetida: sin cambios». Después: verificación de solo lectura (15.5) y punto de recuperación posterior.
