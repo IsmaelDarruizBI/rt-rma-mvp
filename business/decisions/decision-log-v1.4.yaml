@@ -3448,6 +3448,42 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/catalogo-productos-v2 ed48f21 (migracion 20261203000200_val41_depuracion_productos; application/depuracion_productos.py; scripts.catalogo_productos inventario-heredado y depurar-heredado; tests/postgres/test_val41_depuracion_postgres.py), local"
 
+  - id: DEC-AJ-57
+    block: AJ
+    title: Cierre del catalogo, Bateria y Bateria autoprogramable son categorias de Repuestos distintas; la tabla maestra conserva SKU y nombre originales y el saldo inicial es el inventario declarado, nunca las compras
+    status: CONFIRMADA
+    rules: [BR-REP-040]
+    nodes: [PROC-REP-075]
+    features: [FEAT-REP-010]
+    notes: >
+      Pedida el 01/12/2026 (cierre del catalogo y preparacion de la carga
+      inicial). (1) Dentro de Repuestos, Bateria y Bateria autoprogramable
+      son dos categorias distintas; autoprogramable no es una
+      caracteristica y la marca del fabricante (BEEWAN, JCID, FOXCONN) es
+      independiente. Una fila de Bateria que dice autoprogramable es una
+      mala clasificacion. (2) La tabla maestra conserva el SKU original
+      (codigo del producto) y el nombre original del inventario, con Clase,
+      Categoria RMA (no la columna Categoria del inventario), marcas,
+      modelos, cantidad inicial, fecha del inventario y estado de
+      validacion; los servicios de reparacion no son inventario fisico. (3)
+      No se fusionan productos por coincidencias parciales de nombre: los
+      posibles duplicados y lo no validado se revisan antes de importar.
+      (4) El saldo inicial es la cantidad declarada en el inventario,
+      sujeta a conciliacion, registrada como ingreso auditado e idempotente
+      solo en productos sin stock ni movimientos; las compras historicas se
+      concilian por SKU y nunca suman stock. (5) La ruta anterior de alta
+      de insumos exige Clase y Categoria validas. (6) Orden seguro:
+      inventario del heredado, respaldo, VAL-41, carga del catalogo, saldos
+      iniciales y conciliacion final; no se modifican ni eliminan Ordenes
+      para forzar la depuracion. Siguen pendientes de aprobacion las
+      compatibilidades compartidas Motorola G60/G60S/G51/G40 Fusion,
+      Samsung A13/A23/M13/M23/M33 y camara iPhone 13 Pro/13 Pro Max; la de
+      iPhone 12 / 12 Pro sigue aprobada. Pendiente: recibir los archivos
+      del negocio y revisar la conciliacion antes de cualquier carga.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/catalogo-productos-v2 ecdd55d (ruta anterior), c5b1245 (tabla maestra, categorias_base.json, saldos iniciales) y 4ed4046 (conciliacion y Excel; scripts.catalogo_productos conciliar, saldos y registrar-saldos; tests/test_cierre_catalogo.py y postgres), local"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE

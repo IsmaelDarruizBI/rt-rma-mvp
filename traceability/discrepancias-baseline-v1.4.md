@@ -2,7 +2,7 @@
 
 La baseline funcional vigente es PROC-REP V1.4, aprobada en DC01 y sincronizada desde `rt-rma-app` (DC02):
 
-- Commit de origen: `06f8e9d7399d9916316d4f8fd424557b0c884655` (rama `spec/catalogo-productos-v2`, sobre `spec/ajustes-funcionales`, local, sin publicar: DEC-AJ-01 a 50, ajustes funcionales del feedback de UAT, las treinta y cuatro implementadas en las iteraciones 1, 2 y 3, en las correcciones VAL-12 a VAL-21 y en el catálogo de reparaciones, sobre `spec/configuracion-v2` `7fb75cd`, publicada, con DEC-CFG-01 a 08 y ABI-53, Configuración v2, y el estado de implementación de la etapa 1 de Reparación RT, sobre `spec/reparacion-rt` `168618a`, con DEC-RT-01 a 07 y BR-REP-050, sobre `spec/ux-recepcion` `ebd0840`, con DEC-UX-01 a 14, DEC-MI-01 a 16, DC31, DEC-IT1-01 a 05 y la etiqueta `v1.4-baseline`).
+- Commit de origen: `adf6fe05b10b061fdafa65adb9fadeefabcaea69` (rama `spec/catalogo-productos-v2`, sobre `spec/ajustes-funcionales`, local, sin publicar: DEC-AJ-01 a 50, ajustes funcionales del feedback de UAT, las treinta y cuatro implementadas en las iteraciones 1, 2 y 3, en las correcciones VAL-12 a VAL-21 y en el catálogo de reparaciones, sobre `spec/configuracion-v2` `7fb75cd`, publicada, con DEC-CFG-01 a 08 y ABI-53, Configuración v2, y el estado de implementación de la etapa 1 de Reparación RT, sobre `spec/reparacion-rt` `168618a`, con DEC-RT-01 a 07 y BR-REP-050, sobre `spec/ux-recepcion` `ebd0840`, con DEC-UX-01 a 14, DEC-MI-01 a 16, DC31, DEC-IT1-01 a 05 y la etiqueta `v1.4-baseline`).
 - Contenido funcional aprobado en `b6cc3a5`.
 - Manifiesto de procedencia: `business/FUNCTIONAL_SOURCE.json`.
 
@@ -194,4 +194,5 @@ Iteración 1 (bloques 1 a 4) e iteración 2 (bloques 5 a 8), 23/11/2026, iteraci
 | DEC-AJ-54 | Solo los Repuestos se reservan y descuentan por Detalle; Insumos y Herramientas sin descuentos automáticos | `2ba84f9` | Descuentos de Insumos y Herramientas (funcionalidad futura) |
 | DEC-AJ-55 | Importación del catálogo normalizado con vista previa, sin inventar datos | `139b93c` | Recibir y normalizar «Pedidos para sistema»; autorización para cargar fuera de local |
 | DEC-AJ-56 | VAL-41: depuración controlada del catálogo heredado | `ed48f21` | Respaldo, inventario y autorización para ejecutarla en un entorno real |
+| DEC-AJ-57 | Cierre del catálogo: Batería y Batería autoprogramable, tabla maestra con SKU, saldos iniciales y conciliación con las compras | `ecdd55d`, `c5b1245`, `4ed4046` | Recibir el CSV y el PDF del negocio y revisar la conciliación |
 | DEC-AJ-50 | VAL-40: cabecera institucional única de los comprobantes nuevos (PDF y vista imprimible), con solo los datos de la empresa cargados; los emitidos antes se ven igual. La baseline no especifica el diseño de los documentos | `5b06c3f`, `1702171` | Revisión visual del negocio; logo oficial, valor oficial del violeta, comparación con el remito de referencia y datos de la empresa (P-27 y P-28); despliegue con autorización (sin migración) |

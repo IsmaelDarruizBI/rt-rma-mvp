@@ -129,53 +129,126 @@ Se permite aunque el producto tenga compras, movimientos o historial.
 | POST | `/api/admin/products` | Alta |
 | PUT | `/api/admin/products/{clave}` | Edición y cambio de Clase. Devuelve las Órdenes revisadas y los Tipos actualizados |
 
-## 6. Importación del catálogo normalizado (DEC-AJ-55)
+## 6. Importación del catálogo normalizado (DEC-AJ-55 y 57)
 
-**Formato:** `app/backend/app/datos/catalogo_productos/plantilla_normalizada.csv`. Columnas:
+### 6.1 Tabla maestra
 
-- `descripcion_original`
-- `clase`
-- `categoria` y `subcategoria`
-- `nombre`
-- `marca_fabricante`
-- `caracteristicas`
-- `unidad`
-- `marca_equipo`
-- `modelos` y `modelos_pendientes` (separados por `;`, códigos `MOD-…` o «Marca Modelo Variante»)
-- `estado_compatibilidad`
-- `observacion`
+**Formato:** `app/backend/app/datos/catalogo_productos/plantilla_normalizada.csv`. Un producto por fila:
 
-**Fuente pendiente:**
+| Columna | Qué es |
+|---|---|
+| `sku_original` | SKU del inventario. Es el `codigo` del producto (la clave sigue siendo `INS-NNN`) y se compara primero por él |
+| `nombre_original` | Nombre tal cual figura en el inventario. Si falta `nombre`, es el nombre del producto. `descripcion_original` se acepta como alternativa (formato anterior) |
+| `clase` | REPUESTO, INSUMO o HERRAMIENTA. `SERVICIO` marca un servicio de reparación: **no se importa** |
+| `categoria`, `subcategoria` | Categoría RMA de esa Clase. **No es la columna «Categoria» del PDF de inventario** |
+| `nombre` | Nombre normalizado (opcional) |
+| `marca_fabricante` | BEEWAN, JCID, FOXCONN…, independiente de la categoría |
+| `caracteristicas` | Diferencias que distinguen productos (no fusionar) |
+| `unidad` | Unidad de medida |
+| `marca_equipo` | Solo Repuestos |
+| `modelos`, `modelos_pendientes` | Separados por `;`, códigos `MOD-…` o «Marca Modelo Variante» |
+| `estado_compatibilidad`, `observacion` | Como antes |
+| `cantidad_inicial`, `fecha_inventario` | Saldo declarado en el inventario y su fecha (AAAA-MM-DD o DD/MM/AAAA). Se registra aparte (6.3) |
+| `estado_validacion` | `VALIDADO` se importa; cualquier otro valor queda PENDIENTE_REVISION |
 
-- La fuente del negocio («Pedidos para sistema - Hoja 1.csv») **no se recibió**: no se reconstruyó ni se cargó nada.
-- Su normalización a este formato se revisa con el negocio.
-- La herramienta no deduce categorías, marcas ni compatibilidades.
-- Las columnas de compras (cantidad, precio, costo, fecha, proveedor, pedido) se ignoran y se informan: las compras históricas quedan separadas del producto maestro.
+**Categorías base** (`categorias_base.json`, versionado): «Batería» y «Batería autoprogramable» son **dos categorías de Repuestos distintas**. Autoprogramable no es una característica. Reglas:
+
+- la importación las crea si faltan;
+- una fila de «Batería» cuyo nombre, nombre original o características dicen «autoprogramable» se rechaza por **mala clasificación**;
+- la marca del fabricante no depende de la categoría.
+
+**Decisiones de cada fila:**
+
+| Decisión | Cuándo | ¿Se importa? |
+|---|---|---|
+| NUEVO | No existe | Sí |
+| YA_EXISTE | Mismo SKU y misma identidad, o misma identidad sin SKU | Sí: suma compatibilidades nuevas |
+| DUPLICADO | SKU repetido en el archivo, o la misma fila escrita de otra forma | No |
+| POSIBLE_DUPLICADO | Misma Clase, Categoría, marca, nombre y características que otra fila o producto, **con otro SKU** | No: se revisa |
+| PENDIENTE_REVISION | `estado_validacion` distinto de VALIDADO, o el SKU ya es de un producto con otra clasificación o nombre | No: se revisa |
+| EXCLUIDO_SERVICIO | Clase SERVICIO | No: no es inventario físico |
+| RECHAZADO | Falta un dato, Clase o categoría inválida, mala clasificación, cantidad o fecha inválida | Bloquea la importación |
+
+**Nada se fusiona por coincidencias parciales de nombre:** el mismo nombre en otra Clase, Categoría o marca se lista en «nombres parecidos», solo para revisar.
+
+**Datos de compra:** las columnas de compras (cantidad, precio, costo, fecha, proveedor, pedido) se ignoran y se informan.
+
+### 6.2 Vista previa e importación
 
 **Comandos** (desde `app/backend`, con `RMA_CARGA_DATABASE_URL` del entorno):
 
 ```
-python -m scripts.catalogo_productos vista-previa --entorno <local> --archivo normalizado.csv --informe vista.json
-python -m scripts.catalogo_productos importar --entorno <local> --archivo normalizado.csv \
+python -m scripts.catalogo_productos vista-previa --entorno <local> --archivo tabla_maestra.csv --informe vista.json
+python -m scripts.catalogo_productos importar --entorno <local> --archivo tabla_maestra.csv \
     --usuario ADMIN-… --huella <de la vista previa> --autorizacion <referencia> [--respaldo <ref>]
 ```
 
 **La vista previa** (solo lectura, con huella) informa:
 
-- la decisión de cada fila: NUEVO, YA_EXISTE, DUPLICADO o RECHAZADO con motivo;
-- las categorías y marcas a crear (solo las que usan filas aceptadas);
+- la decisión de cada fila, con motivo;
+- las categorías y marcas a crear (las de filas importables y las base);
 - los modelos no reconocidos del catálogo maestro (no se crean modelos);
 - las compatibilidades pendientes y el grupo compartido que las marcó;
+- las filas para revisar y los nombres parecidos;
 - los datos de compra ignorados.
 
 **Importar:**
 
 - una transacción SERIALIZABLE que recalcula la huella;
-- todo o nada, y con filas rechazadas no aplica nada;
+- todo o nada: con filas RECHAZADAS no aplica nada (las que se revisan no bloquean, pero no se importan);
 - usa las mismas funciones y auditoría que la pantalla;
 - es idempotente: una fila YA_EXISTE solo suma compatibilidades nuevas.
 
 **Solo bases locales:** un entorno remoto (UAT) se rechaza antes de conectarse. Habilitarlo es una decisión aparte.
+
+### 6.3 Saldos iniciales
+
+**El saldo de referencia es la cantidad inicial del inventario, sujeta a conciliación. Las compras históricas nunca se suman al stock.**
+
+```
+python -m scripts.catalogo_productos saldos --entorno <local> --archivo tabla_maestra.csv --informe saldos.json
+python -m scripts.catalogo_productos registrar-saldos --entorno <local> --archivo tabla_maestra.csv \
+    --usuario ADMIN-… --huella <de saldos> --autorizacion <referencia> --respaldo <copia previa>
+```
+
+| Acción | Cuándo | Qué se hace |
+|---|---|---|
+| REGISTRAR | El producto está cargado, sin stock ni movimientos | Un INGRESO auditado con la referencia `INV-INICIAL-<fecha>` |
+| YA_REGISTRADO | Ya tiene ese INGRESO | Nada (idempotente; la base no deja repetir la referencia) |
+| CONCILIAR | Tiene stock, movimientos o control por lote o serie | Nada: se informa declarado contra actual |
+| SIN_PRODUCTO | El catálogo todavía no se importó | Nada |
+| CERO | Cantidad declarada cero | Nada |
+
+`registrar-saldos` corre en una transacción SERIALIZABLE, recalcula la huella y exige autorización y respaldo.
+
+### 6.4 Conciliación con las compras y Excel para el negocio
+
+```
+python -m scripts.catalogo_productos conciliar --entorno <local> --archivo tabla_maestra.csv \
+    --compras compras.csv --excel revision.xlsx
+```
+
+**Formato de compras:** `sku`, `descripcion`, `cantidad` (obligatorias), `fecha`, `proveedor`, `pedido`. El archivo del negocio se adapta a estas columnas sin reconstruir datos.
+
+**El Excel** (solo lectura sobre la base) tiene un resumen y una hoja por lista:
+
+- tabla maestra, con decisión y motivo;
+- en ambos (SKU exacto), solo inventario y solo compras;
+- posibles duplicados y nombres parecidos;
+- modelos no reconocidos y compatibilidades pendientes;
+- mal clasificados, rechazados y pendientes de revisión;
+- servicios excluidos y sus compras.
+
+Las cantidades compradas figuran como información y no suman stock.
+
+### 6.5 Fuentes pendientes
+
+- «Pedidos para sistema - Hoja 1.csv» (descripciones y compras históricas) e «INVENTARIO_30_11_2026.pdf» (saldo declarado al 30/11/2026) **no se recibieron**: no se reconstruyó ni se cargó nada.
+- Al recibirlos: armar la tabla maestra y el archivo de compras normalizados, generar el Excel de conciliación y revisarlo con el negocio antes de cualquier carga.
+
+### 6.6 Ruta anterior `/api/admin/supplies`
+
+Aplica las mismas reglas que Productos: Clase y Categoría válidas, sin duplicados. La única excepción es mantener un producto heredado que nunca tuvo categoría (VAL-41 lo resuelve). Regresión: `test_la_ruta_anterior_no_crea_productos_incompletos`.
 
 ## 7. VAL-41: depuración del catálogo heredado (DEC-AJ-56)
 
@@ -240,7 +313,23 @@ python -m scripts.catalogo_productos depurar-heredado --entorno <local> --usuari
 - **Conservados inactivos:** se reactivan desde Productos. Los insumos previstos quitados figuran en la auditoría (`previsto_en_tipos`).
 - **Sin ejecutar:** nada se pierde. Antes de ejecutarlo en un entorno real hace falta un respaldo verificado de esa base.
 
-## 8. Impacto sobre los flujos existentes
+## 8. Orden seguro de la carga inicial
+
+Cada paso se autoriza por separado, en el entorno que corresponda. Hasta ahora solo se ensayó en bases locales y descartables.
+
+1. **Inventario del catálogo heredado** (`inventario-heredado`, solo lectura). Revisar:
+   - los productos con historial;
+   - los productos con reservas;
+   - las piezas elegidas en Órdenes activas.
+
+   **No se modifican ni eliminan Órdenes para forzar la depuración:** lo que requiere tratamiento se resuelve con el flujo normal (ajuste de stock, sustitución de la pieza).
+2. **Respaldo verificado** de la base ([`RESPALDOS.md`](RESPALDOS.md)).
+3. **Depuración VAL-41** (`depurar-heredado`) con la huella del inventario, la autorización y el respaldo.
+4. **Carga del catálogo normalizado** (`vista-previa` → revisión → `importar`), con la tabla maestra aprobada por el negocio.
+5. **Saldos iniciales** (`saldos` → revisión → `registrar-saldos`): INGRESO auditados por producto.
+6. **Conciliación final** (`conciliar` y `saldos`): sin filas REGISTRAR pendientes y las diferencias CONCILIAR explicadas.
+
+## 9. Impacto sobre los flujos existentes
 
 - **Órdenes, workflow, factibilidad, reservas, consumos, devoluciones, compras y lotes:** sin cambios para los Repuestos. Las suites existentes siguen en verde.
 - **Productos con equipo de otra marca:** un Repuesto con marca del equipo y sin modelos solo se ofrece para equipos de esa marca. Antes, sin modelos era universal.

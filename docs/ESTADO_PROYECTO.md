@@ -96,6 +96,21 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
+### Cierre del catálogo y preparación de la carga inicial (01/12/2026): en local, sin cargar datos reales
+
+Misma rama `feat/catalogo-productos-v2`, commits locales, sin push. Detalle en [`catalogo-productos.md`](catalogo-productos.md) §6 y §8.
+
+- **Ruta anterior (`ecdd55d`):** `/api/admin/supplies` exige Clase y Categoría válidas y no duplica; mantiene los heredados sin categoría.
+- **Tabla maestra y saldos (`c5b1245`):**
+  - «Batería» y «Batería autoprogramable» son categorías de Repuestos distintas (`categorias_base.json`);
+  - el SKU original es el código del producto;
+  - los servicios se excluyen;
+  - lo no validado y los posibles duplicados van a revisión;
+  - los saldos iniciales se registran como INGRESO auditados e idempotentes, nunca desde las compras.
+- **Conciliación y Excel (`4ed4046`):** cruce con las compras por SKU exacto y Excel de revisión para el negocio.
+- **Especificación:** DEC-AJ-57 en `rt-rma-app` `adf6fe0`; `business/` sincronizado.
+- **Pendiente:** el CSV y el PDF del negocio no se recibieron. No se armó la tabla maestra real ni se cargó nada. Orden seguro (§8): inventario del heredado, respaldo, VAL-41, catálogo, saldos y conciliación final.
+
 ### Catálogo de productos v2 y VAL-41 (30/11/2026): en local, sin desplegar
 
 Rama `feat/catalogo-productos-v2` (worktree propio) sobre `feat/val39-val40` (`199b9ba`), commits locales, sin push. **No se despliega ni se carga el catálogo hasta validar la estructura y la carga.** Detalle en [`catalogo-productos.md`](catalogo-productos.md).
