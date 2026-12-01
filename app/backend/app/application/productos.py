@@ -133,6 +133,7 @@ def guardar_producto(
     control: ControlInsumo | None = None,
     precio: Decimal | None | object = MANTENER,
     stock_minimo: Decimal | None | object = MANTENER,
+    codigo: str | None = None,
 ) -> ProductoGuardado:
     """Alta o edicion completa de un producto desde Productos (DEC-AJ-51).
 
@@ -160,6 +161,8 @@ def guardar_producto(
         contexto,
         usuario_id=usuario_id,
         clave=clave,
+        # El SKU original en el alta (sin informar: el codigo INS-NNN).
+        codigo=codigo,
         nombre=nombre,
         unidad=unidad,
         activo=activo,

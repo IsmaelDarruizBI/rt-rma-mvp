@@ -28,6 +28,8 @@ import hashlib
 import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from app.domain.models import (
     CategoriaInsumo,
@@ -43,6 +45,10 @@ from app.services.clasificacion_insumos import (
 )
 
 COLUMNAS = (
+    # Tabla maestra (cierre del catalogo, 01/12/2026): el SKU y el nombre
+    # del inventario se conservan tal cual.
+    "sku_original",
+    "nombre_original",
     "descripcion_original",
     "clase",
     "categoria",
@@ -56,7 +62,16 @@ COLUMNAS = (
     "modelos_pendientes",
     "estado_compatibilidad",
     "observacion",
+    # Saldo declarado en el inventario (no las compras) y su fecha; se
+    # registra aparte, despues de cargar el catalogo (``registrar_saldos``).
+    "cantidad_inicial",
+    "fecha_inventario",
+    # VALIDADO se importa; cualquier otro valor queda pendiente de revision.
+    "estado_validacion",
 )
+# Una fila con esta «clase» es un servicio de reparacion: no es inventario
+# fisico y no se importa.
+CLASE_SERVICIO = "SERVICIO"
 # Datos de compras que pueden venir en la fuente: no van al producto.
 COLUMNAS_DE_COMPRA = (
     "cantidad",
@@ -79,6 +94,33 @@ class GrupoCompartido:
     incluye_variantes: bool = False
 
 
+@dataclass(frozen=True)
+class CategoriaBase:
+    """Una categoria que tiene que existir (``categorias_base.json``).
+
+    ``palabra_clave`` y ``no_confundir_con``: un producto de la categoria
+    ``no_confundir_con`` cuyo nombre o caracteristicas dicen la palabra
+    clave esta mal clasificado (por ejemplo, una bateria autoprogramable
+    cargada como «Bateria»)."""
+
+    clase: str
+    nombre: str
+    palabra_clave: str | None = None
+    no_confundir_con: str | None = None
+
+
+def leer_categorias_base(datos: dict) -> list[CategoriaBase]:
+    return [
+        CategoriaBase(
+            clase=c["clase"],
+            nombre=c["nombre"],
+            palabra_clave=c.get("palabra_clave"),
+            no_confundir_con=c.get("no_confundir_con"),
+        )
+        for c in datos.get("categorias", [])
+    ]
+
+
 def leer_reglas(datos: dict) -> list[GrupoCompartido]:
     return [
         GrupoCompartido(
@@ -96,13 +138,17 @@ def leer_reglas(datos: dict) -> list[GrupoCompartido]:
 class FilaPlan:
     numero: int
     descripcion_original: str
-    decision: str  # NUEVO, YA_EXISTE, DUPLICADO, RECHAZADO
+    # NUEVO y YA_EXISTE se importan. DUPLICADO y RECHAZADO (con motivo)
+    # tambien son del archivo; POSIBLE_DUPLICADO y PENDIENTE_REVISION no se
+    # importan y se revisan; EXCLUIDO_SERVICIO no es inventario fisico.
+    decision: str
     motivo: str | None = None
     producto: dict | None = None
     existente: str | None = None
     modelos_no_reconocidos: list[str] = field(default_factory=list)
     grupo_compartido: str | None = None
     compras_ignoradas: list[str] = field(default_factory=list)
+    sku: str | None = None
 
 
 @dataclass
@@ -111,6 +157,9 @@ class PlanImportacion:
     categorias_a_crear: list[dict]
     marcas_a_crear: list[str]
     huella: str = ""
+    # Solo informativo: el mismo nombre en filas de otra Clase, Categoria o
+    # marca. No se fusionan.
+    nombres_parecidos: list[dict] = field(default_factory=list)
 
     def conteos(self) -> dict:
         por = lambda d: sum(1 for f in self.filas if f.decision == d)  # noqa: E731
@@ -120,6 +169,9 @@ class PlanImportacion:
             "ya_existen": por("YA_EXISTE"),
             "duplicados_en_archivo": por("DUPLICADO"),
             "rechazados": por("RECHAZADO"),
+            "posibles_duplicados": por("POSIBLE_DUPLICADO"),
+            "pendientes_de_revision": por("PENDIENTE_REVISION"),
+            "servicios_excluidos": por("EXCLUIDO_SERVICIO"),
             "con_modelos_no_reconocidos": sum(
                 1 for f in self.filas if f.modelos_no_reconocidos
             ),
@@ -165,6 +217,24 @@ class PlanImportacion:
                 for f in self.filas
                 if f.decision in ("DUPLICADO", "YA_EXISTE")
             ],
+            "para_revisar": [
+                {
+                    "fila": f.numero,
+                    "sku": f.sku,
+                    "descripcion": f.descripcion_original,
+                    "decision": f.decision,
+                    "motivo": f.motivo,
+                    "de": f.existente,
+                }
+                for f in self.filas
+                if f.decision
+                in (
+                    "POSIBLE_DUPLICADO",
+                    "PENDIENTE_REVISION",
+                    "EXCLUIDO_SERVICIO",
+                )
+            ],
+            "nombres_parecidos": self.nombres_parecidos,
             "compatibilidades_pendientes": [
                 {
                     "fila": f.numero,
@@ -250,6 +320,155 @@ def _grupo_de(
     return None
 
 
+# --- Reglas de las filas -----------------------------------------------------------
+
+
+def _mal_clasificada(
+    clase: ClaseProducto,
+    categoria: str,
+    texto: str,
+    categorias_base: Sequence[CategoriaBase],
+) -> str | None:
+    """Una fila cargada en la categoria equivocada (por ejemplo, «Bateria
+    autoprogramable» como caracteristica de «Bateria»)."""
+    comparable = texto_comparable(texto)
+    for base in categorias_base:
+        if not (base.palabra_clave and base.no_confundir_con):
+            continue
+        if (
+            base.clase == clase.value
+            and texto_comparable(categoria)
+            == texto_comparable(base.no_confundir_con)
+            and texto_comparable(base.palabra_clave) in comparable.split()
+        ):
+            return (
+                f"Clasificacion incorrecta: es «{base.nombre}» (categoria "
+                f"propia), no «{base.no_confundir_con}» con la caracteristica "
+                f"«{base.palabra_clave}»."
+            )
+    return None
+
+
+def _cantidad(valor: str | None) -> Decimal | None:
+    texto = (valor or "").strip()
+    if not texto:
+        return None
+    try:
+        cantidad = Decimal(texto.replace(",", "."))
+    except InvalidOperation:
+        raise ValueError(f"Cantidad inicial invalida: {texto}.") from None
+    if not cantidad.is_finite() or cantidad < 0:
+        raise ValueError(f"Cantidad inicial invalida: {texto}.")
+    return cantidad
+
+
+def _fecha(valor: str | None) -> str | None:
+    texto = (valor or "").strip()
+    if not texto:
+        return None
+    for formato in ("%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(texto, formato).date().isoformat()
+        except ValueError:
+            continue
+    raise ValueError(
+        f"Fecha de inventario invalida: {texto} (AAAA-MM-DD o DD/MM/AAAA)."
+    )
+
+
+def _decidir(
+    numero, sku, clave, vistos, skus_vistos, por_sku, claves_existentes
+):
+    """NUEVO, YA_EXISTE, DUPLICADO o POSIBLE_DUPLICADO, con lo que se
+    compara y el motivo. Nunca se fusiona por coincidencias parciales: el
+    SKU decide; sin SKU, la identidad completa."""
+    if sku:
+        if sku.casefold() in skus_vistos:
+            return (
+                "DUPLICADO",
+                f"fila {skus_vistos[sku.casefold()]}",
+                "SKU repetido en el archivo.",
+            )
+        skus_vistos[sku.casefold()] = numero
+        existente = por_sku.get(sku.casefold())
+        if existente is not None:
+            if clave_de_producto(existente) != clave:
+                # El SKU es de un producto con otra Clase, Categoria, marca o
+                # nombre: no se pisa ni se fusiona.
+                return (
+                    "PENDIENTE_REVISION",
+                    existente.id,
+                    f"El SKU ya es de {existente.id} «{existente.nombre}» con otra clasificacion o nombre: revisar.",
+                )
+            return (
+                "YA_EXISTE",
+                existente.id,
+                "Ya esta en el catalogo (mismo SKU): se agregan sus compatibilidades nuevas.",
+            )
+    if clave in vistos:
+        otra_fila, otro_sku = vistos[clave]
+        if sku and otro_sku and sku.casefold() != otro_sku.casefold():
+            return (
+                "POSIBLE_DUPLICADO",
+                f"fila {otra_fila}",
+                f"Mismos datos que la fila {otra_fila} con otro SKU ({otro_sku}): revisar.",
+            )
+        return (
+            "DUPLICADO",
+            f"fila {otra_fila}",
+            "Igual a otra fila (diferencias de escritura).",
+        )
+    vistos[clave] = (numero, sku)
+    existente = claves_existentes.get(clave)
+    if existente is not None:
+        if sku and existente.codigo.casefold() != sku.casefold():
+            return (
+                "POSIBLE_DUPLICADO",
+                existente.id,
+                f"Mismos datos que {existente.id} (codigo {existente.codigo}) con otro SKU: revisar.",
+            )
+        return (
+            "YA_EXISTE",
+            existente.id,
+            "Ya esta en el catalogo: se agregan sus compatibilidades nuevas.",
+        )
+    return "NUEVO", None, None
+
+
+def _nombres_parecidos(filas: Sequence[FilaPlan]) -> list[dict]:
+    """El mismo nombre en filas de otra Clase, Categoria o marca: solo para
+    revisar (no se fusionan)."""
+    grupos: dict[str, list[FilaPlan]] = {}
+    for f in filas:
+        if f.producto and f.decision in (
+            "NUEVO",
+            "YA_EXISTE",
+            "POSIBLE_DUPLICADO",
+        ):
+            grupos.setdefault(
+                texto_comparable(f.producto["nombre"]), []
+            ).append(f)
+    salida = []
+    for nombre, grupo in sorted(grupos.items()):
+        distintos = {
+            (
+                f.producto["clase"],
+                f.producto["categoria"],
+                f.producto["fabricante"],
+            )
+            for f in grupo
+        }
+        if len(grupo) > 1 and len(distintos) > 1:
+            salida.append(
+                {
+                    "nombre": nombre,
+                    "filas": [f.numero for f in grupo],
+                    "skus": [f.sku for f in grupo],
+                }
+            )
+    return salida
+
+
 # --- Plan ------------------------------------------------------------------------
 
 
@@ -261,6 +480,7 @@ def planificar(
     fabricantes: Sequence[FabricanteRepuesto],
     modelos: Sequence[ModeloEquipo],
     reglas: Sequence[GrupoCompartido] = (),
+    categorias_base: Sequence[CategoriaBase] = (),
 ) -> PlanImportacion:
     indice = _indice_modelos(modelos)
     por_codigo = {m.id: m for m in modelos}
@@ -272,8 +492,10 @@ def planificar(
     nuevas_cat: dict[tuple, dict] = {}
     marcas = {texto_comparable(f.nombre): f.id for f in fabricantes}
     nuevas_marcas: dict[str, str] = {}
-    claves_existentes = {clave_de_producto(p): p.id for p in productos}
-    vistos: dict[tuple, int] = {}
+    claves_existentes = {clave_de_producto(p): p for p in productos}
+    por_sku = {p.codigo.casefold(): p for p in productos}
+    vistos: dict[tuple, tuple[int, str | None]] = {}
+    skus_vistos: dict[str, int] = {}
     plan_filas: list[FilaPlan] = []
 
     def categoria_de(
@@ -291,8 +513,19 @@ def planificar(
             }
         return nuevas_cat[clave]["ref"]
 
+    # Las categorias base existen siempre (se crean si faltan).
+    base_refs = {
+        categoria_de(ClaseProducto(b.clase), b.nombre, None)
+        for b in categorias_base
+    }
+
     for numero, fila in enumerate(filas, start=2):  # la 1 es el encabezado
-        original = (fila.get("descripcion_original") or "").strip()
+        original = (
+            fila.get("nombre_original")
+            or fila.get("descripcion_original")
+            or ""
+        ).strip()
+        sku = (fila.get("sku_original") or "").strip() or None
         compras = sorted(
             c for c in COLUMNAS_DE_COMPRA if (fila.get(c) or "").strip()
         )
@@ -301,8 +534,15 @@ def planificar(
             descripcion_original=original,
             decision="RECHAZADO",
             compras_ignoradas=compras,
+            sku=sku,
         )
         plan_filas.append(resultado)
+        if (fila.get("clase") or "").strip().upper() == CLASE_SERVICIO:
+            resultado.decision = "EXCLUIDO_SERVICIO"
+            resultado.motivo = (
+                "Servicio de reparacion: no es inventario fisico."
+            )
+            continue
         try:
             clase = ClaseProducto((fila.get("clase") or "").strip().upper())
         except ValueError:
@@ -310,16 +550,37 @@ def planificar(
                 "Clase invalida: REPUESTO, INSUMO o HERRAMIENTA."
             )
             continue
-        nombre = " ".join((fila.get("nombre") or "").split())
+        nombre = " ".join((fila.get("nombre") or original).split())
         nombre_categoria = " ".join((fila.get("categoria") or "").split())
+        caracteristicas = " ".join((fila.get("caracteristicas") or "").split())
         if not original:
-            resultado.motivo = "Falta la descripcion original."
+            resultado.motivo = "Falta el nombre original."
             continue
         if not nombre:
             resultado.motivo = "Falta el nombre."
             continue
         if not nombre_categoria:
             resultado.motivo = f"Falta la categoria de {clase.value}."
+            continue
+        mal = _mal_clasificada(
+            clase,
+            nombre_categoria,
+            " ".join((nombre, original, caracteristicas)),
+            categorias_base,
+        )
+        if mal is not None:
+            resultado.motivo = mal
+            continue
+        try:
+            cantidad_inicial = _cantidad(fila.get("cantidad_inicial"))
+            fecha_inventario = _fecha(fila.get("fecha_inventario"))
+        except ValueError as error:
+            resultado.motivo = str(error)
+            continue
+        if cantidad_inicial is not None and fecha_inventario is None:
+            resultado.motivo = (
+                "Falta la fecha del inventario de la cantidad inicial."
+            )
             continue
         categoria = categoria_de(clase, nombre_categoria, None)
         sub = " ".join((fila.get("subcategoria") or "").split())
@@ -381,14 +642,18 @@ def planificar(
             "categoria": categoria,
             "nombre": nombre,
             "fabricante": fabricante,
-            "caracteristicas": " ".join(
-                (fila.get("caracteristicas") or "").split()
-            )
-            or None,
+            "caracteristicas": caracteristicas or None,
             "unidad": (fila.get("unidad") or "").strip() or None,
             "marca_equipo": marca_equipo,
             "modelos_compatibles": sorted(aprobados),
             "modelos_pendientes": sorted(set(pendientes) - set(aprobados)),
+            # El SKU original es el codigo del producto (INS-NNN es su clave).
+            "codigo": sku,
+            "nombre_original": original,
+            "cantidad_inicial": (
+                None if cantidad_inicial is None else str(cantidad_inicial)
+            ),
+            "fecha_inventario": fecha_inventario,
         }
         resultado.producto = producto
         resultado.modelos_no_reconocidos = no_reconocidos
@@ -399,25 +664,28 @@ def planificar(
             texto_comparable(nombre),
             texto_comparable(producto["caracteristicas"]),
         )
-        if clave in vistos:
-            resultado.decision = "DUPLICADO"
-            resultado.existente = f"fila {vistos[clave]}"
-            resultado.motivo = "Igual a otra fila (diferencias de escritura)."
-            continue
-        vistos[clave] = numero
-        existente = claves_existentes.get(clave)
-        if existente is not None:
-            resultado.decision = "YA_EXISTE"
-            resultado.existente = existente
-            resultado.motivo = "Ya esta en el catalogo: se agregan sus compatibilidades nuevas."
-            continue
-        resultado.decision = "NUEVO"
+        resultado.decision, resultado.existente, resultado.motivo = _decidir(
+            numero, sku, clave, vistos, skus_vistos, por_sku, claves_existentes
+        )
+        estado_validacion = (
+            (fila.get("estado_validacion") or "").strip().upper()
+        )
+        if resultado.decision in (
+            "NUEVO",
+            "YA_EXISTE",
+        ) and estado_validacion not in (
+            "",
+            "VALIDADO",
+        ):
+            resultado.decision = "PENDIENTE_REVISION"
+            resultado.motivo = f"Estado de validacion: {estado_validacion}."
     # Solo se crea lo que usan las filas aceptadas (nada por una rechazada).
+    importables = ("NUEVO", "YA_EXISTE")
     usadas = {
         f.producto["categoria"]
         for f in plan_filas
-        if f.producto and f.decision != "RECHAZADO"
-    }
+        if f.producto and f.decision in importables
+    } | base_refs
     por_ref = {c["ref"]: c for c in nuevas_cat.values()}
     for ref in list(usadas):
         padre = por_ref.get(ref, {}).get("padre")
@@ -426,7 +694,7 @@ def planificar(
     marcas_usadas = {
         f.producto["fabricante"]
         for f in plan_filas
-        if f.producto and f.decision != "RECHAZADO"
+        if f.producto and f.decision in importables
     }
     plan = PlanImportacion(
         filas=plan_filas,
@@ -436,6 +704,7 @@ def planificar(
         marcas_a_crear=sorted(
             n for n in nuevas_marcas.values() if f"NUEVA:{n}" in marcas_usadas
         ),
+        nombres_parecidos=_nombres_parecidos(plan_filas),
     )
     plan.huella = hashlib.sha256(
         json.dumps(
@@ -504,6 +773,7 @@ def aplicar(contexto, *, usuario_id: str, plan: PlanImportacion) -> dict:
             guardado = guardar_producto(
                 contexto,
                 nuevo=True,
+                codigo=p["codigo"],
                 modelos_compatibles=p["modelos_compatibles"],
                 modelos_pendientes=p["modelos_pendientes"],
                 **datos,
@@ -551,7 +821,9 @@ class ImportacionRechazada(Exception):
     """La importacion no se aplico (nada se escribio)."""
 
 
-def _plan_actual(contexto, filas, reglas) -> PlanImportacion:
+def _plan_actual(
+    contexto, filas, reglas, categorias_base=()
+) -> PlanImportacion:
     return planificar(
         filas,
         productos=contexto.catalogos.listar_insumos(),
@@ -563,25 +835,34 @@ def _plan_actual(contexto, filas, reglas) -> PlanImportacion:
             else []
         ),
         reglas=reglas,
+        categorias_base=categorias_base,
     )
 
 
-def vista_previa(contexto, *, filas, reglas=()) -> PlanImportacion:
+def vista_previa(
+    contexto, *, filas, reglas=(), categorias_base=()
+) -> PlanImportacion:
     """El plan contra la base, en una transaccion de solo lectura."""
     with contexto.transaccion():
         contexto.unidad_de_trabajo.restringir_transaccion(solo_lectura=True)
-        return _plan_actual(contexto, filas, reglas)
+        return _plan_actual(contexto, filas, reglas, categorias_base)
 
 
 def importar(
-    contexto, *, usuario_id: str, filas, reglas=(), huella: str
+    contexto,
+    *,
+    usuario_id: str,
+    filas,
+    reglas=(),
+    huella: str,
+    categorias_base=(),
 ) -> dict:
     """Aplica el plan autorizado: una transaccion SERIALIZABLE, todo o nada.
     Dentro de la transaccion se recalcula el plan: si su huella no es la
     autorizada (cambio la base o el archivo), no se aplica nada."""
     with contexto.transaccion():
         contexto.unidad_de_trabajo.restringir_transaccion(serializable=True)
-        plan = _plan_actual(contexto, filas, reglas)
+        plan = _plan_actual(contexto, filas, reglas, categorias_base)
         if plan.huella != huella:
             raise ImportacionRechazada(
                 f"La vista previa actual tiene la huella {plan.huella} y la "
@@ -596,8 +877,142 @@ def importar(
         return {"plan": plan.conteos(), "creados": creados}
 
 
+# --- Saldos iniciales (despues de cargar el catalogo) ---------------------------
+
+
+def referencia_inventario(fecha: str) -> str:
+    """La referencia del INGRESO del saldo inicial (una por producto y
+    fecha: la base no deja repetirla, asi que registrar es idempotente)."""
+    return f"INV-INICIAL-{fecha}"
+
+
+def planificar_saldos(plan: PlanImportacion, productos, movimientos) -> dict:
+    """Que hacer con cada cantidad inicial declarada (nunca las compras).
+
+    El producto sale del plan contra la base: la fila tiene que estar
+    YA_EXISTE (el catalogo ya se cargo). REGISTRAR: sin stock ni
+    movimientos; se registra un INGRESO auditado. YA_REGISTRADO: ya tiene
+    ese INGRESO. CONCILIAR: tiene stock, movimientos o control por lote; no
+    se registra y se informa la diferencia. SIN_PRODUCTO: el catalogo
+    todavia no esta cargado. CERO: la cantidad declarada es cero."""
+    por_id = {p.id: p for p in productos}
+    con_referencia: set[tuple[str, str]] = set()
+    con_movimientos: set[str] = set()
+    for m in movimientos:
+        if m.tipo.value == "INGRESO" and (m.referencia or "").startswith(
+            "INV-INICIAL-"
+        ):
+            con_referencia.add((m.insumo_id, m.referencia.casefold()))
+        else:
+            con_movimientos.add(m.insumo_id)
+    lineas = []
+    for f in plan.filas:
+        if f.decision not in ("NUEVO", "YA_EXISTE") or not f.producto:
+            continue
+        if f.producto["cantidad_inicial"] is None:
+            continue
+        cantidad = Decimal(f.producto["cantidad_inicial"])
+        referencia = referencia_inventario(f.producto["fecha_inventario"])
+        producto = (
+            por_id.get(f.existente) if f.decision == "YA_EXISTE" else None
+        )
+        linea = {
+            "fila": f.numero,
+            "sku": f.sku,
+            "producto": producto.id if producto else None,
+            "declarada": str(cantidad),
+            "actual": str(producto.stock_fisico) if producto else None,
+            "fecha": f.producto["fecha_inventario"],
+            "referencia": referencia,
+        }
+        if producto is None:
+            linea["accion"] = "SIN_PRODUCTO"
+        elif (producto.id, referencia.casefold()) in con_referencia:
+            linea["accion"] = "YA_REGISTRADO"
+        elif cantidad == 0:
+            linea["accion"] = "CERO"
+        elif (
+            producto.stock_fisico != 0
+            or producto.id in con_movimientos
+            or producto.control.value != "SIN_LOTE"
+        ):
+            linea["accion"] = "CONCILIAR"
+        else:
+            linea["accion"] = "REGISTRAR"
+        lineas.append(linea)
+    conteos: dict[str, int] = {}
+    for linea in lineas:
+        conteos[linea["accion"]] = conteos.get(linea["accion"], 0) + 1
+    contenido = {"lineas": lineas, "conteos": dict(sorted(conteos.items()))}
+    contenido["huella"] = hashlib.sha256(
+        json.dumps(contenido, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
+    return contenido
+
+
+def _saldos_actuales(contexto, filas, reglas, categorias_base) -> dict:
+    plan = _plan_actual(contexto, filas, reglas, categorias_base)
+    return planificar_saldos(
+        plan,
+        contexto.catalogos.listar_insumos(),
+        contexto.catalogos.listar_movimientos_stock(),
+    )
+
+
+def vista_previa_saldos(
+    contexto, *, filas, reglas=(), categorias_base=()
+) -> dict:
+    with contexto.transaccion():
+        contexto.unidad_de_trabajo.restringir_transaccion(solo_lectura=True)
+        return _saldos_actuales(contexto, filas, reglas, categorias_base)
+
+
+def registrar_saldos(
+    contexto,
+    *,
+    usuario_id: str,
+    filas,
+    reglas=(),
+    categorias_base=(),
+    huella: str,
+) -> dict:
+    """Registra los saldos REGISTRAR como INGRESO auditados (motivo y
+    referencia del inventario), todo o nada y con la huella autorizada."""
+    from .inventario import registrar_ingreso_stock
+
+    with contexto.transaccion():
+        contexto.unidad_de_trabajo.restringir_transaccion(serializable=True)
+        saldos = _saldos_actuales(contexto, filas, reglas, categorias_base)
+        if saldos["huella"] != huella:
+            raise ImportacionRechazada(
+                f"Los saldos actuales tienen la huella {saldos['huella']} y la "
+                f"autorizada es {huella}: no se registro nada."
+            )
+        registrados = []
+        for linea in saldos["lineas"]:
+            if linea["accion"] != "REGISTRAR":
+                continue
+            registrar_ingreso_stock(
+                contexto,
+                insumo_id=linea["producto"],
+                usuario_id=usuario_id,
+                cantidad=Decimal(linea["declarada"]),
+                motivo=f"Saldo inicial del inventario declarado al {linea['fecha']}",
+                referencia=linea["referencia"],
+            )
+            registrados.append(linea["producto"])
+        return {"registrados": registrados, "conteos": saldos["conteos"]}
+
+
 __all__ = [
+    "CLASE_SERVICIO",
     "COLUMNAS",
+    "CategoriaBase",
+    "leer_categorias_base",
+    "planificar_saldos",
+    "referencia_inventario",
+    "registrar_saldos",
+    "vista_previa_saldos",
     "GrupoCompartido",
     "ImportacionRechazada",
     "PlanImportacion",
