@@ -1,9 +1,12 @@
 {
-  "descripcion": "Categorias que el catalogo de productos tiene que tener (cierre del catalogo, 01/12/2026). La importacion las crea si faltan. «Batería» y «Batería autoprogramable» son dos categorias de Repuestos distintas: autoprogramable no es una caracteristica. La marca del fabricante (BEEWAN, JCID, FOXCONN…) es independiente de la categoria. Una fila de «Batería» cuyo nombre o caracteristicas dicen «autoprogramable» se rechaza por mala clasificacion. Se cambia solo con la decision del negocio.",
+  "descripcion": "Categorias que el catalogo de productos tiene que tener (cierre del catalogo, 01/12/2026). La importacion las crea si faltan. «Batería» y «Batería autoprogramable» son dos categorias de Repuestos distintas: autoprogramable no es una caracteristica. La marca del fabricante (BEEWAN, JCID, FOXCONN…) es independiente de la categoria. Una fila de «Batería» cuyo nombre o caracteristicas dicen «autoprogramable» se rechaza por mala clasificacion. Se cambia solo con la decision del negocio. La categoria heredada «Baterías» se unifica con «Batería»: si «Batería» no existe, se renombra (mismo ID, ninguna referencia se rompe); si existen las dos, se informa para unificarlas a mano.",
   "categorias": [
     {
       "clase": "REPUESTO",
-      "nombre": "Batería"
+      "nombre": "Batería",
+      "unificar": [
+        "Baterías"
+      ]
     },
     {
       "clase": "REPUESTO",

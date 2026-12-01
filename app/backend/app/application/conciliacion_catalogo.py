@@ -227,6 +227,42 @@ def conciliar(
             if c["sku"] and c["sku"].casefold() in skus_servicios
         ],
     }
+    # Todo lo que una persona tiene que resolver antes de importar.
+    manual = (
+        "RECHAZADO",
+        "PENDIENTE_REVISION",
+        "POSIBLE_DUPLICADO",
+        "DUPLICADO",
+    )
+    secciones["intervencion_manual"] = lista(
+        lambda x: x["decision"] in manual or bool(x["modelos_no_reconocidos"])
+    )
+    secciones["categorias_a_unificar"] = [
+        {
+            "categoria_id": c["id"],
+            "nombre_actual": c["de"],
+            "accion": (
+                f"Renombrar a «{c['a']}» (mismo ID: no se rompe ninguna "
+                "referencia)"
+            ),
+        }
+        for c in plan.categorias_a_renombrar
+    ] + [
+        {
+            "categoria_id": c["heredada"],
+            "nombre_actual": c["nombre_heredado"],
+            "accion": f"Unificar a mano con {c['base']}: {c['motivo']}",
+        }
+        for c in plan.categorias_a_unificar
+    ]
+    motivos: dict[str, int] = {}
+    for x in filas:
+        if x["decision"] == "RECHAZADO":
+            clave = x["motivo"].split(":")[0].strip().rstrip(".")
+            motivos[clave] = motivos.get(clave, 0) + 1
+    secciones["motivos_de_rechazo"] = dict(
+        sorted(motivos.items(), key=lambda m: (-m[1], m[0]))
+    )
     secciones["resumen"] = {
         "filas_tabla_maestra": len(filas),
         "listos_para_importar": sum(
@@ -245,6 +281,8 @@ def conciliar(
         "solo_compras": len(solo_compras),
         "con_modelos_no_reconocidos": len(secciones["modelos_no_reconocidos"]),
         "con_compatibilidades_pendientes": len(pendientes_compat),
+        "requieren_intervencion_manual": len(secciones["intervencion_manual"]),
+        "categorias_a_unificar": len(secciones["categorias_a_unificar"]),
         "cantidad_inicial_declarada_importable": str(declarado),
         "huella_del_plan": plan.huella,
     }
@@ -262,6 +300,8 @@ _HOJAS = (
     ("Nombres parecidos", "nombres_parecidos"),
     ("Modelos no reconocidos", "modelos_no_reconocidos"),
     ("Compat. pendientes", "compatibilidades_pendientes"),
+    ("Intervención manual", "intervencion_manual"),
+    ("Categorías a unificar", "categorias_a_unificar"),
     ("Mal clasificados", "mal_clasificados"),
     ("Rechazados", "rechazados"),
     ("Pendientes revisión", "pendientes_de_revision"),
@@ -289,6 +329,9 @@ _ENCABEZADOS = {
     "nombre": "Nombre comparable",
     "filas": "Filas",
     "skus": "SKUs",
+    "categoria_id": "Categoría",
+    "nombre_actual": "Nombre actual",
+    "accion": "Acción",
 }
 
 
@@ -305,6 +348,12 @@ def escribir_excel(conciliacion: dict, ruta: Path) -> Path:
     resumen.append(["Concepto", "Valor"])
     for clave, valor in conciliacion["resumen"].items():
         resumen.append([clave.replace("_", " ").capitalize(), valor])
+    resumen.append([])
+    resumen.append(["Motivos de rechazo", "Filas"])
+    for celda in resumen[resumen.max_row]:
+        celda.font = Font(bold=True)
+    for motivo, cantidad in conciliacion.get("motivos_de_rechazo", {}).items():
+        resumen.append([motivo, cantidad])
     resumen.append([])
     resumen.append(
         [

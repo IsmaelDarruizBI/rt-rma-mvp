@@ -156,6 +156,7 @@ Se permite aunque el producto tenga compras, movimientos o historial.
 - la importación las crea si faltan;
 - una fila de «Batería» cuyo nombre, nombre original o características dicen «autoprogramable» se rechaza por **mala clasificación**;
 - la marca del fabricante no depende de la categoría.
+- **Categoría heredada «Baterías»:** se unifica con «Batería». Si «Batería» no existe, la importación renombra «Baterías» (mismo ID: productos, subcategorías y requisitos siguen igual). Si existen las dos, no toca nada y la informa para unificarla a mano. Las filas que dicen «Baterías» van a «Batería».
 
 **Decisiones de cada fila:**
 
@@ -238,6 +239,10 @@ python -m scripts.catalogo_productos conciliar --entorno <local> --archivo tabla
 - modelos no reconocidos y compatibilidades pendientes;
 - mal clasificados, rechazados y pendientes de revisión;
 - servicios excluidos y sus compras.
+- registros que requieren intervención manual (rechazados, pendientes de revisión, posibles duplicados y modelos no reconocidos);
+- categorías a unificar («Baterías»).
+
+El resumen incluye las cantidades y los motivos de rechazo agrupados.
 
 Las cantidades compradas figuran como información y no suman stock.
 

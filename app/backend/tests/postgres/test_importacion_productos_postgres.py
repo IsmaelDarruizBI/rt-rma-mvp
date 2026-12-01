@@ -162,6 +162,7 @@ def test_vista_previa_importacion_e_idempotencia(admin, base):
         huella=repetida.huella,
     )
     assert segunda["creados"] == {
+        "renombradas": [],
         "categorias": [],
         "marcas": [],
         "productos": [],

@@ -107,6 +107,11 @@ class CategoriaBase:
     nombre: str
     palabra_clave: str | None = None
     no_confundir_con: str | None = None
+    # Nombres heredados que son esta misma categoria («Baterías»): si la
+    # base no existe, la heredada se renombra (mismo ID, ninguna referencia
+    # se rompe); si existen las dos, se informa para unificarlas a mano. Las
+    # filas que usan el nombre heredado van a la base.
+    unificar: tuple[str, ...] = ()
 
 
 def leer_categorias_base(datos: dict) -> list[CategoriaBase]:
@@ -116,6 +121,7 @@ def leer_categorias_base(datos: dict) -> list[CategoriaBase]:
             nombre=c["nombre"],
             palabra_clave=c.get("palabra_clave"),
             no_confundir_con=c.get("no_confundir_con"),
+            unificar=tuple(c.get("unificar", ())),
         )
         for c in datos.get("categorias", [])
     ]
@@ -160,6 +166,10 @@ class PlanImportacion:
     # Solo informativo: el mismo nombre en filas de otra Clase, Categoria o
     # marca. No se fusionan.
     nombres_parecidos: list[dict] = field(default_factory=list)
+    # Categorias heredadas que se renombran a la base (mismo ID) y las que
+    # quedan para unificar a mano (existen las dos).
+    categorias_a_renombrar: list[dict] = field(default_factory=list)
+    categorias_a_unificar: list[dict] = field(default_factory=list)
 
     def conteos(self) -> dict:
         por = lambda d: sum(1 for f in self.filas if f.decision == d)  # noqa: E731
@@ -184,6 +194,8 @@ class PlanImportacion:
                 1 for f in self.filas if f.compras_ignoradas
             ),
             "categorias_a_crear": len(self.categorias_a_crear),
+            "categorias_a_renombrar": len(self.categorias_a_renombrar),
+            "categorias_a_unificar": len(self.categorias_a_unificar),
             "marcas_a_crear": len(self.marcas_a_crear),
         }
 
@@ -196,6 +208,8 @@ class PlanImportacion:
             "huella": self.huella,
             "conteos": self.conteos(),
             "categorias_a_crear": self.categorias_a_crear,
+            "categorias_a_renombrar": self.categorias_a_renombrar,
+            "categorias_a_unificar": self.categorias_a_unificar,
             "marcas_a_crear": self.marcas_a_crear,
             "modelos_no_reconocidos": dict(sorted(no_reconocidos.items())),
             "rechazados": [
@@ -498,10 +512,51 @@ def planificar(
     skus_vistos: dict[str, int] = {}
     plan_filas: list[FilaPlan] = []
 
+    # Unificacion de categorias heredadas con las base (antes de resolver
+    # ninguna fila).
+    alias: dict[tuple, str] = {}
+    a_renombrar: list[dict] = []
+    a_unificar: list[dict] = []
+    por_id_cat = {c.id: c for c in categorias}
+    for b in categorias_base:
+        clase_b = ClaseProducto(b.clase)
+        clave_b = (clase_b, None, texto_comparable(b.nombre))
+        for heredado in b.unificar:
+            clave_h = (clase_b, None, texto_comparable(heredado))
+            alias[clave_h] = texto_comparable(b.nombre)
+            id_h = existentes_cat.get(clave_h)
+            if id_h is None:
+                continue
+            if clave_b in existentes_cat:
+                a_unificar.append(
+                    {
+                        "base": existentes_cat[clave_b],
+                        "heredada": id_h,
+                        "nombre_heredado": por_id_cat[id_h].nombre,
+                        "motivo": (
+                            f"Existen «{b.nombre}» y «{por_id_cat[id_h].nombre}»: "
+                            "pasar los productos a la base y desactivar la heredada."
+                        ),
+                    }
+                )
+            else:
+                existentes_cat[clave_b] = id_h
+                a_renombrar.append(
+                    {
+                        "id": id_h,
+                        "de": por_id_cat[id_h].nombre,
+                        "a": b.nombre,
+                        "activo": por_id_cat[id_h].activo,
+                    }
+                )
+
     def categoria_de(
         clase: ClaseProducto, nombre: str, padre: str | None
     ) -> str:
-        clave = (clase, padre, texto_comparable(nombre))
+        comparable = texto_comparable(nombre)
+        if padre is None:
+            comparable = alias.get((clase, None, comparable), comparable)
+        clave = (clase, padre, comparable)
         if clave in existentes_cat:
             return existentes_cat[clave]
         if clave not in nuevas_cat:
@@ -705,6 +760,8 @@ def planificar(
             n for n in nuevas_marcas.values() if f"NUEVA:{n}" in marcas_usadas
         ),
         nombres_parecidos=_nombres_parecidos(plan_filas),
+        categorias_a_renombrar=a_renombrar,
+        categorias_a_unificar=a_unificar,
     )
     plan.huella = hashlib.sha256(
         json.dumps(
@@ -731,11 +788,23 @@ def aplicar(contexto, *, usuario_id: str, plan: PlanImportacion) -> dict:
 
     referencias: dict[str, str] = {}
     creadas = {
+        "renombradas": [],
         "categorias": [],
         "marcas": [],
         "productos": [],
         "actualizados": [],
     }
+    for categoria in plan.categorias_a_renombrar:
+        # Mismo ID: los productos, subcategorias y requisitos siguen igual.
+        guardar_categoria_insumo(
+            contexto,
+            usuario_id=usuario_id,
+            codigo=categoria["id"],
+            nombre=categoria["a"],
+            activo=categoria["activo"],
+            nuevo=False,
+        )
+        creadas["renombradas"].append(categoria["id"])
     for categoria in plan.categorias_a_crear:
         padre = categoria["padre"]
         nueva = guardar_categoria_insumo(

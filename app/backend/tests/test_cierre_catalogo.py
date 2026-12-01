@@ -454,3 +454,68 @@ def test_el_script_lee_la_tabla_maestra_y_exige_las_columnas_de_compras(
     with pytest.raises(carga_entorno.Rechazo, match="sku"):
         leer_compras(compras)
     assert ClaseProducto("REPUESTO")
+
+
+BATERIAS = CategoriaInsumo(id="CAT-009", nombre="Baterías")
+
+
+def test_la_heredada_baterias_se_renombra_a_bateria_con_el_mismo_id():
+    plan = _plan(
+        [
+            _fila("SKU-1", "BAT IP11", categoria="Baterías"),
+            _fila("SKU-2", "BAT IP12", nombre="Batería iPhone 12"),
+        ],
+        categorias=(BATERIAS,),
+    )
+    assert plan.categorias_a_renombrar == [
+        {"id": "CAT-009", "de": "Baterías", "a": "Batería", "activo": True}
+    ]
+    # Ninguna fila crea una «Batería» nueva: las dos van a CAT-009.
+    assert {f.producto["categoria"] for f in plan.filas} == {"CAT-009"}
+    assert [c["nombre"] for c in plan.categorias_a_crear] == [
+        "Batería autoprogramable"
+    ]
+    assert plan.categorias_a_unificar == []
+
+
+def test_si_existen_bateria_y_baterias_se_informa_para_unificar():
+    plan = _plan(
+        [_fila("SKU-1", "BAT IP11", categoria="Baterías")],
+        categorias=(BATERIA, BATERIAS),
+    )
+    assert plan.categorias_a_renombrar == []
+    assert [
+        (c["base"], c["heredada"]) for c in plan.categorias_a_unificar
+    ] == [("CAT-001", "CAT-009")]
+    assert plan.filas[0].producto["categoria"] == "CAT-001"
+    resultado = conciliar(
+        [_fila("SKU-1", "BAT IP11", categoria="Baterías")], [], plan
+    )
+    assert resultado["categorias_a_unificar"][0]["categoria_id"] == "CAT-009"
+
+
+def test_intervencion_manual_y_motivos_de_rechazo(tmp_path):
+    maestra = [
+        _fila("SKU-1", "BAT IP11"),
+        _fila("SKU-2", "BAT IP12", caracteristicas="autoprogramable"),
+        _fila("SKU-3", "BAT IP13", cantidad_inicial="x"),
+        _fila("SKU-4", "BAT IP14", estado_validacion="DUDOSO"),
+        _fila("SKU-5", "FLEX", categoria="Flex", modelos="iPhone 99"),
+    ]
+    resultado = conciliar(maestra, [], _plan(maestra))
+    assert [x["sku_original"] for x in resultado["intervencion_manual"]] == [
+        "SKU-2",
+        "SKU-3",
+        "SKU-4",
+        "SKU-5",
+    ]
+    assert resultado["motivos_de_rechazo"] == {
+        "Cantidad inicial invalida": 1,
+        "Clasificacion incorrecta": 1,
+    }
+    libro = load_workbook(escribir_excel(resultado, tmp_path / "r.xlsx"))
+    assert "Intervención manual" in libro.sheetnames
+    assert "Categorías a unificar" in libro.sheetnames
+    valores = [c.value for c in libro["Resumen"]["A"]]
+    assert "Motivos de rechazo" in valores
+    assert "Clasificacion incorrecta" in valores

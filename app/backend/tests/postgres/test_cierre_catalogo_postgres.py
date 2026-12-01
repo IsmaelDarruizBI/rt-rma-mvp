@@ -212,3 +212,67 @@ def test_tabla_maestra_y_saldos_iniciales(admin, base):
         )
         == 2
     )
+
+
+def test_la_heredada_baterias_se_renombra_sin_romper_referencias(admin, base):
+    app, cliente = admin
+    contexto = app.state.contexto
+    heredada = f.categoria_repuesto(cliente, nombre="Baterías")
+    producto = f.ok(
+        cliente.post(
+            "/api/admin/supplies",
+            json={
+                "usuario_id": f.ADMINISTRADOR,
+                "nombre": "Batería heredada (ficticio)",
+                "unidad": "unidad",
+                "categoria_id": heredada,
+            },
+        )
+    )["id"]
+    filas = [FILAS[0]]
+    plan = vista_previa(
+        contexto,
+        filas=filas,
+        reglas=reglas(),
+        categorias_base=categorias_base(),
+    )
+    assert [c["id"] for c in plan.categorias_a_renombrar] == [heredada]
+    resultado = importar(
+        contexto,
+        usuario_id=f.ADMINISTRADOR,
+        filas=filas,
+        reglas=reglas(),
+        categorias_base=categorias_base(),
+        huella=plan.huella,
+    )
+    assert resultado["creados"]["renombradas"] == [heredada]
+    # Mismo ID: el producto heredado y el nuevo quedan en «Batería».
+    assert _sql(
+        base,
+        """
+        select i.clave, c.codigo, c.nombre from rma.insumo i
+          join rma.categoria_insumo c on c.id = i.categoria_id
+         where i.clave = %s or i.codigo = 'TST-BAT-8' order by i.clave
+        """,
+        (producto,),
+    ) == sorted(
+        [(producto, heredada, "Batería")]
+        + [
+            (
+                _sql(
+                    base,
+                    "select clave from rma.insumo where codigo = 'TST-BAT-8'",
+                )[0][0],
+                heredada,
+                "Batería",
+            )
+        ]
+    )
+    assert (
+        _contar(
+            base,
+            "select count(*) from rma.categoria_insumo "
+            "where nombre in ('Batería', 'Baterías') and padre_id is null",
+        )
+        == 1
+    )
