@@ -96,6 +96,12 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
+### Precios Apple (01/12/2026): diagnóstico y normalización preparada, sin cargar
+
+Diagnóstico de los precios por modelo y de la importación existente (DEC-AJ-12 y 13). El importador ya cubre la vista previa, la aplicación todo o nada, la auditoría y la idempotencia. Rechaza CONSULTAR y NO HAY, acepta un 0 con solo un aviso y no valida la compatibilidad. El UAT no tiene precios. Detalle, inconsistencias y decisiones pendientes D1 a D6: [`pendientes-producto.md`](pendientes-producto.md), P-36.
+
+Preparada la herramienta [`herramientas/precios_apple`](../herramientas/precios_apple/README.md), que normaliza la matriz para el importador existente. No cambia backend, frontend ni base. Falta la matriz del negocio (pendiente de acceso). No se cargó ningún precio.
+
 ### «Repuestos necesarios» publicado en UAT (01/12/2026): solo frontend
 
 Frontend `dpl_DLHogieLw2bmTrTtxGwQSLaqBCo4` (`4573d0a`, rama `fix/uat-repuestos-necesarios`) promovido a las 16:38 UTC: el selector de los materiales previstos de un Tipo de Reparación ofrece solo Repuestos y los textos dicen «Repuestos necesarios». Backend `00049-dux` sin cambios. Vuelta atrás: `vercel promote dpl_fLq2gSM4q2majN3oise13GMsnWSM`. Detalle: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 17. Pendientes para otra iteración: P-34 y P-35 de [`pendientes-producto.md`](pendientes-producto.md).

@@ -41,6 +41,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-33 | Ejecutar VAL-41 en un entorno real (respaldo, inventario, autorización) | Catálogo de productos | Sin autorizar |
 | P-34 | Ocultar en «Repuestos necesarios» los repuestos específicos con marca o compatibilidades pendientes | Tipos de reparación | Resuelto el 01/12/2026: se retiraron los repuestos específicos de la configuración (sin cambios de backend) |
 | P-35 | Nombre completo del Tipo de Reparación en el selector de reparaciones adicionales | Órdenes | Publicado en el UAT el 01/12/2026 (`536ff4e`, `dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk`) |
+| P-36 | Precios de reparación Apple por modelo: carga de la matriz del negocio en el UAT | Precios | Normalización preparada, sin cargar; matriz pendiente de acceso y decisiones D1 a D6 |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -195,6 +196,74 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 
 - **P-34. Repuestos específicos con compatibilidades pendientes:** el selector de «Repuestos necesarios» ofrece como repuesto específico todo Repuesto activo sin modelos compatibles aprobados. Incluye los dos Face ID (INS-120 e INS-130), que tienen marca Apple y compatibilidades solo PENDIENTE; el backend los rechaza al guardar («solo sirve para algunos modelos»). Ocultarlos necesitaba un cambio aditivo del backend: agregar la marca y los modelos pendientes a `GET /api/admin/repair-types/supplies`. Ver [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 17. **Resuelto el 01/12/2026 sin cambiar el backend:** por decisión del negocio, los requisitos de un Tipo de Reparación son solo por categoría de Repuestos (categoría y cantidad), y el repuesto concreto se elige en cada trabajo, con la compatibilidad, la disponibilidad y las reglas de reserva y consumo de siempre. La configuración ya no ofrece ningún SKU (tampoco INS-120 ni INS-130) y rechaza uno nuevo. Los repuestos específicos que un Tipo ya tenía se muestran de solo lectura y se conservan sin cambios (en el UAT no hay ninguno). La API sigue aceptando un repuesto específico universal; eso solo es posible llamándola directamente con TIPO_REPARACION_EDITAR. Ver [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 18.
 - **P-35. Selector de reparaciones adicionales:** debe mostrar el nombre completo del Tipo de Reparación (pedido del 01/12/2026). **Publicado en el UAT el 01/12/2026** (`536ff4e`, `dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk`): cada opción de los selectores de trabajos de la Orden dice «Tipo — Variante — precio o su estado», con los nombres del catálogo. Ver [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 19.
+
+## P-36. Precios de reparación Apple: diagnóstico y decisiones pendientes (01/12/2026)
+
+**Pedido:** preparar la carga masiva de los precios de reparación por modelo Apple y Tipo de Reparación en el UAT, desde la matriz del negocio. No se cargó ningún precio y no se cambió código.
+
+**Lo que ya existe y no cambia:**
+
+- **Precio:** DEC-AJ-12. Rige el precio del Tipo + Variante para el modelo de la Orden (`precio_tipo_modelo`), sin un precio genérico de respaldo. Sin precio para el modelo, el trabajo lleva un precio manual con motivo (permiso `PRECIO_MANUAL`, Coordinación RMA y Administración) o queda «Precio pendiente». En Cliente Externo, «Precio pendiente» bloquea el comprobante de ingreso y la autorización del cliente.
+- **Histórico:** cada versión del trabajo copia nombre, modelo, precio y origen (`CATALOGO_MODELO`, `MANUAL`, `PENDIENTE`, …). Importar o editar precios no cambia las Órdenes.
+- **Importación:** DEC-AJ-13 (Configuración → Importar precios, permiso `PRECIOS_GESTIONAR`, Administración). Recibe una matriz por códigos `MOD-…` × `TR-…`. Hace vista previa, aplicación todo o nada, revalidación en el servidor, auditoría con un identificador común y detección de duplicados. Es idempotente: un precio igual al vigente no se escribe. Una celda vacía no cambia nada.
+- **Pruebas focalizadas del 01/12/2026:** backend 70/70 (`test_importacion_precios.py` y `test_precio_por_modelo.py`), frontend 15/15, y PostgreSQL local 9/9 (importación y precio histórico).
+
+**UAT (solo lectura, 01/12/2026):**
+
+- 0 precios por modelo, 0 importaciones y 36 modelos Apple (MOD-0001 a MOD-0036).
+- 17 combinaciones importables (Apple y Apple-express): TR-010, TR-011, TR-013, TR-015 a TR-026, TR-028 y TR-030. Multimarca y TR-OTROS no se importan.
+- 433 compatibilidades activas: 27 modelos por combinación y Botón home en uno solo.
+- Las Órdenes tienen 5 trabajos con precio manual y 1 «Otros»: no cambian.
+
+**El importador frente a la matriz del negocio** (sonda local con valores ficticios):
+
+- CONSULTAR, NO HAY, falta y «-» son errores. Uno solo bloquea toda la importación, pero nunca se convierte en 0.
+- Un 0 se importa como precio $ 0, con solo un aviso.
+- Los nombres de modelo y las filas agrupadas se rechazan: se necesitan los códigos.
+- **No se valida la compatibilidad:** un precio de un modelo sin compatibilidad activa se guarda, pero el trabajo no se ofrece para ese modelo. Tampoco se crea ninguna compatibilidad.
+- La pantalla no tiene un estado comercial del precio: sin precio dice «Sin precio para este modelo», nunca «CONSULTAR» ni «NO HAY».
+
+**Inconsistencias del catálogo del UAT:**
+
+- Hay 9 modelos Apple sin ninguna compatibilidad: iPhone 8, 16e, 17, 17e, 17 Air, 17 Pro, 17 Pro Max, SE 2020 y SE 2022.
+- Falta el iPhone 16 Plus en `modelo_equipo`.
+- Botón home es compatible solo con el iPhone 8 Plus, no con el 8 ni los SE.
+- Hay tres Tipos de limpieza que se superponen: CR-006 Limpieza externa, CR-007 Limpieza interna y CR-017 Limpieza y mantenimiento. Siguen separados hasta confirmar su correspondencia.
+- Hay tres Tipos de cámara (principal, frontal y vidrio de cámara). Una columna «Cambio de cámara» necesita una correspondencia explícita.
+- Apple-express existe solo en Cambio de batería (TR-011).
+
+**Decisiones pendientes del negocio:**
+
+| N.º | Decisión |
+|---|---|
+| D1 | Acceso a la matriz Apple original (archivo o enlace), sin editar. No se reconstruyen valores desde ejemplos |
+| D2 | CONSULTAR y falta: ¿alcanza con «sin precio de catálogo» (precio manual autorizado o pendiente, ya implementado) o la pantalla tiene que decir «CONSULTAR»? |
+| D3 | NO HAY: ¿falta de repuesto o reparación no ofrecida para ese modelo? Si es lo segundo, ¿se desactiva esa compatibilidad? |
+| D4 | Precio 0: ¿es un precio real (por ejemplo, un diagnóstico sin cargo) o falta? |
+| D5 | Columnas ambiguas: a qué `TR` va cada columna de limpieza, de cámara y de batería (Apple o Apple-express) |
+| D6 | Modelos sin compatibilidad, iPhone 16 Plus y Botón home: ¿se completan antes de importar o esos precios quedan afuera? |
+
+**Preparado:** la herramienta [`herramientas/precios_apple`](../herramientas/precios_apple/README.md), sin cambiar backend, frontend ni base.
+
+- Normaliza la matriz con las reglas del importador y separa lo importable de lo que requiere decisión.
+- Escribe la matriz por códigos y la verifica con la vista previa del importador.
+- La tabla conserva modelo y `MOD`, Tipo, Variante y `TR`, valor original, precio, estado comercial, compatibilidad activa, estado de validación y motivo.
+- Las correspondencias ambiguas quedan pendientes hasta que el negocio las confirme.
+- Pruebas con datos ficticios: 26/26.
+- Instantánea del catálogo del UAT (solo lectura) en `datos-catalogo/precios_apple/entrada/`, fuera del repositorio.
+
+**Cambios que dependen de las decisiones (sin hacer):**
+
+- **Si CONSULTAR y NO HAY pueden quedar como «sin precio»:** ajustes del importador sin migración, con una decisión nueva en `rt-rma-app`:
+  - un precio fuera de las compatibilidades es un aviso o un error;
+  - un 0 es un error salvo confirmación;
+  - un mensaje más claro para «-».
+- **Si la pantalla tiene que mostrar CONSULTAR o NO HAY:** una decisión nueva en `rt-rma-app` (amplía DEC-AJ-12 y DEC-AJ-13) y, después:
+  - una migración con un estado comercial en `precio_tipo_modelo`;
+  - los cambios de API y frontend;
+  - qué permite el workflow en cada estado.
+
+**Siguiente paso:** recibir la matriz (D1), correr `proponer`, revisar las correspondencias con el negocio y normalizar. La carga en el UAT sigue el procedimiento de la herramienta, con autorización para cada paso.
 
 ## Nota técnica: `capacidad` como texto
 
