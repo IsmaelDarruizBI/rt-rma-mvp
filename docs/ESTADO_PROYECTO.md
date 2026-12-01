@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 30/11/2026.
+**Última actualización:** 01/12/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -95,6 +95,15 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### Publicación conjunta en UAT preparada (01/12/2026): candidata `uat2-rc1`, sin desplegar
+
+**UAT sigue en `0b63047` (42 migraciones): UAT 1 nunca se publicó.** Como el catálogo está encima de UAT 1 y de VAL-39/VAL-40, la publicación es conjunta: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 14 (comandos, respaldos y vuelta atrás).
+
+- **Candidata:** `feat/catalogo-productos-v2` (etiqueta local `uat2-rc1`), avance rápido sobre `origin/mvp-v2` y `origin/feat/ajustes-funcionales-uat`; `rt-rma-app` `spec/catalogo-productos-v2` `adf6fe0`. Sin RMA-REPORT-01.
+- **23 migraciones aditivas** (65 en total, 85 tablas). Ensayo local del despliegue conjunto: 91 de 91, incluida la carga del archivo definitivo, los saldos y la edición desde Productos.
+- **Archivo definitivo de la carga:** 279 productos (1985 unidades), 15 pendientes de decisión y 19 servicios excluidos, fuera del repositorio ([`catalogo-productos.md`](catalogo-productos.md), sección 6.7).
+- **No ejecutado:** el despliegue, la depuración VAL-41, la carga del catálogo y los saldos. La carga en el UAT necesita habilitar un entorno remoto en `scripts.catalogo_productos` (sección 14.4).
 
 ### Cierre del catálogo y preparación de la carga inicial (01/12/2026): en local, sin cargar datos reales
 

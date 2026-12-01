@@ -255,6 +255,31 @@ Las cantidades compradas figuran como información y no suman stock.
 
 Aplica las mismas reglas que Productos: Clase y Categoría válidas, sin duplicados. La única excepción es mantener un producto heredado que nunca tuvo categoría (VAL-41 lo resuelve). Regresión: `test_la_ruta_anterior_no_crea_productos_incompletos`.
 
+### 6.7 Archivo definitivo de la carga inicial (01/12/2026)
+
+**Fuentes:** «INVENTARIO_30_11_2026.pdf» (saldo de referencia) y «Pedidos para sistema - Hoja 1.csv» (compras históricas, solo informativas). Los archivos, la tabla maestra y el Excel están fuera de los repositorios (`datos-catalogo/`): son datos del negocio y el repositorio es público.
+
+**Decisiones del negocio aplicadas (01/12/2026):**
+
+- dos categorías de Repuestos nuevas: «Flex de Power y Volumen» y «Flex de Parlante y Sensor»;
+- «RMA 2025» es una referencia de origen, no el fabricante (como «INGRESO CHINA»): sin marca del fabricante; la referencia queda en el nombre original y en la observación;
+- los productos con stock cero entran al catálogo, sin movimiento de saldo;
+- las compatibilidades múltiples no aprobadas se cargan PENDIENTES; iPhone 12 / 12 Pro sigue aprobada;
+- todo producto se edita después desde Configuración → Productos, con el mismo SKU, ID, stock e historial (ensayado: sección 14 de [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md)).
+
+**Resultado:** 313 filas del inventario: **279 productos listos** (272 Repuestos y 7 Insumos; 1985 unidades, 40 de ellos con stock cero), **15 pendientes de decisión** (105 unidades) y **19 servicios excluidos** (16 unidades). Totales verificados contra el PDF (313 filas, 2106 unidades) y el CSV (1025 filas, 467 compras, 3941 unidades, solo informativas). Ensayada en una base descartable como el UAT: importación, saldos y edición (sección 14 de [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md)).
+
+**Siguen sin decidir (no se importan; quedan PENDIENTE_REVISION):**
+
+| Filas | Qué falta decidir |
+|---|---|
+| 2 pares | Posibles duplicados: dos «Camara Principal Iphone XR RMA 2025» (el SKU de uno sugiere iPhone X) y dos «Tornillos Inferiores iPhone-13» |
+| 8 | Modelos fuera del catálogo maestro: iPhone 7 Plus (6), Galaxy A11 y Galaxy A26 (además, «MULTIMARCA» no es un fabricante) |
+| 1 | «Flex de Power» sin modelo en el nombre (el SKU sugiere iPhone 11; no se deduce del SKU) |
+| 2 | Marca a confirmar: «GOLD EDITION - MAXIMUS» y «INCELL» (es una tecnología) |
+
+Un producto con modelos fuera del maestro no se importa: sin el modelo, la marca del equipo sola lo haría compatible con todos los equipos de esa marca.
+
 ## 7. VAL-41: depuración del catálogo heredado (DEC-AJ-56)
 
 **No borra tablas ni el módulo de inventario, y nunca usa cascada.** Migración `20261203000200_val41_depuracion_productos.sql`; lógica en `app/backend/app/application/depuracion_productos.py`.

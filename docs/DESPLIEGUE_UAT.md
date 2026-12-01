@@ -916,3 +916,146 @@ Desde esta sesión no se pudieron verificar: `gcloud` pide un nuevo inicio de se
   - ignora `contenido.plantilla` (los modelos ignoran campos desconocidos): los comprobantes nuevos se verían con la cabecera anterior, con los mismos datos;
   - lee sin problemas una Orden con la falla vacía.
 - No hay datos que restaurar.
+
+> **Absorbida por la sección 14 (01/12/2026):** UAT 1 no se publicó, así que VAL-39 y VAL-40 se publican junto con UAT 1 y el catálogo de productos.
+
+## 14. Publicación conjunta: UAT 1 + VAL-38 a VAL-40 + Catálogo de productos v2 (preparado el 01/12/2026, sin ejecutar)
+
+**Por qué es conjunta.** El UAT sigue en `00042-suw` (`0b63047`) con 42 migraciones: UAT 1 (sección 13.5, `uat1-rc7`) y VAL-39/VAL-40 (sección 13.6) se prepararon y **no se ejecutaron**. La rama del catálogo está encima de las dos, así que publicar el catálogo publica también UAT 1 y VAL-38 a VAL-40. Esta sección es la 13.5 con las diferencias de abajo; la 13.6 queda absorbida.
+
+**Versión candidata** (avance rápido, sin merges):
+
+| Repositorio | Rama y commit | Contiene |
+|---|---|---|
+| `rt-rma-mvp` | `feat/catalogo-productos-v2`, etiqueta local `uat2-rc1` (la punta de la rama con esta sección) | `origin/mvp-v2` `82ebbb6` → `origin/feat/ajustes-funcionales-uat` `3e598b0` (UAT 1 y VAL-38) → `feat/val39-val40` `199b9ba` (VAL-39, VAL-40, P-29) → catálogo de productos v2, VAL-41 y cierre del catálogo |
+| `rt-rma-app` | `spec/catalogo-productos-v2` `adf6fe0` | `origin/spec/ajustes-funcionales` `1d7fd3f` → DEC-AJ-49 a 57 |
+
+**No entra:** `feat/reporting-google-sheets` (RMA-REPORT-01) ni los cambios sin commitear de `docs/DESPLIEGUE_PRODUCCION.md` y `docs/PRODUCCION_*.md` del worktree principal.
+
+**Migraciones pendientes: 23** (65 en total, 85 tablas: las dos nuevas no agregan tablas). `db push --dry-run` tiene que listar exactamente, en orden:
+
+1. a 21. Las de la sección 13.5 (`20261123000100_checkin_en_entrega` … `20261202000100_credenciales_usuario`);
+22. `20261203000100_catalogo_productos`: Clase, marca del equipo y `heredado` en `insumo`; Clase en `categoria_insumo`; estado de la compatibilidad; triggers que limitan compatibilidades, previstos, requisitos, piezas y reservas a los Repuestos; `RECLASIFICACION` en `detalle_pieza`. Lo existente queda Repuesto y heredado;
+23. `20261203000200_val41_depuracion_productos`: dos funciones (diagnóstico y depuración). No se ejecutan al migrar.
+
+Todas aditivas: `00042-suw` sigue leyendo, listando y dando de alta sobre las 65 (ensayado, abajo).
+
+**Ensayo local del 01/12/2026** ([`ensayar_despliegue_uat1.py`](../supabase/scripts/validacion_uat/ensayar_despliegue_uat1.py) con `--tabla-maestra`): **91 de 91.** Base como el UAT (42 migraciones y una Orden previa creada con `0b63047`); las 23 migraciones con el backend anterior en marcha (lee y lista las Órdenes, los Tipos y los insumos; los productos existentes quedan Repuestos heredados; usuarios sin cambio obligatorio); E2E de UX, V1.4 e integral con su limpieza; inicialización de UAT 1; vuelta atrás; backend nuevo; VAL-41 de solo lectura (ningún producto con stock, reservas o historial queda eliminable; el que tiene stock requiere tratamiento); carga del archivo definitivo (279 productos nuevos, ninguno rechazado; repetida, sin nuevos; «Batería», «Batería autoprogramable» y los dos flex nuevos sin duplicar «Baterías»; cada SKU exacto como código); saldos iniciales (239 a registrar y 40 en cero; stock total 1985, el declarado; repetidos, sin duplicar); edición desde Productos que conserva SKU, ID, stock e historial, auditada.
+
+**CI:** un único ciclo de los cinco workflows sobre `uat2-rc1` (01/12/2026). El resultado se anota al publicar.
+
+### 14.1 Antes de empezar (requisitos y autorizaciones)
+
+1. **Aprobaciones de negocio:** muestras de VAL-40 (sección 13.6) y la cantidad de Órdenes descartables de UAT 1 (sección 13.3, paso 3). Sin la segunda, se omite el paso 8 (inicialización) y se despliega igual.
+2. **Sesiones del operador**, solo en su sesión: `gcloud auth login`, Supabase CLI y Vercel. Ninguna credencial en archivos, argumentos ni documentación.
+3. **Configuración de UAT 1** (sección 13.4, paso 3): el secreto `RMA_AUTH_SUPABASE_SECRET_KEY` en Secret Manager y `RMA_ENTORNO=uat`, sin `RMA_CONTRASENA_TEMPORAL_FIJA`.
+4. **No se ejecuta en esta publicación:** la depuración VAL-41, la carga del catálogo de productos ni los saldos iniciales (sección 14.4).
+
+### 14.2 Procedimiento
+
+Los pasos son los de la sección 13.5; acá van los comandos exactos y lo que cambia. Cada paso remoto, con su autorización.
+
+1. **Publicar las ramas** (rt-rma-mvp ya publicada para el CI; la de `rt-rma-app` se publica acá):
+
+   ```bash
+   git -C ../rt-rma-app push origin spec/catalogo-productos-v2
+   git -C ../rt-rma-app push origin spec/catalogo-productos-v2:spec/ajustes-funcionales   # avance rápido
+   git push origin feat/catalogo-productos-v2:mvp-v2                                     # avance rápido, con el CI en verde
+   ```
+
+   Si `push` rechaza por no ser avance rápido, **detenerse**: alguien publicó algo nuevo.
+2. **Inventario de solo lectura** (13.5, paso 3), con la URL de `rma_respaldo` solo en `RMA_CARGA_DATABASE_URL`:
+
+   ```powershell
+   cd app/backend
+   .venv\Scripts\python -m scripts.catalogo_reparaciones inventario-uat1 --entorno uat-lectura --informe inventario-uat1.json
+   ```
+
+   Negocio confirma la cantidad de Órdenes descartables. Un bloqueo detiene el procedimiento.
+3. **Respaldo previo** (evidencia; 42 migraciones), desde PowerShell:
+
+   ```powershell
+   gcloud run jobs execute rt-rma-respaldo-db --region southamerica-east1 --project rosariotecno-460217 --wait
+   ```
+
+   Anotar la copia `uat/<marca>`.
+4. **Migraciones:**
+
+   ```bash
+   npx -y supabase@3.1.0 db push --dry-run --remote=pcdnmhzwhzymznojndrn   # tiene que listar SOLO las 23 de arriba
+   npx -y supabase@3.1.0 db push --remote=pcdnmhzwhzymznojndrn             # pide la contraseña sin eco
+   gcloud storage cp supabase/migrations/202611*.sql supabase/migrations/202612*.sql gs://rt-rma-uat-respaldos/_herramientas/migraciones/
+   ```
+
+   Verificación (solo lectura, sesión administrativa):
+
+   ```sql
+   select count(*) from supabase_migrations.schema_migrations;                          -- 65
+   select count(*) from information_schema.tables where table_schema = 'rma' and table_type = 'BASE TABLE';  -- 85
+   select * from rma.verificar_integridad();                                            -- vacío
+   select count(*) from rma.usuario where debe_cambiar_contrasena or sesiones_desde is not null;  -- 0
+   select count(*) from rma.insumo where not heredado or clase <> 'REPUESTO';           -- 0
+   ```
+
+   En `_herramientas/migraciones/`: 65 archivos con MD5 iguales al repositorio.
+5. **Punto de recuperación de los datos anteriores** (13.5, paso 6), desde PowerShell:
+
+   ```powershell
+   gcloud run jobs execute rt-rma-respaldo-db --region southamerica-east1 --project rosariotecno-460217 --wait
+   gcloud run jobs execute rt-rma-respaldo-db --region southamerica-east1 --project rosariotecno-460217 --args /respaldos/_herramientas/ensayar_restauracion.sh --wait
+   ```
+
+   Tiene que dar `ENSAYO_RESTAURACION_OK` con 65 migraciones y 85 tablas. Anotar la copia `uat/<marca>`: es la única que devuelve las Órdenes que elimina el paso 7.
+6. **E2E de la iteración anterior** (opcional, antes de inicializar): 13.5, paso 7.
+7. **Inicialización de UAT 1** (solo con la confirmación del paso 2): sección 13.3, pasos 5 a 9 (vista previa, huella, `--ordenes-descartables N`, verificación, fotos por nombre).
+8. **Backend nuevo sin tráfico** (con la configuración de 14.1, paso 3):
+
+   ```bash
+   rm -rf /tmp/rma-uat2 && mkdir -p /tmp/rma-uat2
+   git archive uat2-rc1 app/backend | tar -x -C /tmp/rma-uat2
+   gcloud run deploy rt-rma-uat-api --project rosariotecno-460217 --region southamerica-east1 \
+     --source /tmp/rma-uat2/app/backend --no-traffic --tag uat2 --update-labels commit=$(git rev-parse uat2-rc1)
+   ```
+
+   Humo por la URL de la etiqueta: el de 13.5, paso 9, y además `GET /api/admin/products` sin token 401 y con Administración 200; `GET /api/admin/products?clase=INSUMO` 200 vacío.
+9. **Frontend sin publicar:**
+
+   ```bash
+   rm -rf /tmp/rma-uat2-front && mkdir -p /tmp/rma-uat2-front
+   git archive uat2-rc1 | tar -x -C /tmp/rma-uat2-front
+   cd /tmp/rma-uat2-front && vercel deploy --prod --skip-domain --yes --scope ismaeldarruizbis-projects
+   ```
+
+   El bundle: ref de São Paulo, URL pública de la API, solo `sb_publishable_`.
+10. **Corte coordinado** (uno detrás del otro: el frontend nuevo necesita el backend nuevo):
+
+    ```bash
+    gcloud run services update-traffic rt-rma-uat-api --region southamerica-east1 --project rosariotecno-460217 --to-revisions <revisión nueva>=100
+    vercel promote <despliegue nuevo> --scope ismaeldarruizbis-projects
+    gcloud run services update-traffic rt-rma-uat-api --region southamerica-east1 --project rosariotecno-460217 --remove-tags uat2
+    python supabase/scripts/validacion_uat/verificar_escalado_uat.py --esperada <revisión nueva>
+    ```
+11. **Pruebas posteriores:** 13.5, pasos 11 a 15, y además:
+    - VAL-39: una Orden desde un Equipo RT sin observación y la corrección de su ingreso sin observación;
+    - VAL-40: el comprobante de recepción nuevo con la cabecera institucional; uno anterior, con la suya;
+    - Configuración → Productos: la tabla con los Repuestos heredados, los filtros y «Editar producto» sobre uno heredado (sin guardar si no hace falta).
+12. **Punto de recuperación posterior** (65 migraciones), antes de la pasada en el navegador: el Job y su ensayo, como en el paso 5.
+
+### 14.3 Vuelta atrás
+
+| Momento | Qué hacer | Qué se pierde |
+|---|---|---|
+| Antes del paso 7 | Nada que restaurar: las 23 migraciones son aditivas y `00042-suw` funciona sobre ellas (ensayado) | Nada |
+| Después del corte, error de código | Corrección hacia adelante (preferida) | Nada |
+| Volver al par anterior | `gcloud run services update-traffic rt-rma-uat-api --region southamerica-east1 --project rosariotecno-460217 --to-revisions rt-rma-uat-api-00042-suw=100` y `vercel promote dpl_5deKVVEvDFx1Ez5qG819BDYYTMgK --scope ismaeldarruizbis-projects`, juntos. Antes, la consulta de bloqueo de la sección 13.1 tiene que dar 0 | Nada de los datos; el código anterior ignora Categorías, Clases y comprobantes nuevos |
+| Hay que recuperar las Órdenes eliminadas por la inicialización | Restaurar el punto del paso 5 (sección 13.2) | Todo lo posterior a ese respaldo |
+
+**Matices del catálogo v2 al volver a `00042-suw`:** los productos existentes son Repuestos (los mismos que conocía). Si después se cargara el catálogo (sección 14.4), los Insumos y Herramientas nuevos no admiten reservas por la base: el código anterior respondería con error si se intentara reservarlos. Por eso la carga se hace después de estabilizar la versión nueva.
+
+### 14.4 Después de publicar (no incluido; cada paso con su autorización)
+
+Orden seguro ([`catalogo-productos.md`](catalogo-productos.md), sección 8): inventario de VAL-41 → respaldo → depuración VAL-41 → carga del catálogo → saldos iniciales → conciliación final.
+
+**Bloqueo para la carga en el UAT (no para publicar):** `scripts.catalogo_productos` solo acepta bases locales; un entorno remoto se rechaza antes de conectarse. Para cargar en el UAT hay que habilitar un entorno remoto con respaldo y usuario vinculado obligatorios (como `uat-inicializacion` en `scripts.catalogo_reparaciones`), con su prueba, su CI y su autorización.
+
+**Archivo definitivo:** `datos-catalogo/salida/carga_definitiva/tabla_maestra_carga.csv`, fuera de los repositorios (datos del negocio). Su contenido y las decisiones pendientes: [`catalogo-productos.md`](catalogo-productos.md), sección 6.7.
