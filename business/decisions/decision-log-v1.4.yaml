@@ -3500,6 +3500,50 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/catalogo-productos-v2 ecdd55d (ruta anterior), c5b1245 (tabla maestra, categorias_base.json, saldos iniciales) y 4ed4046 (conciliacion y Excel; scripts.catalogo_productos conciliar, saldos y registrar-saldos; tests/test_cierre_catalogo.py y postgres), local"
 
+  - id: DEC-AJ-58
+    block: AJ
+    title: Matriz editable de precios por modelo en Configuracion -> Precios, con guardado agrupado por la importacion y control de ediciones concurrentes
+    status: CONFIRMADA
+    rules: [BR-REP-040, BR-REP-015, BR-REP-039]
+    features: [FEAT-REP-010]
+    notes: >
+      Pedida el 01/12/2026 (P-37, despues de la carga inicial de 292 precios
+      Apple en el UAT) y decisiones de diseno del 01/12/2026. (1) D-58.1:
+      Configuracion -> Precios es una matriz editable, como una planilla, con
+      los modelos en filas, los Tipos de Reparacion con su Variante en
+      columnas y el precio vigente en cada celda; admite copiar y pegar
+      rangos, filtros por marca, modelo, Variante y Tipo, y diferencia los
+      precios cargados, los pendientes y las combinaciones incompatibles. Se
+      muestran todos los modelos del catalogo, tambien los que no tienen
+      compatibilidades; las celdas incompatibles no se editan. (2) D-58.2:
+      la consulta es para los usuarios con permiso de lectura y la edicion
+      con Gestionar precios. (3) D-58.3: la primera version es de Apple y
+      el diseno se extiende despues a Multimarca. (4) D-58.4: antes de
+      guardar se muestra el resumen de cambios (anterior y nuevo); el
+      guardado es agrupado, todo o nada y auditado, y se puede consultar el
+      historial de cambios de precios. (5) D-58.5: en la primera etapa los
+      precios se retiran o desactivan desde el editor individual; vaciar una
+      celda no retira el precio. (6) D-58.6: se conserva Importar precios
+      (DEC-AJ-13) y se reutilizan precio_tipo_modelo, el importador y sus
+      endpoints de vista previa y aplicacion, las compatibilidades y la
+      auditoria existentes; no hay otra tabla de precios. (7) D-58.7: el
+      riesgo de ediciones concurrentes se resuelve antes de habilitar el
+      guardado, con control optimista del valor original. Los precios de las
+      Ordenes no cambian.
+      Precisiones de implementacion (coordinacion del desarrollo,
+      02/12/2026; no son texto aprobado): la vista previa de la importacion
+      trae la huella de los precios vigentes de sus celdas; aplicar con esa
+      huella bloquea las escrituras de precios (filas de los Tipos con precio
+      por modelo, FOR UPDATE en orden de codigo, tambien en la edicion
+      individual), relee y responde 409 si alguno cambio; la matriz compara
+      ademas el precio anterior de la vista previa con el que se vio al
+      cargar. El guardado queda auditado como una importacion «Matriz de
+      precios». La seccion se ve con consultar Tipos de Reparacion y
+      consultar modelos o Gestionar precios (lo que exigen sus consultas).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/p37-matriz-precios 5a2f7f3 (huella en la vista previa de la importacion y ?huella= al aplicar, 409 CONFLICTO_CONCURRENTE; bloqueo de las escrituras de precios en configuracion.bloquear_precios_modelo; Configuracion -> Precios en MatrizPrecios.tsx y matrizDePrecios.ts; Importar precios envia la huella; tests/test_importacion_precios.py, tests/postgres/test_importacion_precios_postgres.py y tests/matriz-precios.test.ts) y df69b6a (documentacion), local, sin publicar"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE
