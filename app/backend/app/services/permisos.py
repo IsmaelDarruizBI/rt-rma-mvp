@@ -435,6 +435,15 @@ DEVOLUCION_STOCK = _definir(
     (ADMIN, COORD),
     INVENTARIO,
 )
+# DEC-AJ-61 y 67: conciliar el inventario con un recuento fisico es un
+# permiso propio, independiente de los ingresos y ajustes manuales.
+INVENTARIO_CONCILIAR = _definir(
+    "INVENTARIO_CONCILIAR",
+    "Conciliar el inventario con un recuento físico",
+    (ADMIN, COORD),
+    INVENTARIO,
+    requiere=("INVENTARIO_CONSULTAR",),
+)
 CATALOGO_EQUIPOS_SINCRONIZAR = _definir(
     "CATALOGO_EQUIPOS_SINCRONIZAR",
     "Sincronizar el catálogo de equipos de Ventas",

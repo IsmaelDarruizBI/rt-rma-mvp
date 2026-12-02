@@ -444,6 +444,8 @@ Variables de entorno con prefijo `RMA_` (ver `app/core/config.py`):
 | `RMA_PRODUCTOS_RT_SEDES` | `["Alippi","Centro","eCommerce","Fisherton","RMA"]`: sedes confirmadas (otra se guarda y se avisa) |
 | `RMA_PRODUCTOS_RT_UMBRAL_DESAPARICION` / `RMA_PRODUCTOS_RT_MINIMO_PROTECCION` | `0.5` / `10`: si una lectura no trae más de esa fracción de los productos presentes (con al menos ese mínimo), se rechaza |
 | `RMA_PRODUCTOS_RT_ANTIGUEDAD_AVISO_H` | `24`: desde cuántas horas la pantalla avisa que los datos están viejos |
+| `RMA_PDF_LECTURA_AISLADA` | `1`: el PDF del recuento de la conciliación de inventario se lee en un proceso aparte, con tiempo máximo y, en Linux, tope de memoria ([`docs/ajuste-inventario-pdf-discovery.md`](../../docs/ajuste-inventario-pdf-discovery.md), sección 17). `0` solo en pruebas |
+| `RMA_PDF_MEMORIA_MB` | `200`: tope de memoria de datos del proceso lector del PDF (Linux; Cloud Run tiene 512 MiB por instancia) |
 
 `RMA_DATA_DIR` decide donde viven `ordenes/` y `catalogs/`. Los tests
 siempre usan `tmp_path`: nunca escriben sobre los catalogos DEMO

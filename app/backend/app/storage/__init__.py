@@ -12,6 +12,8 @@ from .fotos import (
     AlmacenFotosError,
     AlmacenFotosGcs,
     AlmacenFotosMemoria,
+    AlmacenObjetoExistenteError,
+    AlmacenObjetoInexistenteError,
     ObjetoFoto,
 )
 from .json import (
@@ -27,6 +29,8 @@ __all__ = [
     "AlmacenFotosError",
     "AlmacenFotosGcs",
     "AlmacenFotosMemoria",
+    "AlmacenObjetoExistenteError",
+    "AlmacenObjetoInexistenteError",
     "ObjetoFoto",
     "JsonCatalogoEquiposRepository",
     "JsonCatalogosRepository",

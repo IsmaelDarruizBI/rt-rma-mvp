@@ -70,6 +70,7 @@ from app.services import (
 )
 from app.services.exceptions import DemasiadosIntentosError
 from app.storage import AlmacenFotosError
+from app.storage.documentos import DocumentoNoDisponibleError
 
 logger = logging.getLogger(__name__)
 
@@ -219,6 +220,14 @@ def registrar_manejadores_de_error(application: FastAPI) -> None:
         error: AlmacenFotosError,
     ) -> JSONResponse:
         """El almacenamiento de fotos fallo: se reintenta, no es un 500."""
+        if isinstance(error, DocumentoNoDisponibleError):
+            # Los PDF de la conciliacion usan el mismo almacenamiento.
+            logger.warning("Almacenamiento de documentos: %s", error)
+            return _respuesta(
+                "DOCUMENTO_NO_DISPONIBLE",
+                f"{error} Probá de nuevo.",
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         logger.warning("Almacenamiento de fotos: %s", error)
         return _respuesta(
             "ALMACENAMIENTO_NO_DISPONIBLE",

@@ -42,6 +42,9 @@ class EntidadConfiguracion(str, Enum):
     # DEC-AJ-36: equivalencia de un producto de origen con un modelo
     # tecnico (clave «VENTAS_TIPO_PRODUCTO/TP-123», campo «modelo»).
     EQUIVALENCIA_MODELO = "EQUIVALENCIA_MODELO"
+    # DEC-AJ-63 y 68: SKU excluidos de la conciliacion de inventario
+    # (servicios), clave = el SKU; campos alta, motivo y activo.
+    INVENTARIO_EXCLUSION = "INVENTARIO_EXCLUSION"
 
 
 class CambioConfiguracion(BaseModel):

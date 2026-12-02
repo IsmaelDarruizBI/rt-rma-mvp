@@ -96,6 +96,13 @@ TABLAS_DEPENDIENTES = frozenset({
     "override_recursos", "pago", "recepcion", "recepcion_nota",
     "recepcion_version", "reclamo_garantia", "salida", "seguimiento_retiro",
     "toma",
+    # DEC-AJ-59 a 67 (revisado el 02/12/2026): el cierre las alcanza por
+    # movimiento_inventario y accion_usuario, pero sus filas nunca son de una
+    # Orden (ajustes e ingresos sin Orden, y una accion propia). Son
+    # inmutables: si alguna quedara marcada, su trigger rechaza el borrado y
+    # no se aplica nada.
+    "conciliacion_inventario", "conciliacion_inventario_linea",
+    "conciliacion_inventario_movimiento",
 })
 # En algunas (acciones, eventos, movimientos de stock, auditoria tecnica,
 # comunicaciones) hay filas que no son de ninguna Orden: se conservan. La

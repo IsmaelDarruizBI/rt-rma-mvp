@@ -191,9 +191,13 @@ def _registrar_movimiento(
     lote_id: str | None = None,
     origen_lote: OrigenLote = OrigenLote.INGRESO_MANUAL,
     roles=None,
+    carga_inicial: bool = False,
 ) -> ResultadoMovimientoStock:
     """``lote``: numero del lote o serie de un ingreso (se crea si no
-    existe); ``lote_id``: el lote existente de un ajuste (DEC-MI-10)."""
+    existe); ``lote_id``: el lote existente de un ajuste (DEC-MI-10).
+    ``carga_inicial``: solo la herramienta de saldos iniciales usa la
+    referencia reservada ``INV-INICIAL-…`` (DEC-AJ-68)."""
+    _exigir_referencia_no_reservada(referencia, carga_inicial)
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
 
@@ -236,6 +240,26 @@ def _registrar_movimiento(
     return ResultadoMovimientoStock(movimiento=movimiento, situacion=situacion)
 
 
+PREFIJO_CARGA_INICIAL = "INV-INICIAL-"
+
+
+def _exigir_referencia_no_reservada(
+    referencia: str | None, carga_inicial: bool
+) -> None:
+    """DEC-AJ-68: la referencia ``INV-INICIAL-…`` (sin distinguir
+    mayusculas) es de la carga inicial, un evento unico que se registra con
+    su herramienta. Un ingreso o ajuste manual con esa referencia quedaria
+    sin vincular a CONC-0000 y bloquearia toda conciliacion posterior. La
+    base tambien la protege (trigger)."""
+    usa = (referencia or "").strip().upper().startswith(PREFIJO_CARGA_INICIAL)
+    if usa and not carga_inicial:
+        raise PrecondicionInvalidaError(
+            f"La referencia {referencia.strip()} está reservada para la carga "
+            "inicial del inventario: registrá el movimiento con su origen "
+            "real (compra, devolución o ajuste)."
+        )
+
+
 def registrar_ingreso_stock(
     contexto: ApplicationContext,
     *,
@@ -246,9 +270,11 @@ def registrar_ingreso_stock(
     referencia: str | None = None,
     operacion_id: str | None = None,
     lote: str | None = None,
+    carga_inicial: bool = False,
 ) -> ResultadoMovimientoStock:
     """Entrada de existencias: suma al fisico, no toca reservas. En un
-    insumo controlado por lote o serie, ``lote`` es obligatorio."""
+    insumo controlado por lote o serie, ``lote`` es obligatorio.
+    ``carga_inicial``: solo para ``registrar_saldos`` (DEC-AJ-68)."""
     return _registrar_movimiento(
         contexto,
         insumo_id=insumo_id,
@@ -260,6 +286,7 @@ def registrar_ingreso_stock(
         operacion_id=operacion_id,
         confirmado=True,
         lote=lote,
+        carga_inicial=carga_inicial,
     )
 
 

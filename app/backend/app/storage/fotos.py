@@ -34,6 +34,16 @@ class AlmacenFotosError(Exception):
     """El almacenamiento no respondio o rechazo la operacion."""
 
 
+class AlmacenObjetoExistenteError(AlmacenFotosError):
+    """Ya hay un objeto con esa clave: la subida no lo pisa (412 de Cloud
+    Storage con ``ifGenerationMatch=0``). Lo usan los documentos de la
+    conciliacion, direccionados por su huella (``storage/documentos.py``)."""
+
+
+class AlmacenObjetoInexistenteError(AlmacenFotosError):
+    """No hay un objeto con esa clave (404)."""
+
+
 @dataclass(frozen=True)
 class ObjetoFoto:
     """Una imagen guardada: su clave y cuando se escribio (UTC)."""
@@ -76,7 +86,9 @@ class AlmacenFotosMemoria:
         try:
             return self.objetos[clave][0]
         except KeyError as error:
-            raise AlmacenFotosError(f"No existe la foto {clave}") from error
+            raise AlmacenObjetoInexistenteError(
+                f"No existe la foto {clave}"
+            ) from error
 
     def listar(self, prefijo: str) -> list[ObjetoFoto]:
         return [
@@ -112,6 +124,10 @@ class AlmacenFotosDirectorio:
     def obtener(self, clave: str) -> bytes:
         try:
             return self._ruta(clave).read_bytes()
+        except FileNotFoundError as error:
+            raise AlmacenObjetoInexistenteError(
+                f"No existe la foto {clave}"
+            ) from error
         except OSError as error:
             raise AlmacenFotosError(f"No existe la foto {clave}") from error
 
@@ -192,6 +208,18 @@ class AlmacenFotosGcs:
         try:
             with self._abrir(pedido, timeout=self._timeout) as respuesta:
                 return respuesta.read()
+        except urllib.error.HTTPError as error:
+            if error.code == 412:
+                raise AlmacenObjetoExistenteError(
+                    "Ya existe un objeto con esa clave."
+                ) from error
+            if error.code == 404:
+                raise AlmacenObjetoInexistenteError(
+                    "No existe el objeto."
+                ) from error
+            raise AlmacenFotosError(
+                f"Cloud Storage no respondio ({type(error).__name__})."
+            ) from error
         except (urllib.error.URLError, OSError, ValueError) as error:
             raise AlmacenFotosError(
                 f"Cloud Storage no respondio ({type(error).__name__})."

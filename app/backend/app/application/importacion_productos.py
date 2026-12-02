@@ -952,6 +952,7 @@ def importar(
     autorizada (cambio la base o el archivo), no se aplica nada."""
     with contexto.transaccion():
         contexto.unidad_de_trabajo.restringir_transaccion(serializable=True)
+        _esperar_conciliaciones(contexto)
         plan = _plan_actual(contexto, filas, reglas, categorias_base)
         if plan.huella != huella:
             raise ImportacionRechazada(
@@ -1069,6 +1070,36 @@ def vista_previa_saldos(
         return _saldos_actuales(contexto, filas, reglas, categorias_base)
 
 
+def _esperar_conciliaciones(contexto) -> None:
+    """QA etapa 3, F6: antes de tocar productos, el cerrojo compartido de
+    la conciliacion de inventario (el mismo orden que ella: cerrojo y
+    despues productos). Si una conciliacion lo actualizo mientras tanto,
+    esta transaccion SERIALIZABLE falla por serializacion y se reintenta."""
+    conciliaciones = getattr(contexto, "conciliaciones", None)
+    if conciliaciones is not None:
+        conciliaciones.esperar_conciliaciones()
+
+
+def _exigir_carga_inicial_abierta(contexto) -> None:
+    """DEC-AJ-68: la carga inicial es un evento unico. Registrada como
+    CONC-0000, un INGRESO ``INV-INICIAL-…`` nuevo quedaria sin vincular y
+    bloquearia toda conciliacion posterior; los ingresos posteriores se
+    registran con su origen real. La base tambien lo rechaza (trigger)."""
+    conciliaciones = getattr(contexto, "conciliaciones", None)
+    if conciliaciones is None:
+        return
+    # QA etapa 3, F1: cerrada con cualquier conciliacion, no solo con
+    # CONC-0000 (una primera conciliacion comun tambien la cierra).
+    previas = conciliaciones.conciliaciones_previas()
+    if previas:
+        raise ImportacionRechazada(
+            f"Ya hay conciliaciones de inventario ({previas[0].codigo}): la "
+            "carga inicial está cerrada y no se registran saldos iniciales "
+            "nuevos. Registrá cada ingreso con su origen real (compra, "
+            "devolución o ajuste). No se registro nada."
+        )
+
+
 def registrar_saldos(
     contexto,
     *,
@@ -1085,6 +1116,8 @@ def registrar_saldos(
 
     with contexto.transaccion():
         contexto.unidad_de_trabajo.restringir_transaccion(serializable=True)
+        _esperar_conciliaciones(contexto)
+        _exigir_carga_inicial_abierta(contexto)
         saldos = _saldos_actuales(contexto, filas, reglas, categorias_base)
         if saldos["huella"] != huella:
             raise ImportacionRechazada(
@@ -1102,6 +1135,7 @@ def registrar_saldos(
                 cantidad=Decimal(linea["declarada"]),
                 motivo=f"Saldo inicial del inventario declarado al {linea['fecha']}",
                 referencia=linea["referencia"],
+                carga_inicial=True,
             )
             registrados.append(linea["producto"])
         if auditoria is not None and registrados:

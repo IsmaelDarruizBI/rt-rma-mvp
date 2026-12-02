@@ -196,6 +196,10 @@ PERMISO_DE_ENTIDAD = {
     EntidadConfiguracion.VARIANTE_REPARACION: _T.gestion,
     EntidadConfiguracion.COMPATIBILIDAD_REPARACION: _T.gestion,
     EntidadConfiguracion.EQUIVALENCIA_MODELO: _MOD.gestion,
+    # Las exclusiones de la conciliacion: quien concilia (DEC-AJ-68).
+    EntidadConfiguracion.INVENTARIO_EXCLUSION: (
+        permisos.INVENTARIO_CONCILIAR,
+    ),
     EntidadConfiguracion.PRECIO_MODELO: (permisos.PRECIOS_GESTIONAR,),
     EntidadConfiguracion.MOTIVO: (permisos.MOTIVO_GESTIONAR,),
     EntidadConfiguracion.INSUMO: _I.gestion,

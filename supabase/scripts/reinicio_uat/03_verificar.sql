@@ -32,6 +32,11 @@ with tablas (grupo, tabla) as (
     ('operativa', 'lote_insumo'), ('operativa', 'orden_compra'),
     ('operativa', 'solicitud_compra'), ('operativa', 'comunicacion_cliente'),
     ('operativa', 'reclamo_garantia'), ('operativa', 'checklist_registro'),
+    -- Conciliación de inventario (20261204000100). Las exclusiones son
+    -- operativas (DEC-AJ-71): después de un reinicio quedan en 0.
+    ('operativa', 'conciliacion_inventario'), ('operativa', 'conciliacion_inventario_linea'),
+    ('operativa', 'conciliacion_inventario_movimiento'), ('operativa', 'inventario_exclusion'),
+    ('maestra', 'conciliacion_inventario_cerrojo'),
     ('maestra', 'tipo_reparacion'), ('maestra', 'modelo_equipo'),
     ('maestra', 'insumo'), ('maestra', 'medio_pago'),
     ('maestra', 'mesa_trabajo'), ('maestra', 'texto_legal'),

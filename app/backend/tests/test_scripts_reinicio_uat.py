@@ -44,6 +44,32 @@ def test_la_limpieza_y_el_reinicio_clasifican_igual():
     )
 
 
+
+def test_la_restauracion_devuelve_todas_las_operativas():
+    """02_restaurar.sql trunca y repone lo que 01_reiniciar.sql vació: una
+    operativa que falte hace fallar el TRUNCATE (por sus claves foráneas) y
+    la vuelta atrás entera. Faltaban las tres de los ajustes funcionales
+    del 24/11/2026 (revisión de la integración de la conciliación)."""
+    assert lista(_texto("02_restaurar.sql"), "c_tablas") == lista(
+        _texto("01_reiniciar.sql"), "c_operativas"
+    )
+
+
+def test_las_exclusiones_de_la_conciliacion_son_operativas():
+    """DEC-AJ-71: nunca queda una exclusión sin la auditoría de su
+    autorización (cambio_configuracion, operativa)."""
+    reinicio = _texto("01_reiniciar.sql")
+    assert "inventario_exclusion" in lista(reinicio, "c_operativas")
+    assert "cambio_configuracion" in lista(reinicio, "c_operativas")
+    assert "conciliacion_inventario_cerrojo" in lista(reinicio, "c_maestras")
+    restaurar = _texto("02_restaurar.sql")
+    orden = re.search(
+        r"c_tablas constant text\[\] := array\[(.*?)\];", restaurar, re.S
+    ).group(1)
+    assert orden.index("'inventario_exclusion'") < orden.index(
+        "'conciliacion_inventario_linea'"
+    )
+
 def test_los_scripts_que_escriben_vienen_en_modo_seguro():
     assert "v_modo constant text := 'ensayo';" in _texto("01_reiniciar.sql")
     assert "v_modo constant text := 'ensayo';" in _texto("06_limpiar_e2e.sql")

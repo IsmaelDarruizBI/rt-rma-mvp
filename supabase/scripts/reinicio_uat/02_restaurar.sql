@@ -36,7 +36,19 @@ declare
     'comunicacion_confirmacion', 'consentimiento_comunicacion', 'firma_documento',
     'correccion_vinculo_equipo', 'checklist_registro',
     'informacion_faltante_confirmacion', 'orden_compra', 'solicitud_compra',
-    'orden_compra_item', 'recepcion_compra', 'recepcion_compra_linea'
+    'orden_compra_item', 'recepcion_compra', 'recepcion_compra_linea',
+    -- Ajustes funcionales (24/11/2026): faltaban desde que 01_reiniciar.sql
+    -- las vacía (sin ellas el TRUNCATE de orden y detalle falla). Después de
+    -- descuento, detalle y usuario, que referencian.
+    'descuento_recalculo', 'detalle_pieza', 'importacion_precio',
+    -- Conciliación de inventario (DEC-AJ-59 a 68): referencian
+    -- movimiento_inventario y accion_usuario, que se truncan arriba (sin
+    -- ellas el TRUNCATE falla). Sus PDF siguen en el bucket. Las
+    -- exclusiones (DEC-AJ-71) vuelven con su auditoría (cambio_configuracion)
+    -- y antes que el snapshot, que las referencia.
+    'inventario_exclusion',
+    'conciliacion_inventario', 'conciliacion_inventario_linea',
+    'conciliacion_inventario_movimiento'
   ];
   v_tabla text;
   v_columnas text;

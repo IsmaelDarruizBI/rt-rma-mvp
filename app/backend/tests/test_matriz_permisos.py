@@ -266,6 +266,30 @@ MATRIZ = {
         "CHECKLIST_REGISTRAR"
     ),
     ("GET", "/api/inventory"): API("INVENTARIO_CONSULTAR"),
+    # DEC-AJ-59 a 68: conciliacion con un recuento (vista previa, aplicar,
+    # historial, documento original, limpieza y exclusiones).
+    ("POST", "/api/inventory/reconciliations/preview"): API(
+        "INVENTARIO_CONCILIAR"
+    ),
+    ("POST", "/api/inventory/reconciliations"): API("INVENTARIO_CONCILIAR"),
+    ("GET", "/api/inventory/reconciliations"): API("INVENTARIO_CONCILIAR"),
+    ("POST", "/api/inventory/reconciliations/orphan-documents"): API(
+        "INVENTARIO_CONCILIAR"
+    ),
+    ("GET", "/api/inventory/reconciliations/{codigo}"): API(
+        "INVENTARIO_CONCILIAR"
+    ),
+    ("GET", "/api/inventory/reconciliations/{codigo}/movements"): API(
+        "INVENTARIO_CONCILIAR"
+    ),
+    ("GET", "/api/inventory/reconciliations/{codigo}/document"): API(
+        "INVENTARIO_CONCILIAR"
+    ),
+    ("GET", "/api/inventory/exclusions"): API("INVENTARIO_CONCILIAR"),
+    ("POST", "/api/inventory/exclusions"): API("INVENTARIO_CONCILIAR"),
+    ("PUT", "/api/inventory/exclusions/{exclusion_id}"): API(
+        "INVENTARIO_CONCILIAR"
+    ),
     ("GET", "/api/inventory/movements"): API("INVENTARIO_CONSULTAR"),
     ("POST", "/api/inventory/revalidate-orders"): API("RECURSOS_REVALIDAR"),
     ("GET", "/api/inventory/{insumo_id}"): API("INVENTARIO_CONSULTAR"),

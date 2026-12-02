@@ -87,7 +87,19 @@ declare
     'reclamo_garantia', 'seguimiento_retiro', 'solicitud_compra',
     -- Ajustes funcionales: piezas elegidas, recálculos de descuento e
     -- importaciones de precios (auditoría, como cambio_configuracion).
-    'descuento_recalculo', 'detalle_pieza', 'importacion_precio'
+    'descuento_recalculo', 'detalle_pieza', 'importacion_precio',
+    -- Conciliación de inventario (DEC-AJ-59 a 68): operaciones, como el
+    -- libro de movimientos, y se vacían con él (los snapshots y vínculos
+    -- nunca quedan sin sus movimientos). Los PDF originales quedan en el
+    -- bucket (prefijo conciliaciones/): mientras exista el respaldo no se
+    -- ejecuta la limpieza de documentos huérfanos.
+    'conciliacion_inventario', 'conciliacion_inventario_linea',
+    'conciliacion_inventario_movimiento',
+    -- SKU excluidos (DEC-AJ-71): operativos, para que nunca quede una
+    -- exclusión sin la auditoría de su autorización (cambio_configuracion,
+    -- operativa). Se vacían y se restauran junto con ella; después de un
+    -- reinicio se vuelven a cargar desde la pantalla, auditadas.
+    'inventario_exclusion'
   ];
   c_maestras constant text[] := array[
     'empresa', 'equivalencia_historial', 'insumo', 'medio_pago',
@@ -107,7 +119,10 @@ declare
     'categoria_insumo', 'fabricante_repuesto', 'tipo_reparacion_requisito',
     'insumo_compatibilidad', 'precio_tipo_modelo', 'clase_reparacion',
     'variante_reparacion', 'compatibilidad_reparacion',
-    'carga_catalogo_reparaciones', 'equivalencia_modelo'
+    'carga_catalogo_reparaciones', 'equivalencia_modelo',
+    -- Conciliación de inventario: la fila única del cerrojo (sin datos de
+    -- negocio; su actualizado_en es volátil).
+    'conciliacion_inventario_cerrojo'
   ];
   c_respaldo constant text := 'rma_respaldo_reinicio';
 

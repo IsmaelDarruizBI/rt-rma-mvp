@@ -23,6 +23,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone, tzinfo
+from typing import TYPE_CHECKING
 
 from app.core.config import Settings
 from app.integraciones import FuentePersonas, LimitadorConsultas
@@ -82,6 +83,9 @@ from app.storage.postgres import (
 )
 
 from .concurrencia import UNIDAD_DE_TRABAJO_JSON
+
+if TYPE_CHECKING:
+    from app.repositories.conciliaciones import ConciliacionesRepository
 
 # Argentina (UTC-3, sin horario de verano). Se puede cambiar por
 # configuracion (``RMA_UTC_OFFSET_HORAS``).
@@ -145,6 +149,9 @@ class ApplicationContext:
     # DEC-AJ-36: equivalencias producto de origen -> modelo tecnico. Solo
     # PostgreSQL (como las copias de Gestion RT).
     equivalencias_modelo: "EquivalenciasModeloRepository | None" = None
+    # DEC-AJ-59 a 67: conciliacion de inventario con un recuento fisico.
+    # Solo PostgreSQL (``app.storage.postgres.conciliaciones``).
+    conciliaciones: "ConciliacionesRepository | None" = None
     proveedor_productos_rt: ProveedorProductosRt | None = None
     reglas_productos_rt: ReglasProductosRt = ReglasProductosRt()
     antiguedad_aviso_productos_rt: timedelta = timedelta(hours=24)
@@ -225,6 +232,9 @@ def _contexto_postgres(settings: Settings) -> ApplicationContext:
     )
     from app.storage.postgres.catalogos import PostgresCatalogosRepository
     from app.storage.postgres.compras import PostgresComprasRepository
+    from app.storage.postgres.conciliaciones import (
+        PostgresConciliacionesRepository,
+    )
     from app.storage.postgres.conexion import HOSTS_LOCALES, servidor_unico
     from app.storage.postgres.configuracion import (
         PostgresConfiguracionRepository,
@@ -305,6 +315,7 @@ def _contexto_postgres(settings: Settings) -> ApplicationContext:
         firmas=PostgresFirmasRepository(unidad),
         lotes=PostgresLotesRepository(unidad),
         compras=PostgresComprasRepository(unidad),
+        conciliaciones=PostgresConciliacionesRepository(unidad),
         # Reparacion RT: la copia de Productos de Gestion RT en la base.
         productos_rt=PostgresProductosRtRepository(unidad),
         equivalencias_modelo=PostgresEquivalenciasModeloRepository(unidad),
