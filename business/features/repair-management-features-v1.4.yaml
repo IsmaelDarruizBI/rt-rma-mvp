@@ -657,6 +657,12 @@ features:
           Inventario, con un filtro, avisar en Inicio y sugerir la cantidad a
           reponer sin duplicar solicitudes ni crear compras automaticas
           (BR-REP-049, DEC-AJ-11)
+        - Conciliar el stock fisico de todo el inventario gestionado con el
+          resultado de un recuento fisico (PDF del recuento), con fecha
+          efectiva de corte, movimientos posteriores respetados, ausentes en
+          cero, exclusiones auditadas, excepciones bloqueantes, una sola
+          confirmacion todo o nada, snapshot e indicadores de exactitud
+          (BR-REP-049, DEC-AJ-59 a 71)
 
       excludes:
         - Decidir la autorizacion del cliente (FEAT-REP-002)

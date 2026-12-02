@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 01/12/2026.
+**Última actualización:** 02/12/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -95,6 +95,77 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 **Aviso:** la introducción de alcance de `app/backend/README.md` y de `app/frontend/README.md` («solo `HP-REP-001`») es anterior a los slices de `mvp-v2`. Para el alcance implementado, mandan la trazabilidad y `specs/`.
 
 ## B. Últimos avances
+
+### Conciliación de inventario con el PDF del recuento (02/12/2026): ETAPAS 1 A 4 Y E4.5 CERRADAS; RAMA PUBLICADA, SIN INTEGRAR EN `mvp-v2` NI DESPLEGAR
+
+**Diseño y decisiones:**
+
+- **Diseño:** aprobado, en [`ajuste-inventario-pdf-discovery.md`](ajuste-inventario-pdf-discovery.md).
+- **Decisiones:** DEC-AJ-59 a 71 y ABI-57 a 61 cerradas, en `rt-rma-app` `spec/conciliacion-inventario` `5a8fd23`, publicada; `business/` sincronizado con ese commit.
+- **Rama:** `feat/conciliacion-inventario`, sobre `feat/p37-matriz-precios` (`05f49f3`), en el worktree `rt-rma-mvp-conciliacion`.
+
+**Etapa 1 (lector del PDF):**
+
+- lector posicional con `pdfplumber`;
+- verificado con el PDF real en local: 313 filas, 2106 unidades, 313 SKU, 10 páginas e igual a la tabla maestra de la carga inicial.
+
+**Etapa 2 (motor y vista previa):**
+
+- motor puro (universo, ausentes en cero, movimientos posteriores, carga inicial, excepciones, indicadores y huella);
+- `POST /api/inventory/reconciliations/preview`, solo lectura;
+- permiso `INVENTARIO_CONCILIAR`;
+- migración `20261204000100` con cuatro tablas, **aplicada solo a bases locales descartables**.
+
+**QA independiente:** 0 bloqueantes, 2 mayores y 4 menores, todos corregidos, y 6 observaciones (§16.4).
+
+**Pruebas:**
+
+- `ruff` sin errores;
+- suite unitaria: 2564 passed, 29 skipped;
+- `tests/postgres`: 753 passed y 1 falla intermitente ajena (`test_todas_las_conexiones_volvieron_al_pool`, que pasa 8 de 8 sola y pasó en la corrida anterior);
+- `npm run validate:v1.4` en `rt-rma-app` en verde.
+
+**Etapa 3 (aplicación, archivo y auditoría; DEC-AJ-68), §17 del diseño:**
+
+- aplicación completa y atómica con confirmación de recuento completo, cerrojo de fila única, todos los productos bloqueados, plan y huella recalculados y libro verificado;
+- snapshot completo independiente del catálogo; PDF original por huella en el almacenamiento existente, descarga verificada y auditada, limpieza de huérfanos sin ventana;
+- historial, detalle, movimientos y exclusiones en el backend (sin pantallas);
+- `CONC-0000`: caso de uso y herramienta solo para bases locales; no crea ni modifica movimientos; la referencia `INV-INICIAL-…` queda reservada y se cierra con cualquier conciliación;
+- lector del PDF en un proceso aparte, con la estructura comprimida acotada antes de abrirlo y un lector a la vez;
+- QA independiente: 0 bloqueantes, 2 mayores, 5 menores y 4 observaciones, **todos corregidos** (§17.9);
+- pruebas: suite unitaria 2592 passed, 29 skipped; `tests/postgres` 800 passed; `validate:v1.4` en verde.
+
+**Etapa 4 (pantalla e historial; DEC-AJ-69), §18 del diseño:**
+
+- cierre de la etapa 3: el ajuste manual y el de la conciliación usan la misma regla, con una prueba de equivalencia;
+- en Inventario: nueva conciliación desde el PDF, vista previa con los indicadores del backend, excepciones con su resolución, tabla de detalle con vistas rápidas, filtros y orden, confirmación, resultado, historial con el snapshot, los movimientos y la descarga, `CONC-0000` como carga inicial y exclusiones;
+- validación en el navegador (local aislado, datos ficticios): 33 controles OK; `LECTOR_OCUPADO` y el error de almacenamiento, con respuestas simuladas;
+- QA independiente: 1 bloqueante, 2 mayores, 8 menores y 4 observaciones; **corregidos**, salvo el enlace a los movimientos de un producto (no hay ruta) y la convención 409/403;
+- pruebas: frontend 510 passed y build correcto; backend unitarias 2592 passed, 29 skipped; PostgreSQL de la conciliación en verde.
+
+**E4.5, preparación e integración (DEC-AJ-70), §19 del diseño:**
+
+- **F1:** cubierto con 10 pruebas permanentes; el flujo de la pantalla salió a `flujoConciliacion.ts`.
+- **Lector en Linux** (imagen del backend en un contenedor de 512 MiB y 1 CPU): funcionan el proceso aparte y los topes de tiempo, memoria y CPU. El PDF real lleva al lector a 100 MB; uno de 50 páginas, a 189 MB (falta medir el margen en Cloud Run).
+- **Rendimiento local:** con 1000 productos, la aplicación tarda 3,3 s con 33 consultas. No se extrapola al UAT; el protocolo de medición está en §19.4.
+- **Bundle:** +49,8 kB (+6 %); el aviso de tamaño ya estaba en la base.
+- **`RESPALDOS.md`:** sección 7 nueva. Exclusiones en un reinicio: opción A (DEC-AJ-71, más abajo).
+- **Corregido:** el enum de auditoría sin `INVENTARIO_EXCLUSION`, que hubiera dado 500 en la auditoría de Configuración.
+- **15 SKU pendientes:** listado para el PO, fuera del repositorio.
+- **Fecha del recuento:** la del PDF (30/11 19:40:08) y la de la carga (01/12, alrededor de las 13:07) son firmes; la del conteo físico está sin confirmar.
+- **Plan de commits e integración y plan de UAT en E5-A y E5-B:** §19.9 y §19.10.
+- **Pruebas:** frontend 520 passed; backend unitarias 2592 passed, 29 skipped; `tests/postgres` 801 passed y 1 falla de P2-28, preexistente (falla también con el código base).
+
+**Cierre de E4.5 (DEC-AJ-71), §20 del diseño:**
+
+- **Exclusiones en el reinicio del UAT, opción A:** son operativas. El reinicio las vacía y las respalda junto con su auditoría, y la restauración las devuelve juntas; la limpieza del E2E borra las que creó el E2E. 3 pruebas sobre bases descartables con los scripts reales y 2 estáticas; con la clasificación anterior fallan 3.
+- **Corregido (preexistente):** `02_restaurar.sql` no restauraba `descuento_recalculo`, `detalle_pieza` ni `importacion_precio` desde el 24/11, así que la vuelta atrás de cualquier reinicio fallaba entera. Nuevas en la deuda: P2-29, P2-30 y P2-31 (bundle).
+- **Commits** en `feat/conciliacion-inventario`, publicada: `f566265` (diseño), `1c50651` (lector y motor), `4ebc9b8` (persistencia, aplicación, API, migración, scripts del reinicio y pruebas), `898f492` (pantalla), `0e64d35` (pruebas del QA) y el de esta documentación con la copia funcional.
+- **Pruebas finales:** frontend 520 passed, TypeScript y build correctos; `ruff` sin errores; backend unitarias 2594 passed, 29 skipped; `tests/postgres` 804 passed y 1 falla de P2-28 (pasa 8 de 8 sola); `validate:all` en verde.
+- **`mvp-v2`, detenida:** la base (`feat/p37-matriz-precios`, `05f49f3`) tiene 33 commits que `mvp-v2` no tiene (P-35 a P-37, importador del catálogo, saldos iniciales y herramientas de limpieza del UAT); integrarla los incorpora. Alcance exacto en §20.2.
+- **Sin cambios** en UAT ni producción: sin despliegues, migraciones remotas, datos ni recursos cloud; `CONC-0000` sin registrar.
+
+**Siguiente:** que el PO autorice, o no, integrar en `mvp-v2` los 33 commits de la base junto con la conciliación (§20.2). Después, autorizar E5-A (pendientes en §20.5).
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

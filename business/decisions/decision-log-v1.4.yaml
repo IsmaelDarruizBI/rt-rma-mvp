@@ -3552,6 +3552,405 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/p37-matriz-precios 5a2f7f3 (huella en la vista previa de la importacion y ?huella= al aplicar, 409 CONFLICTO_CONCURRENTE; bloqueo de las escrituras de precios en configuracion.bloquear_precios_modelo; Configuracion -> Precios en MatrizPrecios.tsx y matrizDePrecios.ts; Importar precios envia la huella; tests/test_importacion_precios.py, tests/postgres/test_importacion_precios_postgres.py y tests/matriz-precios.test.ts), df69b6a (documentacion) y 95d9b60 (D-58.8: orden de la planilla, ORDEN_COLUMNAS_APPLE y ORDEN_FILAS_APPLE), local; 5a2f7f3 publicado en el UAT el 02/12/2026 (backend rt-rma-uat-api-00052-gev, frontend dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm), 95d9b60 sin publicar"
 
+  # Conciliacion de inventario mediante el PDF del recuento (Inventario ->
+  # Ajustar stock desde PDF). El responsable de producto las aprobo el
+  # 01/12/2026 al revisar el discovery; en su devolucion figuran como
+  # DEC-AJ-01 a 08, numeros ya usados en este registro, y se registran como
+  # DEC-AJ-59 a 66 en el mismo orden. Diseno: rt-rma-mvp
+  # docs/ajuste-inventario-pdf-discovery.md. Las precisiones que siguen sin
+  # aprobar son ABI-57 a 61.
+  - id: DEC-AJ-59
+    block: AJ
+    title: El PDF es el resultado de un recuento fisico; su fecha es la inicial del corte, corregible con justificacion, y el lector del PDF esta separado del motor de conciliacion
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 01/12/2026 (devolucion del discovery, DEC-AJ-01). (1) El
+      PDF («Lista de Precios» del sistema de gestion anterior) es el
+      resultado de un recuento fisico hecho por el personal y cargado despues
+      en ese sistema; RMA lo usa para conciliar su inventario. (2) La fecha
+      efectiva del recuento (corte) puede diferir de la fecha de generacion
+      del PDF: se propone la fecha del PDF y se corrige con una
+      justificacion obligatoria. (3) Se respetan los movimientos de RMA
+      posteriores al corte. (4) A futuro el recuento podra hacerse en RMA:
+      el lector del PDF solo produce una lista de SKU y cantidades contadas
+      con su corte, y el motor de conciliacion no depende del formato de
+      origen. Modifica BR-REP-049, que dejaba fuera de alcance los
+      inventarios fisicos periodicos.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/conciliacion-inventario: app/backend/app/integraciones/inventario_pdf.py (lector aislado), services/conciliacion_inventario.py (motor), application/conciliacion_inventario.py (aplicacion atomica, historial, exclusiones, CONC-0000), api/conciliacion_inventario.py, supabase/migrations/20261204000100_conciliacion_inventario.sql, app/frontend/src/features/inventario/ConciliacionInventario.tsx y flujoConciliacion.ts"
+      gap: "operacion en el UAT (etapa 5: E5-A y E5-B) sin autorizar; CONC-0000 sin registrar"
+
+  - id: DEC-AJ-60
+    block: AJ
+    title: El recuento se hace con la operacion detenida, incluye las piezas reservadas sin consumir y se concilia contra el stock fisico sin tocar las reservas
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 01/12/2026 (DEC-AJ-02). (1) El recuento se realiza con la
+      operacion detenida y sin movimientos fisicos durante el conteo. (2)
+      Incluye todas las piezas reservadas que todavia no se consumieron. (3)
+      La conciliacion compara contra el stock fisico, no contra el
+      disponible. (4) Una conciliacion no modifica reservas. (5) La
+      detencion de la operacion es un procedimiento del negocio: la
+      aplicacion no implementa en esta version un bloqueo operativo.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "ver DEC-AJ-59"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-61
+    block: AJ
+    title: Permiso propio INVENTARIO_CONCILIAR en la matriz configurable, independiente del ajuste manual de stock
+    status: CONFIRMADA
+    rules: [BR-REP-039, BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 01/12/2026 (DEC-AJ-03). (1) Conciliar el inventario es un
+      permiso propio, INVENTARIO_CONCILIAR, en la matriz de permisos
+      configurable (BR-REP-039, DEC-CFG-01). (2) No queda fijo a un rol. (3)
+      Es independiente del permiso de ingresos y ajustes manuales: quien
+      concilia no necesita ademas ese permiso, y tenerlo no habilita a
+      conciliar (como la recepcion de compras, que ingresa stock con su
+      propio permiso). Los roles iniciales siguen abiertos (ABI-61).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "ver DEC-AJ-59"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-62
+    block: AJ
+    title: Conciliacion completa y automatica del inventario gestionado; un producto ausente del PDF cuenta cero al corte; una sola confirmacion y todo o nada
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 01/12/2026 (DEC-AJ-04). Reemplaza la propuesta del
+      discovery de ajustes seleccionables y ausentes sin ajuste. (1) El PDF
+      es una fotografia completa del inventario, no una actualizacion
+      parcial. (2) Se concilia automaticamente todo el inventario
+      gestionado: no se eligen ajustes individuales ni hay conciliaciones
+      parciales. (3) Un producto presente se concilia contra la cantidad
+      informada; un producto del inventario gestionado que no figura en el
+      PDF cuenta cero al corte. (4) Los movimientos posteriores al corte se
+      respetan tambien en los productos ausentes. (5) Vista previa completa,
+      una unica confirmacion general y todos los ajustes en una sola
+      transaccion, todos o ninguno. Como la ausencia significa cero, los
+      controles de integridad y completitud del PDF son criticos. El
+      universo exacto (inactivos, productos creados despues del corte,
+      control por lote o serie) sigue abierto (ABI-57).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "ver DEC-AJ-59"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-63
+    block: AJ
+    title: Exclusiones conocidas persistentes y auditadas para los servicios; cualquier otra excepcion bloquea toda la conciliacion
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 01/12/2026 (DEC-AJ-05). (1) Exclusiones conocidas: los SKU
+      de servicios, que no son inventario gestionado por RMA, se ignoran
+      automaticamente con un registro persistente, explicito y auditado. No
+      se ignoran automaticamente SKU desconocidos ni productos pendientes de
+      clasificacion. (2) Excepciones bloqueantes: SKU desconocido o sin
+      vinculacion valida, SKU duplicado, dos SKU vinculados al mismo
+      producto, stock fisico final negativo, stock fisico final inferior al
+      reservado, falta de informacion para conciliar un producto controlado
+      por lote o serie, PDF invalido, incompleto o ilegible y cualquier otra
+      condicion que impida garantizar la integridad del ajuste. (3) Con una
+      excepcion bloqueante no se aplica ningun ajuste. (4) No se crean
+      productos automaticamente ni se vincula por similitud de nombres; las
+      excepciones se resuelven con las funciones existentes de productos e
+      inventario.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "ver DEC-AJ-59"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-64
+    block: AJ
+    title: Indicadores de exactitud del inventario en la vista previa y el historial, con formula y denominador explicitos y sin umbrales de alerta
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 01/12/2026 (DEC-AJ-06). La conciliacion ajusta el
+      inventario y mide la calidad de su gestion. La vista previa y el
+      historial muestran productos conciliados, sin diferencias y con
+      diferencias (cantidad y porcentaje), productos con ajustes positivos y
+      negativos, unidades de ajuste positivo y negativo, diferencia neta,
+      diferencia absoluta acumulada, excepciones y exclusiones, y los
+      indicadores economicos cuando haya costos confiables. Cada indicador
+      tiene formula y denominador explicitos; los productos en cero en RMA y
+      en el recuento no distorsionan la exactitud. El detalle se filtra y
+      ordena por SKU, producto, categoria y jerarquia, tipo de ajuste,
+      diferencia absoluta, diferencia porcentual y estado; la diferencia
+      porcentual sin stock teorico tiene una representacion definida. Sin
+      umbrales de alerta en esta version y sin dashboards historicos, pero
+      los datos guardados permiten construirlos.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "ver DEC-AJ-59"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-65
+    block: AJ
+    title: Solo el PDF del reporte analizado; sin CSV ni XLSX, lector verificado con el PDF real en local y pruebas con archivos sinteticos
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 01/12/2026 (DEC-AJ-07). (1) La primera version acepta
+      unicamente el PDF, con el formato del reporte analizado. (2) No se
+      implementan CSV ni XLSX. (3) El lector del PDF esta separado del motor
+      de conciliacion (DEC-AJ-59). (4) El lector se verifica con el PDF real
+      en un entorno local; los archivos reales del negocio no se versionan en
+      el repositorio publico y las pruebas automatizadas usan archivos
+      sinteticos equivalentes.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "ver DEC-AJ-59"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-66
+    block: AJ
+    title: El PDF original se conserva en almacenamiento privado vinculado a la conciliacion, con un snapshot completo por producto y valorizacion solo con costos confiables
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 01/12/2026 (DEC-AJ-08). (1) El PDF original se guarda en
+      almacenamiento privado, vinculado a la conciliacion, y se descarga
+      desde el historial con los permisos correspondientes. (2) La
+      conciliacion guarda identificador, nombre del archivo, huella SHA-256,
+      referencia al archivo, fecha de generacion del PDF, fecha efectiva del
+      recuento y motivo de su correccion, fecha de aplicacion, responsable,
+      indicadores y totales. (3) Snapshot por producto, tambien los que no
+      tienen diferencias: producto, SKU, nombre, categoria y jerarquia del
+      momento, presencia o ausencia en el PDF, cantidad contada (con los
+      ceros por ausencia), stock teorico al corte, diferencia al corte,
+      movimientos posteriores, fisico antes y despues de aplicar, reservado,
+      disponible, estado y movimiento generado. La consulta historica no
+      depende de los valores actuales del catalogo ni del inventario. (4)
+      Valorizacion: deseable, nunca condicion para conciliar. No se usan
+      precios de venta como costo, no se inventan costos ni se toman como
+      cero, no se suman monedas distintas sin un criterio de conversion
+      explicito y no se desarrolla un sistema de costeo sin autorizacion.
+      Hoy no hay un costo unitario confiable de los productos cargados: la
+      fuente, la moneda y el criterio siguen abiertos (ABI-58).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "ver DEC-AJ-59"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-67
+    block: AJ
+    title: Aprobacion del diseno de la conciliacion de inventario, cierre de ABI-57 a 61 y salvaguardas por la ausencia que cuenta cero
+    status: CONFIRMADA
+    rules: [BR-REP-049, BR-REP-039]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 01/12/2026 por el responsable de producto al revisar el
+      diseno consolidado (rt-rma-mvp docs/ajuste-inventario-pdf-discovery.md).
+      (1) Universo (ABI-57): los productos activos se concilian normalmente;
+      un inactivo sin diferencia no bloquea y uno con diferencia bloquea hasta
+      regularizarlo; un producto creado despues del recuento tiene stock cero
+      al corte y se respetan sus movimientos posteriores; un producto
+      controlado por lote o serie sin diferencia no bloquea y con diferencia
+      bloquea hasta resolverlo. La conciliacion es completa, automatica y
+      atomica. (2) Valorizacion (ABI-58): se posterga hasta tener costos
+      confiables; su ausencia no bloquea; el modelo queda preparado para
+      guardar costos y valores; no se implementa un sistema de costeo. (3)
+      Carga inicial (ABI-59): se aprueba registrarla como la conciliacion
+      CONC-0000 sin modificar sus movimientos. En el UAT corresponde al
+      recuento del 30/11/2026 y su fecha efectiva se verifica antes de
+      registrarla; en produccion se usan la fecha y las cantidades del
+      recuento fisico con que empiece la operacion. Se desarrolla el
+      mecanismo, sin ejecutarlo todavia en el UAT ni en produccion. (4)
+      Almacenamiento (ABI-60): el bucket privado de Google Cloud existente,
+      con el PDF original y su SHA-256 y la clave por huella; la limpieza de
+      huerfanos nunca elimina documentos de conciliaciones aplicadas o en
+      proceso de aplicacion; el versionado del bucket sigue pendiente
+      (P2-11). (5) Permiso (ABI-61): INVENTARIO_CONCILIAR empieza con
+      Administracion y Coordinacion RMA y sigue configurable en la matriz de
+      permisos. (6) Salvaguardas, porque un producto ausente cuenta cero al
+      corte: antes de aplicar se confirma explicitamente que el PDF es el
+      recuento completo del inventario, sin filtros ni exclusiones
+      parciales; se muestran la cantidad de productos ausentes, cuantos
+      reciben un ajuste negativo por la ausencia y cuantos quedan con stock
+      cero; los ceros explicitos se distinguen visualmente de los ceros por
+      ausencia; se mantienen todos los controles de integridad del archivo.
+      (7) Los 15 SKU pendientes de clasificacion de la carga inicial no se
+      excluyen automaticamente: no impiden el desarrollo, pero bloquean toda
+      conciliacion real que los contenga mientras no se resuelvan. (8) Se
+      autorizan solo las etapas 1 (lector del PDF) y 2 (motor y vista previa,
+      sin escribir movimientos), sobre la linea de catalogo y precios
+      (feat/p37-matriz-precios).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "etapas 1 y 2 (lector, motor y vista previa); rt-rma-mvp docs/ajuste-inventario-pdf-discovery.md, seccion 16"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-68
+    block: AJ
+    title: Aprobacion de las etapas 1 y 2 de la conciliacion de inventario, fecha efectiva del recuento, carga inicial como evento unico e inicio de la etapa 3
+    status: CONFIRMADA
+    rules: [BR-REP-049, BR-REP-039]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 02/12/2026 por el responsable de producto al revisar las
+      etapas 1 y 2 (rt-rma-mvp docs/ajuste-inventario-pdf-discovery.md,
+      seccion 16). (1) Se aprueban los cambios de pruebas y registros
+      existentes que exigen las tablas nuevas (cantidad de tablas, registros
+      de clasificacion, scripts de reinicializacion y matriz de permisos),
+      sin debilitar las validaciones; los scripts de reinicializacion no se
+      ejecutan sobre el UAT ni produccion. (2) Fecha efectiva del recuento:
+      si el PDF tiene una fecha de generacion valida, es el valor inicial; si
+      el usuario la cambia, se exige una justificacion; si el PDF no la
+      tiene, se exigen la fecha manual y una justificacion; se rechazan las
+      fechas futuras y las iguales o anteriores al ultimo corte aplicado; se
+      conservan la fecha original, la efectiva y el motivo. Cierra la
+      observacion O-2 de la etapa 2. (3) La carga inicial es un evento unico
+      de inicializacion: despues de registrar CONC-0000 no se admiten cargas
+      iniciales ordinarias nuevas; los ingresos posteriores se registran
+      segun su origen real; no se modifican movimientos historicos ni se
+      vinculan automaticamente movimientos nuevos a CONC-0000; un mecanismo
+      excepcional de regularizacion historica, si hiciera falta, se presenta
+      para aprobacion antes de implementarlo. Cierra la observacion O-3. (4)
+      Seguridad del PDF: se mantienen las validaciones y limites y se evaluan
+      controles adicionales de tiempo y memoria, incluido el riesgo de
+      fuentes maliciosas; las mitigaciones y el riesgo residual se
+      documentan antes del UAT. (5) Se autoriza solo la etapa 3: aplicacion
+      completa, automatica y atomica con confirmacion explicita de recuento
+      completo, sin seleccion individual ni aplicacion parcial, reutilizando
+      la regla del ajuste de stock, sin modificar reservas ni movimientos
+      anteriores, con el plan recalculado y su huella comparada dentro de la
+      transaccion; snapshot completo e independiente del catalogo;
+      valorizacion diferida; PDF original en el almacenamiento privado
+      existente, por huella, con descarga autorizada, reutilizacion segura y
+      limpieza de huerfanos sin ventana sobre documentos en aplicacion; P2-11
+      sigue siendo requisito previo al UAT; idempotencia y concurrencia;
+      historial, detalle, movimientos, descarga y exclusiones solo en el
+      backend; herramientas de CONC-0000 probadas solo en bases locales
+      descartables, sin ejecutarlo en el UAT ni produccion. No se autorizan
+      las etapas 4 ni 5.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "etapa 3 (aplicacion atomica, snapshot, PDF original, idempotencia, historial y CONC-0000); seccion 17 del diseno"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-69
+    block: AJ
+    title: Cierre de la etapa 3 de la conciliacion de inventario e inicio de la etapa 4 (pantalla e historial)
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 02/12/2026 por el responsable de producto al revisar la
+      etapa 3 (rt-rma-mvp docs/ajuste-inventario-pdf-discovery.md, seccion
+      17). (1) Se cierra la etapa 3 con sus resultados de QA. (2) Se aprueba
+      el registro masivo de los ajustes en lote, con la condicion de que el
+      ajuste individual y el masivo compartan las mismas reglas de negocio
+      sin duplicarlas, mantengan restricciones, permisos, auditoria e
+      invariantes del inventario y tengan cobertura de equivalencia. (3) Se
+      aprueban la tabla de control de concurrencia y las expectativas de
+      cantidad y clasificacion de tablas. (4) P2-28 sigue como deuda tecnica.
+      (5) La estimacion de rendimiento en el UAT no es una medicion: se valida
+      despues. (6) Se autoriza solo la etapa 4: dentro de Inventario, con los
+      componentes y patrones existentes, sin redisenar el modulo; nueva
+      conciliacion desde el PDF (solo ese formato), con la fecha efectiva y su
+      justificacion segun DEC-AJ-68; vista previa con los indicadores del
+      backend, sin duplicar formulas, e indicando que la valorizacion no esta
+      disponible; tabla de detalle con busqueda, filtros, orden y vistas
+      rapidas, que diferencia el cero informado, el cero por ausencia, el SKU
+      excluido, el SKU desconocido y la excepcion bloqueante; sin seleccion
+      individual ni aplicacion parcial; excepciones comprensibles, con las
+      Ordenes o reservas relacionadas y la navegacion a las funciones que las
+      resuelven, sin ignorarlas ni crear productos; gestion de exclusiones;
+      nueva vista previa despues de resolver; confirmacion con el resumen, los
+      ajustes negativos por ausencia, el recuento completo y la operacion;
+      aplicacion sin dobles envios, con la clave de idempotencia, el estado de
+      proceso y PLAN_CAMBIADO sin reintento automatico; resultado con los
+      indicadores previos al ajuste; historial con el snapshot persistido, los
+      movimientos y la descarga autorizada del original; CONC-0000 como carga
+      inicial, sin presentarla como exactitud operativa; sin tableros
+      historicos adicionales. No se autoriza la etapa 5.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "etapa 4 (pantalla e historial en Inventario); seccion 18 del diseno"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-70
+    block: AJ
+    title: Cierre de la etapa 4 de la conciliacion de inventario y etapa intermedia E4.5 de preparacion e integracion
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 02/12/2026 por el responsable de producto al revisar la
+      etapa 4 (rt-rma-mvp docs/ajuste-inventario-pdf-discovery.md, seccion
+      18). (1) Se aprueban los resultados funcionales de la etapa 4 y estos
+      cambios respecto del diseno: pantalla unica de carga y revision, panel
+      de excepciones independiente, exclusiones dentro de conciliaciones,
+      campos derivados en el backend, borrador temporal en memoria para el
+      mismo usuario, sin enlace a los movimientos de un producto mientras no
+      haya una ruta compatible, y la convencion existente de respuestas de
+      permisos del backend. (2) El defecto bloqueante F1 de QA (un fallo de
+      la vista previa ofrecia un reintento que aplicaba) queda cubierto con
+      pruebas permanentes de regresion. (3) No se autoriza todavia la etapa 5
+      en el UAT. Se agrega la etapa E4.5, de preparacion e integracion, solo
+      con pruebas locales aisladas, documentacion y analisis: validacion del
+      lector en Linux, rendimiento local con inventarios sinteticos, tamano
+      del bundle, respaldos y auditoria (la persistencia de una exclusion sin
+      su traza de autorizacion en un reinicio del UAT es una inconsistencia
+      que se resuelve o se decide explicitamente), listado de los 15 SKU
+      pendientes para decision del negocio, evidencia de la fecha efectiva
+      del recuento inicial (sin asumir que coincide con la de generacion del
+      PDF ni con la de la carga, y sin registrar CONC-0000), plan de commits e
+      integracion, y plan de UAT en dos subetapas: E5-A validacion tecnica
+      controlada y E5-B validacion funcional con el negocio.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "E4.5: regresion permanente de F1 (app/frontend/tests/flujo-conciliacion.test.ts), INVENTARIO_EXCLUSION en la auditoria de Configuracion; seccion 19 del diseno"
+      gap: "ver DEC-AJ-59"
+
+  - id: DEC-AJ-71
+    block: AJ
+    title: Cierre de E4.5 de la conciliacion de inventario, exclusiones como datos operativos en el reinicio del UAT y autorizacion de la integracion
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 02/12/2026 por el responsable de producto al revisar E4.5
+      (rt-rma-mvp docs/ajuste-inventario-pdf-discovery.md, seccion 19). (1)
+      Exclusiones en el reinicio del UAT, opcion A: las exclusiones de SKU son
+      datos operativos. Un reinicio las vacia junto con su auditoria
+      (cambio_configuracion) y una restauracion las devuelve juntas; no se
+      conserva una exclusion sin la evidencia de su autorizacion ni se
+      registra una auditoria que no ocurrio. Despues de un reinicio se
+      vuelven a cargar desde la pantalla, auditadas. (2) Se aceptan las
+      mediciones locales de rendimiento y memoria; quedan pendientes la
+      latencia real en Supabase, la duracion de los bloqueos en la nube, la
+      memoria conjunta del backend y del lector en Cloud Run y la
+      concurrencia real, sin aumentar limites ni cambiar infraestructura. (3)
+      Se acepta el aumento del bundle (49,8 kB) como deuda tecnica general del
+      frontend, sin carga diferida en esta iteracion. (4) El fallo
+      intermitente del pool (P2-28) es preexistente y sigue como deuda, sin
+      cambiar ni deshabilitar la prueba. (5) Se autorizan los commits, la
+      publicacion de las ramas y la integracion en mvp-v2; no el despliegue en
+      UAT ni en produccion. La herramienta de CONC-0000 sigue bloqueada en
+      entornos remotos hasta una autorizacion especifica.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/conciliacion-inventario: inventario_exclusion operativa en supabase/scripts/reinicio_uat/01_reiniciar.sql, 06_limpiar_e2e.sql y 02_restaurar.sql; app/backend/tests/postgres/test_reinicio_exclusiones_postgres.py"
+      gap: "integracion en mvp-v2 y operacion en el UAT segun la autorizacion"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE
@@ -4630,6 +5029,115 @@ open_items:
       el UAT los codigos son otros (TR-001 a TR-003 de desarrollo y TR-004 a
       TR-009 «Ficticio E2E», inactivos): falta su inventario de solo lectura
       y una lista aprobada por nombre antes de cualquier vista previa.
+
+  - id: ABI-57
+    title: Universo de productos de la conciliacion de inventario (inactivos, productos creados despues del corte y control por lote o serie)
+    status: CERRADO
+    closed_by: DEC-AJ-67
+    closed_on: "2026-12-01"
+    resolution: >
+      Universo aprobado: los activos se concilian; los inactivos y los controlados por lote o serie bloquean solo con diferencia; los creados despues del recuento tienen stock cero al corte y se respetan sus movimientos posteriores.
+    impact: BLOQUEA_IMPLEMENTACION
+    decisions: [DEC-AJ-62, DEC-AJ-63]
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    needed: >
+      Como una ausencia cuenta cero (DEC-AJ-62), hay que fijar que productos
+      forman el inventario gestionado. Propuesta del discovery (seccion 3),
+      sin aprobar: (a) todos los productos de las tres Clases, activos o
+      inactivos; un inactivo ausente y sin stock no genera ajuste, y un
+      inactivo con stock se concilia igual que uno activo (ausente, baja a
+      cero); un inactivo con cantidad en el PDF bloquea hasta reactivarlo
+      desde Productos. (b) Un producto creado despues del corte se concilia
+      como los demas: su stock teorico al corte es cero (no tenia movimientos
+      antes del corte), un ausente no genera ajuste y uno presente se ajusta
+      a la cantidad contada; asi un SKU desconocido se resuelve dando de alta
+      el producto en Productos, sin registrar ademas un ingreso. (c) Un producto controlado por lote o serie con
+      diferencia distinta de cero bloquea, porque el PDF no informa lotes;
+      sin diferencia no bloquea. RMA no tiene ubicaciones ni depositos: no
+      hay otro corte del universo. Confirmar (a), (b) y (c).
+
+  - id: ABI-58
+    title: Fuente, moneda y criterio del costo para valorizar la conciliacion de inventario
+    status: CERRADO
+    closed_by: DEC-AJ-67
+    closed_on: "2026-12-01"
+    resolution: >
+      Valorizacion postergada hasta tener costos confiables; no bloquea; el modelo queda preparado; sin sistema de costeo en esta iteracion.
+    impact: POSTERIOR
+    decisions: [DEC-AJ-64, DEC-AJ-66]
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    needed: >
+      Hoy no hay costo unitario confiable de los productos cargados el
+      30/11/2026: el unico costo real es el de las recepciones de compra
+      (sin filas para esos productos), insumo.precio es un precio opcional
+      sin definicion de costo y no se cargo, los movimientos y los lotes no
+      llevan valor, no hay columna de moneda y el metodo de valorizacion
+      (ultimo costo, promedio, FIFO) no esta definido. Falta decidir la
+      fuente del costo (por ejemplo, el ultimo costo de recepcion anterior al
+      corte), la moneda y el criterio. Mientras tanto la conciliacion se
+      aplica sin valorizar y lo informa; no bloquea la funcionalidad fisica.
+
+  - id: ABI-59
+    title: Fecha efectiva del recuento de la carga inicial y registro de la carga inicial como primera conciliacion
+    status: CERRADO
+    closed_by: DEC-AJ-67
+    closed_on: "2026-12-01"
+    resolution: >
+      CONC-0000 aprobado sin modificar movimientos. UAT, recuento del 30/11/2026 con la fecha efectiva verificada antes de registrarlo; produccion, fecha y cantidades del recuento con que empiece la operacion. Se desarrolla el mecanismo sin ejecutarlo todavia.
+    impact: BLOQUEA_IMPLEMENTACION
+    decisions: [DEC-AJ-59, DEC-AJ-62]
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    needed: >
+      Los ingresos INV-INICIAL-2026-11-30 se registraron el 01/12/2026, despues
+      de la generacion del PDF (30/11/2026 19:40:08). Para que procesar de
+      nuevo ese PDF no duplique el stock inicial, la carga inicial se
+      registra como la conciliacion CONC-0000 (sin modificar ni borrar sus
+      movimientos), con su archivo, su huella y su corte. Falta confirmar la
+      fecha efectiva de aquel recuento (la del PDF u otra) y autorizar el
+      registro de CONC-0000 en cada entorno donde se aplico la carga.
+
+  - id: ABI-60
+    title: Almacenamiento privado del PDF original de la conciliacion de inventario
+    status: CERRADO
+    closed_by: DEC-AJ-67
+    closed_on: "2026-12-01"
+    resolution: >
+      Bucket privado existente, PDF y SHA-256 con clave por huella; la limpieza de huerfanos nunca borra documentos de conciliaciones aplicadas o en aplicacion; P2-11 (versionado) sigue pendiente.
+    impact: BLOQUEA_IMPLEMENTACION
+    decisions: [DEC-AJ-66]
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    needed: >
+      Propuesta del discovery (seccion 6), sin aprobar: el bucket privado de
+      GCS que ya usan las fotos y las firmas (no Supabase Storage, que la
+      aplicacion no usa), con un prefijo propio, una clave derivada de la
+      huella SHA-256, sin sobrescritura, descarga a traves del backend con
+      permiso y verificacion de la huella, y el archivo guardado antes de la
+      transaccion. Falta aprobar la reutilizacion del bucket, la retencion,
+      la habilitacion del versionado del bucket del UAT (P2-11) antes de
+      guardar PDF reales y su inclusion en los respaldos.
+
+  - id: ABI-61
+    title: Roles iniciales del permiso INVENTARIO_CONCILIAR y permiso de descarga del PDF
+    status: CERRADO
+    closed_by: DEC-AJ-67
+    closed_on: "2026-12-01"
+    resolution: >
+      INVENTARIO_CONCILIAR empieza con Administracion y Coordinacion RMA y sigue configurable en la matriz de permisos.
+    impact: BLOQUEA_IMPLEMENTACION
+    decisions: [DEC-AJ-61]
+    rules: [BR-REP-039]
+    features: [FEAT-REP-003]
+    needed: >
+      El permiso es configurable y no queda fijo a un rol (DEC-AJ-61), pero
+      el codigo necesita roles iniciales. Propuesta, sin aprobar:
+      Administracion y Coordinacion RMA, como el ajuste manual de stock,
+      exigiendo ademas la consulta de Inventario. El historial y la descarga
+      del PDF, con el mismo permiso de conciliar (alternativa: la consulta de
+      Inventario para el historial y conciliar para descargar).
 
 improvements:
 

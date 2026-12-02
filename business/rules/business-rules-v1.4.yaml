@@ -2340,7 +2340,8 @@ rules:
       referencia operativa, cada recepcion conserva su costo historico, el
       costo real lo registra quien recibe y solo Administracion configura
       precios. Los proveedores tienen datos basicos. Fuera de alcance:
-      inventarios fisicos periodicos.
+      inventarios fisicos periodicos (alcance modificado por DEC-AJ-59 a 66,
+      ver el parrafo de conciliacion de inventario).
       Configuracion v2 (DEC-CFG-01 y DEC-CFG-04, 19/11/2026): cada accion de
       Compras tiene su permiso -solicitar, crear ordenes de compra, confirmar,
       cancelar las confirmadas, recibir y gestionar proveedores- y todas
@@ -2389,6 +2390,30 @@ rules:
       operacion, con motivo. El consumo, la liberacion y el desperdicio quedan
       en la pieza real, con su lote y su costo. Un trabajo puede no requerir
       insumos o requerir varios; sin requisitos, todo sigue como hasta ahora.
+      Conciliacion de inventario (DEC-AJ-59 a 66, 01/12/2026): el resultado de un recuento fisico, hecho con la operacion
+      detenida e incluyendo las piezas reservadas sin consumir, concilia el
+      stock fisico de todo el inventario gestionado, con su fecha efectiva de
+      corte y respetando los movimientos posteriores. Un producto ausente del
+      recuento cuenta cero al corte. La conciliacion se aplica completa, con
+      una sola confirmacion y todo o nada, mediante ajustes de stock
+      trazados que no modifican reservas; ninguna excepcion bloqueante
+      queda pendiente al aplicar y solo los servicios se excluyen, con un
+      registro persistente y auditado. Tiene su propio permiso,
+      independiente del ajuste manual, conserva el documento original y un
+      snapshot completo por producto, y mide la exactitud del inventario.
+      DEC-AJ-67 precisa el universo (inactivos y productos por lote o serie
+      bloquean solo con diferencia; los creados despues del recuento tienen
+      stock cero al corte), posterga la valorizacion, registra la carga
+      inicial como primera conciliacion sin modificar sus movimientos y exige
+      confirmar que el PDF es el recuento completo, mostrando los productos
+      ausentes y distinguiendo los ceros explicitos de los ceros por
+      ausencia. DEC-AJ-68 fija la fecha efectiva (la del PDF por defecto; un
+      cambio, o una fecha manual cuando el PDF no la tiene, exige
+      justificacion) y hace de la carga inicial un evento unico: registrada
+      CONC-0000, no se admiten cargas iniciales nuevas y los ingresos
+      posteriores se registran segun su origen real. DEC-AJ-71: una
+      exclusion nunca queda sin la auditoria de su autorizacion; en un
+      reinicio del UAT se vacia y se restaura junto con ella.
     status: approved
 
   - id: BR-REP-050

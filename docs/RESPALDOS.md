@@ -57,6 +57,7 @@ El Job usa el rol `rma_respaldo`, creado con [`crear_secreto_respaldo.py`](../su
 - **Fotos:** `gs://rt-rma-uat-fotos`, en GCS, no en Supabase.
   - Hoy tiene borrado suave de 7 días, sin versionado, y está vacío.
   - Pendiente (P2): versionado más una regla que borre las versiones no actuales a los 30 días, antes de que haya fotos reales.
+- **PDF originales de las conciliaciones de inventario** (cuando se publique la funcionalidad; sección 7): mismo bucket, prefijo `conciliaciones/<sha256>.pdf`. **El versionado (P2-11) es requisito previo** a guardar el primer PDF real.
 - **Documentos emitidos:** se generan desde la base; no hay archivos que respaldar (`archivo_clave` vacío).
 - **Configuración de Auth y claves del proyecto:** no están en la base. Se documentan en [`MIGRACION_SUPABASE_SAO_PAULO.md`](MIGRACION_SUPABASE_SAO_PAULO.md), sección 4, y se repiten a mano.
 
@@ -87,6 +88,7 @@ El Job usa el rol `rma_respaldo`, creado con [`crear_secreto_respaldo.py`](../su
 | Error de datos en el mismo proyecto | `restaurar.sh` `rma` sobre el proyecto (ensayo y después aplicar), con una conexión de administración. Las cuentas no se tocan |
 | Proyecto perdido | Proyecto nuevo y configuración de Auth (sección 4 de la migración) → `supabase db push` → `restaurar.sh` `rma` → base de trabajo con `restaurar.sh` `auth` → `migrar_uat.py cuentas` → `rma_api`, `rma_respaldo` y sus secretos → nueva revisión de Cloud Run. Es el mismo recorrido ya ejecutado en la migración a São Paulo |
 | Foto borrada | Dentro de los 7 días: `gcloud storage restore`. Con versionado: la versión anterior |
+| PDF de una conciliación borrado o alterado | Igual que una foto (sección 7). La descarga lo detecta: verifica el SHA-256 registrado en la base |
 
 **Ensayo en la nube** ([`ensayar_restauracion.sh`](../supabase/scripts/respaldo/ensayar_restauracion.sh)): la cadena completa con datos reales y sin la clave privada.
 
@@ -250,3 +252,45 @@ El respaldo diario sigue sin cambios de configuración.
 | Ensayo en la nube | `rt-rma-respaldo-db-dr8ln` | ENSAYO_RESTAURACION_OK: 42 migraciones, 72 tablas con sus conteos, integridad, secuencias y 4 cuentas |
 
 **Datos reales en los respaldos desde el 20/11/2026.** `rma.producto_rt` es una copia de los Productos de Gestión RT en reparación (13 columnas, con IMEI; nunca `producto_passcode` ni precios), autorizada por el usuario. Los respaldos desde `uat/20261120T124216Z` (y los diarios siguientes) contienen esos datos: se tratan como datos operativos reales. Ya estaban cifrados con `age` y la retención no cambia (30 días inmutables, borrado a los 35). El ensayo en la nube los descifra solo dentro del contenedor, con una clave descartable. Las copias descifradas a mano con la clave real se borran enseguida, como las de Auth.
+
+## 7. Conciliación de inventario (preparado el 02/12/2026, sin publicar)
+
+Diseño: [`ajuste-inventario-pdf-discovery.md`](ajuste-inventario-pdf-discovery.md), secciones 7, 17 y 19.
+
+**Qué hay que respaldar y dónde está:**
+
+| Dato | Dónde | Cubierto por |
+|---|---|---|
+| Conciliaciones, snapshot por producto, vínculos con los movimientos, exclusiones y la fila del cerrojo (cinco tablas de `rma`) | Base | El `pg_dump` diario: los scripts recorren `rma` sin listas fijas. No hace falta cambiarlos |
+| Ajustes de la conciliación | `rma.movimiento_inventario` | Ídem |
+| Auditoría (acciones y cambios de exclusiones) | `rma.accion_usuario`, `rma.cambio_configuracion` | Ídem |
+| **PDF originales** | Bucket privado de fotos, prefijo `conciliaciones/<sha256>.pdf` | **No están en el `pg_dump`.** Los protege el versionado del bucket (P2-11, pendiente) más el borrado suave |
+
+**La base guarda la clave y la huella de cada PDF** (`conciliacion_inventario.objeto_clave` y `archivo_sha256`). Así cada restauración se puede verificar contra el bucket.
+
+**Restauración:**
+
+1. **Datos:** `restaurar.sh` como siempre. Corre con `session_replication_role = replica`: los triggers de inmutabilidad, del libro, del cerrojo y de la carga inicial no se disparan, y conciliaciones, snapshot, vínculos y movimientos vuelven juntos, en la misma transacción. Después, `verificar_integridad()` y `v_conciliacion_inventario` (el libro concilia con los saldos).
+2. **Fila del cerrojo:** es un dato de `rma` y vuelve con el volcado. Si faltara, la aplicación de una conciliación falla («Falta la fila de conciliacion_inventario_cerrojo») y no aplica nada. Se repone con la última parte de la migración `20261204000100` (`insert … on conflict do nothing`).
+3. **Documentos:** el bucket no se restaura con la base. Para cada conciliación restaurada, el objeto `objeto_clave` tiene que existir con el `archivo_sha256` registrado. La API lo verifica al descargar.
+   - Verificación completa: listar `codigo, objeto_clave, archivo_sha256`, copiar cada objeto a un temporal y comparar `sha256sum`. GCS informa MD5 y CRC32C, no SHA-256.
+   - Si falta un objeto, se recupera del borrado suave o del versionado.
+4. **Volver a un respaldo anterior** deja en el bucket PDF de conciliaciones posteriores, sin fila: quedan huérfanos.
+   - **No ejecutar la limpieza de huérfanos** hasta decidir si esas conciliaciones se vuelven a aplicar.
+   - La limpieza solo informa salvo `aplicar=true`, nunca borra los de menos de 24 h, y se niega mientras exista el respaldo del reinicio del UAT (`rma_respaldo_reinicio`).
+
+**Reinicios del UAT** (`supabase/scripts/reinicio_uat/`):
+
+- `01_reiniciar.sql` vacía conciliaciones, snapshot, vínculos y movimientos juntos, y `02_restaurar.sql` los repone juntos.
+- **Exclusiones (DEC-AJ-71, opción A):** son operativas.
+  - El reinicio las respalda y las vacía junto con su auditoría (`cambio_configuracion`), y `02_restaurar.sql` las devuelve juntas, antes del snapshot que las referencia.
+  - Nunca queda una exclusión sin la traza de su autorización, ni se fabrica una auditoría.
+  - Después de un reinicio, los servicios se vuelven a excluir desde la pantalla, auditados.
+  - La limpieza del E2E borra las exclusiones que creó el E2E con su auditoría. Si el E2E cambió una exclusión previa, aborta sin borrar nada, como con cualquier fila operativa previa.
+- **`02_restaurar.sql` corregido** (02/12/2026): le faltaban `descuento_recalculo`, `detalle_pieza` e `importacion_precio`, operativas desde el 24/11. Sin ellas, la vuelta atrás de cualquier reinicio fallaba entera, sin cambiar nada. Una prueba exige ahora que restaure exactamente las operativas del reinicio (sección 20.1 del diseño).
+
+**Antes del primer PDF real en el UAT:**
+
+- P2-11 (versionado y regla de 30 días para las versiones no actuales);
+- un respaldo y un ensayo de restauración con al menos una conciliación de prueba;
+- la verificación de documentos del punto 3.

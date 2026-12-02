@@ -1669,3 +1669,28 @@ No se implementó.
 | Latencia en Supabase y duración de los bloqueos en la nube; concurrencia real | E5-A | — |
 | Documentos de despliegue productivo (§20.3) | Antes de producción | Responsable del despliegue productivo |
 | Alcance de `mvp-v2` con los 33 commits de la base (§20.2) | Antes de integrar | PO |
+
+### 20.6 Commits y pruebas del cierre
+
+**Commits** (`feat/conciliacion-inventario`, sobre `05f49f3`):
+
+| Commit | Contenido |
+|---|---|
+| `f566265` | Este diseño y su fila en `AGENTS.md` |
+| `1c50651` | Lector del PDF y motor de la conciliación |
+| `4ebc9b8` | Persistencia, aplicación atómica, PDF original, historial, exclusiones, API, migración, scripts del reinicio (opción A y el arreglo de `02_restaurar.sql`) y pruebas |
+| `898f492` | Pantalla, historial y exclusiones en Inventario |
+| `0e64d35` | Pruebas del QA independiente |
+| el siguiente | Estado, respaldos, deuda técnica y `business/` sincronizado con `rt-rma-app` `5a8fd23` |
+
+**Pruebas finales** (02/12/2026, sobre el código de esos commits):
+
+| Prueba | Resultado |
+|---|---|
+| Frontend (`npm test`) | 520 passed |
+| TypeScript y build | Correctos; bundle de 861,80 kB (P2-31) |
+| `ruff check .` | Sin errores |
+| Backend, unitarias | 2594 passed, 29 skipped |
+| `tests/postgres` | 804 passed, 1 failed: `test_todas_las_conexiones_volvieron_al_pool` (P2-28, preexistente; pasa 8 de 8 sola) |
+| Reinicio y exclusiones (incluidas arriba) | 9 passed |
+| `npm run validate:all` | En verde |
