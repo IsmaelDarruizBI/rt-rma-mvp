@@ -108,7 +108,9 @@ Con las correspondencias confirmadas por el negocio:
 
 No se cargó nada en el UAT. Detalle: [`pendientes-producto.md`](pendientes-producto.md), P-36.
 
-Se registró P-37, la pestaña «Precios» con una matriz editable. El análisis funcional y técnico, para revisión y sin implementar, está en [`analisis-pestana-precios.md`](analisis-pestana-precios.md).
+**Carga preparada:** sigue habiendo 292 precios, todos nuevos y verificados contra la base del UAT. El respaldo `uat/20261202T000627Z` está ensayado (`ENSAYO_RESTAURACION_OK`) y la vuelta atrás, lista. Las Órdenes no cambian: la importación solo escribe en las tablas de precios y auditoría, y hay huellas para comprobarlo. Falta la vista previa en la aplicación y la autorización para aplicar ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 20).
+
+Se registró P-37, la pestaña «Precios» con una matriz editable. El análisis funcional y técnico, con las decisiones de diseño registradas y sin implementar, está en [`analisis-pestana-precios.md`](analisis-pestana-precios.md).
 
 #### Antes: diagnóstico y normalización preparada
 

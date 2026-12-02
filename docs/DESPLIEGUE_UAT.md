@@ -1485,3 +1485,60 @@ vercel promote <despliegue nuevo> --scope ismaeldarruizbis-projects
 No se probó en el navegador: la revisión visual de los selectores queda para el UAT.
 
 **Vuelta atrás:** `vercel promote dpl_B2SJhwBPXWk4vemgpHqYzbcHxbvK --scope ismaeldarruizbis-projects` (la sección 18). No hay datos que revertir.
+
+## 20. P-36: carga inicial de 292 precios Apple (preparada el 01/12/2026, sin aplicar)
+
+Carga de los precios de reparación por modelo Apple con el importador existente (DEC-AJ-13, Configuración → Importar precios). Sin backend, frontend, migraciones, modelos, compatibilidades ni Tipos. **No se escribió ningún precio en el UAT:** aplicar requiere una autorización posterior y explícita. Diagnóstico y decisiones: [`pendientes-producto.md`](pendientes-producto.md), P-36. Herramienta: [`herramientas/precios_apple`](../herramientas/precios_apple/README.md).
+
+Los archivos con datos del negocio están en `datos-catalogo/precios_apple/`, fuera del repositorio. Las horas son UTC del 02/12/2026, que en Argentina sigue siendo el 01/12.
+
+**Preparación:**
+
+| Paso | Resultado |
+|---|---|
+| Matriz actualizada | Pestaña «Precios APPLE» exportada de nuevo como CSV (`entrada/precios_apple_20261201b.csv`). Idéntica byte a byte a la anterior: SHA-256 `798f6d78…acc6c0`, sin diferencias |
+| Catálogo del UAT | Instantánea de solo lectura (`entrada/catalogo_uat_20261202.json`, 00:04:09): 65 migraciones, 36 modelos, 23 Tipos, 0 precios y 433 compatibilidades activas. Igual a la del 01/12 |
+| `normalizar` | Con `--formato-importes miles-coma` y las correspondencias confirmadas (`normalizacion_20261202/`). Resultado: 292 `IMPORTABLE`, 38 `REQUIERE_DECISION` y 60 `SIN_EFECTO`. Los archivos importables, pendientes y la matriz son idénticos a los de la corrida anterior |
+| Matriz a subir | `matriz_importable.xlsx`, SHA-256 `058bed91…d6ca` (también `.csv`, `b6fa0cbc…5bfb`): 25 modelos por 15 Tipos |
+| Vista previa local | La función del importador (`previsualizar`) contra la instantánea: 292 nuevos, 0 actualizados, 0 sin cambio, 0 errores y 0 avisos |
+| Verificación contra el UAT | Consulta de solo lectura (`verificar_292.sql`, 00:04:50) de los 292 pares sobre la base viva. Todos los modelos son Apple y vigentes; todos los Tipos son importables; ningún par queda sin compatibilidad activa. Daría 292 nuevos, 0 actualizados y 0 sin cambio, con importes entre $ 13.750 y $ 370.000 |
+| Vista previa en el UAT | **Pendiente.** Necesita una sesión de Administración. La vista previa no escribe nada (`previsualizar_importacion` no abre transacción) |
+| Respaldo | `uat/20261202T000627Z` (`rt-rma-respaldo-db-dssbm`), tomado después de volver a iniciar sesión en `gcloud`. `SHA256SUMS` correcto en local. Manifiesto: 65 migraciones, 85 tablas, 11 Órdenes, 13 versiones de detalle, 0 `precio_tipo_modelo`, 0 `importacion_precio`, 5762 cambios de configuración y 9 cuentas: igual a la línea base. Ensayo en la nube `rt-rma-respaldo-db-d2zhh`: `ENSAYO_RESTAURACION_OK` (85 tablas con sus conteos e integridad, secuencias iguales al manifiesto, 9 cuentas) |
+| Línea base de las Órdenes | Solo lectura (`linea_base_uat.sql`, 00:03:36): 11 Órdenes, 13 detalles y 13 versiones (11 MANUAL, 1 OTROS y 1 PENDIENTE). Huellas MD5: `orden` `eb26b44d…`, `detalle` `c749d814…` y `detalle_version` `543655bf…`. 0 precios por modelo, 0 importaciones, 0 cambios PRECIO_MODELO y 5762 cambios de configuración |
+
+**Lo que no se importa:** los 38 registros que requieren decisión. Son 19 NO HAY, 6 falta, 2 CONSULTAR, 2 ceros y 9 precios de la fila «12 - 13 MINI». Tampoco el contenido de las columnas Q y R.
+
+**Órdenes:** la importación escribe solo en `precio_tipo_modelo`, `importacion_precio` y `cambio_configuracion`.
+
+- Sus triggers solo protegen esas tablas: modificación, sin borrado e inmutabilidad.
+- Cada versión del trabajo guarda su propio precio y origen (DEC-AJ-12).
+- Las 13 versiones actuales no cambian, incluida la que tiene «Precio pendiente»: una Orden toma el precio del catálogo solo cuando se define un trabajo nuevo.
+- Se comprueba después con las mismas huellas.
+
+**Aplicación** (cada paso con autorización explícita):
+
+1. **Respaldo:** `uat/20261202T000627Z` ya está tomado y ensayado. Si el UAT cambió antes de aplicar (Órdenes nuevas), se repite: `gcloud run jobs execute rt-rma-respaldo-db --region southamerica-east1 --project rosariotecno-460217 --wait`, `SHA256SUMS` y manifiesto, y el ensayo en la nube (`--args /respaldos/_herramientas/ensayar_restauracion.sh`, desde PowerShell), que tiene que dar `ENSAYO_RESTAURACION_OK`.
+2. Repetir la instantánea del catálogo y `normalizar` el mismo día. Tiene que dar 292 importables y `lista_para_vista_previa_uat: true`. Si la matriz o el catálogo cambiaron, se vuelve a revisar.
+3. Con un usuario de Administración, en Configuración → Importar precios:
+   - subir `matriz_importable.xlsx` y pedir **solo la vista previa**;
+   - tiene que dar 292 nuevos, 0 actualizados, 0 sin cambio y 0 errores.
+4. «Aplicar».
+5. **Verificación:**
+   - `verificar_292.sql` tiene que dar 292 sin cambio y 0 nuevos;
+   - una fila en `importacion_precio`, con 292 nuevos;
+   - 292 cambios PRECIO_MODELO con su `importacion_id`;
+   - `linea_base_uat.sql` con las mismas huellas de `orden`, `detalle` y `detalle_version`;
+   - una nueva vista previa da 0 cambios.
+6. En «+ Trabajo» de una Orden de prueba, comprobar:
+   - un modelo con precio, por ejemplo «Cambio de batería — Apple — $ …»;
+   - un modelo sin precio, «Sin precio para este modelo».
+
+**Vuelta atrás:**
+
+- **A. Retirar los 292 precios (preferida).** Queda auditada y no toca nada más.
+  - Se hace con el editor individual (Tipos de reparación → Precios por modelo) o con `PUT /api/admin/repair-types/{TR}/model-prices`.
+  - Los 15 cuerpos están listos en `reversion_20261202/retirar_TR-xxx.json`, con `precio: null`; falta completar `usuario_id`.
+  - Resultado: los precios quedan inactivos, porque `precio_tipo_modelo` no admite borrado. Funcionalmente equivale a «sin precio».
+  - La fila de la importación y los cambios de auditoría se conservan, porque son inmutables.
+  - Las Órdenes definidas mientras los precios estuvieron vigentes conservan el precio que copiaron.
+- **B. Restauración completa** con `restaurar.sh` `rma` desde el respaldo previo (`uat/20261202T000627Z` o uno posterior) ([`RESPALDOS.md`](RESPALDOS.md), sección 3). Solo para un daño mayor: pierde todo lo hecho en el UAT después del respaldo.

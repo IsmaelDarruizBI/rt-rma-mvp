@@ -1,6 +1,6 @@
 # Pestaña «Precios»: análisis funcional y técnico (P-37)
 
-**Estado:** propuesta para revisión, sin implementar (01/12/2026). Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
+**Estado:** análisis con las decisiones de diseño registradas (sección 7), sin implementar (01/12/2026). Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
 
 Origen: la carga de la matriz Apple (P-36, [`pendientes-producto.md`](pendientes-producto.md)). Hoy el negocio mantiene los precios en una hoja de Google con el mismo formato de matriz. La pestaña lleva esa forma de trabajo a la aplicación, sobre el modelo de precios que ya existe.
 
@@ -53,7 +53,7 @@ Tiene que admitir copiar y pegar rangos, guardar todos los cambios juntos despu�
 **Permisos:**
 
 - Editar y guardar: `PRECIOS_GESTIONAR`.
-- Ver la grilla sin editar: falta decidir si alcanza con `TIPOS_REPARACION` (consultar) o hace falta un permiso nuevo de solo lectura (decisión P1).
+- Ver la grilla sin editar: un permiso de lectura (decisión P1; la spec fija si es consultar `TIPOS_REPARACION` u otro nuevo de solo lectura).
 
 ## 4. Brechas frente al importador actual
 
@@ -115,15 +115,25 @@ CONSULTAR, NO HAY y NO TIENEN no tienen representación: la celda solo puede ten
    - celdas no compatibles deshabilitadas.
 
    Sin cambios de backend ni de base.
-2. **Retirar precios en lote y concurrencia optimista:** cambio de backend aditivo, sin migración.
+2. **Concurrencia optimista (antes de producción) y retirar precios en lote:** cambio de backend aditivo, sin migración.
 3. **Estado comercial**, si D2 y D3 lo piden: migración, API y grilla.
 
-## 7. Decisiones para revisar
+## 7. Decisiones
+
+**Registradas el 01/12/2026** (decisiones de diseño del negocio; se formalizan en `rt-rma-app` antes de implementar):
 
 | N.º | Decisión |
 |---|---|
-| P1 | Quién ve la grilla sin editar: ¿alcanza con consultar Tipos de Reparación o hace falta un permiso de solo lectura de precios? |
-| P2 | ¿Retirar precios desde la grilla entra en la primera etapa (cambio de backend) o queda en la edición por Tipo? |
-| P3 | ¿La grilla incluye solo Apple (como el importador) o también los Tipos Multimarca con precio por modelo? Multimarca hoy no se importa |
+| P1 | **Consulta** para los usuarios con permiso de lectura; **edición y guardado** con `PRECIOS_GESTIONAR`. Cuál es el permiso de lectura (consultar Tipos de Reparación u otro nuevo de solo lectura de precios) se fija en la spec |
+| P2 | En la primera etapa, **los precios se eliminan con el editor individual** (Tipos de reparación → Precios por modelo). La grilla no retira precios |
+| P3 | **Primera versión solo Apple**, con un diseño extensible a Multimarca: las columnas salen de los Tipos con precio por modelo, no de una lista fija |
+| P5 | **Se conserva el importador actual** («Importar precios»): la pestaña convive con él |
+| — | **Celdas incompatibles deshabilitadas:** sin compatibilidad activa, la celda no se edita |
+| — | **Guardado agrupado** con la comparación anterior → nuevo de cada celda antes de confirmar, y auditoría agrupada (la de la importación) |
+| — | **Edición concurrente:** queda documentado el riesgo (4.2). En la primera etapa se vuelve a pedir la vista previa antes de guardar. **Antes de producción** se propone el control optimista: enviar el precio base de cada celda y rechazar el guardado si cambió |
+
+**Abierta:**
+
+| N.º | Decisión |
+|---|---|
 | P4 | ¿Se muestran también los modelos sin compatibilidad (con todas sus celdas deshabilitadas) o se ocultan? |
-| P5 | ¿La pestaña reemplaza a «Importar precios» o conviven? Se sugiere que convivan: la importación sigue sirviendo para cargas desde archivo |
