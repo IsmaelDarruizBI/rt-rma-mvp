@@ -219,7 +219,7 @@ Decisión D-58.8, en DEC-AJ-58 (`rt-rma-app` `620176e`). La matriz replica el or
   - `matriz-precios` 38 de 38 (4 pruebas nuevas del orden); las relacionadas, 67 de 67; `npm run build` sin errores.
   - Sin cambios de precios, compatibilidades, edición, pegado ni guardado.
 
-## 10. Corrección: la celda activa queda a la vista (`a3ae3d7`, sin publicar)
+## 10. Corrección: la celda activa queda a la vista (`a3ae3d7`, publicada el 02/12/2026 UTC, `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU`; pendiente de validación visual)
 
 Problema detectado en el UAT: al navegar con las flechas, la selección avanzaba, pero la matriz no se desplazaba más allá del área visible.
 
@@ -237,4 +237,4 @@ Problema detectado en el UAT: al navegar con las flechas, la selección avanzaba
 
 - `matriz-precios` 43 de 43, con 5 nuevas: sin movimiento si ya se ve, →, ←, ↑ y ↓ con los elementos fijos, y nunca negativo.
 - Las relacionadas, 72 de 72. `npm run build` sin errores.
-- No se probó en el navegador: queda para la validación visual.
+- No se probó en el navegador: queda para la validación visual en el UAT ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 23.1).

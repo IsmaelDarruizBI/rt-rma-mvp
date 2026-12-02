@@ -110,7 +110,7 @@ Falta la validación visual con Administración. Vuelta atrás: `00049-dux` y `d
 
 **Ajuste del orden publicado** (02:32:37 UTC). `95d9b60`, solo frontend: `dpl_F6UjDmKfcwUHCwTkQZk9V7kW1Ltf`, con la vuelta atrás a `dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm`. La matriz replica el orden de filas y columnas de la planilla «Precios APPLE» (D-58.8, `rt-rma-app` `620176e`). Siguen los 292 precios, y las Órdenes e inventario sin cambios. **P-37: publicado en UAT, pendiente de validación visual final** con Administración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 22.1).
 
-**Corrección sin publicar:** `a3ae3d7`, solo frontend. La celda activa queda siempre a la vista al navegar con las flechas: la matriz se desplaza sola, como una planilla. Pruebas focalizadas y build en verde; no se probó en el navegador ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 23).
+**Corrección publicada en UAT, pendiente de validación visual** (02:49:59 UTC). `a3ae3d7`, solo frontend: `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU`, con la vuelta atrás a `dpl_F6UjDmKfcwUHCwTkQZk9V7kW1Ltf`. La celda activa queda siempre a la vista al navegar con las flechas. Siguen los 292 precios, el orden de la planilla y los trabajos de las Órdenes sin cambios. Cambió la cabecera de OR-000026 por uso real del UAT, ajeno al despliegue ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 23.1).
 
 #### Implementación
 

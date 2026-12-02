@@ -1715,7 +1715,7 @@ Ninguna anomalía.
 
 **Vuelta atrás:** `vercel promote dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm --scope ismaeldarruizbis-projects`. Es la sección 21: la misma matriz sin el orden de la planilla. No hay datos que revertir.
 
-## 23. P-37, corrección: la celda activa queda a la vista (preparada el 02/12/2026, sin publicar)
+## 23. P-37, corrección: la celda activa queda a la vista (publicada el 02/12/2026 UTC)
 
 **Solo frontend**, commit `a3ae3d7` (rama `feat/p37-matriz-precios`, sobre la sección 22). Cambian `MatrizPrecios.tsx` y `matrizDePrecios.ts`: el desplazamiento de la matriz al navegar. El backend `rt-rma-uat-api-00052-gev` no cambia. No hay migraciones ni datos. Detalle: [`analisis-pestana-precios.md`](analisis-pestana-precios.md), sección 10.
 
@@ -1734,3 +1734,34 @@ Ninguna anomalía.
    - editar, pegar y revisar sin guardar.
 
 **Vuelta atrás:** `vercel promote dpl_F6UjDmKfcwUHCwTkQZk9V7kW1Ltf --scope ismaeldarruizbis-projects` (la sección 22). No hay datos que revertir.
+
+### 23.1 Resultado (02/12/2026 UTC): publicado
+
+Autorizado por el usuario. Solo frontend; el backend sigue en `rt-rma-uat-api-00052-gev` al 100 %. No hubo migraciones, datos, producción ni Gestión RT.
+
+| Paso | Resultado |
+|---|---|
+| Rama | `origin/feat/p37-matriz-precios` en `f9d5b14` (`ef02af0`, `a3ae3d7` y `f9d5b14`). Sin merge a `mvp-v2` |
+| `business/` | Sigue siendo la copia intacta de `rt-rma-app` `620176e`, verificada contra la fuente |
+| Contenido | Desde lo publicado (`95d9b60`) solo cambian `MatrizPrecios.tsx` y `matrizDePrecios.ts` |
+| Frontend sin dominio | `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU` (`rt-rma-63te3p5qg-…`), Ready. `git archive a3ae3d7` y `.env.local` borrado. Las mismas 5 `VITE_*` de Production, sin cambios |
+| Bundle `index-yRD9UWR7.js` | Supabase `pcdnmhzwhzymznojndrn` y la API `rt-rma-uat-api-20178227259.southamerica-east1.run.app`. Una sola `sb_publishable_`; ninguna `sb_secret_` con valor ni JWT. Incluye el desplazamiento: el atributo `data-celda`, su selector, `scrollTo` sobre el contenedor y el descuento de la primera columna fija (`tbody th`). Las listas del orden son idénticas a las de la sección 22. Siguen «Matriz de precios», «Resumen de cambios», «Importar precios» y `CONFLICTO_CONCURRENTE` |
+| Promoción | 02:49:59 UTC. `rt-rma-uat.vercel.app` sirve `index-yRD9UWR7.js` (200) |
+| Datos, de solo lectura | 292 precios activos, que son exactamente los aprobados (suma $ 22.991.228). Una sola importación. Ninguno sin compatibilidad ni pendiente cargado. Siguen 279 productos, 245 movimientos, 433 compatibilidades, 36 modelos, 23 Tipos y 65 migraciones. Las huellas de `detalle` y `detalle_version` son iguales: los precios de los trabajos no cambiaron |
+| Orden de la matriz | Con el código publicado sobre una instantánea de solo lectura: las 15 columnas y las 27 filas, en el orden de la planilla; TR-028 y TR-030 al final; 12 Mini y 13 Mini en las posiciones 26 y 27. Celdas: 292 cargadas, 141 sin precio y 179 no compatibles |
+
+**Observación (uso del UAT, ajeno al despliegue):** cambió la huella de la tabla `orden`. La causa:
+
+- A las 02:36:28 UTC, antes de esta promoción y después del control de la sección 22.1, un usuario de Coordinación RMA ejecutó en la aplicación PROC-REP-212 sobre **OR-000026**.
+- La Orden quedó `EN_COLA`, versión 27, con los eventos EV-REP-018, EV-REP-027 y EV-SIS-001 y la acción `CONFIRMADA`.
+- Los trabajos y sus precios no cambiaron.
+- Un despliegue de frontend no escribe datos.
+- Huella nueva de `orden` para los controles siguientes: `a5a6083f2c91526b3f47eb401f237637` (11 Órdenes).
+
+**Pendiente:** la validación visual con Administración:
+
+- navegar con las flechas más allá de los bordes, en las cuatro direcciones, también con filtros;
+- la celda activa a la vista, sin desplazar la página;
+- editar, pegar y revisar sin guardar.
+
+**Vuelta atrás:** `vercel promote dpl_F6UjDmKfcwUHCwTkQZk9V7kW1Ltf --scope ismaeldarruizbis-projects`. No hay datos que revertir.
