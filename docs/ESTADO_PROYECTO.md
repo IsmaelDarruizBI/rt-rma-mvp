@@ -96,7 +96,23 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### P-37 (02/12/2026): matriz editable de precios, publicada en el UAT
+### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
+
+Configuración → Precios está publicada y validada con Administración:
+
+- la matriz (`5a2f7f3`);
+- el orden de la planilla (`95d9b60`);
+- la navegación con desplazamiento (`a3ae3d7`): las seis comprobaciones dieron bien y no se guardó ningún precio.
+
+Backend `rt-rma-uat-api-00052-gev`, frontend `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 23.2).
+
+**Pendientes independientes:**
+
+- P-38: una prueba controlada de guardado real antes de producción;
+- los 38 registros de P-36 con decisión comercial;
+- P-39: Multimarca.
+
+#### Publicación
 
 **Publicada el 02/12/2026 UTC:**
 

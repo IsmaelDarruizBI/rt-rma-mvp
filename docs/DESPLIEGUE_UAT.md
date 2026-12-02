@@ -1715,7 +1715,7 @@ Ninguna anomalía.
 
 **Vuelta atrás:** `vercel promote dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm --scope ismaeldarruizbis-projects`. Es la sección 21: la misma matriz sin el orden de la planilla. No hay datos que revertir.
 
-## 23. P-37, corrección: la celda activa queda a la vista (publicada el 02/12/2026 UTC)
+## 23. P-37, corrección: la celda activa queda a la vista (publicada el 02/12/2026 UTC; validación aprobada)
 
 **Solo frontend**, commit `a3ae3d7` (rama `feat/p37-matriz-precios`, sobre la sección 22). Cambian `MatrizPrecios.tsx` y `matrizDePrecios.ts`: el desplazamiento de la matriz al navegar. El backend `rt-rma-uat-api-00052-gev` no cambia. No hay migraciones ni datos. Detalle: [`analisis-pestana-precios.md`](analisis-pestana-precios.md), sección 10.
 
@@ -1765,3 +1765,22 @@ Autorizado por el usuario. Solo frontend; el backend sigue en `rt-rma-uat-api-00
 - editar, pegar y revisar sin guardar.
 
 **Vuelta atrás:** `vercel promote dpl_F6UjDmKfcwUHCwTkQZk9V7kW1Ltf --scope ismaeldarruizbis-projects`. No hay datos que revertir.
+
+### 23.2 Validación visual (02/12/2026): aprobada
+
+Un usuario de Administración hizo la validación en `rt-rma-uat.vercel.app`, con el frontend `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU` y el backend `rt-rma-uat-api-00052-gev`. Las seis comprobaciones dieron bien:
+
+1. Las flechas desplazan la matriz en horizontal y en vertical cuando corresponde.
+2. La celda activa queda siempre a la vista.
+3. El encabezado y la primera columna fijos no tapan la selección.
+4. La navegación funciona con filtros.
+5. La edición, el pegado y la revisión de los cambios siguen funcionando.
+6. Se descartaron todos los cambios: no se guardó ningún precio.
+
+**P-37: completado en UAT, validación funcional aprobada.** Incluye la matriz (sección 21), el orden de la planilla (sección 22) y la navegación (sección 23).
+
+**Pendientes independientes** ([`pendientes-producto.md`](pendientes-producto.md)):
+
+- la prueba controlada de guardado real desde la matriz, antes de producción (P-38);
+- los 38 registros de precios Apple con decisión comercial pendiente (P-36);
+- la extensión a Multimarca (P-39).

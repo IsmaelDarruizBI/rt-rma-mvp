@@ -1,6 +1,6 @@
 # Pestaña «Precios»: análisis funcional y técnico (P-37)
 
-**Estado:** primera versión publicada en el UAT el 02/12/2026 UTC (`5a2f7f3`; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21.1). El ajuste del orden de la planilla (`95d9b60`, sección 9) se publicó el 02/12/2026 UTC (`dpl_F6UjDmKfcwUHCwTkQZk9V7kW1Ltf`; sección 22.1). Falta la validación visual final con Administración. Decisión DEC-AJ-58 en `rt-rma-app`. Detalle en la sección 8. Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
+**Estado: COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA** (02/12/2026). Matriz `5a2f7f3` (sección 8), orden de la planilla `95d9b60` (sección 9) y navegación `a3ae3d7` (sección 10), publicados y validados ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 21 a 23.2). Pendientes aparte: P-38 (guardado real controlado antes de producción) y P-39 (Multimarca). Decisión DEC-AJ-58 en `rt-rma-app`. Detalle en la sección 8. Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
 
 Origen: la carga de la matriz Apple (P-36, [`pendientes-producto.md`](pendientes-producto.md)). Hoy el negocio mantiene los precios en una hoja de Google con el mismo formato de matriz. La pestaña lleva esa forma de trabajo a la aplicación, sobre el modelo de precios que ya existe.
 
@@ -219,7 +219,7 @@ Decisión D-58.8, en DEC-AJ-58 (`rt-rma-app` `620176e`). La matriz replica el or
   - `matriz-precios` 38 de 38 (4 pruebas nuevas del orden); las relacionadas, 67 de 67; `npm run build` sin errores.
   - Sin cambios de precios, compatibilidades, edición, pegado ni guardado.
 
-## 10. Corrección: la celda activa queda a la vista (`a3ae3d7`, publicada el 02/12/2026 UTC, `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU`; pendiente de validación visual)
+## 10. Corrección: la celda activa queda a la vista (`a3ae3d7`, publicada el 02/12/2026 UTC, `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU`; validación aprobada)
 
 Problema detectado en el UAT: al navegar con las flechas, la selección avanzaba, pero la matriz no se desplazaba más allá del área visible.
 
