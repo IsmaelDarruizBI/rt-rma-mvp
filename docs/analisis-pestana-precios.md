@@ -1,6 +1,6 @@
 # Pestaña «Precios»: análisis funcional y técnico (P-37)
 
-**Estado:** primera versión publicada en el UAT el 02/12/2026 UTC (`5a2f7f3`; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21.1). El ajuste del orden de la planilla (`95d9b60`, sección 9) está sin publicar. Falta la validación visual con Administración. Decisión DEC-AJ-58 en `rt-rma-app`. Detalle en la sección 8. Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
+**Estado:** primera versión publicada en el UAT el 02/12/2026 UTC (`5a2f7f3`; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21.1). El ajuste del orden de la planilla (`95d9b60`, sección 9) se publicó el 02/12/2026 UTC (`dpl_F6UjDmKfcwUHCwTkQZk9V7kW1Ltf`; sección 22.1). Falta la validación visual final con Administración. Decisión DEC-AJ-58 en `rt-rma-app`. Detalle en la sección 8. Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
 
 Origen: la carga de la matriz Apple (P-36, [`pendientes-producto.md`](pendientes-producto.md)). Hoy el negocio mantiene los precios en una hoja de Google con el mismo formato de matriz. La pestaña lleva esa forma de trabajo a la aplicación, sobre el modelo de precios que ya existe.
 
@@ -188,7 +188,7 @@ Rama `feat/p37-matriz-precios`. Decisión: DEC-AJ-58 en `rt-rma-app`. Sin migrac
 - Revisión visual en el UAT.
 - La publicación del backend y del frontend juntos ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21).
 
-## 9. Ajuste: orden de la planilla (`95d9b60`, sin publicar)
+## 9. Ajuste: orden de la planilla (`95d9b60`, publicado el 02/12/2026 UTC)
 
 Decisión D-58.8, en DEC-AJ-58 (`rt-rma-app` `620176e`). La matriz replica el orden de filas y columnas de la pestaña «Precios APPLE», con las correspondencias confirmadas en P-36.
 

@@ -1668,7 +1668,7 @@ vercel promote dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk --scope ismaeldarruizbis-project
 
 No hay datos que revertir. La etiqueta `p37` queda en `00052-gev`.
 
-## 22. P-37, ajuste: orden de la planilla (preparado el 02/12/2026, sin publicar)
+## 22. P-37, ajuste: orden de la planilla (publicado el 02/12/2026 UTC)
 
 **Solo frontend**, commit `95d9b60` (rama `feat/p37-matriz-precios`, sobre la sección 21). Solo cambia `matrizDePrecios.ts`: el orden de filas y columnas de la matriz. El backend `rt-rma-uat-api-00052-gev` no cambia. No hay migraciones ni datos. Detalle: [`analisis-pestana-precios.md`](analisis-pestana-precios.md), sección 9.
 
@@ -1685,3 +1685,32 @@ No hay datos que revertir. La etiqueta `p37` queda en `00052-gev`.
 6. Validación visual con Administración: el orden de filas y columnas igual a la planilla, más las pruebas de la sección 21.1, sin guardar.
 
 **Vuelta atrás:** `vercel promote dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm --scope ismaeldarruizbis-projects` (la sección 21). No hay datos que revertir.
+
+### 22.1 Resultado (02/12/2026 UTC): publicado
+
+Autorizado por el usuario. Solo frontend; el backend sigue en `rt-rma-uat-api-00052-gev` al 100 %. No hubo migraciones, datos, producción ni Gestión RT.
+
+| Paso | Resultado |
+|---|---|
+| Ramas | `origin/feat/p37-matriz-precios` en `b9470a0` (`95d9b60` y su documentación). `rt-rma-app` `origin/spec/catalogo-productos-v2` en `620176e` (D-58.8). Sin merge a las ramas principales |
+| `business/` | Copia intacta de `620176e` (16 archivos), verificada contra la fuente y con el manifiesto |
+| Contenido | Desde lo publicado (`5a2f7f3`) solo cambia `app/frontend/src/features/configuracion/matrizDePrecios.ts` |
+| Frontend sin dominio | `dpl_F6UjDmKfcwUHCwTkQZk9V7kW1Ltf` (`rt-rma-kqz7ycp2j-…`), Ready. `git archive 95d9b60` y `.env.local` borrado. Las mismas 5 `VITE_*` de Production, sin cambios |
+| Bundle `index-DhquYwgw.js` | Supabase `pcdnmhzwhzymznojndrn` y la API `rt-rma-uat-api-20178227259.southamerica-east1.run.app`. Una sola `sb_publishable_`; ninguna `sb_secret_` con valor ni JWT. Las listas del orden compiladas, iguales a la planilla: columnas `TR-013` … `TR-026` (15) y filas `MOD-0002` … `MOD-0011` (27). Siguen «Matriz de precios», «Resumen de cambios», «Importar precios» y `CONFLICTO_CONCURRENTE` |
+| Promoción | 02:32:37 UTC. `rt-rma-uat.vercel.app` sirve `index-DhquYwgw.js` (200) |
+| Orden con los datos reales | Calculado con el código publicado sobre una instantánea de solo lectura. Las 15 columnas, en el orden de la planilla; TR-028 y TR-030 al final. Las 27 filas, en el orden de la planilla, con iPhone 12 Mini y 13 Mini separados y consecutivos (posiciones 26 y 27). Al final: iPhone 8, 16e, 17, 17 Air, 17 Pro, 17 Pro Max, 17e, SE 2020 y SE 2022 |
+| Filtros | Conservan el orden. Por ejemplo, «pro» devuelve 11 Pro, 11 Pro Max, 12 Pro… en el orden de la planilla, y «Cambio de batería» deja Apple y Apple-express separadas |
+| Datos, de solo lectura | 292 precios activos, que son exactamente los aprobados (suma $ 22.991.228). Una sola importación. Ninguno sin compatibilidad ni pendiente cargado. Las celdas no cambian: 292 cargadas, 141 sin precio y 179 no compatibles. Las huellas de `orden`, `detalle` y `detalle_version` son iguales: 11 Órdenes y 13 trabajos. Siguen 279 productos, 245 movimientos, 433 compatibilidades, 36 modelos y 23 Tipos |
+
+Ninguna anomalía.
+
+**Pendiente:** la validación visual final con Administración:
+
+- el orden de filas y columnas igual a la planilla;
+- consultar la matriz;
+- editar una celda sin guardar;
+- copiar y pegar un rango;
+- revisar los cambios;
+- descartarlos, sin guardar precios reales.
+
+**Vuelta atrás:** `vercel promote dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm --scope ismaeldarruizbis-projects`. Es la sección 21: la misma matriz sin el orden de la planilla. No hay datos que revertir.

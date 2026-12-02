@@ -108,7 +108,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 Falta la validación visual con Administración. Vuelta atrás: `00049-dux` y `dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21.1).
 
-**Ajuste pendiente de publicar:** `95d9b60`, solo frontend. La matriz replica el orden de filas y columnas de la planilla «Precios APPLE» (D-58.8, `rt-rma-app` `620176e`; `business/` sincronizado). P-37 sigue abierta hasta publicarlo ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 22) y validarlo visualmente.
+**Ajuste del orden publicado** (02:32:37 UTC). `95d9b60`, solo frontend: `dpl_F6UjDmKfcwUHCwTkQZk9V7kW1Ltf`, con la vuelta atrás a `dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm`. La matriz replica el orden de filas y columnas de la planilla «Precios APPLE» (D-58.8, `rt-rma-app` `620176e`). Siguen los 292 precios, y las Órdenes e inventario sin cambios. **P-37: publicado en UAT, pendiente de validación visual final** con Administración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 22.1).
 
 #### Implementación
 
