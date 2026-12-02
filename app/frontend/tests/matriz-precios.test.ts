@@ -15,6 +15,9 @@ import { consultaImportacion } from "../src/features/configuracion/importacionPr
 import {
   FILTROS_VACIOS,
   MENSAJE_RETIRAR,
+  ORDEN_COLUMNAS_APPLE,
+  ORDEN_DE_ALCANCE,
+  ORDEN_FILAS_APPLE,
   NOMBRE_GUARDADO,
   cambiosDeMatriz,
   celdasDeTexto,
@@ -29,6 +32,7 @@ import {
   filtrarFilas,
   normalizarPrecio,
   opcionesDeFiltro,
+  ordenarSegun,
   parsearImporte,
   pegarCeldas,
   planillaDeCambios,
@@ -100,8 +104,10 @@ const MODELOS: ModeloAdmin[] = [
   modelo("MOD-0050", "Samsung Galaxy S24", { marca: "Samsung" }),
 ];
 
-const columnas = columnasDeMatriz(TIPOS);
-const filas = filasDeMatriz(MODELOS);
+// Orden fijo para las pruebas de selección, copiar y pegar (el orden de
+// la planilla tiene sus propias pruebas al final).
+const columnas = columnasDeMatriz(TIPOS, "APPLE", ["TR-010", "TR-011", "TR-013"]);
+const filas = filasDeMatriz(MODELOS, "APPLE", []);
 
 describe("Columnas y filas de la matriz", () => {
   test("columnas: Tipos con precio por modelo, vigentes, no «Otros», del alcance", () => {
@@ -372,5 +378,117 @@ describe("La sección «Precios»", () => {
       usuario(["TIPO_REPARACION_CONSULTAR", "MODELO_EQUIPO_CONSULTAR", "PRECIOS_GESTIONAR"]),
     ).map((s) => s.id);
     assert.ok(ids.indexOf("precios") < ids.indexOf("importar-precios"));
+  });
+});
+
+describe("Orden de la planilla «Precios APPLE»", () => {
+  // Los 17 Tipos Apple del catálogo y los 36 modelos, como llegan de la API
+  // (cualquier orden).
+  const tiposApple: [string, string, string][] = [
+    ["TR-010", "Cambio de batería", "Apple"],
+    ["TR-011", "Cambio de batería", "Apple-express"],
+    ["TR-013", "Cambio de módulo", "Apple"],
+    ["TR-015", "Tapa trasera", "Apple"],
+    ["TR-016", "Cámara principal", "Apple"],
+    ["TR-017", "Cámara frontal", "Apple"],
+    ["TR-018", "Limpieza externa", "Apple"],
+    ["TR-019", "Limpieza interna", "Apple"],
+    ["TR-020", "Pin de carga", "Apple"],
+    ["TR-021", "Parlante auricular", "Apple"],
+    ["TR-022", "Vidrio de cámara", "Apple"],
+    ["TR-023", "Flex power", "Apple"],
+    ["TR-024", "Flex botón volumen", "Apple"],
+    ["TR-025", "Flex proximidad", "Apple"],
+    ["TR-026", "Botón home", "Apple"],
+    ["TR-028", "Diagnóstico", "Apple"],
+    ["TR-030", "Limpieza y mantenimiento", "Apple"],
+  ];
+  const catalogoTipos = tiposApple.map(([id, clase, variante]) =>
+    tipo(id, { clase_nombre: clase, variante_nombre: variante }),
+  );
+  const nombres: Record<string, string> = {
+    "MOD-0001": "iPhone 8", "MOD-0002": "iPhone 8 Plus", "MOD-0003": "iPhone 11",
+    "MOD-0004": "iPhone 11 Pro", "MOD-0005": "iPhone 11 Pro Max", "MOD-0006": "iPhone 12",
+    "MOD-0007": "iPhone 12 Mini", "MOD-0008": "iPhone 12 Pro", "MOD-0009": "iPhone 12 Pro Max",
+    "MOD-0010": "iPhone 13", "MOD-0011": "iPhone 13 Mini", "MOD-0012": "iPhone 13 Pro",
+    "MOD-0013": "iPhone 13 Pro Max", "MOD-0014": "iPhone 14", "MOD-0015": "iPhone 14 Plus",
+    "MOD-0016": "iPhone 14 Pro", "MOD-0017": "iPhone 14 Pro Max", "MOD-0018": "iPhone 15",
+    "MOD-0019": "iPhone 15 Plus", "MOD-0020": "iPhone 15 Pro", "MOD-0021": "iPhone 15 Pro Max",
+    "MOD-0022": "iPhone 16", "MOD-0023": "iPhone 16e", "MOD-0024": "iPhone 16 Pro",
+    "MOD-0025": "iPhone 16 Pro Max", "MOD-0026": "iPhone 17", "MOD-0027": "iPhone 17e",
+    "MOD-0028": "iPhone 17 Air", "MOD-0029": "iPhone 17 Pro", "MOD-0030": "iPhone 17 Pro Max",
+    "MOD-0031": "iPhone SE 2020", "MOD-0032": "iPhone SE 2022", "MOD-0033": "iPhone X",
+    "MOD-0034": "iPhone Xr", "MOD-0035": "iPhone Xs", "MOD-0036": "iPhone Xs Max",
+  };
+  const catalogoModelos = Object.entries(nombres).map(([id, nombre]) => modelo(id, `Apple ${nombre}`));
+
+  test("columnas: B a P de la planilla, y al final los Tipos sin columna", () => {
+    const esperado = [
+      "Cambio de módulo — Apple", // B CAMBIO DE MODULO
+      "Cambio de batería — Apple", // C CAMBIO DE BATERIA
+      "Cambio de batería — Apple-express", // D CAMBIO DE BATERIA EXPRESS
+      "Tapa trasera — Apple", // E
+      "Cámara principal — Apple", // F
+      "Cámara frontal — Apple", // G
+      "Limpieza externa — Apple", // H
+      "Limpieza interna — Apple", // I
+      "Pin de carga — Apple", // J
+      "Parlante auricular — Apple", // K
+      "Vidrio de cámara — Apple", // L
+      "Flex power — Apple", // M
+      "Flex botón volumen — Apple", // N («FLEW BOTON VOLUMEN»)
+      "Flex proximidad — Apple", // O
+      "Botón home — Apple", // P
+      "Diagnóstico — Apple", // sin columna en la planilla
+      "Limpieza y mantenimiento — Apple", // sin columna en la planilla
+    ];
+    for (const entrada of [catalogoTipos, [...catalogoTipos].reverse()]) {
+      assert.deepEqual(columnasDeMatriz(entrada).map((c) => c.nombre), esperado);
+    }
+    assert.deepEqual(ORDEN_DE_ALCANCE.APPLE.columnas, ORDEN_COLUMNAS_APPLE);
+    assert.equal(new Set(ORDEN_COLUMNAS_APPLE).size, 15);
+  });
+
+  test("filas: 8 Plus a 15 Plus, 12 Mini y 13 Mini contiguas, y al final las que no están", () => {
+    const esperado = [
+      "iPhone 8 Plus", "iPhone X", "iPhone Xr", "iPhone Xs", "iPhone Xs Max",
+      "iPhone 11", "iPhone 11 Pro", "iPhone 11 Pro Max",
+      "iPhone 12", "iPhone 12 Pro", "iPhone 12 Pro Max",
+      "iPhone 13", "iPhone 13 Pro", "iPhone 13 Pro Max",
+      "iPhone 14", "iPhone 14 Pro", "iPhone 14 Pro Max",
+      "iPhone 15", "iPhone 15 Pro", "iPhone 15 Pro Max",
+      "iPhone 16", "iPhone 16 Pro", "iPhone 16 Pro Max",
+      "iPhone 14 Plus", "iPhone 15 Plus",
+      "iPhone 12 Mini", "iPhone 13 Mini", // fila agrupada «12 - 13 MINI»
+      // No están en la planilla: orden natural estable.
+      "iPhone 8", "iPhone 16e", "iPhone 17", "iPhone 17 Air", "iPhone 17 Pro",
+      "iPhone 17 Pro Max", "iPhone 17e", "iPhone SE 2020", "iPhone SE 2022",
+    ];
+    for (const entrada of [catalogoModelos, [...catalogoModelos].reverse()]) {
+      assert.deepEqual(filasDeMatriz(entrada).map((f) => f.nombre.replace("Apple ", "")), esperado);
+    }
+    assert.equal(new Set(ORDEN_FILAS_APPLE).size, 27);
+  });
+
+  test("los filtros conservan el orden de la planilla", () => {
+    const filasOrdenadas = filasDeMatriz(catalogoModelos);
+    assert.deepEqual(
+      filtrarFilas(filasOrdenadas, { ...FILTROS_VACIOS, modelo: "mini" }).map((f) => f.id),
+      ["MOD-0007", "MOD-0011"],
+    );
+    assert.deepEqual(
+      filtrarColumnas(columnasDeMatriz(catalogoTipos), { ...FILTROS_VACIOS, tipo: "Cambio de batería" }).map(
+        (c) => c.variante,
+      ),
+      ["Apple", "Apple-express"],
+    );
+  });
+
+  test("ordenarSegun: lo que no está en la lista va al final, con su orden estable", () => {
+    const elementos = [{ id: "B" }, { id: "Z" }, { id: "A" }, { id: "y" }];
+    assert.deepEqual(
+      ordenarSegun(elementos, ["Y", "A"], (a, b) => a.id.localeCompare(b.id)).map((e) => e.id),
+      ["y", "A", "B", "Z"],
+    );
   });
 });

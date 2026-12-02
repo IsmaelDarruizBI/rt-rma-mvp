@@ -109,6 +109,99 @@ function esApple(marca: string): boolean {
   return normalizar(marca) === "apple";
 }
 
+// --- Orden de la planilla del negocio ---------------------------------------
+
+/**
+ * DEC-AJ-58 (ajuste de P-37): la matriz replica el orden de la pestaña
+ * «Precios APPLE» de la planilla del negocio, con las correspondencias
+ * confirmadas en P-36 (`datos-catalogo/precios_apple/correspondencias_20261201/`).
+ * El orden se fija por código de catálogo, no por nombre ni por posición de
+ * columna en un CSV: si la planilla cambia, se actualizan estas listas.
+ *
+ * Columnas B a P de la planilla (Q y R, sin encabezado, no son Tipos):
+ * módulo, batería, batería express, tapa trasera, cámara principal, cámara
+ * frontal, limpieza externa, limpieza interna, pin de carga, parlante
+ * auricular, vidrio de cámara, flex power, flex botón volumen, flex
+ * proximidad y botón home.
+ */
+export const ORDEN_COLUMNAS_APPLE: readonly string[] = [
+  "TR-013", // Cambio de módulo · Apple
+  "TR-010", // Cambio de batería · Apple
+  "TR-011", // Cambio de batería · Apple-express
+  "TR-015", // Tapa trasera · Apple
+  "TR-016", // Cámara principal · Apple
+  "TR-017", // Cámara frontal · Apple
+  "TR-018", // Limpieza externa · Apple
+  "TR-019", // Limpieza interna · Apple
+  "TR-020", // Pin de carga · Apple
+  "TR-021", // Parlante auricular · Apple
+  "TR-022", // Vidrio de cámara · Apple
+  "TR-023", // Flex power · Apple
+  "TR-024", // Flex botón volumen · Apple («FLEW» en la planilla)
+  "TR-025", // Flex proximidad · Apple
+  "TR-026", // Botón home · Apple
+];
+
+/**
+ * Filas 3 a 28 de la planilla. La fila agrupada «IPHONE 12 - 13 MINI» no se
+ * fusiona: son dos modelos independientes y contiguos en su posición (solo
+ * orden visual; sus precios siguen pendientes de decisión, P-36).
+ */
+export const ORDEN_FILAS_APPLE: readonly string[] = [
+  "MOD-0002", // iPhone 8 Plus
+  "MOD-0033", // iPhone X
+  "MOD-0034", // iPhone Xr
+  "MOD-0035", // iPhone Xs
+  "MOD-0036", // iPhone Xs Max
+  "MOD-0003", // iPhone 11
+  "MOD-0004", // iPhone 11 Pro
+  "MOD-0005", // iPhone 11 Pro Max
+  "MOD-0006", // iPhone 12
+  "MOD-0008", // iPhone 12 Pro
+  "MOD-0009", // iPhone 12 Pro Max
+  "MOD-0010", // iPhone 13
+  "MOD-0012", // iPhone 13 Pro
+  "MOD-0013", // iPhone 13 Pro Max
+  "MOD-0014", // iPhone 14
+  "MOD-0016", // iPhone 14 Pro
+  "MOD-0017", // iPhone 14 Pro Max
+  "MOD-0018", // iPhone 15
+  "MOD-0020", // iPhone 15 Pro
+  "MOD-0021", // iPhone 15 Pro Max
+  "MOD-0022", // iPhone 16
+  "MOD-0024", // iPhone 16 Pro
+  "MOD-0025", // iPhone 16 Pro Max
+  "MOD-0015", // iPhone 14 Plus
+  "MOD-0019", // iPhone 15 Plus
+  "MOD-0007", // iPhone 12 Mini  } fila agrupada
+  "MOD-0011", // iPhone 13 Mini  } «12 - 13 MINI»
+];
+
+/** El orden explícito de cada alcance (Multimarca todavía no tiene). */
+export const ORDEN_DE_ALCANCE: Readonly<Record<Alcance, { columnas: readonly string[]; filas: readonly string[] }>> = {
+  APPLE: { columnas: ORDEN_COLUMNAS_APPLE, filas: ORDEN_FILAS_APPLE },
+  OTRAS_MARCAS: { columnas: [], filas: [] },
+};
+
+/**
+ * Ordena por la lista explícita de códigos; lo que no está en la lista va
+ * al final, con el orden estable de `resto`. No depende del orden de la API.
+ */
+export function ordenarSegun<T extends { id: string }>(
+  elementos: readonly T[],
+  orden: readonly string[],
+  resto: (a: T, b: T) => number,
+): T[] {
+  const posicion = new Map(orden.map((codigo, indice) => [codigo.toUpperCase(), indice]));
+  const lugar = (e: T) => posicion.get(e.id.toUpperCase()) ?? Number.POSITIVE_INFINITY;
+  return [...elementos].sort((a, b) => {
+    const pa = lugar(a);
+    const pb = lugar(b);
+    if (pa !== pb) return pa < pb ? -1 : 1;
+    return pa === Number.POSITIVE_INFINITY ? resto(a, b) : 0;
+  });
+}
+
 // --- Columnas y filas --------------------------------------------------------
 
 /** Tipo con precio por modelo, vigente, que no es «Otros», del alcance. */
@@ -122,8 +215,9 @@ export function esColumnaDeMatriz(tipo: TipoReparacion, alcance: Alcance = "APPL
 export function columnasDeMatriz(
   tipos: readonly TipoReparacion[],
   alcance: Alcance = "APPLE",
+  orden: readonly string[] = ORDEN_DE_ALCANCE[alcance].columnas,
 ): ColumnaPrecio[] {
-  return tipos
+  const columnas = tipos
     .filter((t) => esColumnaDeMatriz(t, alcance))
     .map((t) => {
       const clase = t.clase_nombre?.trim();
@@ -137,28 +231,35 @@ export function columnasDeMatriz(
         compatibles: t.clase_id ? new Set(t.modelos_compatibles ?? []) : null,
         precios: t.precios_modelo ?? {},
       };
-    })
-    .sort(
-      (a, b) =>
-        a.tipo.localeCompare(b.tipo, "es") ||
-        a.variante.localeCompare(b.variante, "es") ||
-        a.id.localeCompare(b.id),
-    );
+    });
+  // Los Tipos sin columna en la planilla, al final: por Tipo, Variante y código.
+  return ordenarSegun(
+    columnas,
+    orden,
+    (a, b) =>
+      a.tipo.localeCompare(b.tipo, "es") ||
+      a.variante.localeCompare(b.variante, "es") ||
+      a.id.localeCompare(b.id),
+  );
 }
 
 export function filasDeMatriz(
   modelos: readonly ModeloAdmin[],
   alcance: Alcance = "APPLE",
+  orden: readonly string[] = ORDEN_DE_ALCANCE[alcance].filas,
 ): FilaPrecio[] {
-  return modelos
+  const filas = modelos
     .filter((m) => (alcance === "APPLE" ? esApple(m.marca) : !esApple(m.marca)))
-    .map((m) => ({ id: m.id, nombre: m.nombre, marca: m.marca, activo: m.activo }))
-    .sort(
-      (a, b) =>
-        a.marca.localeCompare(b.marca, "es") ||
-        a.nombre.localeCompare(b.nombre, "es", { numeric: true }) ||
-        a.id.localeCompare(b.id),
-    );
+    .map((m) => ({ id: m.id, nombre: m.nombre, marca: m.marca, activo: m.activo }));
+  // Los modelos que no están en la planilla, al final: por marca, nombre y código.
+  return ordenarSegun(
+    filas,
+    orden,
+    (a, b) =>
+      a.marca.localeCompare(b.marca, "es") ||
+      a.nombre.localeCompare(b.nombre, "es", { numeric: true }) ||
+      a.id.localeCompare(b.id),
+  );
 }
 
 export function estadoDeCelda(columna: ColumnaPrecio, fila: FilaPrecio): EstadoCelda {
