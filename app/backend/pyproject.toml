@@ -13,6 +13,9 @@ dependencies = [
     # DEC-AJ-13: lectura (solo lectura) y plantilla de la importacion de
     # precios por modelo en Excel .xlsx.
     "openpyxl>=3.1.5",
+    # DEC-AJ-65: lectura por posicion del PDF del recuento fisico (Python
+    # puro, sobre pdfminer.six; verificado con 0.11.11).
+    "pdfplumber>=0.11.11",
 ]
 
 [project.optional-dependencies]
