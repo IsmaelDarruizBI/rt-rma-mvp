@@ -41,7 +41,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-33 | Ejecutar VAL-41 en un entorno real (respaldo, inventario, autorización) | Catálogo de productos | Sin autorizar |
 | P-34 | Ocultar en «Repuestos necesarios» los repuestos específicos con marca o compatibilidades pendientes | Tipos de reparación | Resuelto el 01/12/2026: se retiraron los repuestos específicos de la configuración (sin cambios de backend) |
 | P-35 | Nombre completo del Tipo de Reparación en el selector de reparaciones adicionales | Órdenes | Publicado en el UAT el 01/12/2026 (`536ff4e`, `dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk`) |
-| P-36 | Precios de reparación Apple por modelo: carga de la matriz del negocio en el UAT | Precios | Carga de 292 precios preparada el 01/12/2026: respaldo y verificación contra el UAT listos, sin aplicar ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 20); fuera de la carga, D2 a D4, D6 y la fila «12 - 13 MINI» |
+| P-36 | Precios de reparación Apple por modelo: carga de la matriz del negocio en el UAT | Precios | **292 precios cargados en el UAT** el 02/12/2026 UTC (importación `7318108c…`), verificados ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 20). Siguen sin precio, pendientes de decisión, D2 a D4, D6 y la fila «12 - 13 MINI» |
 | P-37 | Pestaña «Precios»: matriz editable de precios por modelo | Precios | Análisis con las decisiones de diseño del 01/12/2026 ([`analisis-pestana-precios.md`](analisis-pestana-precios.md)); sin implementar |
 
 ## P-01. Buscador técnico para RT_INTERNO
@@ -299,6 +299,14 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 - Siguen exactamente 292 importables, todos nuevos, verificados contra la base del UAT.
 - Respaldo `uat/20261202T000627Z`, ensayado.
 - Falta la vista previa en la aplicación y la autorización para aplicar.
+
+**Carga aplicada (02/12/2026, 00:52 UTC):** importación `7318108c-0019-46dd-a8b0-5e88305b96a9`. Resultado:
+
+- 292 altas y 0 modificaciones;
+- exactamente los pares e importes aprobados, todos con compatibilidad activa;
+- ninguno de los 38 registros pendientes;
+- las Órdenes, idénticas por huella;
+- una nueva vista previa da 0 cambios.
 
 Ver [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 20.
 

@@ -96,7 +96,18 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Precios Apple (01/12/2026): matriz real normalizada, 292 precios listos, sin cargar
+### Precios Apple (01/12/2026): 292 precios cargados en el UAT
+
+**Carga aplicada (02/12/2026, 00:52 UTC; GO):** importación `7318108c…`.
+
+- 292 precios activos, que son exactamente los aprobados. Todos tienen compatibilidad activa y auditoría completa.
+- Ninguno de los 38 pendientes.
+- Las Órdenes, idénticas por huella. Modelos, Tipos, compatibilidades e inventario, sin cambios.
+- La vista previa repetida da 0 cambios.
+
+Falta revisar «+ Trabajo» en el navegador. Detalle: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 20.
+
+#### Normalización de la matriz real
 
 Se procesó la matriz real del negocio (pestaña «Precios APPLE» de su hoja de Google, exportada como CSV sin editar y guardada fuera del repositorio). La herramienta suma una lectura explícita de importes con coma de miles (`--formato-importes miles-coma`), el estado NO TIENEN y el archivo `celdas_ignoradas.csv`. No cambian backend, frontend ni base. Pruebas de la herramienta: 47/47, y `ruff` sin observaciones.
 

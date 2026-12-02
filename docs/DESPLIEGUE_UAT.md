@@ -1486,9 +1486,9 @@ No se probó en el navegador: la revisión visual de los selectores queda para e
 
 **Vuelta atrás:** `vercel promote dpl_B2SJhwBPXWk4vemgpHqYzbcHxbvK --scope ismaeldarruizbis-projects` (la sección 18). No hay datos que revertir.
 
-## 20. P-36: carga inicial de 292 precios Apple (preparada el 01/12/2026, sin aplicar)
+## 20. P-36: carga inicial de 292 precios Apple (aplicada el 02/12/2026 UTC)
 
-Carga de los precios de reparación por modelo Apple con el importador existente (DEC-AJ-13, Configuración → Importar precios). Sin backend, frontend, migraciones, modelos, compatibilidades ni Tipos. **No se escribió ningún precio en el UAT:** aplicar requiere una autorización posterior y explícita. Diagnóstico y decisiones: [`pendientes-producto.md`](pendientes-producto.md), P-36. Herramienta: [`herramientas/precios_apple`](../herramientas/precios_apple/README.md).
+Carga de los precios de reparación por modelo Apple con el importador existente (DEC-AJ-13, Configuración → Importar precios). Sin backend, frontend, migraciones, modelos, compatibilidades ni Tipos. La preparación no escribió nada. La carga se aplicó después, con autorización explícita (resultado al final de la sección). Diagnóstico y decisiones: [`pendientes-producto.md`](pendientes-producto.md), P-36. Herramienta: [`herramientas/precios_apple`](../herramientas/precios_apple/README.md).
 
 Los archivos con datos del negocio están en `datos-catalogo/precios_apple/`, fuera del repositorio. Las horas son UTC del 02/12/2026, que en Argentina sigue siendo el 01/12.
 
@@ -1502,7 +1502,7 @@ Los archivos con datos del negocio están en `datos-catalogo/precios_apple/`, fu
 | Matriz a subir | `matriz_importable.xlsx`, SHA-256 `058bed91…d6ca` (también `.csv`, `b6fa0cbc…5bfb`): 25 modelos por 15 Tipos |
 | Vista previa local | La función del importador (`previsualizar`) contra la instantánea: 292 nuevos, 0 actualizados, 0 sin cambio, 0 errores y 0 avisos |
 | Verificación contra el UAT | Consulta de solo lectura (`verificar_292.sql`, 00:04:50) de los 292 pares sobre la base viva. Todos los modelos son Apple y vigentes; todos los Tipos son importables; ningún par queda sin compatibilidad activa. Daría 292 nuevos, 0 actualizados y 0 sin cambio, con importes entre $ 13.750 y $ 370.000 |
-| Vista previa en el UAT | **Pendiente.** Necesita una sesión de Administración. La vista previa no escribe nada (`previsualizar_importacion` no abre transacción) |
+| Vista previa en el UAT | La hizo el usuario con su sesión de Administración, antes de aplicar. La vista previa no escribe nada (`previsualizar_importacion` no abre transacción) |
 | Respaldo | `uat/20261202T000627Z` (`rt-rma-respaldo-db-dssbm`), tomado después de volver a iniciar sesión en `gcloud`. `SHA256SUMS` correcto en local. Manifiesto: 65 migraciones, 85 tablas, 11 Órdenes, 13 versiones de detalle, 0 `precio_tipo_modelo`, 0 `importacion_precio`, 5762 cambios de configuración y 9 cuentas: igual a la línea base. Ensayo en la nube `rt-rma-respaldo-db-d2zhh`: `ENSAYO_RESTAURACION_OK` (85 tablas con sus conteos e integridad, secuencias iguales al manifiesto, 9 cuentas) |
 | Línea base de las Órdenes | Solo lectura (`linea_base_uat.sql`, 00:03:36): 11 Órdenes, 13 detalles y 13 versiones (11 MANUAL, 1 OTROS y 1 PENDIENTE). Huellas MD5: `orden` `eb26b44d…`, `detalle` `c749d814…` y `detalle_version` `543655bf…`. 0 precios por modelo, 0 importaciones, 0 cambios PRECIO_MODELO y 5762 cambios de configuración |
 
@@ -1542,3 +1542,40 @@ Los archivos con datos del negocio están en `datos-catalogo/precios_apple/`, fu
   - La fila de la importación y los cambios de auditoría se conservan, porque son inmutables.
   - Las Órdenes definidas mientras los precios estuvieron vigentes conservan el precio que copiaron.
 - **B. Restauración completa** con `restaurar.sh` `rma` desde el respaldo previo (`uat/20261202T000627Z` o uno posterior) ([`RESPALDOS.md`](RESPALDOS.md), sección 3). Solo para un daño mayor: pierde todo lo hecho en el UAT después del respaldo.
+
+**Aplicación (02/12/2026, 00:52:08 UTC): GO.**
+
+- Autorizada por el usuario. La vista previa y «Aplicar» los hizo el usuario en Configuración → Importar precios, con `matriz_importable.xlsx`.
+- El push de `8f1165f` a `origin/feat/precios-apple-normalizacion` también está autorizado. No hubo merge ni despliegues.
+- Antes de aplicar se repitieron, de solo lectura, la línea base y la verificación de los 292 pares (00:14 UTC), sin diferencias en las Órdenes ni en los precios.
+- Entre el respaldo y la carga hubo 6 cambios de configuración ajenos a los precios: las Mesas EST-002 y EST-003, de 00:08 a 00:09 UTC. Esos cambios no están en `uat/20261202T000627Z`.
+
+**Verificación posterior, de solo lectura (00:54 UTC):** consultas `verificar_post_importacion.sql`, `verificar_importacion.sql` y `linea_base_uat.sql`, en `normalizacion_20261202/`.
+
+| Control | Resultado |
+|---|---|
+| Importación | Una sola: `7318108c-0019-46dd-a8b0-5e88305b96a9`, XLSX, `matriz_importable.xlsx`, `USR-001`. 292 nuevos, 0 actualizados y 0 sin cambio |
+| Precios | 292 activos y 0 inactivos en `precio_tipo_modelo`. Son exactamente los 292 pares del archivo: ninguno falta y ninguno sobra. Ningún importe es distinto. Una sola fila por par. Suma $ 22.991.228, igual a la verificación previa |
+| Validez | Ninguno es de un modelo que no sea Apple o esté de baja. Ningún Tipo es no importable. Ninguno queda sin compatibilidad activa |
+| Pendientes | Ninguno de los 48 pares de los 38 registros con decisión pendiente tiene precio. Incluye la fila «12 - 13 MINI» para MOD-0007 y MOD-0011 |
+| Auditoría | 292 cambios `PRECIO_MODELO`, campo `precio`, los 292 con la misma `importacion_id`. 292 altas y 0 modificaciones, un usuario, todos a las 00:52:08 UTC. Cada par tiene su cambio (`TR-…/MOD-…`) con el mismo importe |
+| Órdenes | Huellas de `orden`, `detalle` y `detalle_version` iguales a la línea base: 11 Órdenes y 13 trabajos. Los precios de los trabajos siguen igual: 11 MANUAL ($ 795.962), 1 OTROS y 1 PENDIENTE |
+| Resto del UAT | 36 modelos, 23 Tipos, 433 compatibilidades activas, 279 productos, 245 movimientos y 65 migraciones: sin cambios. Las Mesas EST-002 y EST-003 siguen activas. Los cambios de configuración pasaron de 5762 a 6060: 292 de precios y 6 de las Mesas |
+| Idempotencia | Nueva instantánea del catálogo, con 292 precios. La vista previa del importador sobre el mismo `matriz_importable.xlsx` da 0 nuevos, 0 actualizados, 292 sin cambio, 0 errores y 0 avisos, y «Aplicar» no queda habilitado. `normalizar` da 292 `SIN_CAMBIO`. No se volvió a aplicar |
+| Funcional | Pruebas locales, sin API ni escrituras: `resolver_precio` del backend sobre la instantánea y `textoOpcionDeTipo` del frontend (ver debajo) |
+
+**Detalle de la prueba funcional:**
+
+- `resolver_precio` del backend sobre la instantánea: los 292 pares dan `CATALOGO_MODELO` con su importe. Los 48 pendientes dan «Precio pendiente» ($ 0).
+- `textoOpcionDeTipo` del frontend (texto de P-35) da, por ejemplo:
+  - «Cambio de batería — Apple — $ 57.000,00» para el iPhone 11;
+  - «Cambio de batería — Apple-express — $ 76.000,00» para el iPhone 12;
+  - «Cambio de módulo — Apple — $ 370.000,00» para el iPhone 16 Pro;
+  - «Botón home — Apple — $ 36.000,00» para el iPhone 8 Plus;
+  - «Sin precio para este modelo» para la cámara frontal del 13 Pro Max (falta) y la batería del 12 Mini (pendiente).
+
+  Los importes coinciden con la matriz.
+
+**Queda por revisar en el navegador:** «+ Trabajo» en una Orden de prueba.
+
+**Recuperación:** se conserva `uat/20261202T000627Z`. Si hay un problema, se informa antes de revertir. La vuelta atrás preferida es retirar los precios (A) y no hay restauración automática.
