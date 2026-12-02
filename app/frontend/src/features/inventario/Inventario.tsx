@@ -56,6 +56,8 @@ import {
   textoCompatibilidad,
 } from "./clasificacion";
 import { NOMBRE_REPOSICION, tonoReposicion } from "./stockMinimo";
+import { puedeConciliar } from "./ConciliacionInventario";
+import type { VistaConciliacion } from "../ordenes-reparacion/rutas";
 
 /** Provisorio, a validar con Rosario Tecno (el backend lo exige igual). */
 const ROLES_GESTION: RolUsuario[] = ["ADMINISTRADOR", "COORDINADOR_RMA"];
@@ -107,9 +109,12 @@ const celda = { padding: "0.35rem 0.5rem 0.35rem 0", verticalAlign: "top" } as c
 export function InventarioPanel({
   actor,
   usuarios,
+  onConciliacion,
 }: {
   actor: Usuario | null;
   usuarios: Usuario[];
+  /** DEC-AJ-68: la conciliación con el PDF del recuento. */
+  onConciliacion?: (vista: VistaConciliacion) => void;
 }) {
   const [insumos, setInsumos] = useState<SituacionInsumo[] | null>(
     ultimoInventario,
@@ -128,6 +133,7 @@ export function InventarioPanel({
   const [ocupado, setOcupado] = useState(false);
 
   const puedeGestionar = puede(actor, "STOCK_GESTIONAR", ROLES_GESTION);
+  const conciliar = puedeConciliar(actor) && onConciliacion !== undefined;
   const visibles = useMemo(
     () => (insumos === null ? null : filtrarInsumos(insumos, filtroClasificacion, clasificacion)),
     [insumos, filtroClasificacion, clasificacion],
@@ -237,6 +243,19 @@ export function InventarioPanel({
           >
             Revalidar órdenes esperando recursos
           </Boton>
+          {conciliar && (
+            <>
+              <Boton onClick={() => onConciliacion?.({ vista: "nueva" })}>
+                Conciliar inventario desde PDF
+              </Boton>
+              <Boton
+                variante="secundario"
+                onClick={() => onConciliacion?.({ vista: "historial" })}
+              >
+                Historial de conciliaciones
+              </Boton>
+            </>
+          )}
         </div>
         <div style={{ marginBottom: "0.75rem" }}>
           <FiltrosClasificacion

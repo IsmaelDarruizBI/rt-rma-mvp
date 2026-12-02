@@ -51,6 +51,7 @@ import {
   type EjecutorAcciones,
 } from "./AccionesOrden";
 import { InventarioPanel } from "../inventario/Inventario";
+import { ConciliacionPanel } from "../inventario/ConciliacionInventario";
 import { ReportesPanel } from "../reportes/Reportes";
 import { ComprasPanel } from "../compras/Compras";
 import { ReparacionRtPanel } from "../reparacion-rt/ReparacionRt";
@@ -1065,8 +1066,26 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
           }
           onAbrirOrden={(ordenId) => navegar({ pantalla: "orden", ordenId })}
         />
+      ) : ruta.pantalla === "inventario" && ruta.conciliacion ? (
+        <ConciliacionPanel
+          actor={actor}
+          vista={ruta.conciliacion}
+          onNavegar={(conciliacion) =>
+            navegar(
+              conciliacion
+                ? { pantalla: "inventario", conciliacion }
+                : { pantalla: "inventario" },
+            )
+          }
+        />
       ) : ruta.pantalla === "inventario" ? (
-        <InventarioPanel actor={actor} usuarios={usuarios} />
+        <InventarioPanel
+          actor={actor}
+          usuarios={usuarios}
+          onConciliacion={(conciliacion) =>
+            navegar({ pantalla: "inventario", conciliacion })
+          }
+        />
       ) : ruta.pantalla === "reportes" ? (
         <ReportesPanel actor={actor} />
       ) : ruta.pantalla === "compras" ? (

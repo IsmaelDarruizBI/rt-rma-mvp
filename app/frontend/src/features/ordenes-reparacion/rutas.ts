@@ -23,11 +23,24 @@ export type Ruta =
   | { pantalla: "nueva" }
   | { pantalla: "orden"; ordenId: string }
   | { pantalla: "taller" }
-  | { pantalla: "inventario" }
+  | { pantalla: "inventario"; conciliacion?: VistaConciliacion }
   | { pantalla: "reportes" }
   | { pantalla: "compras" }
   | { pantalla: "configuracion"; seccion?: SeccionConfiguracion }
   | { pantalla: "reparacion-rt"; consulta: string; productoId?: string };
+
+/**
+ * DEC-AJ-68 (etapa 4): la conciliación con el PDF del recuento vive dentro
+ * de Inventario: `#/inventario/conciliaciones` (historial), `/nueva`,
+ * `/exclusiones` y `/CONC-0001` (el detalle histórico).
+ */
+export type VistaConciliacion =
+  | { vista: "historial" }
+  | { vista: "nueva" }
+  | { vista: "exclusiones" }
+  | { vista: "detalle"; codigo: string };
+
+const CODIGO_CONCILIACION = /^CONC-\d{4,}$/;
 
 /** Al entrar: las tareas del usuario. */
 export const RUTA_INICIAL: Ruta = { pantalla: "inicio" };
@@ -52,6 +65,23 @@ export function parsearRuta(hash: string): Ruta {
     if (partes[0] === "reportes") return { pantalla: "reportes" };
     if (partes[0] === "compras") return { pantalla: "compras" };
     if (partes[0] === "configuracion") return { pantalla: "configuracion" };
+  }
+  if (partes[0] === "inventario" && partes[1] === "conciliaciones") {
+    if (partes.length === 2) {
+      return { pantalla: "inventario", conciliacion: { vista: "historial" } };
+    }
+    if (partes.length === 3 && partes[2] === "nueva") {
+      return { pantalla: "inventario", conciliacion: { vista: "nueva" } };
+    }
+    if (partes.length === 3 && partes[2] === "exclusiones") {
+      return { pantalla: "inventario", conciliacion: { vista: "exclusiones" } };
+    }
+    if (partes.length === 3 && CODIGO_CONCILIACION.test(partes[2])) {
+      return {
+        pantalla: "inventario",
+        conciliacion: { vista: "detalle", codigo: partes[2] },
+      };
+    }
   }
   // CFG-05: cada subsección de Configuración tiene su ruta.
   if (
@@ -93,8 +123,15 @@ export function hashDe(ruta: Ruta): string {
       return "#/ordenes/nueva";
     case "orden":
       return `#/ordenes/${encodeURIComponent(ruta.ordenId)}`;
-    case "inventario":
-      return "#/inventario";
+    case "inventario": {
+      const c = ruta.conciliacion;
+      if (!c) return "#/inventario";
+      if (c.vista === "historial") return "#/inventario/conciliaciones";
+      if (c.vista === "detalle") {
+        return `#/inventario/conciliaciones/${encodeURIComponent(c.codigo)}`;
+      }
+      return `#/inventario/conciliaciones/${c.vista}`;
+    }
     case "reportes":
       return "#/reportes";
     case "compras":

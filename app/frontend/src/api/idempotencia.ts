@@ -41,6 +41,10 @@ const RUTAS_CON_CLAVE: readonly RegExp[] = [
   /^\/api\/catalogs\/equipment\/sync$/,
   // DEC-AJ-13: aplicar una importación de precios (la vista previa no).
   /^\/api\/admin\/model-prices\/import$/,
+  // DEC-AJ-68: aplicar una conciliación de inventario (la vista previa no).
+  // Sin respuesta (red caída, 5xx), el reintento con el mismo PDF y la
+  // misma ruta usa la misma clave y recibe lo ya confirmado.
+  /^\/api\/inventory\/reconciliations$/,
 ];
 
 /** Si un POST a `ruta` (con o sin consulta) lleva clave. */

@@ -74,7 +74,9 @@ export type EntidadConfiguracion =
   | "VARIANTE_REPARACION"
   | "COMPATIBILIDAD_REPARACION"
   // DEC-AJ-36: equivalencias de productos de Ventas con modelos técnicos.
-  | "EQUIVALENCIA_MODELO";
+  | "EQUIVALENCIA_MODELO"
+  // DEC-AJ-68: SKU excluidos de la conciliación de inventario (servicios).
+  | "INVENTARIO_EXCLUSION";
 
 export interface CambioConfiguracion {
   entidad: EntidadConfiguracion;
