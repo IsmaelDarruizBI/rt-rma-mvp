@@ -218,3 +218,23 @@ Decisión D-58.8, en DEC-AJ-58 (`rt-rma-app` `620176e`). La matriz replica el or
   - Con la instantánea de solo lectura del UAT y el CSV original, las 15 columnas y las 27 filas quedan en la misma posición. Las celdas no cambian: 292 cargadas, 141 sin precio y 179 no compatibles.
   - `matriz-precios` 38 de 38 (4 pruebas nuevas del orden); las relacionadas, 67 de 67; `npm run build` sin errores.
   - Sin cambios de precios, compatibilidades, edición, pegado ni guardado.
+
+## 10. Corrección: la celda activa queda a la vista (`a3ae3d7`, sin publicar)
+
+Problema detectado en el UAT: al navegar con las flechas, la selección avanzaba, pero la matriz no se desplazaba más allá del área visible.
+
+**Corrección:** como en una planilla, la matriz se desplaza sola cada vez que cambia la celda activa, sea con las flechas, Tab, Enter o el mouse.
+
+- Se mueve solo el contenedor de la matriz, nunca la página.
+- Se mueve lo justo y en el eje que hace falta: → y ← en horizontal, ↑ y ↓ en vertical. Si la celda ya se ve, no se mueve nada.
+- Se descuentan el encabezado y la primera columna fijos, para que la celda no quede tapada.
+- Con otros filtros, la selección vuelve a la primera celda y la matriz al principio.
+- No cambian el foco, la selección, la edición, copiar y pegar ni el guardado.
+
+**Implementación:** el cálculo es lógica pura en `desplazamientoParaVer` (`matrizDePrecios.ts`). `MatrizPrecios.tsx` lo aplica con `scrollTo` sobre el contenedor, a partir de la celda activa, que se ubica por su atributo `data-celda`.
+
+**Pruebas:**
+
+- `matriz-precios` 43 de 43, con 5 nuevas: sin movimiento si ya se ve, →, ←, ↑ y ↓ con los elementos fijos, y nunca negativo.
+- Las relacionadas, 72 de 72. `npm run build` sin errores.
+- No se probó en el navegador: queda para la validación visual.

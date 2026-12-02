@@ -1714,3 +1714,23 @@ Ninguna anomalía.
 - descartarlos, sin guardar precios reales.
 
 **Vuelta atrás:** `vercel promote dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm --scope ismaeldarruizbis-projects`. Es la sección 21: la misma matriz sin el orden de la planilla. No hay datos que revertir.
+
+## 23. P-37, corrección: la celda activa queda a la vista (preparada el 02/12/2026, sin publicar)
+
+**Solo frontend**, commit `a3ae3d7` (rama `feat/p37-matriz-precios`, sobre la sección 22). Cambian `MatrizPrecios.tsx` y `matrizDePrecios.ts`: el desplazamiento de la matriz al navegar. El backend `rt-rma-uat-api-00052-gev` no cambia. No hay migraciones ni datos. Detalle: [`analisis-pestana-precios.md`](analisis-pestana-precios.md), sección 10.
+
+**Procedimiento** (con autorización): el de la sección 22, con `git archive a3ae3d7`.
+
+1. Desplegar sin dominio.
+2. Control del bundle:
+   - las mismas variables del UAT;
+   - ninguna clave secreta;
+   - `data-celda` y las listas del orden presentes.
+3. `vercel promote`.
+4. Comprobación de solo lectura: los 292 precios y las huellas de las Órdenes.
+5. Validación visual con Administración:
+   - navegar con las flechas más allá de los bordes, en las cuatro direcciones, también con filtros;
+   - la celda activa a la vista, sin desplazar la página;
+   - editar, pegar y revisar sin guardar.
+
+**Vuelta atrás:** `vercel promote dpl_F6UjDmKfcwUHCwTkQZk9V7kW1Ltf --scope ismaeldarruizbis-projects` (la sección 22). No hay datos que revertir.
