@@ -1579,3 +1579,52 @@ Los archivos con datos del negocio están en `datos-catalogo/precios_apple/`, fu
 **Queda por revisar en el navegador:** «+ Trabajo» en una Orden de prueba.
 
 **Recuperación:** se conserva `uat/20261202T000627Z`. Si hay un problema, se informa antes de revertir. La vuelta atrás preferida es retirar los precios (A) y no hay restauración automática.
+
+## 21. P-37: matriz editable de precios (preparada el 02/12/2026, sin publicar)
+
+Backend y frontend del commit `5a2f7f3` (rama `feat/p37-matriz-precios`, sobre la sección 20). Sin migraciones, sin datos y sin cambios en precios, compatibilidades ni Órdenes. Detalle: [`analisis-pestana-precios.md`](analisis-pestana-precios.md), sección 8.
+
+**Qué se publica:**
+
+- **Backend** (hoy `rt-rma-uat-api-00049-dux`, de `7c24963`):
+  - la huella en la vista previa de la importación;
+  - `?huella=` y el 409 al aplicar;
+  - el bloqueo de las escrituras de precios.
+
+  Desde `7c24963` también cambia `application/importacion_productos.py` (`4df2830`), con la auditoría opcional del script de carga del catálogo. La API no la usa: es inerte para el servicio.
+- **Frontend** (hoy `dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk`, de `536ff4e`):
+  - Configuración → Precios;
+  - «Importar precios» envía la huella.
+
+**Orden: primero el backend, después el frontend.** Los dos órdenes son seguros, pero este evita un período sin guardar:
+
+- **Frontend nuevo con el backend actual:** la vista previa no trae `huella`, así que la matriz no habilita «Guardar».
+- **Backend nuevo con el frontend actual:** funciona igual que hoy, porque la huella es opcional.
+
+**Procedimiento** (cada paso con autorización explícita):
+
+1. **Respaldo del UAT:** respaldo con el Job y ensayo de restauración en la nube ([`RESPALDOS.md`](RESPALDOS.md)).
+2. **Backend:**
+   - imagen desde `5a2f7f3`;
+   - nueva revisión de Cloud Run sin tráfico, con la etiqueta `p37`, la misma plantilla y los mismos secretos que `00049-dux`;
+   - comprobaciones:
+     - `/health` 200;
+     - 401 sin token;
+     - `/docs` 404;
+     - con la sesión de Administración, la vista previa con `huella` y aplicar con una huella vencida da 409, sobre un Tipo de prueba o sin aplicar cambios reales;
+   - después, el tráfico al 100 %.
+3. **Frontend:**
+   - `git archive 5a2f7f3` y despliegue a Vercel sin dominio (procedimiento de las secciones 17 a 19);
+   - control del bundle: las variables del UAT, ninguna clave secreta, y «Precios» y «Matriz de precios» presentes;
+   - después, `vercel promote`.
+4. **Comprobación funcional con Administración:**
+   - Configuración → Precios muestra 36 modelos, 17 Tipos y 292 precios cargados;
+   - copiar y pegar un rango y revisar sin guardar;
+   - un cambio real solo con autorización;
+   - las huellas de las Órdenes de la sección 20 sin cambios.
+
+**Vuelta atrás:**
+
+- Frontend: `vercel promote dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk`.
+- Backend: tráfico al 100 % en `rt-rma-uat-api-00049-dux`.
+- No hay datos que revertir. Un guardado hecho desde la matriz se revierte como cualquier importación: retirando esos precios con el editor individual.

@@ -1,6 +1,6 @@
 # Pestaña «Precios»: análisis funcional y técnico (P-37)
 
-**Estado:** análisis con las decisiones de diseño registradas (sección 7), sin implementar (01/12/2026). Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
+**Estado:** primera versión implementada en `feat/p37-matriz-precios` (`5a2f7f3`), sin publicar (02/12/2026). Decisión DEC-AJ-58 en `rt-rma-app`. Detalle en la sección 8. Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
 
 Origen: la carga de la matriz Apple (P-36, [`pendientes-producto.md`](pendientes-producto.md)). Hoy el negocio mantiene los precios en una hoja de Google con el mismo formato de matriz. La pestaña lleva esa forma de trabajo a la aplicación, sobre el modelo de precios que ya existe.
 
@@ -132,8 +132,58 @@ CONSULTAR, NO HAY y NO TIENEN no tienen representación: la celda solo puede ten
 | — | **Guardado agrupado** con la comparación anterior → nuevo de cada celda antes de confirmar, y auditoría agrupada (la de la importación) |
 | — | **Edición concurrente:** queda documentado el riesgo (4.2). En la primera etapa se vuelve a pedir la vista previa antes de guardar. **Antes de producción** se propone el control optimista: enviar el precio base de cada celda y rechazar el guardado si cambió |
 
-**Abierta:**
+**Resuelta el 02/12/2026:**
 
 | N.º | Decisión |
 |---|---|
-| P4 | ¿Se muestran también los modelos sin compatibilidad (con todas sus celdas deshabilitadas) o se ocultan? |
+| P4 | Se muestran todos los modelos del catálogo, también los que no tienen compatibilidades, con las celdas incompatibles deshabilitadas |
+
+## 8. Implementación de la primera versión (`5a2f7f3`, sin publicar)
+
+Rama `feat/p37-matriz-precios`. Decisión: DEC-AJ-58 en `rt-rma-app`. Sin migraciones, sin tablas nuevas y sin cambios de datos.
+
+**Backend (control de ediciones concurrentes, 4.2):**
+
+- **Huella en la vista previa:** `POST /api/admin/model-prices/import/preview` devuelve `huella`. Es el SHA-256 de los precios vigentes de las celdas de la planilla con importe válido, incluidas las sin cambio y las combinaciones sin precio.
+- **Huella al aplicar:** `POST /api/admin/model-prices/import` acepta `?huella=`.
+  - Dentro de la transacción, primero bloquea las filas de los Tipos con precio por modelo (`SELECT … FOR UPDATE`, en orden de código, sin abrazos mortales).
+  - Después relee los precios y recalcula la vista previa.
+  - Si la huella no coincide, responde **409 `CONFLICTO_CONCURRENTE`** y no escribe nada.
+  - Sin `huella`, la importación funciona igual que antes.
+- **Edición individual:** también toma el bloqueo. Dos guardados de precios nunca se intercalan; los bloqueos advisory están prohibidos por `consultas.py`.
+- **Resultado:** un cambio de otro usuario entre la vista previa y la aplicación se detecta siempre. La comparación en la pantalla (abajo) cubre lo que cambió antes de la vista previa.
+
+**Frontend (`MatrizPrecios.tsx`, lógica pura en `matrizDePrecios.ts`):**
+
+- **Filas y columnas:**
+  - Filas: todos los modelos Apple del catálogo, también los que no tienen compatibilidades y los de baja.
+  - Columnas: los Tipos con precio por modelo, vigentes, por Tipo y Variante.
+  - El alcance (`APPLE` u `OTRAS_MARCAS`) está parametrizado, para extender a Multimarca.
+- **Estados de las celdas:** precio cargado, sin precio, no compatible y modelo de baja (estos dos no se editan), cambiado sin guardar, y valor inválido o en conflicto.
+- **Edición:** selección con el mouse y el teclado; edición en la celda. Copiar y pegar rangos de Google Sheets o Excel; un valor pegado sobre un rango lo llena entero, y las celdas no editables se saltean. Los importes siguen las mismas reglas que la importación.
+- **Filtros:** por marca, modelo (nombre o código), Tipo de Reparación y Variante.
+- **Guardado:**
+  - «Revisar cambios» pide la vista previa con solo las celdas cambiadas. Muestra el resumen, anterior → nuevo, errores, avisos y conflictos: un precio anterior distinto del que se vio al cargar.
+  - «Guardar» aplica con la huella, todo o nada. Queda auditado como una importación con el nombre «Matriz de precios» (formato `TEXTO`).
+  - Si hay un 409, los cambios quedan en la matriz para recargar y revisar de nuevo.
+- **Vaciar una celda con precio** es un error que explica que se retira desde el editor individual.
+- **Historial:** el de la celda elegida y los últimos cambios de precios (entidad `PRECIO_MODELO`), con la importación o «edición individual».
+- **Permisos:**
+  - **Ver:** consultar Tipos y, además, consultar modelos o «Gestionar precios». Es lo que exigen `/api/admin/catalog` y `/api/admin/device-models`. Con un solo permiso no se ve, así que no cambia lo que hoy ve cada usuario.
+  - **Editar y guardar:** «Gestionar precios», y la base PostgreSQL.
+- **Importar precios** se conserva y ahora también envía la huella al aplicar.
+
+**Decisión P4:** se muestran todos los modelos, con sus celdas deshabilitadas cuando no hay compatibilidad.
+
+**Pruebas focalizadas:**
+
+- Backend: 72 de 72 en `test_importacion_precios.py` (con la huella) y `test_precio_por_modelo.py`.
+- PostgreSQL: 17 de 17 en los archivos de importación, precio por modelo y precio histórico, con la huella vigente, la vencida (409, nada escrito), un cambio fuera de la planilla y el bloqueo.
+- `test_matriz_permisos.py`: 10 de 10. `ruff` sin observaciones.
+- Frontend: 93 de 93 (`matriz-precios.test.ts` y las de secciones, importación, catálogos y precio por modelo). `tsc` y `npm run build` sin errores.
+- No se probó en el navegador.
+
+**Pendiente antes de publicar:**
+
+- Revisión visual en el UAT.
+- La publicación del backend y del frontend juntos ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21).

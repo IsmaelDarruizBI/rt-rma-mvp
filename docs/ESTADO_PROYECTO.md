@@ -96,6 +96,17 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
+### P-37 (02/12/2026): matriz editable de precios, implementada sin publicar
+
+Configuración → Precios (DEC-AJ-58), en `feat/p37-matriz-precios` (`5a2f7f3`):
+
+- Modelos Apple por Tipos + Variante, con celdas editables.
+- Copiar y pegar rangos y filtros.
+- Estados de las celdas, con las incompatibles deshabilitadas.
+- Revisión anterior → nuevo, guardado agrupado y auditado (reutiliza la importación) e historial.
+
+Las ediciones concurrentes quedan resueltas con un bloqueo de las escrituras de precios y la huella de la vista previa: 409 si otro usuario cambió un precio. Sin migraciones ni tablas nuevas. Pruebas focalizadas en verde; no se probó en el navegador. Falta la autorización para publicar backend y frontend ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21). Detalle: [`analisis-pestana-precios.md`](analisis-pestana-precios.md), sección 8.
+
 ### Precios Apple (01/12/2026): 292 precios cargados en el UAT
 
 **Carga aplicada (02/12/2026, 00:52 UTC; GO):** importación `7318108c…`.
