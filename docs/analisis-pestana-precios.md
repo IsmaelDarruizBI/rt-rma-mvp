@@ -1,6 +1,6 @@
 # Pestaña «Precios»: análisis funcional y técnico (P-37)
 
-**Estado:** primera versión implementada en `feat/p37-matriz-precios` (`5a2f7f3`), sin publicar (02/12/2026). Decisión DEC-AJ-58 en `rt-rma-app`. Detalle en la sección 8. Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
+**Estado:** primera versión publicada en el UAT el 02/12/2026 UTC (`5a2f7f3`; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21.1); falta la validación visual con Administración. Decisión DEC-AJ-58 en `rt-rma-app`. Detalle en la sección 8. Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
 
 Origen: la carga de la matriz Apple (P-36, [`pendientes-producto.md`](pendientes-producto.md)). Hoy el negocio mantiene los precios en una hoja de Google con el mismo formato de matriz. La pestaña lleva esa forma de trabajo a la aplicación, sobre el modelo de precios que ya existe.
 

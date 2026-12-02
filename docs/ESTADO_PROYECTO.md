@@ -96,7 +96,19 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### P-37 (02/12/2026): matriz editable de precios, implementada sin publicar
+### P-37 (02/12/2026): matriz editable de precios, publicada en el UAT
+
+**Publicada el 02/12/2026 UTC:**
+
+- Backend `rt-rma-uat-api-00052-gev`, al 100 % desde las 01:44:06.
+- Frontend `dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm`, promovido a las 01:46:21.
+- Respaldo previo `uat/20261202T012933Z`, ensayado.
+- Lectura autenticada de la revisión nueva: 9 de 9 endpoints en 200.
+- Siguen los 292 precios, y las Órdenes e inventario sin cambios.
+
+Falta la validación visual con Administración. Vuelta atrás: `00049-dux` y `dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21.1).
+
+#### Implementación
 
 Configuración → Precios (DEC-AJ-58), en `feat/p37-matriz-precios` (`5a2f7f3`):
 

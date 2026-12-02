@@ -42,7 +42,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-34 | Ocultar en «Repuestos necesarios» los repuestos específicos con marca o compatibilidades pendientes | Tipos de reparación | Resuelto el 01/12/2026: se retiraron los repuestos específicos de la configuración (sin cambios de backend) |
 | P-35 | Nombre completo del Tipo de Reparación en el selector de reparaciones adicionales | Órdenes | Publicado en el UAT el 01/12/2026 (`536ff4e`, `dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk`) |
 | P-36 | Precios de reparación Apple por modelo: carga de la matriz del negocio en el UAT | Precios | **292 precios cargados en el UAT** el 02/12/2026 UTC (importación `7318108c…`), verificados ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 20). Siguen sin precio, pendientes de decisión, D2 a D4, D6 y la fila «12 - 13 MINI» |
-| P-37 | Pestaña «Precios»: matriz editable de precios por modelo | Precios | Primera versión (Apple) implementada el 02/12/2026 en `feat/p37-matriz-precios` (`5a2f7f3`), con control de ediciones concurrentes; sin publicar ([`analisis-pestana-precios.md`](analisis-pestana-precios.md), sección 8) |
+| P-37 | Pestaña «Precios»: matriz editable de precios por modelo | Precios | **Publicada en el UAT** el 02/12/2026 UTC (`5a2f7f3`: backend `rt-rma-uat-api-00052-gev`, frontend `dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm`); falta la validación visual con Administración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21.1) |
 
 ## P-01. Buscador técnico para RT_INTERNO
 

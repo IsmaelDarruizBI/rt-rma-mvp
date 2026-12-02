@@ -1580,7 +1580,7 @@ Los archivos con datos del negocio están en `datos-catalogo/precios_apple/`, fu
 
 **Recuperación:** se conserva `uat/20261202T000627Z`. Si hay un problema, se informa antes de revertir. La vuelta atrás preferida es retirar los precios (A) y no hay restauración automática.
 
-## 21. P-37: matriz editable de precios (preparada el 02/12/2026, sin publicar)
+## 21. P-37: matriz editable de precios (publicada el 02/12/2026 UTC)
 
 Backend y frontend del commit `5a2f7f3` (rama `feat/p37-matriz-precios`, sobre la sección 20). Sin migraciones, sin datos y sin cambios en precios, compatibilidades ni Órdenes. Detalle: [`analisis-pestana-precios.md`](analisis-pestana-precios.md), sección 8.
 
@@ -1628,3 +1628,42 @@ Backend y frontend del commit `5a2f7f3` (rama `feat/p37-matriz-precios`, sobre l
 - Frontend: `vercel promote dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk`.
 - Backend: tráfico al 100 % en `rt-rma-uat-api-00049-dux`.
 - No hay datos que revertir. Un guardado hecho desde la matriz se revierte como cualquier importación: retirando esos precios con el editor individual.
+
+### 21.1 Resultado (02/12/2026 UTC, 01/12 en Argentina): publicado
+
+Autorizado por el usuario en dos pasos: el despliegue sin tráfico y, después de la lectura autenticada, el corte. No hubo migraciones, cambios de datos, producción ni Gestión RT.
+
+| Paso | Resultado |
+|---|---|
+| `business/` | Sincronizado con `rt-rma-app` `678451d` (DEC-AJ-58), commit `d227bc2`. La fuente solo agrega DEC-AJ-58 (44 líneas); además cambia el manifiesto. La verificación contra la fuente y `validate:all` dieron correctas, con las discrepancias al día |
+| Contenido | **Frontend:** desde `536ff4e` solo cambian los 7 archivos de P-37. **Backend:** desde `7c24963` cambian P-37, la auditoría opcional de `importacion_productos.py` (`4df2830`, solo la usan los scripts) y scripts administrativos (`ba89b75`, `bdddbd3`, `2323844`); la API no importa ninguno de los dos últimos. **Migraciones y `pyproject.toml`:** sin cambios |
+| Ramas | `origin/feat/p37-matriz-precios` en `d227bc2` (incluye `9b99b83`, P-36) y `rt-rma-app` `origin/spec/catalogo-productos-v2` en `678451d`. Sin merge a `mvp-v2` |
+| Respaldo previo | `uat/20261202T012933Z` (`rt-rma-respaldo-db-6lkcs`), `SHA256SUMS` correcto. Manifiesto: 65 migraciones, 85 tablas, 11 Órdenes, 13 versiones de detalle, 292 precios, 1 importación, 279 productos, 245 movimientos y 9 cuentas. Ensayo `rt-rma-respaldo-db-vwk5g`: `ENSAYO_RESTAURACION_OK` |
+| Backend sin tráfico | `rt-rma-uat-api-00052-gev` (`5a2f7f3`, etiqueta `p37`), compilación `0cdec464`. La plantilla es igual a la de `00049-dux` salvo la imagen: 19 variables (2 de secretos), recursos, cuenta de servicio, concurrencia y escala |
+| Dependencias | Iguales a la compilación de `00049-dux` (`0980ff9b`) salvo `cryptography`, de 50.0.2 a 51.0.0 (los requisitos son mínimos, no fijos). `test_autenticacion.py`, con ES256 y JWKS, dio 39 de 39 con 51.0.0 |
+| Humo por la etiqueta | `/health` 200. Sin token o con uno inválido, 401, también en la vista previa y la aplicación de precios. `/docs` y `/openapi.json` 404. CORS solo del frontend del UAT. Arranque sin errores |
+| Lectura autenticada | El usuario corrió `medir_api.py` con Administración contra la etiqueta: los 9 endpoints dieron 200 en 2 repeticiones, más la descartada, con medianas de 0,184 a 0,333 s |
+| Corte del backend | 01:44:06 UTC, `00052-gev` al 100 %. Por la URL del servicio y por la regional que usa el frontend: `/health` 200, 401 sin token, `/docs` 404 y CORS correcto. Ningún error ni 5xx desde el corte |
+| Frontend sin dominio | `dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm` (`rt-rma-hplsltfyb-…`), Ready. `git archive 5a2f7f3`, `vercel link --project rt-rma-uat` y `.env.local` borrado. Las mismas 5 `VITE_*` de Production, sin cambios recientes |
+| Bundle `index-nduW7zps.js` | Supabase `pcdnmhzwhzymznojndrn` y la API `rt-rma-uat-api-20178227259.southamerica-east1.run.app`. Una sola clave `sb_publishable_`; ninguna `sb_secret_` con valor ni JWT; «service_role» solo en el control que lo rechaza. Están la sección «Precios» con su regla de permisos, «Matriz de precios», «Resumen de cambios», «Historial de la celda», la huella y `CONFLICTO_CONCURRENTE`. Siguen «Importar precios», «Requisitos por categoría de Repuestos» y «Sin precio para este modelo» |
+| Promoción | 01:46:21 UTC. `rt-rma-uat.vercel.app` sirve `index-nduW7zps.js` (200) |
+| Datos, de solo lectura después | Siguen 292 precios activos, que son exactamente los aprobados (suma $ 22.991.228). Una sola importación, `7318108c…`, con 292 altas en la auditoría. Ningún precio pendiente cargado ni ninguno sin compatibilidad. Las huellas de `orden`, `detalle` y `detalle_version` son iguales: 11 Órdenes y 13 trabajos. Siguen 279 productos, 245 movimientos, 433 compatibilidades, 36 modelos, 23 Tipos y 65 migraciones; las Mesas EST-002 y EST-003, activas |
+| Matriz con los datos reales | Calculada con `matrizDePrecios.ts` sobre una instantánea de solo lectura: 36 modelos por 17 Tipos. 292 celdas cargadas, 141 compatibles sin precio y 179 no compatibles (deshabilitadas); 292 + 141 = 433 compatibilidades |
+| Permisos en el UAT | **Editar y guardar:** `PRECIOS_GESTIONAR`, predeterminado de Administración. **Ver de solo lectura:** Coordinación RMA y Recepción (`TIPO_REPARACION_CONSULTAR` predeterminado, más `MODELO_EQUIPO_CONSULTAR` configurado con Administración, Coordinación RMA y Recepción). **Técnico:** no la ve. **Historial:** Administración |
+
+**Pendiente:** la validación visual con una sesión de Administración:
+
+- consultar la matriz;
+- editar una celda sin guardar;
+- copiar y pegar un rango;
+- revisar los cambios;
+- descartarlos, sin guardar precios reales.
+
+**Vuelta atrás, juntos o por separado (son compatibles entre sí):**
+
+```bash
+gcloud run services update-traffic rt-rma-uat-api --region southamerica-east1 --project rosariotecno-460217 --to-revisions rt-rma-uat-api-00049-dux=100
+vercel promote dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk --scope ismaeldarruizbis-projects
+```
+
+No hay datos que revertir. La etiqueta `p37` queda en `00052-gev`.
