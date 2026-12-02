@@ -3529,7 +3529,15 @@ decisions:
       auditoria existentes; no hay otra tabla de precios. (7) D-58.7: el
       riesgo de ediciones concurrentes se resuelve antes de habilitar el
       guardado, con control optimista del valor original. Los precios de las
-      Ordenes no cambian.
+      Ordenes no cambian. (8) D-58.8 (02/12/2026, antes de cerrar P-37):
+      la matriz replica el orden de filas y columnas de la pestana Precios
+      APPLE de la planilla del negocio, con las correspondencias confirmadas
+      en P-36, definido por codigos del catalogo y no por nombres, por el
+      orden de la API ni por posiciones de un CSV; los modelos y Tipos que
+      no estan en la planilla van al final con un orden estable; la fila
+      agrupada 12 - 13 MINI no se fusiona: iPhone 12 Mini y 13 Mini son
+      filas independientes y contiguas en esa posicion; las columnas sin
+      encabezado no son Tipos; Apple y Apple-express siguen separadas.
       Precisiones de implementacion (coordinacion del desarrollo,
       02/12/2026; no son texto aprobado): la vista previa de la importacion
       trae la huella de los precios vigentes de sus celdas; aplicar con esa
@@ -3542,7 +3550,7 @@ decisions:
       consultar modelos o Gestionar precios (lo que exigen sus consultas).
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/p37-matriz-precios 5a2f7f3 (huella en la vista previa de la importacion y ?huella= al aplicar, 409 CONFLICTO_CONCURRENTE; bloqueo de las escrituras de precios en configuracion.bloquear_precios_modelo; Configuracion -> Precios en MatrizPrecios.tsx y matrizDePrecios.ts; Importar precios envia la huella; tests/test_importacion_precios.py, tests/postgres/test_importacion_precios_postgres.py y tests/matriz-precios.test.ts) y df69b6a (documentacion), local, sin publicar"
+      evidence: "rt-rma-mvp feat/p37-matriz-precios 5a2f7f3 (huella en la vista previa de la importacion y ?huella= al aplicar, 409 CONFLICTO_CONCURRENTE; bloqueo de las escrituras de precios en configuracion.bloquear_precios_modelo; Configuracion -> Precios en MatrizPrecios.tsx y matrizDePrecios.ts; Importar precios envia la huella; tests/test_importacion_precios.py, tests/postgres/test_importacion_precios_postgres.py y tests/matriz-precios.test.ts), df69b6a (documentacion) y 95d9b60 (D-58.8: orden de la planilla, ORDEN_COLUMNAS_APPLE y ORDEN_FILAS_APPLE), local; 5a2f7f3 publicado en el UAT el 02/12/2026 (backend rt-rma-uat-api-00052-gev, frontend dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm), 95d9b60 sin publicar"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01

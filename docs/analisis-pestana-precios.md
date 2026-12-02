@@ -1,6 +1,6 @@
 # Pestaña «Precios»: análisis funcional y técnico (P-37)
 
-**Estado:** primera versión publicada en el UAT el 02/12/2026 UTC (`5a2f7f3`; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21.1); falta la validación visual con Administración. Decisión DEC-AJ-58 en `rt-rma-app`. Detalle en la sección 8. Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
+**Estado:** primera versión publicada en el UAT el 02/12/2026 UTC (`5a2f7f3`; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21.1). El ajuste del orden de la planilla (`95d9b60`, sección 9) está sin publicar. Falta la validación visual con Administración. Decisión DEC-AJ-58 en `rt-rma-app`. Detalle en la sección 8. Antes de implementarla se registra como decisión en `rt-rma-app` y se vuelve a generar `business/` ([`.specify/memory/constitution.md`](../.specify/memory/constitution.md)).
 
 Origen: la carga de la matriz Apple (P-36, [`pendientes-producto.md`](pendientes-producto.md)). Hoy el negocio mantiene los precios en una hoja de Google con el mismo formato de matriz. La pestaña lleva esa forma de trabajo a la aplicación, sobre el modelo de precios que ya existe.
 
@@ -187,3 +187,34 @@ Rama `feat/p37-matriz-precios`. Decisión: DEC-AJ-58 en `rt-rma-app`. Sin migrac
 
 - Revisión visual en el UAT.
 - La publicación del backend y del frontend juntos ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 21).
+
+## 9. Ajuste: orden de la planilla (`95d9b60`, sin publicar)
+
+Decisión D-58.8, en DEC-AJ-58 (`rt-rma-app` `620176e`). La matriz replica el orden de filas y columnas de la pestaña «Precios APPLE», con las correspondencias confirmadas en P-36.
+
+- **Definición:** el orden es explícito, por código del catálogo (`ORDEN_COLUMNAS_APPLE` y `ORDEN_FILAS_APPLE` en `matrizDePrecios.ts`). No depende de los nombres, del orden de la API ni de las posiciones de un CSV. Si la planilla cambia, se actualizan esas listas.
+- **Columnas (B a P):**
+  1. TR-013 Cambio de módulo;
+  2. TR-010 Cambio de batería · Apple;
+  3. TR-011 Cambio de batería · Apple-express;
+  4. TR-015 Tapa trasera;
+  5. TR-016 Cámara principal;
+  6. TR-017 Cámara frontal;
+  7. TR-018 Limpieza externa;
+  8. TR-019 Limpieza interna;
+  9. TR-020 Pin de carga;
+  10. TR-021 Parlante auricular;
+  11. TR-022 Vidrio de cámara;
+  12. TR-023 Flex power;
+  13. TR-024 Flex botón volumen;
+  14. TR-025 Flex proximidad;
+  15. TR-026 Botón home.
+
+  Al final, sin columna en la planilla: TR-028 Diagnóstico y TR-030 Limpieza y mantenimiento. Q y R no son Tipos.
+- **Filas (3 a 28):** 8 Plus, X, Xr, Xs, Xs Max, 11, 11 Pro, 11 Pro Max, 12, 12 Pro, 12 Pro Max, 13, 13 Pro, 13 Pro Max, 14, 14 Pro, 14 Pro Max, 15, 15 Pro, 15 Pro Max, 16, 16 Pro, 16 Pro Max, 14 Plus y 15 Plus.
+  - La fila agrupada «12 - 13 MINI» son dos filas independientes y contiguas: 12 Mini y 13 Mini. Es solo orden visual: sus precios siguen pendientes de decisión.
+  - Al final, en orden natural estable: iPhone 8, 16e, 17, 17 Air, 17 Pro, 17 Pro Max, 17e, SE 2020 y SE 2022.
+- **Validación:**
+  - Con la instantánea de solo lectura del UAT y el CSV original, las 15 columnas y las 27 filas quedan en la misma posición. Las celdas no cambian: 292 cargadas, 141 sin precio y 179 no compatibles.
+  - `matriz-precios` 38 de 38 (4 pruebas nuevas del orden); las relacionadas, 67 de 67; `npm run build` sin errores.
+  - Sin cambios de precios, compatibilidades, edición, pegado ni guardado.

@@ -1667,3 +1667,21 @@ vercel promote dpl_BaDrGEkcQgA5CmYpjh44MQqV4yzk --scope ismaeldarruizbis-project
 ```
 
 No hay datos que revertir. La etiqueta `p37` queda en `00052-gev`.
+
+## 22. P-37, ajuste: orden de la planilla (preparado el 02/12/2026, sin publicar)
+
+**Solo frontend**, commit `95d9b60` (rama `feat/p37-matriz-precios`, sobre la sección 21). Solo cambia `matrizDePrecios.ts`: el orden de filas y columnas de la matriz. El backend `rt-rma-uat-api-00052-gev` no cambia. No hay migraciones ni datos. Detalle: [`analisis-pestana-precios.md`](analisis-pestana-precios.md), sección 9.
+
+**Procedimiento** (con autorización): el de la sección 21, paso 3.
+
+1. `git archive 95d9b60`, `vercel link --project rt-rma-uat` y borrar `.env.local`.
+2. `vercel deploy --prod --skip-domain`.
+3. Control del bundle:
+   - las mismas variables del UAT;
+   - ninguna clave secreta;
+   - `ORDEN` visible por los códigos `TR-013` y `MOD-0002` al principio de las listas.
+4. `vercel promote`.
+5. Comprobación de solo lectura: los 292 precios y las huellas de las Órdenes de la sección 21.1.
+6. Validación visual con Administración: el orden de filas y columnas igual a la planilla, más las pruebas de la sección 21.1, sin guardar.
+
+**Vuelta atrás:** `vercel promote dpl_PYzX4EAq8JHSvFLedReRQMSaYbfm --scope ismaeldarruizbis-projects` (la sección 21). No hay datos que revertir.
