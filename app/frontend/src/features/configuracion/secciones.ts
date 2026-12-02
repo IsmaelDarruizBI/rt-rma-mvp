@@ -16,6 +16,7 @@ import { puede, type ConRoles } from "../../lib/roles.ts";
 export type SeccionConfiguracion =
   | "tipos-reparacion"
   | "modelos-equipo"
+  | "precios"
   | "importar-precios"
   | "mesas"
   | "motivos"
@@ -38,6 +39,11 @@ export interface DefinicionSeccion {
   titulo: string;
   /** Alcanza con alguno. */
   permisos: readonly string[];
+  /**
+   * DEC-AJ-58: si está, en lugar de «alguno de `permisos`» hace falta uno
+   * de CADA grupo (lo que exigen las consultas de la pantalla).
+   */
+  todos?: readonly (readonly string[])[];
 }
 
 /**
@@ -73,6 +79,16 @@ export const SECCIONES_CONFIGURACION: readonly DefinicionSeccion[] = [
       "MODELO_EQUIPO_DESACTIVAR",
       "MODELO_EQUIPO_ELIMINAR",
     ],
+  },
+  // DEC-AJ-58: la matriz de precios por modelo. Se ve con lo que leen sus
+  // consultas (Tipos: consultar; modelos: consultar o Gestionar precios);
+  // se edita y se guarda solo con Gestionar precios.
+  {
+    id: "precios",
+    grupo: "Taller",
+    titulo: "Precios",
+    permisos: ["TIPO_REPARACION_CONSULTAR", "MODELO_EQUIPO_CONSULTAR", "PRECIOS_GESTIONAR"],
+    todos: [["TIPO_REPARACION_CONSULTAR"], ["MODELO_EQUIPO_CONSULTAR", "PRECIOS_GESTIONAR"]],
   },
   // DEC-AJ-13: importación masiva de precios por modelo.
   { id: "importar-precios", grupo: "Taller", titulo: "Importar precios", permisos: ["PRECIOS_GESTIONAR"] },
@@ -149,13 +165,19 @@ export function puedeAlguno(usuario: ConRoles | null, permisos: readonly string[
   return permisos.some((permiso) => puede(usuario, permiso, SOLO_ADMINISTRACION));
 }
 
+/** Alguno de `permisos` o, con `todos`, uno de cada grupo. */
+function puedeVerDefinicion(usuario: ConRoles | null, definicion: DefinicionSeccion): boolean {
+  if (definicion.todos) return definicion.todos.every((grupo) => puedeAlguno(usuario, grupo));
+  return puedeAlguno(usuario, definicion.permisos);
+}
+
 export function puedeVerSeccion(usuario: ConRoles | null, seccion: SeccionConfiguracion): boolean {
-  return puedeAlguno(usuario, definicionDe(seccion).permisos);
+  return puedeVerDefinicion(usuario, definicionDe(seccion));
 }
 
 /** Las subsecciones que el usuario ve, en el orden del índice. */
 export function seccionesPermitidas(usuario: ConRoles | null): DefinicionSeccion[] {
-  return SECCIONES_CONFIGURACION.filter((s) => puedeAlguno(usuario, s.permisos));
+  return SECCIONES_CONFIGURACION.filter((s) => puedeVerDefinicion(usuario, s));
 }
 
 /** Configuración aparece en el menú si el usuario ve alguna subsección. */

@@ -124,6 +124,13 @@ class ConfiguracionRepository(Protocol):
         la importacion masiva de DEC-AJ-13 usa esta misma escritura)."""
         ...
 
+    def bloquear_precios_modelo(self) -> None:
+        """DEC-AJ-58: serializa las escrituras de precios por modelo en la
+        transaccion en curso (la importacion, la matriz de Precios y la
+        edicion individual). Se llama antes de leer los precios vigentes:
+        lo que se lea despues ya incluye lo que otro guardo antes."""
+        ...
+
     def registrar_importacion_precios(
         self, importacion: ImportacionPrecios
     ) -> None:

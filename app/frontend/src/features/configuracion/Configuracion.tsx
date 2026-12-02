@@ -38,6 +38,7 @@ import {
   seccionesPermitidas,
 } from "./secciones";
 import { ImportarPrecios } from "./ImportarPrecios";
+import { MatrizPrecios } from "./MatrizPrecios";
 import { EquivalenciasModelos } from "./EquivalenciasModelos";
 import { ModelosEquipoAdmin } from "./ModelosEquipo";
 import { MesasTrabajo, TiposReparacion } from "./TiposReparacion";
@@ -252,6 +253,8 @@ export function ConfiguracionPanel({
               </div>
             </>
           )}
+          {/* DEC-AJ-58: la matriz editable de precios por modelo. */}
+          {actual === "precios" && <MatrizPrecios actor={actor} />}
           {actual === "importar-precios" && <ImportarPrecios actor={actor} />}
           {actual === "mesas" && <MesasTrabajo actor={actor} />}
           {actual === "motivos" && <MotivosOperativos actor={actor} />}

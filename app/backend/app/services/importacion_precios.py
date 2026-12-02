@@ -40,8 +40,13 @@ Reglas (D-13.2, D-13.3 y sus precisiones):
 - Cada celda valida queda NUEVO (sin precio vigente), CAMBIA o SIN_CAMBIO.
 - Avisos que no bloquean: una variacion de mas del 50 % y un precio 0.
 - Se aplica solo sin errores y con algun cambio, todo o nada.
+- DEC-AJ-58 (control optimista): la vista previa trae la ``huella`` de
+  los precios vigentes de todas las celdas con importe valido. Aplicar
+  con esa huella se rechaza si alguno de esos precios cambio entre la
+  vista previa y la aplicacion.
 """
 
+import hashlib
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -137,9 +142,25 @@ class VistaPreviaImportacion(BaseModel):
     avisos: list[Observacion]
     columnas_ignoradas: list[ColumnaIgnorada]
     aplicable: bool
+    # DEC-AJ-58: los precios vigentes de las celdas con importe valido.
+    huella: str = ""
 
 
 # --- Celdas e importes -------------------------------------------------------
+
+
+def huella_de_precios(
+    base: Mapping[tuple[str, str], Decimal | None],
+) -> str:
+    """DEC-AJ-58: SHA-256 de los precios vigentes de las combinaciones
+    (Tipo, modelo), en orden; sin precio cuenta como vacio. Cambia si
+    cambia, aparece o se retira alguno de esos precios."""
+    lineas = [
+        f"{tipo}/{modelo}="
+        + ("" if precio is None else f"{precio.quantize(CENTAVO)}")
+        for (tipo, modelo), precio in sorted(base.items())
+    ]
+    return hashlib.sha256("\n".join(lineas).encode("utf-8")).hexdigest()
 
 
 def letra_de_columna(columna: int) -> str:
@@ -343,6 +364,7 @@ def previsualizar(
     resumen = ResumenImportacion()
     cambios: list[PrecioImportado] = []
     ignoradas: list[ColumnaIgnorada] = []
+    base: dict[tuple[str, str], Decimal | None] = {}
 
     def vista() -> VistaPreviaImportacion:
         resumen.errores = len(analisis.errores)
@@ -356,6 +378,7 @@ def previsualizar(
             avisos=analisis.avisos,
             columnas_ignoradas=ignoradas,
             aplicable=not analisis.errores and bool(cambios),
+            huella=huella_de_precios(base),
         )
 
     filas = [[texto_de_celda(v) for v in fila] for fila in matriz]
@@ -531,6 +554,7 @@ def previsualizar(
                 analisis.error(lugar, f"Importe invalido: {error}.")
                 continue
             anterior = tipo.precios_modelo.get(codigo)
+            base[(tipo.id, codigo)] = anterior
             if anterior is not None and anterior == nuevo:
                 resumen.sin_cambio += 1
                 continue

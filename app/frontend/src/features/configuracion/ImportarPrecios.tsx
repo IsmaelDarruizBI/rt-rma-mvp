@@ -191,7 +191,11 @@ export function ImportarPrecios({ actor }: { actor: Usuario }) {
   const aplicar = () => {
     if (!planilla || !puedeAplicar(vista)) return;
     void ejecutar(
-      () => api.aplicarImportacion(consultaImportacion(actor.id, planilla.nombre), planilla.cuerpo),
+      () =>
+        api.aplicarImportacion(
+          consultaImportacion(actor.id, planilla.nombre, vista?.huella),
+          planilla.cuerpo,
+        ),
       (r) =>
         `Se aplicó la importación: ${r.importacion.nuevos} precios nuevos y ${r.importacion.actualizados} actualizados.`,
     ).then((r) => {

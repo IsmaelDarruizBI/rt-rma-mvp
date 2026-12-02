@@ -4,8 +4,10 @@
                                      plantilla con los precios vigentes
     POST /api/admin/model-prices/import/preview?usuario_id=&nombre=
                                      vista previa, sin escribir nada
-    POST /api/admin/model-prices/import?usuario_id=&nombre=
-                                     aplica todo o nada (PostgreSQL)
+    POST /api/admin/model-prices/import?usuario_id=&nombre=&huella=
+                                     aplica todo o nada (PostgreSQL); con
+                                     la huella de la vista previa, 409 si
+                                     algun precio cambio (DEC-AJ-58)
 
 Con el permiso «Gestionar precios» (PRECIOS_GESTIONAR). El cuerpo de los
 POST es la planilla tal cual, sin multipart (como las fotos y las firmas):
@@ -20,7 +22,7 @@ confirmado.
 import hashlib
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
@@ -110,10 +112,12 @@ async def post_importar(
     contexto: ContextoDep,
     nombre: str | None = None,
     clave_idempotencia: ClaveDep = None,
+    huella: str | None = Query(default=None, max_length=64),
 ):
     """Aplica la importacion: todo o nada, con la auditoria agrupada por
     importacion. Devuelve la importacion registrada y la vista con la que
-    se aplico."""
+    se aplico. DEC-AJ-58: con ``huella`` (la de la vista previa), 409 si
+    alguno de esos precios cambio desde entonces."""
     contenido, tipo = await _planilla(request)
 
     def aplicar() -> dict:
@@ -123,6 +127,7 @@ async def post_importar(
             contenido=contenido,
             tipo_contenido=tipo,
             nombre_archivo=nombre,
+            huella=huella,
         )
         return resultado.model_dump(mode="json")
 
@@ -137,6 +142,7 @@ async def post_importar(
             "nombre": nombre,
             "tipo": tipo,
             "contenido": hashlib.sha256(contenido).hexdigest(),
+            "huella": huella,
         },
         ejecutar=aplicar,
     )

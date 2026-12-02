@@ -296,6 +296,22 @@ _REFERENCIAS = consulta(
     modo=ESCRITURA,
 )
 
+# DEC-AJ-58: las escrituras de precios por modelo se serializan bloqueando
+# las filas de los Tipos con precio por modelo, siempre en el orden del
+# codigo (sin abrazos mortales entre dos guardados). Dentro de un comando
+# (READ COMMITTED), lo que se lee despues del bloqueo ya ve lo que otro
+# guardo antes. Los bloqueos advisory estan prohibidos (consultas.py).
+_BLOQUEAR_PRECIOS_MODELO = consulta(
+    "configuracion.bloquear_precios_modelo",
+    """
+    SELECT codigo FROM rma.tipo_reparacion
+     WHERE precio_por_modelo
+     ORDER BY codigo
+       FOR UPDATE
+    """,
+    modo=ESCRITURA,
+)
+
 # DEC-AJ-14: insumos necesarios de un Tipo. Los previstos concretos son un
 # conjunto (se quitan los que no siguen); los requisitos no se borran.
 _TIPO_ID = consulta(
@@ -721,6 +737,12 @@ class PostgresConfiguracionRepository:
                 },
             )
         self._auditar(ejecutor, cambios)
+
+    def bloquear_precios_modelo(self) -> None:
+        """DEC-AJ-58: bloquea los Tipos con precio por modelo hasta el fin
+        de la transaccion en curso."""
+        self._exigir_transaccion()
+        self._unidad.ejecutor().filas(_BLOQUEAR_PRECIOS_MODELO)
 
     def registrar_importacion_precios(
         self, importacion: ImportacionPrecios

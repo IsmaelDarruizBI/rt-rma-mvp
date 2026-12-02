@@ -332,3 +332,91 @@ def test_la_plantilla_se_vuelve_a_importar_sin_cambios(admin):
         assert vista["resumen"]["sin_cambio"] == 1
         assert vista["resumen"]["tipos"] == 2
         assert vista["resumen"]["modelos"] == 36
+
+
+# --- DEC-AJ-58: control optimista y bloqueo de las escrituras de precios -----
+
+
+def _aplicar_con_huella(cliente, texto, huella):
+    return cliente.post(
+        "/api/admin/model-prices/import",
+        params={
+            "usuario_id": f.ADMINISTRADOR,
+            "nombre": "Matriz de precios",
+            "huella": huella,
+        },
+        content=texto.encode(),
+        headers={"Content-Type": "text/tab-separated-values"},
+    )
+
+
+def test_con_la_huella_vigente_se_aplica(admin, base):
+    texto = f"Modelo\t{TIPO}\nMOD-0001\t150\nMOD-0002\t200\n"
+    vista = f.ok(_previa(admin, texto))
+    assert len(vista["huella"]) == 64
+    resultado = f.ok(_aplicar_con_huella(admin, texto, vista["huella"]))
+    assert resultado["importacion"]["formato"] == "TEXTO"
+    assert resultado["importacion"]["nombre_archivo"] == "Matriz de precios"
+    assert (TIPO, "MOD-0001", Decimal("150.00")) in _precios(base)
+    assert (TIPO, "MOD-0002", Decimal("200.00")) in _precios(base)
+
+
+def test_si_otro_cambio_un_precio_despues_de_la_vista_previa_no_aplica(
+    admin, base
+):
+    texto = f"Modelo\t{TIPO}\t{OTRO}\nMOD-0001\t150\t\nMOD-0002\t\t90\n"
+    vista = f.ok(_previa(admin, texto))
+    # Otro usuario cambia MOD-0001 (que esta en la planilla) con la edicion
+    # individual, despues de la vista previa.
+    f.ok(
+        admin.put(
+            f"/api/admin/repair-types/{TIPO}/model-prices",
+            json={
+                "usuario_id": f.ADMINISTRADOR,
+                "precios": [{"modelo_equipo_id": "MOD-0001", "precio": "120"}],
+            },
+        )
+    )
+    antes = _precios(base)
+    importaciones = _sql(base, "select count(*) from rma.importacion_precio")
+    mensaje = f.conflicto(
+        _aplicar_con_huella(admin, texto, vista["huella"]),
+        "CONFLICTO_CONCURRENTE",
+    )
+    assert "Otro usuario" in mensaje
+    # Nada se aplico: ni precios ni importacion.
+    assert _precios(base) == antes
+    assert (TIPO, "MOD-0001", Decimal("120.00")) in antes
+    assert (
+        _sql(base, "select count(*) from rma.importacion_precio")
+        == importaciones
+    )
+    # Con la vista previa nueva, si.
+    nueva = f.ok(_previa(admin, texto))
+    assert nueva["huella"] != vista["huella"]
+    f.ok(_aplicar_con_huella(admin, texto, nueva["huella"]))
+
+
+def test_un_cambio_fuera_de_la_planilla_no_es_conflicto(admin, base):
+    texto = f"Modelo\t{TIPO}\nMOD-0002\t200\n"
+    vista = f.ok(_previa(admin, texto))
+    f.ok(
+        admin.put(
+            f"/api/admin/repair-types/{OTRO}/model-prices",
+            json={
+                "usuario_id": f.ADMINISTRADOR,
+                "precios": [{"modelo_equipo_id": "MOD-0003", "precio": "10"}],
+            },
+        )
+    )
+    f.ok(_aplicar_con_huella(admin, texto, vista["huella"]))
+
+
+def test_el_bloqueo_de_precios_toma_los_tipos_por_modelo(admin, base):
+    from app.storage.postgres.configuracion import (
+        _BLOQUEAR_PRECIOS_MODELO,
+    )
+
+    texto = " ".join(_BLOQUEAR_PRECIOS_MODELO.sql.upper().split())
+    assert "FOR UPDATE" in texto and "ORDER BY CODIGO" in texto
+    assert "PRECIO_POR_MODELO" in texto

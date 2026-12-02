@@ -38,6 +38,7 @@ from app.integraciones.planillas import (
     formato_de,
     leer_planilla,
 )
+from app.repositories import ConflictoDeEscrituraError
 from app.services.autorizacion import validar_alguno_de
 from app.services.configuracion import ROLES_PRECIOS
 from app.services.exceptions import PrecondicionInvalidaError
@@ -154,15 +155,22 @@ def aplicar_importacion(
     contenido: bytes,
     tipo_contenido: str | None,
     nombre_archivo: str | None = None,
+    huella: str | None = None,
 ) -> ResultadoImportacion:
     """Aplica la importacion: todo o nada, auditada con un identificador
-    comun. Se rechaza con algun error o si no cambia ningun precio."""
-    _repositorio(contexto)
+    comun. Se rechaza con algun error o si no cambia ningun precio.
+
+    DEC-AJ-58: bloquea las escrituras de precios antes de releer los
+    vigentes. Con ``huella`` (la de la vista previa que vio el usuario),
+    se rechaza con ``ConflictoDeEscrituraError`` (409) si alguno de los
+    precios de la planilla cambio desde esa vista previa."""
+    repositorio = _repositorio(contexto)
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     validar_alguno_de(usuario, ROLES_PRECIOS)
     formato, matriz = _leer(contenido, tipo_contenido)
     fecha: datetime = contexto.ahora()
     with contexto.transaccion():
+        repositorio.bloquear_precios_modelo()
         tipos, modelos = _catalogo(contexto)
         vista = previsualizar(
             matriz,
@@ -171,6 +179,12 @@ def aplicar_importacion(
             formato=formato,
             nombre_archivo=_nombre(nombre_archivo),
         )
+        if huella is not None and huella != vista.huella:
+            raise ConflictoDeEscrituraError(
+                "Otro usuario cambio alguno de estos precios despues de la "
+                "vista previa: no se aplico nada. Volve a cargar los "
+                "precios y a revisar los cambios."
+            )
         if vista.errores:
             primeros = "; ".join(
                 f"{e.celda}: {e.mensaje}" if e.celda else e.mensaje

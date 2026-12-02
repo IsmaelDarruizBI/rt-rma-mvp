@@ -59,10 +59,19 @@ export function planillaPegada(texto: string): Planilla | null {
   return { cuerpo: new Blob([texto], { type: TIPO_PEGADO }), nombre: null };
 }
 
-/** La consulta de la vista previa y de aplicar. */
-export function consultaImportacion(usuarioId: string, nombre: string | null): string {
+/**
+ * La consulta de la vista previa y de aplicar. Aplicar lleva la huella de
+ * la vista previa (DEC-AJ-58): si otro usuario cambió alguno de esos
+ * precios, la API responde 409 y no aplica nada.
+ */
+export function consultaImportacion(
+  usuarioId: string,
+  nombre: string | null,
+  huella?: string | null,
+): string {
   const parametros = new URLSearchParams({ usuario_id: usuarioId });
   if (nombre) parametros.set("nombre", nombre);
+  if (huella) parametros.set("huella", huella);
   return parametros.toString();
 }
 

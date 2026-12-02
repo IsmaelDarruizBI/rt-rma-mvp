@@ -346,6 +346,9 @@ def guardar_precios_modelo(
     fecha = importacion.fecha if importacion else contexto.ahora()
     validar_alguno_de(usuario, ROLES_PRECIOS)
     with contexto.transaccion():
+        # DEC-AJ-58: un guardado de precios por vez (la importacion ya
+        # tiene el bloqueo: volver a pedirlo no espera).
+        repositorio.bloquear_precios_modelo()
         tipos = {
             tipo.id: tipo
             for tipo in contexto.catalogos.listar_tipos_reparacion()

@@ -357,6 +357,11 @@ export interface VistaPreviaImportacion {
   aplicable: boolean;
   /** false en el modo JSON: ahí no se puede aplicar. */
   editable?: boolean;
+  /**
+   * DEC-AJ-58: huella de los precios vigentes de las celdas de la planilla.
+   * Aplicar con ella da 409 si otro usuario cambió alguno de esos precios.
+   */
+  huella?: string;
 }
 
 export interface ImportacionPrecios {

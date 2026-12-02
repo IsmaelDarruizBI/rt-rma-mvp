@@ -35,6 +35,7 @@ from app.services.importacion_precios import (
     EstadoPrecio,
     ImporteInvalidoError,
     celda,
+    huella_de_precios,
     matriz_plantilla,
     parsear_importe,
     precios_a_aplicar,
@@ -528,3 +529,43 @@ def test_api_exige_gestionar_precios_y_un_formato_admitido(cliente):
         assert "requiere" in f.conflicto(respuesta), usuario
     respuesta = _previa(cliente, "{}", tipo="application/json")
     assert "no admitido" in f.conflicto(respuesta)
+
+
+# --- DEC-AJ-58: huella de los precios vigentes (control optimista) -----------
+
+
+def test_la_huella_depende_de_los_precios_vigentes_no_de_los_nuevos():
+    una = _vista([["Modelo", "TR-010"], ["MOD-0001", "70000"]])
+    otra = _vista([["Modelo", "TR-010"], ["MOD-0001", "90000"]])
+    assert una.huella and una.huella == otra.huella
+    assert una.huella == huella_de_precios(
+        {("TR-010", "MOD-0001"): Decimal("60000")}
+    )
+    # Otro precio vigente para la misma celda: otra huella.
+    tipos = dict(TIPOS)
+    tipos["TR-010"] = _tipo("TR-010", **{"MOD-0001": "65000"})
+    cambiada = previsualizar(
+        [["Modelo", "TR-010"], ["MOD-0001", "70000"]],
+        tipos=tipos,
+        modelos=MODELOS,
+        formato=FormatoImportacion.CSV,
+    )
+    assert cambiada.huella != una.huella
+
+
+def test_la_huella_cubre_las_celdas_sin_cambio_y_sin_precio_vigente():
+    # MOD-0002 sin cambio y TR-011 sin precio vigente tambien cuentan.
+    vista = _vista(
+        [["Modelo", "TR-010", "TR-011"], ["MOD-0002", "100", "5000"]]
+    )
+    assert vista.resumen.sin_cambio == 1
+    assert vista.huella == huella_de_precios(
+        {
+            ("TR-010", "MOD-0002"): Decimal("100"),
+            ("TR-011", "MOD-0002"): None,
+        }
+    )
+    # Una celda vacia o invalida no entra en la huella.
+    assert _vista(
+        [["Modelo", "TR-010", "TR-011"], ["MOD-0002", "100", "80,000"]]
+    ).huella == huella_de_precios({("TR-010", "MOD-0002"): Decimal("100")})
