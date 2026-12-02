@@ -577,3 +577,38 @@ export function resumenDeMatriz(filas: readonly FilaPrecio[], columnas: readonly
   for (const fila of filas) for (const columna of columnas) cuenta[estadoDeCelda(columna, fila)] += 1;
   return cuenta;
 }
+
+// --- Desplazamiento para ver la celda activa ----------------------------------
+
+/** Un rectángulo en coordenadas del contenido desplazable (píxeles). */
+export interface Caja {
+  izquierda: number;
+  arriba: number;
+  ancho: number;
+  alto: number;
+}
+
+/**
+ * El desplazamiento (`scrollLeft`, `scrollTop`) del contenedor que deja la
+ * celda a la vista, como una planilla: solo se mueve lo necesario y en el
+ * eje que hace falta. `vista` es el área visible (desplazamiento actual y
+ * tamaño interior); `fijos`, lo que tapan el encabezado y la primera columna
+ * fijos. `null` si la celda ya se ve entera.
+ */
+export function desplazamientoParaVer(
+  celda: Caja,
+  vista: Caja,
+  fijos: { izquierda: number; arriba: number } = { izquierda: 0, arriba: 0 },
+): { izquierda: number; arriba: number } | null {
+  const eje = (inicio: number, largo: number, desde: number, visible: number, tapado: number) => {
+    if (inicio < desde + tapado) return Math.max(0, inicio - tapado);
+    if (inicio + largo > desde + visible) {
+      // Más grande que lo visible: se alinea el comienzo.
+      return Math.max(0, Math.min(inicio - tapado, inicio + largo - visible));
+    }
+    return desde;
+  };
+  const izquierda = eje(celda.izquierda, celda.ancho, vista.izquierda, vista.ancho, fijos.izquierda);
+  const arriba = eje(celda.arriba, celda.alto, vista.arriba, vista.alto, fijos.arriba);
+  return izquierda === vista.izquierda && arriba === vista.arriba ? null : { izquierda, arriba };
+}

@@ -25,6 +25,7 @@ import {
   columnasDeMatriz,
   conflictosDeVista,
   consultaMatriz,
+  desplazamientoParaVer,
   estadoDeCelda,
   evaluarEdicion,
   filasDeMatriz,
@@ -490,5 +491,35 @@ describe("Orden de la planilla «Precios APPLE»", () => {
       ordenarSegun(elementos, ["Y", "A"], (a, b) => a.id.localeCompare(b.id)).map((e) => e.id),
       ["y", "A", "B", "Z"],
     );
+  });
+});
+
+describe("Desplazamiento para ver la celda activa", () => {
+  // Área visible de 500 x 300 con el encabezado fijo de 40 y la primera
+  // columna fija de 150; celdas de 90 x 28.
+  const fijos = { izquierda: 150, arriba: 40 };
+  const vista = (izquierda: number, arriba: number) => ({ izquierda, arriba, ancho: 500, alto: 300 });
+  const celda = (izquierda: number, arriba: number) => ({ izquierda, arriba, ancho: 90, alto: 28 });
+
+  test("una celda que ya se ve no mueve nada", () => {
+    assert.equal(desplazamientoParaVer(celda(240, 96), vista(0, 0), fijos), null);
+  });
+
+  test("→ pasado el borde derecho: solo se desplaza en horizontal, lo justo", () => {
+    assert.deepEqual(desplazamientoParaVer(celda(510, 96), vista(0, 0), fijos), { izquierda: 100, arriba: 0 });
+  });
+
+  test("← detrás de la primera columna fija: se desplaza hasta que quede a su lado", () => {
+    assert.deepEqual(desplazamientoParaVer(celda(240, 96), vista(200, 0), fijos), { izquierda: 90, arriba: 0 });
+  });
+
+  test("↓ pasado el borde de abajo y ↑ detrás del encabezado fijo: solo en vertical", () => {
+    assert.deepEqual(desplazamientoParaVer(celda(240, 320), vista(0, 0), fijos), { izquierda: 0, arriba: 48 });
+    assert.deepEqual(desplazamientoParaVer(celda(240, 68), vista(0, 60), fijos), { izquierda: 0, arriba: 28 });
+  });
+
+  test("nunca negativo; sin elementos fijos también funciona", () => {
+    assert.deepEqual(desplazamientoParaVer(celda(0, 0), vista(50, 50)), { izquierda: 0, arriba: 0 });
+    assert.deepEqual(desplazamientoParaVer(celda(150, 40), vista(10, 10), fijos), { izquierda: 0, arriba: 0 });
   });
 });

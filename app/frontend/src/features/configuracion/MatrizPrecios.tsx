@@ -5,7 +5,9 @@
  * precio vigente.
  *
  * - Se elige una celda o un rango con el mouse o el teclado (flechas, Mayús
- *   para extender, Tab, Enter o F2 para editar, Supr para vaciar).
+ *   para extender, Tab, Enter o F2 para editar, Supr para vaciar). La celda
+ *   activa queda siempre a la vista: la matriz se desplaza sola, como una
+ *   planilla.
  * - Copiar (Ctrl+C) lleva el rango a una planilla; pegar (Ctrl+V) trae un
  *   rango de Google Sheets o Excel desde la celda elegida. Un solo valor
  *   pegado sobre un rango lo llena entero.
@@ -58,6 +60,7 @@ import {
   conflictosDeVista,
   consultaMatriz,
   dentroDelRango,
+  desplazamientoParaVer,
   esEditable,
   estadoDeCelda,
   evaluarEdicion,
@@ -203,6 +206,38 @@ export function MatrizPrecios({ actor }: { actor: Usuario }) {
   useEffect(() => {
     setRango(INICIO);
   }, [filas.length, columnas.length]);
+
+  // Como en una planilla: la celda activa queda siempre a la vista. Se
+  // desplaza solo el contenedor de la matriz (nunca la página), lo justo y en
+  // el eje que hace falta, descontando el encabezado y la primera columna
+  // fijos. El foco y la selección no cambian.
+  useEffect(() => {
+    const contenedor = grilla.current;
+    const celda = contenedor?.querySelector<HTMLElement>(
+      `[data-celda="${rango.hasta.fila}-${rango.hasta.columna}"]`,
+    );
+    if (!contenedor || !celda) return;
+    const caja = celda.getBoundingClientRect();
+    const marco = contenedor.getBoundingClientRect();
+    const encabezado = contenedor.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+    const primera = contenedor.querySelector("tbody th")?.getBoundingClientRect().width ?? 0;
+    const destino = desplazamientoParaVer(
+      {
+        izquierda: Math.round(caja.left - marco.left - contenedor.clientLeft + contenedor.scrollLeft),
+        arriba: Math.round(caja.top - marco.top - contenedor.clientTop + contenedor.scrollTop),
+        ancho: Math.round(caja.width),
+        alto: Math.round(caja.height),
+      },
+      {
+        izquierda: contenedor.scrollLeft,
+        arriba: contenedor.scrollTop,
+        ancho: contenedor.clientWidth,
+        alto: contenedor.clientHeight,
+      },
+      { izquierda: Math.round(primera), arriba: Math.round(encabezado) },
+    );
+    if (destino) contenedor.scrollTo({ left: destino.izquierda, top: destino.arriba });
+  }, [rango.hasta.fila, rango.hasta.columna, filas.length, columnas.length]);
 
   /** Toda edición invalida la revisión anterior. */
   const setEdiciones = (actualizar: (previas: Record<string, string>) => Record<string, string>) => {
@@ -558,6 +593,7 @@ export function MatrizPrecios({ actor }: { actor: Usuario }) {
                       <td
                         key={columna.id}
                         role="gridcell"
+                        data-celda={`${f}-${c}`}
                         aria-selected={elegida}
                         title={titulo}
                         style={estilo}
