@@ -1694,3 +1694,23 @@ No se implementó.
 | `tests/postgres` | 804 passed, 1 failed: `test_todas_las_conexiones_volvieron_al_pool` (P2-28, preexistente; pasa 8 de 8 sola) |
 | Reinicio y exclusiones (incluidas arriba) | 9 passed |
 | `npm run validate:all` | En verde |
+
+## 21. Perfil de uso (aclaración del PO, 02/12/2026)
+
+**Frecuencia prevista:**
+
+- **Estabilización:** aproximadamente un PDF de recuento por día.
+- **Operación normal:** aproximadamente uno por semana.
+- **Universo actual:** unos 279 productos.
+
+**Consecuencias para el diseño técnico:**
+
+- **No es una restricción funcional:** no se limita la cantidad de conciliaciones.
+- **Prima la simplicidad de la infraestructura.** No se dimensionan pruebas de carga más allá de la operación real. Las pruebas locales de rendimiento y concurrencia (§19.3 y §19.4) se consideran suficientes, complementadas en la nube con:
+  - la memoria del backend y del lector en Cloud Run;
+  - el tiempo de la vista previa;
+  - Supabase Auth;
+  - la integridad del almacenamiento;
+  - la medición de la aplicación y del bloqueo en una primera conciliación controlada de E5-B.
+- **No se crea** un proyecto de Supabase ni un servicio de Cloud Run solo para medir rendimiento, salvo una justificación técnica concreta aprobada por el PO. Análisis y criterios: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.6.5.
+- **Los controles no se relajan:** atomicidad, cerrojo, concurrencia, idempotencia, seguridad e integridad del inventario siguen iguales. La baja frecuencia no justifica debilitarlos.

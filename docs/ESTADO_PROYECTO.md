@@ -96,7 +96,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2` (`d92dd86`), SIN DESPLEGAR; RUNBOOK DE E5-A PREPARADO
+### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2` (`8a9d33e`), SIN DESPLEGAR; E5-A PREPARADO (B1, B2 Y B7 INTEGRADOS)
 
 **Diseño y decisiones:**
 
@@ -171,7 +171,17 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 - **Referencia funcional oficial vigente:** `spec/conciliacion-inventario` `5a8fd23`, temporal. La reconciliación de `main` de `rt-rma-app` queda como tarea independiente (P2-32).
 - **Runbook de E5-A:** [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24. Sin ejecutar. Bloqueantes B1 a B6. P2-29 y P2-30 no afectan E5-A.
 
-**Siguiente:** resolver los bloqueantes de E5-A (sección 24.2) y autorizar su ejecución por pasos. P2-29 y P2-30, antes de depender de los reinicios en un entorno compartido.
+- **Preparación técnica de E5-A** (02/12/2026; detalle en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.6):
+  - `mvp-v2` en `8a9d33e`;
+  - B1 (herramienta de validación) y B2 (medición del lector) implementados y probados, **sin commit** hasta su revisión;
+  - paso 1 en lectura: la base del UAT, completa (solo falta la migración `20261204000100`); Cloud Run, los buckets y Vercel pendientes de `gcloud auth login`;
+  - B3: sin entorno aislado, porque el paso 8 pasa a E5-B;
+  - perfil de uso en el diseño (§21);
+  - deuda nueva: P2-33 (los INFO no llegan a Cloud Run).
+
+- **B1, B2 y B7 aprobados e integrados** (03/12/2026). B7 mide la aplicación: la espera y la retención de los bloqueos, la transacción, los tramos y el resultado, siempre activo. El paso 1 de E5-A, completo en lectura; el orden definitivo de E5-A y los criterios de la primera conciliación controlada están en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.7.
+
+**Siguiente:** autorizar E5-A operación por operación (sección 24.7.3), empezando por el respaldo y P2-11.
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

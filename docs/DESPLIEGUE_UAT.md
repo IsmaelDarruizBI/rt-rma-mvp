@@ -1815,6 +1815,8 @@ Un usuario de Administración hizo la validación en `rt-rma-uat.vercel.app`, co
 
 ### 24.2 Bloqueantes previos
 
+Estado actualizado en 24.6.6.
+
 | # | Bloqueante | Para qué paso | Qué hace falta |
 |---|---|---|---|
 | B1 | No hay herramienta para los pasos 5 a 7: `medir_api.py` solo hace GET y no sube PDF | 5, 6 y 7 | Un script nuevo de validación (`supabase/scripts/validacion_uat/`), con sesión por rol, contraseña sin eco y PDF sintéticos. Debe negarse a aplicar con `recuento_completo=true` y a crear exclusiones. **Código a autorizar**, con pruebas locales |
@@ -1929,7 +1931,7 @@ Diferencia esperada con `d92dd86`:
 | Recuperación | Si una instancia se cae, el tráfico general no se afecta (la revisión no lo tiene). Ajustar `RMA_PDF_MEMORIA_MB` o la memoria de Cloud Run **solo con decisión** (DEC-AJ-71) |
 | GO / NO GO | GO con margen positivo y sin OOM. NO GO si hubo OOM o si el margen no se puede medir y no se acepta medirlo en E5-B |
 
-**Paso 8. Rendimiento, bloqueos y concurrencia** (entorno aislado; requiere B3)
+**Paso 8. Rendimiento, bloqueos y concurrencia** (entorno aislado; requiere B3). **Reemplazado** el 02/12/2026: pasa a la primera conciliación controlada de E5-B, sin entorno aislado (24.6.5)
 
 | | |
 |---|---|
@@ -1985,3 +1987,422 @@ Diferencia esperada con `d92dd86`:
   - el backend nuevo es compatible con el frontend actual.
 - **E5-B:** los 15 SKU, la fecha efectiva, las exclusiones reales, la habilitación remota de `CONC-0000` (§20.4) y su registro.
 - **P2-29 y P2-30**, si se decide un reinicio del UAT.
+
+### 24.6 Actualización del 02/12/2026: B1, B2, paso 1 y B3 (sin ejecutar nada remoto con escritura)
+
+Autorizado: resolver B1 y B2 (sin commit hasta su revisión), el paso 1 solo en lectura y el análisis de B3. **Reemplaza** lo que contradiga de las secciones 24.1 a 24.5.
+
+**Perfil de uso** (aclaración del PO, en el diseño: [`ajuste-inventario-pdf-discovery.md`](ajuste-inventario-pdf-discovery.md), §21):
+
+- un PDF por día durante la estabilización y uno por semana en operación normal;
+- unos 279 productos.
+
+Prima la simplicidad. Los controles de atomicidad, concurrencia, idempotencia, seguridad e integridad no se relajan.
+
+#### 24.6.1 Paso 1: diagnóstico de solo lectura
+
+**Base del UAT** (Supabase CLI con `--read-only`, 02/12/2026 ~22:30 UTC):
+
+| Dato | Valor |
+|---|---|
+| Proyecto | `db-rt-rma` (`pcdnmhzwhzymznojndrn`), `sa-east-1`, `ACTIVE_HEALTHY`, PostgreSQL 17.11 |
+| Migraciones aplicadas | 65, la última `20261203000200`. Coinciden con las 65 primeras del repositorio |
+| **Migraciones pendientes respecto de `mvp-v2`** | **Solo `20261204000100_conciliacion_inventario.sql`** |
+| Tablas en `rma` | 85; ninguna de la conciliación |
+| Esquema `rma_respaldo_reinicio` | No existe: la limpieza de huérfanos con `aplicar` no se bloquea |
+| Productos | 279; stock físico 1977, reservado 0 |
+| Libro de movimientos | 255 movimientos (el último, 02/12 19:55 UTC); `v_conciliacion_inventario`: **0 productos sin conciliar** |
+| Carga inicial | 239 ingresos `INV-INICIAL-2026-11-30` (239 productos, 1985 unidades, cargados el 01/12 16:11-16:12 UTC) y 16 movimientos posteriores |
+| Órdenes / cuentas / cambios de configuración | 13 / 9 usuarios de RMA / 6062 |
+| `verificar_integridad()` | **No ejecutada:** el rol de la CLI no tiene permiso («permission denied»). Se ejecuta con la sesión administrativa, como en las publicaciones anteriores |
+| Otro proyecto de la organización | `rt-rma-db` (Oregón, `us-west-2`), `INACTIVE` (pausado) |
+
+**Cloud Run, buckets y Vercel: no verificados.**
+
+- `gcloud` pide reautenticación (`Reauthentication failed. cannot prompt during non-interactive execution`). No se intentó recuperar credenciales.
+- La CLI de Vercel no está instalada en esta sesión.
+
+**Procedimiento para completarlo** (el operador, en una terminal interactiva):
+
+1. `gcloud auth login`.
+2. Solo lectura:
+
+   ```bash
+   P="--project rosariotecno-460217 --region southamerica-east1"
+   gcloud run services describe rt-rma-uat-api $P --format="yaml(status.traffic,status.latestReadyRevisionName)"
+   gcloud run revisions describe <revisión con tráfico> $P --format="yaml(metadata.labels,metadata.annotations,spec.containerConcurrency,spec.timeoutSeconds,spec.containers[0].resources,spec.containers[0].image)"
+   gcloud storage buckets describe gs://rt-rma-uat-fotos --format="yaml(versioning,lifecycle,soft_delete_policy,iam_configuration)"
+   gcloud storage buckets get-iam-policy gs://rt-rma-uat-fotos
+   gcloud storage ls --recursive gs://rt-rma-uat-fotos/conciliaciones/ 2>/dev/null | head   # se espera vacío
+   npx vercel inspect rt-rma-uat.vercel.app --scope ismaeldarruizbis-projects
+   ```
+
+Qué se espera:
+
+| Elemento | Esperado |
+|---|---|
+| Revisión con tráfico | `00052-gev` (`5a2f7f3`) al 100 % |
+| Recursos | 512 MiB, 1 CPU, la concurrencia y la escala documentadas (sección 9) |
+| Entorno de ejecución | La anotación `run.googleapis.com/execution-environment`. En primera generación (gVisor) puede no haber cgroup: lo dice el registro de B2 (24.6.3) |
+| `rt-rma-uat-fotos` | Sin versionado y con borrado suave de 7 días (P2-11 pendiente) |
+| Frontend | `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU` (`a3ae3d7`) |
+
+**Diferencia con `mvp-v2` (`8a9d33e`):**
+
+- **Backend:** la conciliación, la regla común del ajuste manual y `pdfplumber`. Con B1 y B2 integrados, también la medición del lector.
+- **Frontend:** la pantalla de Inventario.
+- **Migraciones:** la de la conciliación.
+
+#### 24.6.2 B1: herramienta de validación (resuelto, sin commit)
+
+[`supabase/scripts/validacion_uat/validar_conciliacion.py`](../supabase/scripts/validacion_uat/validar_conciliacion.py) con [`destinos_validacion.json`](../supabase/scripts/validacion_uat/destinos_validacion.json). Las garantías están en el encabezado del script.
+
+**Destino y credenciales:**
+
+- **Destino:** solo los del registro (hoy, `uat`; producción no está). El backend tiene que ser HTTPS, sin usuario, puerto, ruta ni consulta, y su host exactamente el del UAT o una etiqueta suya (`conc---…`). Se rechaza antes de conectarse.
+- **Credenciales:** las contraseñas se piden sin eco, una por cuenta. Los tokens quedan solo en memoria. Se rechaza `sb_secret_`. Nada de eso llega a la consola ni a los resultados (probado).
+- **Redirecciones:** no se siguen, para que el token no viaje a otro host.
+
+**Operaciones:**
+
+- **Lectura, por defecto:**
+  - salud, rechazo sin sesión y documentación oculta;
+  - `/api/me` por cuenta;
+  - la matriz de permisos: historial, exclusiones, auditoría de `INVENTARIO_EXCLUSION`, informe de huérfanos, descarga inexistente y vista previa. Lo esperado sale de los permisos que informa `/api/me`, y además se compara con la política predeterminada;
+  - los tiempos de la vista previa (mediana y máximo).
+- **Escrituras, una por una:** `--escritura almacenamiento` y `--escritura limpieza`. Cada una exige `--confirmar uat/<escritura>` y que el destino la permita. En un destino de producción, además, `--autorizacion-produccion` igual a `RMA_VALIDACION_AUTORIZACION`.
+- **Nunca:** aplicar (`recuento_completo` siempre en falso), registrar `CONC-0000` ni crear exclusiones.
+
+**Resultados:**
+
+- un JSON por corrida, **fuera del repositorio** (se rechaza adentro);
+- cada operación con su tipo (lectura, escritura o comprobación), la cuenta, lo esperado, lo obtenido, el código de error, el tiempo y la correlación (`X-Request-ID` `val-<corrida>-<n>`);
+- sin cuerpos de respuesta: la vista previa y los rechazos pueden citar SKU, nombres o cantidades, así que solo quedan conteos y códigos;
+- los recursos sintéticos, con su clave, su SHA-256, la corrida y la hora.
+
+**Pruebas:**
+
+| Archivo | Qué cubre | Resultado |
+|---|---|---|
+| `tests/test_validar_conciliacion.py` | Destino, URL, salida, confirmaciones, producción, credenciales, lectura por defecto, limpieza | 28 |
+| `tests/postgres/test_validar_conciliacion_postgres.py` | De punta a punta con la aplicación real, PostgreSQL, tokens firmados y las cuatro cuentas vinculadas | 3 |
+
+La prueba de punta a punta encontró un error de la propia herramienta (los nombres de los roles en la comparación con la política predeterminada), que se corrigió.
+
+#### 24.6.3 B2: medición del lector (resuelto, sin commit)
+
+**Qué cambia:**
+
+- **El proceso lector:** informa su propio pico de memoria (`ru_maxrss`) al terminar, y el padre registra su código de salida. Los límites (`RLIMIT_DATA`, `RLIMIT_CPU`, tiempo, tamaño, páginas, un lector por instancia) y el resultado no cambian. La respuesta anterior, sin medición, se sigue aceptando.
+- **El registro:** una línea JSON por lectura en la salida estandar (`jsonPayload.evento="lectura_pdf_recuento"`), con:
+  - `correlacion`: el `X-Request-ID` válido del cliente, la traza de Cloud Run o uno al azar;
+  - `resultado` y `codigo` del rechazo;
+  - `duracion_ms`, `bytes` y `paginas`;
+  - `lector_pico_kb`, `lector_salida` y `lector_limite_kb`;
+  - `backend_rss_kb` y `backend_pico_kb`;
+  - `contenedor_actual_kb`, `contenedor_pico_kb` y `contenedor_limite_kb`, del cgroup.
+
+  **Nunca** el contenido, las filas, el mensaje del rechazo ni sus detalles (probado con un SKU y un nombre marcados).
+- **Por qué un registro propio:** **los `logger.info` de la aplicación no llegan a Cloud Run**, porque el backend no configura `logging` y la raíz queda en WARNING (P2-33). Entre ellos, el «Conciliación … aplicada» que §19.4 daba por existente. La medición usa un registro propio (`rma.medicion`), que no cambia esa configuración.
+
+**Linux, en un contenedor como Cloud Run** (imagen del backend desde una copia limpia, 512 MiB sin swap, 1 CPU, sin red, PDF sintéticos, tres repeticiones):
+
+| Caso | Tiempo | Pico del lector | Backend | Contenedor (pico de cgroup) |
+|---|---|---|---|---|
+| 313 filas, 11 páginas | 0,88 a 1,09 s | 92 MB | 50 MB | 117 MB |
+| 1000 filas, 34 páginas | 1,61 a 1,69 s | 157 MB | 51 MB | 182 MB |
+| 1500 filas, 50 páginas (máximo) | 2,21 a 2,50 s | 204 MB | 51 MB | 231 MB |
+| Fila ilegible / otro formato (rechazo) | 0,47 a 0,66 s | 61 MB | 51 MB | — |
+| Dos lecturas de 50 páginas a la vez | 2,29 s y 4,47 s (la segunda espera) | 204 MB cada una, **nunca juntas** | 53 MB | 233 MB |
+
+**Margen local en el peor caso:** 512 − 233 ≈ 279 MiB.
+
+**Límites de la medición:**
+
+- El «backend» local es un proceso Python sin uvicorn ni conexiones. En Cloud Run el backend real pesa más: **el margen se mide allí** con `backend_rss_kb` y `contenedor_*`.
+- El pico del lector incluye bibliotecas compartidas: por eso supera los 200 MiB de `RLIMIT_DATA`, que limita solo los datos.
+- En Cloud Run de primera generación (gVisor), `contenedor_*` puede venir vacío. Entonces la memoria total sale de Cloud Monitoring (`run.googleapis.com/container/memory/utilizations`, por minuto) y del registro: ausencia de «Memory limit exceeded» y de reinicios.
+
+**Pruebas:**
+
+| Pruebas | Windows | Linux, en el contenedor |
+|---|---|---|
+| `tests/test_medicion_lector.py` | 20 | Incluidas en las 83 |
+| Pruebas del lector (`test_conciliacion_etapa3`, `test_inventario_pdf`, `test_qa_etapa3_lector_pdf`) | En verde | Incluidas en las 83 |
+
+#### 24.6.4 Prueba de almacenamiento (paso 6), confirmada en local
+
+`test_almacenamiento_guarda_el_pdf_sin_tocar_la_base`, con la aplicación real, la API y PostgreSQL, comprueba:
+
+- el PDF sintético se guarda en `conciliaciones/<sha256>.pdf`;
+- la operación se rechaza con `409 CONFIRMACION_REQUERIDA`;
+- no hay conciliaciones, líneas, vínculos, movimientos ni acciones nuevos, ni cambios en exclusiones, auditoría o saldos (nueve conteos iguales);
+- la clave del objeto es la huella del PDF sintético, cuyos SKU llevan la corrida: se identifica sin ambigüedad.
+
+**Limpieza sin tocar documentos ajenos:**
+
+- La limpieza de la API borra **todos** los huérfanos de más de 24 h. La herramienta solo la aplica si los borrables son **exactamente** los suyos. Si hay uno ajeno, se niega (probado) y el sintético se borra por su clave exacta: `gcloud storage rm gs://rt-rma-uat-fotos/conciliaciones/<sha256>.pdf`.
+- La verificación es `--verificar-limpieza <resultado>`: los sintéticos ya no aparecen en el informe.
+- Con el versionado activo, el objeto borrado queda como versión no actual hasta 30 días, más 7 de borrado suave. Es sintético; para quitarlo del todo: `gcloud storage rm --all-versions` de esa clave exacta.
+
+**P2-11:** sigue como requisito previo para **documentos reales** (E5-B). En E5-A va antes del paso 6, para validar el almacenamiento con la configuración final.
+
+#### 24.6.5 B3: el entorno aislado
+
+| | A. Local, Docker y PostgreSQL | B. Local con latencia simulada | C. Entorno temporal en GCP y Supabase | D. Recursos aislados existentes |
+|---|---|---|---|---|
+| **Valida** | Atomicidad, cerrojo, concurrencia, idempotencia, consultas por operación (26 a 33), tiempos de CPU; el lector en Linux con 512 MiB (hecho: §19.3, §19.4 y 24.6.3) | Lo de A, con un viaje a la base simulado (por ejemplo, 5, 20 y 50 ms por consulta con un proxy de latencia) | Tiempos y bloqueos con la red, el pooler y la CPU reales de Cloud Run | — |
+| **No valida** | La red y el pooler de Supabase, la CPU y la memoria de Cloud Run | El comportamiento real del pooler y de Cloud Run | Los datos reales del UAT | — |
+| **Representatividad** | Baja para tiempos y alta para la lógica | Media: acota el peor caso | Alta | — |
+| **Recursos** | Ninguno nuevo | Ninguno nuevo (un contenedor de proxy local) | Un proyecto Supabase, un servicio Cloud Run, secretos, un bucket o prefijo y una imagen | Oregón (`rt-rma-db`, pausado): otra región (no representativa) y datos viejos del UAT, posiblemente personales. **No apto** |
+| **Costo** | 0 | 0 | Bajo, pero no nulo: el cómputo de Supabase por hora si el plan no admite otro proyecto gratuito, más Cloud Run y Cloud Build por uso; del orden de pocos dólares por un día, **a confirmar con el plan vigente** | — |
+| **Complejidad** | Baja (ya armado) | Baja | Alta: migraciones, Auth, cuentas, secretos y limpieza | — |
+| **Riesgo sobre los entornos** | Nulo | Nulo | Bajo, con riesgo de mezclar secretos o dejar recursos | Alto: datos personales |
+| **Limpieza** | Borrar las bases `rma_e45_*` | Ídem | Borrar el servicio, la imagen, los secretos y el proyecto | — |
+
+**Recomendación (con el perfil del PO): no crear infraestructura.**
+
+- **Rendimiento:** alcanza lo local (A), más una corrida con latencia simulada (B) si se quiere acotar el peor caso. Con unos 279 productos y como máximo un PDF por día, la aplicación local tardó 1,06 s con 278 ajustes y 33 consultas. Con 20 ms por viaje sumaría unos 0,7 s: queda lejos del `lock_timeout` de 5 s.
+- **Paso 8: pasa a E5-B.** Se mide en la **primera conciliación controlada**, con los criterios de abajo. E5-A conserva lo que solo el UAT puede validar sin modificar el inventario: la memoria y la vista previa en Cloud Run, Supabase Auth y el almacenamiento.
+- **C** solo se justifica si E5-B muestra tiempos cerca del `lock_timeout`. Sería con una decisión del PO.
+
+**Criterios para medir en la primera conciliación controlada de E5-B:**
+
+| | |
+|---|---|
+| Antes | Respaldo con el Job y su ensayo, inmediatamente antes. Vista previa sin excepciones y huella revisada. Una ventana de baja actividad avisada a los usuarios (no hace falta detener el uso) |
+| Qué se mide | La duración total vista por el cliente; con **B7**, la duración de la transacción y del bloqueo en el servidor; las operaciones de stock concurrentes (esperas y 409) en el registro; y el libro después |
+| Aceptación | Aplicada sin 5xx. Transacción **≤ 3 s** con unos 279 productos (margen ante el `lock_timeout` de 5 s). Libro conciliado. Snapshot completo. Historial inmutable. Ninguna operación de stock perdida (a lo sumo 409 reintentables) |
+| Si tarda más pero se aplica | Se acepta como observación: con un PDF por día, las operaciones concurrentes reciben 409 reintentable. Se documenta, y se evalúa B o C antes de la operación normal |
+| Si falla | Todo o nada: no queda nada aplicado. Se reintenta con la misma clave |
+| Si se aplica con datos equivocados | No se borra (es inmutable). Se corrige con otra conciliación o con ajustes manuales auditados. Restaurar es el último recurso |
+
+**B7 (nuevo, recomendado, código a autorizar):** el registro estructurado de la aplicación, como el de B2. Lleva la duración de la transacción, la espera y la tenencia del cerrojo, los productos, los ajustes y la correlación. Sin él, la medición del servidor en E5-B no es posible: el «Conciliación … aplicada» no llega a Cloud Run (P2-33).
+
+#### 24.6.6 Bloqueantes actualizados y GO / NO GO
+
+| # | Estado |
+|---|---|
+| B1 | **Resuelto**, sin commit: falta la revisión |
+| B2 | **Resuelto**, sin commit: falta la revisión |
+| B3 | **Reemplazado**: sin entorno aislado; el paso 8 pasa a E5-B (24.6.5) |
+| B4 (P2-11) | Pendiente: es el paso 3, con autorización de recursos |
+| B5 | `gcloud auth login` pendiente; la CLI de Vercel no está instalada en esta sesión (solo si hay fase de frontend) |
+| B6 | Las cuatro contraseñas, al ejecutar |
+| B7 | Nuevo, solo para medir en E5-B |
+| P2-29 / P2-30 | No afectan E5-A (sección 24.2) |
+
+**Pasos restantes de E5-A:**
+
+| Paso | Recomendación |
+|---|---|
+| 1 | **GO** para completarlo (Cloud Run, buckets, Vercel), en lectura, en cuanto el operador inicie sesión |
+| 2 a 7, 9 y 10 | **GO condicionado** a tres cosas: aprobar e integrar B1 y B2 (que la revisión etiquetada los incluya); completar el paso 1; y autorizar el paso 3 (recursos) y el resto por pasos |
+| 8 | **No va en E5-A:** pasa a E5-B |
+
+**Uso de la herramienta en los pasos 5 a 7 y 10:**
+
+```bash
+SUPABASE_PUBLISHABLE_KEY=<publicable> app/backend/.venv/Scripts/python supabase/scripts/validacion_uat/validar_conciliacion.py \
+  --destino uat --backend https://conc---rt-rma-uat-api-20178227259.southamerica-east1.run.app --salida <fuera del repo>/e5a-lectura.json \
+  --pdf-vista-previa <PDF real, solo lectura> --pdf-vista-previa <sintético de 50 páginas> --repeticiones 3   # pasos 5 y 7
+... --cuentas administracion --escritura almacenamiento --confirmar uat/almacenamiento --salida <…>/e5a-almacenamiento.json   # paso 6
+... --cuentas administracion --escritura limpieza --confirmar uat/limpieza --recursos <…>/e5a-almacenamiento.json           # paso 10, pasadas 24 h
+... --cuentas administracion --verificar-limpieza <…>/e5a-almacenamiento.json
+```
+
+En Cloud Logging: `jsonPayload.evento="lectura_pdf_recuento"` y `jsonPayload.correlacion` con la corrida.
+
+### 24.7 Actualización del 03/12/2026: B7, diagnóstico completo y orden definitivo
+
+**Aprobado por el PO:**
+
+- B1 y B2;
+- B3 sin infraestructura adicional;
+- el paso 8 pasa a la primera conciliación controlada de E5-B;
+- la memoria y la CPU del UAT siguen como están hasta tener mediciones reales;
+- P2-33 sigue como deuda general;
+- B7 autorizado.
+
+Perfil de uso: el de 24.6. **Reemplaza** lo que contradiga de 24.1 a 24.6.
+
+#### 24.7.1 B7: medición de la aplicación (implementado)
+
+[`app/application/medicion_conciliacion.py`](../app/backend/app/application/medicion_conciliacion.py): un registro estructurado por aplicación y por `CONC-0000`, **siempre activo**, no solo en el UAT. Reutiliza el registro de mediciones y la correlación de B2.
+
+**Evento:** `jsonPayload.evento="aplicacion_conciliacion"`, con estos campos:
+
+| Campo | Qué mide |
+|---|---|
+| `correlacion`, `operacion`, `conciliacion` | Identificación: la correlación del pedido, la operación y el código, si llegó a tenerlo |
+| `resultado` | `aplicada`, `ya_registrada`, `repetida` (la clave de idempotencia devolvió la respuesta guardada), `rechazada` o `error` |
+| `codigo` | Solo el código del rechazo o la clase del error; **nunca el mensaje**, que puede citar SKU |
+| `etapa`, `confirmada` | Dónde terminó y si se confirmó la transacción |
+| `total_ms` | De punta a punta |
+| `lectura_pdf_ms`, `almacenamiento_ms` | Antes de la transacción |
+| `espera_cerrojo_ms`, `espera_productos_ms`, `espera_bloqueos_ms` | **Espera** para obtener el cerrojo y los bloqueos de fila de todos los productos |
+| `bloqueo_cerrojo_ms`, `bloqueo_productos_ms` | **Retención:** desde que se obtienen hasta la confirmación o la reversión. Incluye la transacción de la clave de idempotencia: la API cierra la medición después de ella |
+| `lectura_estado_ms`, `plan_ms`, `documento_ms`, `escritura_ms` | Los tramos dentro de la transacción |
+| `transaccion_ms` | El bloque transaccional completo, hasta la confirmación o la reversión |
+| `productos`, `movimientos` | Productos conciliados y movimientos generados (0 en `CONC-0000`) |
+
+**Sin cambios de comportamiento:**
+
+- Las reglas, la transacción, el orden de las consultas, el cerrojo, los bloqueos y la idempotencia son los mismos. La medición solo marca tiempos.
+- Si la medición falla, se ignora.
+- Sin contenido del PDF, SKU, nombres, cantidades, autorizaciones ni credenciales (probado).
+- El script de `CONC-0000` emite la suya, con su propia correlación.
+
+**Pruebas:**
+
+| Archivo | Qué cubre | Resultado |
+|---|---|---|
+| `tests/test_medicion_conciliacion.py` | Con reloj simulado: espera frente a retención, rechazo con solo el código, error, repetida, ya registrada, una medición que falla | 6 |
+| `tests/postgres/test_medicion_conciliacion_postgres.py` | Con la API real: aplicada con y sin clave, `repetida` al reintentar; `CONFIRMACION_REQUERIDA` antes de la transacción; `PLAN_CAMBIADO` revertido; **otra sesión retiene el cerrojo 1,5 s**, y la medición separa esa espera (1 s o más) de la retención propia (menor); `CONC-0000` y `ya_registrada` | 6 |
+
+#### 24.7.2 Paso 1 completo (solo lectura, 03/12/2026)
+
+Base: la de 24.6.1. Además:
+
+**Cloud Run** (`rt-rma-uat-api`, `southamerica-east1`):
+
+| Dato | Valor |
+|---|---|
+| Revisión con tráfico | **`rt-rma-uat-api-00052-gev` al 100 %**, etiqueta `p37`, `commit=5a2f7f3`, imagen `…@sha256:7fa96b4b…` |
+| Recursos | 512 MiB, 1 CPU, concurrencia 40, timeout 60 s, **máximo 1 instancia**, sin mínimo, *startup CPU boost*, entorno de ejecución **predeterminado** (sin anotación) |
+| Cuenta de servicio | `rt-rma-uat-api@…` |
+| Variables | 19: dos secretos con versión fija (la URL de la base y la clave de Auth), `RMA_FOTOS_BUCKET=rt-rma-uat-fotos`, `RMA_AUTH_MODO=supabase`, `RMA_ENTORNO=uat`. **No hay** `RMA_PDF_*`: los valores por defecto son 1 y 200, y el paso 4 los fija explícitos |
+| Otras etiquetas vivas | `uat1-eb7be2d` (`00045-vax`) y `val38-3e598b0` (`00047-hey`): revisiones viejas sin tráfico, alcanzables por su URL. La migración es aditiva, así que no las afecta. Retirarlas es parte de P2-10 |
+
+**Buckets:**
+
+| Bucket | Configuración |
+|---|---|
+| `rt-rma-uat-fotos` | `southamerica-east1`. **Sin versionado y sin ciclo de vida** (P2-11 pendiente). Borrado suave de 7 días. Acceso público bloqueado. Acceso uniforme. 1 objeto; **`conciliaciones/` vacío**. IAM: la cuenta del backend tiene `roles/storage.objectUser` (crea, lee, lista y borra objetos), que alcanza para los documentos y la limpieza **sin cambiar IAM** |
+| `rt-rma-uat-respaldos` | Retención de 30 días. Ciclo de vida: borra `uat/` a los 35 días. Borrado suave de 7 días. La cuenta del respaldo puede crear y ver objetos. `_herramientas/migraciones/` tiene 65 migraciones |
+
+**Respaldo:**
+
+- Job `rt-rma-respaldo-db`: las últimas cuatro ejecuciones, correctas. La última copia es `uat/20261202T060019Z`.
+- Scheduler `rt-rma-respaldo-diario` (`0 3 * * *`): habilitado.
+
+**Diferencia con `mvp-v2`:**
+
+| | Diferencia |
+|---|---|
+| Backend | `5a2f7f3` → el código integrado: la conciliación, la regla común del ajuste manual, `pdfplumber`, B2 y B7 |
+| Migraciones | 65 → 66 (`20261204000100`) |
+| Frontend | No verificado (Vercel no es bloqueante para E5-A); según lo documentado, `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU` (`a3ae3d7`) |
+
+**Memoria en Cloud Run: lo que cambia con estos datos.**
+
+- Con **una sola instancia y concurrencia 40**, el lector comparte 512 MiB con todo el tráfico del UAT.
+- La revisión etiquetada del paso 4 tiene su propia instancia, sin el tráfico general. La medición del paso 7 da la memoria del backend en reposo más el lector.
+- **El margen con tráfico** se observa en la operación: B2 registra el backend y el contenedor en cada lectura.
+- Con el entorno predeterminado, `contenedor_*` puede venir vacío. En ese caso valen Cloud Monitoring y la ausencia de «Memory limit exceeded».
+
+**`verificar_integridad()`: cómo ejecutarla sin ampliar permisos.**
+
+- Solo `rma_backend` tiene `EXECUTE`. Por eso falló con el rol de solo lectura de la CLI.
+- **No se cambia ningún permiso.** Se ejecuta con la sesión administrativa de la CLI, la misma con la que se aplican las migraciones y que las publicaciones anteriores ya usaron para esto. Va en una transacción de solo lectura y revertida:
+
+  ```sql
+  begin transaction read only;
+  select * from rma.verificar_integridad();
+  rollback;
+  ```
+
+  ```bash
+  npx -y supabase@3.1.0 db query --remote=pcdnmhzwhzymznojndrn -f <ese archivo>
+  ```
+
+  Es decir, **sin** `--read-only`: ese modo usa el rol que no tiene el permiso, y la transacción de solo lectura impide cualquier escritura.
+- Alternativa de mínimo privilegio, que no se recomienda: la credencial del backend (`rma_api`, entorno `uat` de `entornos.json`). Obliga a sacar el secreto de Secret Manager.
+- **Se ejecuta en el paso 1 del día de E5-A, con autorización.** No se ejecutó ahora.
+
+#### 24.7.3 Orden definitivo de E5-A
+
+Primero, todos los controles y los respaldos. Después, los cambios de menor a mayor alcance, uno por uno.
+
+**Versionado antes que la migración:**
+
+- Son independientes: uno es el bucket y la otra, la base.
+- El versionado se revierte al instante y no toca datos. La migración es aditiva, pero solo se deshace restaurando.
+- Primero el cambio más reversible. Además, el versionado tiene que estar activo antes de que se escriba cualquier PDF.
+
+| # | Operación | Escribe | GO si |
+|---|---|---|---|
+| 0 | B1, B2 y B7 integrados en `mvp-v2`, con CI en verde | Repositorio | Hecho |
+| 1 | Paso 1 el mismo día (24.6.1 y 24.7.2), con `verificar_integridad()` y la línea base | Nada | Sin diferencias inesperadas y la integridad vacía |
+| 2 | Respaldo con el Job y **ensayo de restauración en la nube** | Una copia nueva | `ENSAYO_RESTAURACION_OK` (65 y 85) |
+| 3 | Versionado de `rt-rma-uat-fotos` y regla de 30 días (P2-11) | Configuración del bucket | `describe` lo muestra |
+| 4 | Migración `20261204000100` (`--dry-run` y después `db push`) y su copia en `_herramientas/` | Esquema aditivo | 66 migraciones, 90 tablas, la fila del cerrojo, integridad vacía, conteos iguales |
+| 5 | Respaldo posterior y su ensayo | Una copia nueva | OK con 66 y 90 |
+| 6 | Revisión etiquetada `conc`, sin tráfico, con las variables `RMA_PDF_*` explícitas | Una revisión nueva | Humo correcto |
+| 7 | B1, solo lectura: permisos (paso 5 original) y vista previa con el PDF real y con uno sintético de 50 páginas (paso 7) | Nada | Matriz correcta, sin OOM y con margen positivo |
+| 8 | B1 `--escritura almacenamiento` (paso 6 original) | Un objeto sintético | Guardado, rechazado y la base sin cambios |
+| 9 | Integridad (paso 9 original) | Nada | Igual a la línea base |
+| 10 | Pasadas 24 h: B1 `--escritura limpieza` y `--verificar-limpieza` | Borra el sintético | Sin sintéticos |
+| 11 | Quitar la etiqueta `conc` (opcional) o dejarla para E5-B | — | — |
+
+**Lo que no hace E5-A:**
+
+- No mueve tráfico, no publica el frontend y no aplica conciliaciones.
+- El paso 8 original (rendimiento) **no existe** en E5-A.
+
+#### 24.7.4 Primera conciliación controlada (E5-B): medición y criterios
+
+**Qué es «la primera conciliación controlada».** Hay dos operaciones, cada una con su autorización:
+
+1. **`CONC-0000`:**
+   - toma el cerrojo y los bloqueos y escribe las líneas y los vínculos, sin ajustes;
+   - requiere habilitar la herramienta en remoto (§20.4), **sin autorizar**;
+   - B7 la mide igual.
+2. **La primera conciliación con un PDF nuevo**, aplicada desde la pantalla. Es la que genera ajustes.
+
+**Antes:**
+
+- un respaldo con su ensayo, inmediatamente antes;
+- la vista previa sin excepciones y la huella revisada;
+- una ventana de baja actividad avisada, sin detener el uso;
+- la línea base del libro.
+
+**Durante y después**, en Cloud Logging:
+
+```bash
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="rt-rma-uat-api" AND (jsonPayload.evento="aplicacion_conciliacion" OR jsonPayload.evento="lectura_pdf_recuento")' --project rosariotecno-460217 --freshness=1d --format=json
+```
+
+**Además:**
+
+- los 409, los 5xx y los *timeouts* de otras operaciones de stock en la misma ventana (`httpRequest.status`);
+- después, `verificar_integridad()` y `v_conciliacion_inventario`.
+
+**Criterios:**
+
+| Indicador | Orientativo | Cómo se evalúa |
+|---|---|---|
+| `transaccion_ms` con unos 279 productos | **≤ 3 s, no bloqueante por sí solo** | Junto con lo que sigue |
+| `bloqueo_productos_ms` | Menor que el `lock_timeout` de 5 s, con margen | Cuánto quedaron bloqueadas las operaciones de stock |
+| `espera_bloqueos_ms` | Cerca de 0 en una ventana tranquila | Si es alto, había operaciones en curso |
+| Operaciones concurrentes | A lo sumo 409 reintentables; ningún 5xx ni *timeout* | El impacto sobre el uso normal |
+| Integridad | `aplicada` y `confirmada`; el libro conciliado; el snapshot completo; `movimientos` igual a los ajustes del plan | **Bloqueante** |
+| Lectura del PDF | Sin OOM; el margen de memoria registrado por B2 | Con el tráfico real |
+
+**Decisión:**
+
+- **Integridad mal:** detenerse e investigar. Se corrige con otra conciliación o con ajustes auditados; restaurar es el último recurso.
+- **Integridad bien, pero tiempos altos o 409:** se acepta como observación con un PDF por día. Se documenta, y se evalúa la optimización o B3 (opción C) con el PO antes de la operación normal.
+- **Ninguna conciliación adicional solo para medir**, sin autorización.
+
+#### 24.7.5 Bloqueantes restantes
+
+| # | Bloqueante | Para |
+|---|---|---|
+| — | Integrar B1, B2 y B7 en `mvp-v2`, con CI en verde | E5-A, operación 0 |
+| B4 | P2-11 (versionado), con autorización de recursos | E5-A, operación 3 |
+| — | Autorizaciones de E5-A por operación (respaldo, migración, revisión etiquetada, almacenamiento, limpieza) | E5-A |
+| B6 | Las cuatro contraseñas, al ejecutar B1 | E5-A, operación 7 |
+| §20.4 | Habilitar `CONC-0000` en remoto (código, sin autorizar) | E5-B |
+| — | Los 15 SKU y la fecha efectiva del recuento | E5-B |
+| P2-29 / P2-30 | No afectan E5-A; antes de cualquier reinicio del UAT | — |
