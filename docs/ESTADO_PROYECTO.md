@@ -96,7 +96,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2`; E5-A: BLOQUES A Y B EJECUTADOS (MIGRACIÓN EN EL UAT, REVISIÓN `conc` SIN TRÁFICO)
+### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2`; E5-A CERRADA EN EL UAT (REVISIÓN `conc` SIN TRÁFICO); E5-B SIN AUTORIZAR
 
 **Diseño y decisiones:**
 
@@ -195,7 +195,17 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - revisión `rt-rma-uat-api-00054-xal` (`conc`, `4c4cf31`) sin tráfico; el 100 % sigue en `00052-gev`;
   - la herramienta de reinicio de `5a2f7f3` queda desactualizada y falla de manera segura.
 
-**Siguiente:** autorizar el bloque C de E5-A (validación con B1 y las cuatro contraseñas, B6). Antes de producción: descifrar y restaurar una copia real con la clave bajo custodia.
+- **E5-A, bloque C ejecutado; E5-A cerrada** (03/12/2026; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.10):
+  - **B1:** 55 de 55. Concilian Administración y Coordinación; Recepción y Técnico reciben 403. El acceso directo a las tablas se rechaza.
+  - **Revisión anterior:** 16 de 16 lecturas autenticadas.
+  - **PDF original por vista previa:** 10 páginas, 313 filas, 2106 unidades y 35 excepciones esperadas.
+  - **Memoria en Cloud Run:** el lector llega a 205 MiB como máximo; el peor caso deja unos 165 MiB de margen sobre 512, sin OOM.
+  - **Concurrencia:** el lector se serializa sin errores.
+  - **Limpieza:** el sintético se borró por generación.
+  - **Datos:** ningún cambio atribuible a E5-A; integridad sin problemas.
+  - **Desviación autorizada:** el restablecimiento de la contraseña de `RECEP-001`.
+
+**Siguiente:** autorizar E5-B (checklist en `DESPLIEGUE_UAT.md`, sección 24.10). Antes de producción: descifrar y restaurar una copia real con la clave bajo custodia.
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

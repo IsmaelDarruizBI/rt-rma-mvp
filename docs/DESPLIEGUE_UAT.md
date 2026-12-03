@@ -2543,3 +2543,153 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 - **La migración:** es aditiva y no tiene uso; si hiciera falta, restaurar `uat/20261203T033549Z` (sección 13.2).
 
 **Siguiente:** el bloque C (24.7.3, operaciones 7 a 10, con B1 y las cuatro contraseñas, B6), con su autorización.
+
+### 24.10 E5-A, bloque C: validación técnica (ejecutado el 03/12/2026 UTC)
+
+**Qué se autorizó y qué no:**
+
+- **Autorizado:**
+  - B1 con las cuatro cuentas reales;
+  - la única escritura `almacenamiento` (PDF sintético, `recuento_completo=false`);
+  - las vistas previas, con el PDF original solo por vista previa;
+  - la concurrencia representativa;
+  - la limpieza del sintético.
+- **No se hizo:** conciliaciones, `CONC-0000`, exclusiones, cambios de datos, permisos, IAM, tráfico o Cloud Run, Vercel, ni infraestructura adicional.
+
+**Cómo se ejecutó:**
+
+- El operador corrió en su terminal un script de una sola sesión, fuera del repositorio. Pide sin eco la clave publicable y las cuatro contraseñas, y las mantiene solo en memoria.
+- El script ejecuta B1 (`validar_conciliacion.py`) contra `conc`. Con las mismas sesiones hace también:
+  - el detalle del PDF original;
+  - la concurrencia;
+  - las lecturas autenticadas en la revisión anterior;
+  - el acceso directo a la API de datos de Supabase.
+- Los resultados son JSON sin cuerpos de respuesta ni credenciales. Corrida B1 `20261203190041b74c85`, de 19:00:41 a 19:01:51 UTC.
+
+**Verificaciones iniciales (14:22 UTC):**
+
+- 66 migraciones y 90 tablas; integridad con 0 problemas.
+- `uat/20261203T130359Z` disponible; P2-11 activo, con el bucket vacío.
+- `00052-gev` al 100 %; `00054-xal` (`conc`, `4c4cf31`, imagen `4db073d8…`) sin tráfico.
+- CI de `06b2a29` (`seguridad`) en verde.
+- Nueva línea base: el UAT estaba en uso; ver «Datos», más abajo.
+
+**Autenticación y permisos (B1, 55 de 55 como se esperaba):**
+
+| Cuenta | `/api/me` | Conciliaciones |
+|---|---|---|
+| `administracion` (`ADMIN-001`, los cuatro roles) | 200, `INVENTARIO_CONCILIAR` | 200 en el historial, las exclusiones, la auditoría de exclusiones, el informe de huérfanos y la vista previa; 404 `NO_ENCONTRADO` en la descarga inexistente |
+| `coordinacion` (`COORD-001`) | 200, `INVENTARIO_CONCILIAR` | Igual que Administración |
+| `recepcion` (`RECEP-001`) | 200, sin el permiso | 403 `ROL_NO_AUTORIZADO` en las seis operaciones |
+| `tecnico` (`TECH-001`) | 200, sin el permiso | 403 `ROL_NO_AUTORIZADO` en las seis operaciones |
+
+- **Sin sesión:** 401 `NO_AUTENTICADO`; `/docs`, 404.
+- **Permisos:** las cuatro cuentas coinciden con la política predeterminada.
+- **Acceso directo por la API de datos de Supabase** (clave publicable, con y sin token de Administración o Técnico): rechazado en los 10 intentos.
+  - `rma` no está expuesto (406 `PGRST106`).
+  - En `public` no existen las tablas (404 `PGRST205`).
+- **Revisión anterior (`p37` = `00052-gev`), con las cuatro cuentas:** `/api/me`, `/api/orders`, `/api/inventory` e `/api/inventory/movements` dieron 200 en las 16 lecturas.
+  - Esa versión no informa `INVENTARIO_CONCILIAR`, como se espera.
+  - Además, entre las 13:24 y las 18:36 UTC el uso real del UAT corrió sobre `00052-gev`, con el esquema nuevo y sin errores: Órdenes, pagos, reservas, consumos y el alta de un producto, que pasa por el trigger del cerrojo.
+
+**Desviación operativa autorizada por el PO:**
+
+- **Qué pasó:** la contraseña de `RECEP-001` la restableció `USR-001` a las 18:58:37 UTC y la cambió el propio usuario a las 18:59:30, auditado en `cambio_configuracion` (`USUARIO`, `contrasena`).
+- **Por qué:** fue para recuperar el acceso a la cuenta existente, no para superar una prueba.
+- **Roles y permisos intactos:** `rol` (4), `usuario_rol` (15) y `permiso` (30) tienen la misma huella fila por fila que en la línea base, y `/api/me` siguió informando solo `RECEPCION`.
+
+**Almacenamiento privado:**
+
+- **Objeto:** `conciliaciones/7ad5c7f8494395adca136818bb9d497decbe83a4d0f6bbfd6ca45d6b0a8e6b27.pdf`, generación `1796324511713071`, 2120 bytes, creado a las 19:01:51.
+- **SHA-256:** el de la copia descargada es igual a su nombre y al registrado por B1.
+- **Privacidad:** la política del bucket no tiene `allUsers` ni `allAuthenticatedUsers`, y el acceso público da 403.
+- **Rechazo:** la aplicación respondió 409 `CONFIRMACION_REQUERIDA`.
+  - El evento B7 dice `rechazada`, etapa `confirmacion`, sin transacción: lectura 659 ms, almacenamiento 294 ms, total 969 ms.
+  - Sin conciliaciones (0 antes y 0 después), sin movimientos ni acciones en la ventana de la prueba.
+  - El cerrojo conserva la hora de la migración: nunca se tomó en forma exclusiva.
+
+**Vistas previas** (todas 200 y `aplicable: false`; 280 líneas, que son los productos del UAT en ese momento):
+
+| PDF | Páginas | Vista previa (mediana / máximo) | Lectura (B2) | Excepciones |
+|---|---|---|---|---|
+| Sintético de B1 (3 filas) | 1 | 1,1 / 1,3 s | 0,6 a 0,8 s | `CARGA_INICIAL_SIN_REGISTRAR` y los SKU ficticios |
+| Sintético de 313 filas | 11 | 2,1 / 2,5 s | 1,5 s | Ídem (313) |
+| Sintético de 1000 filas | 34 | 4,2 / 5,0 s | 3,5 s | Ídem (1000) |
+| Sintético de 50 páginas (1500 filas) | 50 | 5,6 / 5,7 s | 4,8 a 5,0 s | Ídem (1500) |
+| **Original** del recuento del 30/11 | **10** | 3,3 / 3,4 s | 2,4 a 2,7 s | **35:** `CARGA_INICIAL_SIN_REGISTRAR` (1) y `SKU_DESCONOCIDO` (34: los 15 pendientes y los 19 servicios). **Esperadas**; no se resolvieron |
+
+El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos, formato `LISTA_DE_PRECIOS` y fuente `PDF_RECUENTO`. Es lo mismo que en local (sección 16.2 del diseño). La vista previa no lo guarda: el bucket solo tuvo el sintético.
+
+**Memoria en Cloud Run** (B2, en `lectura_pdf_recuento`; 24 eventos con la correlación de cada pedido; MiB):
+
+| Medida | Tipo | Valor |
+|---|---|---|
+| Backend en reposo, al arrancar | RSS instantánea | 130 |
+| Pico del backend en toda la corrida | Pico medido (`ru_maxrss`) | 142,2 |
+| Pico del lector, PDF original | Pico medido del proceso hijo | 142,2 |
+| Pico del lector, 1000 filas | Pico medido | 158,9 |
+| Pico del lector, 50 páginas (el máximo que admite) | Pico medido | **205,3** |
+| Contenedor | Instantáneo después de cada lectura (`memory.current`) | 143 a 239 |
+| Pico del contenedor | `memory.peak` | No disponible (entorno de ejecución predeterminado, como se preveía en 24.7.2) |
+| Cloud Monitoring (`container/memory/utilizations`, p99 por minuto) | Muestreo | Máximo 31 % (~159 MiB). El muestreo no ve los picos de 2 a 5 s del lector |
+| **Peor caso estimado** (pico del backend + pico del lector de 50 páginas, simultáneos) | Estimación | **347,5 de 512 → margen de unos 165 MiB (32 %)** |
+
+- **Lector:** el proceso hijo arranca con `spawn`, así que no comparte páginas con el backend y los picos se suman. Todas las lecturas terminaron con salida 0 y en modo aislado.
+- **El límite de 200 MiB** es `RLIMIT_DATA` (segmento de datos), no la RSS. Por eso la RSS de 205 MiB del de 50 páginas no lo superó.
+- **Sin OOM ni reinicios:** ningún «Memory limit exceeded», reinicio, error ni 5xx en `conc` desde el despliegue. Una sola instancia arrancó a las 19:00:42, porque la revisión había escalado a cero; eso explica los 8,2 s del primer `/health`.
+
+**Concurrencia** (perfil esperado: un PDF por día):
+
+| Prueba | Resultado |
+|---|---|
+| Dos vistas previas del original a la vez (Administración y Coordinación) | Las dos 200. El semáforo serializó las lecturas: 3,5 s y 6,0 s. La segunda esperó unos 2,5 s; nunca llegó a los 15 s de `LECTOR_OCUPADO` |
+| Vista previa de 50 páginas, en paralelo con `GET /api/inventory` y el historial | 200 en 5,8 s; las lecturas, 200 en 0,6 y 0,2 s, sin esperar al lector |
+| Vista previa del original inmediatamente después | 200 en 3,1 s |
+
+**Limpieza:**
+
+- `gcloud storage rm` del objeto exacto **con su generación** (19:09:37), el procedimiento alternativo del paso 10. El informe de huérfanos de la aplicación no borra antes de 24 h.
+- Después: 0 objetos, vigentes o no vigentes. Al borrar por generación no queda una versión no vigente, así que la regla de 30 días no interviene.
+- Queda **solo en el borrado suave** del bucket (7 días, hasta alrededor del 10/12/2026 19:09 UTC) y después se purga sin intervención.
+- Sin auditoría en la aplicación, por ser el borrado directo.
+
+**Datos:**
+
+- **El UAT estuvo en uso durante el día.** Entre la línea base (14:23) y el final cambiaron Órdenes (16 a 20), movimientos (259 a 261), stock (1975 a 1974), un producto nuevo (`INS-290`, `USR-002`, 14:52), sus cambios de configuración y las dos contraseñas. Todos están identificados por usuario y hora, y todos son anteriores a la corrida (el último, a las 18:59:30).
+- **En la ventana de E5-A** (18:59:45 a 19:05): 0 acciones, 0 movimientos, 0 cambios de configuración.
+- **De la limpieza al final:** ninguna de las 90 tablas cambió.
+- **Al final:** 0 conciliaciones, líneas, vínculos y exclusiones; ningún `CONC-0000`; el libro concilia; `verificar_integridad()` con 0 problemas.
+
+**Tráfico al final:** `00052-gev` al **100 %** (`p37`). Sin tráfico: `00054-xal` (`conc`), `00045-vax` y `00047-hey`. La configuración de `conc` no cambió.
+
+**Operaciones remotas:**
+
+- lecturas, incluido Cloud Monitoring;
+- `verificar_integridad()` en solo lectura;
+- la corrida del operador (lecturas, vistas previas y una escritura sintética);
+- el borrado del sintético por generación.
+
+**Hallazgos y riesgos residuales:**
+
+- **Margen de memoria:** suficiente para un lector por vez, con el tráfico del UAT. El de 50 páginas lleva al lector a 205 MiB de RSS, el máximo observado. No se cambia nada (DEC-AJ-71). En E5-B, B2 registra el margen con el tráfico real.
+- **Picos del contenedor:** `memory.peak` no está disponible y Cloud Monitoring no ve picos cortos. El margen sale de los picos de B2 sumados.
+- **Arranque en frío:** de unos 8 s cuando la revisión escaló a cero. No afecta la vista previa de un PDF por día.
+- **B1:** no cubre la concurrencia, la revisión anterior ni el acceso directo. Esta vez se cubrieron con un script de una sesión fuera del repositorio. Conviene incorporarlos a B1 antes de usarlo en producción.
+- **Revisiones viejas con etiqueta:** `00045-vax` y `00047-hey` (P2-10).
+
+**Checklist de preparación para E5-B** (cada punto, con su autorización):
+
+| # | Punto | Estado |
+|---|---|---|
+| 1 | Habilitar la herramienta de `CONC-0000` en remoto (§20.4 del diseño): cambio de código, revisión y CI | Pendiente, sin autorizar |
+| 2 | Resolver los 15 SKU pendientes (alta o exclusión) y registrar las exclusiones de los 19 servicios desde la pantalla, auditadas | Pendiente (decisión del negocio) |
+| 3 | Confirmar la fecha efectiva del recuento del 30/11/2026 para `CONC-0000` | Pendiente |
+| 4 | Publicar el frontend con la pantalla de Inventario y pasar el tráfico al backend nuevo: corte coordinado, como en 14.2 pasos 7 y 8 | Pendiente, sin autorizar |
+| 5 | Respaldo con su ensayo inmediatamente antes de `CONC-0000` y de la primera conciliación | Procedimiento probado (24.8 y 24.9) |
+| 6 | Ventana de baja actividad avisada: el UAT tiene uso real diario | Coordinar |
+| 7 | Medición B7 y criterios de 24.7.4 (transacción, retención de bloqueos, 409 y 5xx concurrentes, integridad) | Lista: B7 activo en `conc` |
+| 8 | Verificación del objeto real: versionado (P2-11) activo; descarga y SHA-256 (`RESPALDOS.md`) | Lista |
+| 9 | Descifrado y restauración de una copia real con la clave bajo custodia | Requisito de producción; recomendado antes de E5-B |
+| 10 | Revisiones viejas con etiqueta (P2-10) y reinicios del UAT (P2-29 y P2-30) | No bloquean E5-B; antes de cualquier reinicio |
+
+**E5-A cerrada.** Siguiente: E5-B, con su autorización.

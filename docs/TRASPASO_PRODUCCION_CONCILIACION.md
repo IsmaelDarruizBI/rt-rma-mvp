@@ -101,7 +101,14 @@ Restauración ([`RESPALDOS.md`](RESPALDOS.md), sección 7):
 
 **Un lector a la vez por instancia:** el segundo pedido recibe `LECTOR_OCUPADO`.
 
-**Medido** en Linux, en un contenedor de 512 MiB con 1 CPU: el PDF real del recuento llevó al lector a 100 MB, y uno sintético de 50 páginas a 189 MB. **No se midió en Cloud Run** la memoria del backend y del lector juntos. No aumentar límites sin decisión (DEC-AJ-71).
+**Medido** en Linux, en un contenedor de 512 MiB con 1 CPU: el PDF real del recuento llevó al lector a 100 MB, y uno sintético de 50 páginas a 189 MB. **Medido en Cloud Run** (UAT, E5-A bloque C; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.10):
+
+- pico del backend, 142 MiB;
+- pico del lector: 142 MiB con el PDF real y 205 MiB con el de 50 páginas;
+- peor caso simultáneo, unos 348 de 512 MiB (margen de unos 165 MiB);
+- sin OOM.
+
+No aumentar límites sin decisión (DEC-AJ-71).
 
 **Lecciones del bloque B en el UAT, para producción:**
 
@@ -110,16 +117,16 @@ Restauración ([`RESPALDOS.md`](RESPALDOS.md), sección 7):
 - **Supabase CLI:** `db push` sin terminal interactiva exige `--yes`.
 - **Fin de línea:** `git archive` en Windows con `core.autocrlf=true` sube el código con CRLF. Es inocuo, pero si se quiere el mismo contenido que el repositorio, usar `git -c core.autocrlf=false archive`.
 
-## 8. Pendientes de validación en la nube (E5-A)
+## 8. Validación en la nube (E5-A): cerrada en el UAT
 
-| Pendiente | Cómo (sección 19.10 del diseño) |
-|---|---|
-| Memoria del backend y del lector juntos en Cloud Run | Vista previa con el PDF real y con uno de 50 páginas |
-| Latencia en Supabase y duración de los bloqueos al aplicar | Protocolo de la sección 19.4; entorno aislado (recomendado) o la aplicación real de E5-B |
-| Concurrencia real | Ídem |
-| Permisos con Supabase Auth real | Una cuenta por rol |
-| Escritura y lectura en el bucket privado | Aplicar sin confirmar el recuento completo: guarda el PDF y no aplica nada |
-| Integridad del PDF | Descarga con la huella verificada y la verificación SHA-256 de `RESPALDOS.md` |
+Resultados en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 24.8 a 24.10:
+
+- permisos reales por rol;
+- almacenamiento privado con el SHA-256 verificado;
+- memoria y tiempos en Cloud Run;
+- concurrencia (el lector se serializa sin errores).
+
+En producción se repiten con B1, después de agregar el destino de producción por decisión aparte. Pendiente para E5-B: la latencia y la duración de los bloqueos al aplicar (B7, sección 24.7.4).
 
 ## 9. Inicialización desde una base vacía y validaciones antes de operar
 
