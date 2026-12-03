@@ -1,0 +1,17 @@
+{
+  "descripcion": "Destinos que acepta validar_conciliacion.py (validación de la conciliación de inventario por la API: permisos, vista previa, almacenamiento y limpieza). Cualquier otro backend se rechaza antes de conectarse. El host del backend tiene que ser exactamente uno de los listados, o una etiqueta de Cloud Run de ese host (<etiqueta>---<host>). Producción no está: agregarla exige una decisión aparte, con produccion: true, y aun así cada escritura exige una autorización específica.",
+  "destinos": [
+    {
+      "nombre": "uat",
+      "descripcion": "UAT: Cloud Run rt-rma-uat-api (southamerica-east1) y Supabase São Paulo (db-rt-rma, ref pcdnmhzwhzymznojndrn).",
+      "backend_hosts": ["rt-rma-uat-api-20178227259.southamerica-east1.run.app"],
+      "permitir_etiquetas": true,
+      "supabase_url": "https://pcdnmhzwhzymznojndrn.supabase.co",
+      "dominio_cuentas": "usuarios.rma.invalid",
+      "cuentas": ["administracion", "coordinacion", "recepcion", "tecnico"],
+      "documentacion_publica": false,
+      "produccion": false,
+      "escrituras_permitidas": ["almacenamiento", "limpieza"]
+    }
+  ]
+}
