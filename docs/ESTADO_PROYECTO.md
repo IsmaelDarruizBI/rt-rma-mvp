@@ -96,7 +96,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2` (`505d9ea`), SIN DESPLEGAR
+### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2` (`d92dd86`), SIN DESPLEGAR; RUNBOOK DE E5-A PREPARADO
 
 **Diseño y decisiones:**
 
@@ -167,7 +167,11 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 - **Especificación:** `rt-rma-app` `main` (`c79fea1`, 26/10) divergió de toda la línea de especificación desde el 11/11 y su integración tiene 3 conflictos; no se integró (decisión del PO pendiente). La referencia de `business/` es `spec/conciliacion-inventario` `5a8fd23`, publicada.
 - **Sin cambios** en UAT ni producción: sin despliegues, migraciones remotas, datos ni recursos cloud; `CONC-0000` sin registrar.
 
-**Siguiente:** autorizar E5-A (pendientes en §20.5 del diseño). P2-29 y P2-30, antes de depender de los reinicios en un entorno compartido.
+- **Cierre documental** (02/12/2026, autorizado): `mvp-v2` avanzó a `d92dd86` (traspaso, estado y `AGENTS.md`), con avance rápido.
+- **Referencia funcional oficial vigente:** `spec/conciliacion-inventario` `5a8fd23`, temporal. La reconciliación de `main` de `rt-rma-app` queda como tarea independiente (P2-32).
+- **Runbook de E5-A:** [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24. Sin ejecutar. Bloqueantes B1 a B6. P2-29 y P2-30 no afectan E5-A.
+
+**Siguiente:** resolver los bloqueantes de E5-A (sección 24.2) y autorizar su ejecución por pasos. P2-29 y P2-30, antes de depender de los reinicios en un entorno compartido.
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

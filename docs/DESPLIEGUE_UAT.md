@@ -1784,3 +1784,204 @@ Un usuario de Administración hizo la validación en `rt-rma-uat.vercel.app`, co
 - la prueba controlada de guardado real desde la matriz, antes de producción (P-38);
 - los 38 registros de precios Apple con decisión comercial pendiente (P-36);
 - la extensión a Multimarca (P-39).
+
+## 24. E5-A de la conciliación de inventario: runbook de validación técnica (preparado el 02/12/2026, sin ejecutar)
+
+**Qué valida:** la conciliación (DEC-AJ-59 a 71, `mvp-v2` `d92dd86`) en la infraestructura del UAT, **sin modificar el inventario existente**, salvo la medición de aplicar, que va a un entorno aislado.
+
+**Base:** diseño aprobado ([`ajuste-inventario-pdf-discovery.md`](ajuste-inventario-pdf-discovery.md), §19.4 y §19.10) y traspaso ([`TRASPASO_PRODUCCION_CONCILIACION.md`](TRASPASO_PRODUCCION_CONCILIACION.md)).
+
+**Reglas:**
+
+- **Autorización:** cada paso con efecto externo, con su autorización explícita. Las credenciales, solo en la sesión del operador.
+- **Inventario:** ninguna conciliación ni `CONC-0000` en el UAT. Ningún PDF real guardado. Ninguna exclusión creada (no se pueden borrar).
+- **Rendimiento:** no se mide con una conciliación real.
+- **Constantes:** proyecto `rosariotecno-460217`, región `southamerica-east1`, servicio `rt-rma-uat-api`, Supabase `pcdnmhzwhzymznojndrn`, bucket de documentos `gs://rt-rma-uat-fotos` (`RMA_FOTOS_BUCKET`), respaldos `gs://rt-rma-uat-respaldos`.
+
+### 24.1 Clasificación
+
+| Paso | Dónde | Modifica |
+|---|---|---|
+| 1. Estado actual | UAT, lectura | Nada |
+| 2. Migración | UAT, base | Esquema (aditivo): 5 tablas, triggers, permisos de `rma_backend` y la fila del cerrojo. Ningún dato operativo |
+| 3. Versionado del bucket | UAT, recurso GCS | Configuración del bucket |
+| 4. Revisión etiquetada | UAT, Cloud Run | Una revisión nueva **sin tráfico** |
+| 5. Permisos | UAT, por la etiqueta | Nada (lecturas y rechazos) |
+| 6. Almacenamiento privado | UAT, por la etiqueta | **Un objeto sintético** en `conciliaciones/`. Nada en la base |
+| 7. Memoria del lector | UAT, por la etiqueta | Nada (vista previa, solo lectura) |
+| 8. Rendimiento, bloqueos y concurrencia | **Entorno aislado** | Solo el entorno aislado |
+| 9. Integridad del libro | UAT, lectura | Nada |
+| 10. Limpieza | UAT bucket y entorno aislado | Borra lo sintético de los pasos 6 y 8 |
+
+### 24.2 Bloqueantes previos
+
+| # | Bloqueante | Para qué paso | Qué hace falta |
+|---|---|---|---|
+| B1 | No hay herramienta para los pasos 5 a 7: `medir_api.py` solo hace GET y no sube PDF | 5, 6 y 7 | Un script nuevo de validación (`supabase/scripts/validacion_uat/`), con sesión por rol, contraseña sin eco y PDF sintéticos. Debe negarse a aplicar con `recuento_completo=true` y a crear exclusiones. **Código a autorizar**, con pruebas locales |
+| B2 | El lector no informa su pico de memoria | 7 | La métrica de Cloud Monitoring es por minuto y no ve un pico de 1 a 2 s. **Recomendado:** registrar en el log el `ru_maxrss` del proceso lector (cambio de código chico, a autorizar). Sin él, el paso 7 prueba que no hay OOM ni rechazo por memoria, no el margen |
+| B3 | No existe el entorno aislado | 8 | Un proyecto Supabase descartable en São Paulo y un **servicio** Cloud Run aparte, no una revisión del UAT. Son recursos nuevos con costo: **autorización de recursos**. También un script de carga sintética y medición (código a autorizar) |
+| B4 | P2-11 sin aplicar | 6 | Es el paso 3; el 6 no corre sin él |
+| B5 | Sesiones del operador | Todos | `gcloud auth login`, la Supabase CLI y, si hay fase de frontend (24.5), `vercel login` |
+| B6 | Las cuatro contraseñas de prueba | 5 | Las tiene el usuario; el script las pide sin eco |
+
+**P2-29 y P2-30 no afectan E5-A:**
+
+- E5-A no usa `00_exportar.sql`, `01_reiniciar.sql` ni `02_restaurar.sql`.
+- El respaldo y la recuperación son el Job (`pg_dump` de todo `rma`, sin listas fijas) y `restaurar.sh`.
+- La limpieza (paso 10) no toca la base.
+- Pasan a ser requisito previo solo si se decide un reinicio del UAT. Antes de E5-B no se prevé ninguno.
+
+### 24.3 Pasos
+
+**Paso 1. Estado actual del UAT respecto de `mvp-v2`** (solo lectura)
+
+| | |
+|---|---|
+| Recurso | Cloud Run, Vercel y la base, en lectura |
+| Procedimiento | `gcloud run services describe rt-rma-uat-api …`: revisión con tráfico (se espera `00052-gev`, de `5a2f7f3`). `vercel inspect rt-rma-uat.vercel.app`: se espera `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU` (`a3ae3d7`). `npx -y supabase@3.1.0 db query --remote=pcdnmhzwhzymznojndrn --read-only`: 65 migraciones, 85 tablas, ausencia del esquema `rma_respaldo_reinicio`, y los conteos y huellas de línea base (productos, stock total, movimientos, ingresos `INV-INICIAL`, Órdenes, `cambio_configuracion`) |
+| Impacto y datos | Ninguno |
+| Respaldo | No requiere |
+| Validación | Anotar la línea base; la usan los pasos 2, 9 y 10 |
+| Recuperación | No aplica |
+| GO / NO GO | GO si la revisión, el despliegue y las 65 migraciones son los esperados. NO GO si hay migraciones o revisiones inesperadas: detenerse e informar |
+
+Diferencia esperada con `d92dd86`:
+
+- **Backend:** la conciliación (API, motor, lector, almacenamiento de documentos), la regla común del ajuste manual (`application/inventario.py`) y `pdfplumber`.
+- **Frontend:** la pantalla de Inventario.
+- **Migraciones:** solo `20261204000100`.
+
+**Paso 2. Migración `20261204000100`**
+
+| | |
+|---|---|
+| Recurso | La base del UAT; `gs://rt-rma-uat-respaldos/_herramientas/migraciones/` |
+| Procedimiento | **Respaldo con el Job y su ensayo** (sección 14.2, paso 4: `ENSAYO_RESTAURACION_OK`, 65 migraciones, 85 tablas). Después, `db push --dry-run` (**solo** `20261204000100`) y `db push`. Por último, `gcloud storage cp supabase/migrations/20261204000100_conciliacion_inventario.sql gs://rt-rma-uat-respaldos/_herramientas/migraciones/` |
+| Impacto | Aditivo. `00052-gev` sigue atendiendo: no usa las tablas nuevas. Los triggers nuevos no cambian su comportamiento: el de `insumo` toma el cerrojo compartido; el de `INV-INICIAL` solo actúa después de una conciliación, y no hay ninguna |
+| Datos | Ninguno operativo. Solo la fila única del cerrojo |
+| Respaldo | El del Job con su ensayo, inmediatamente antes |
+| Validación | 66 migraciones y 90 tablas; la fila del cerrojo existe; los permisos de `rma_backend`; `verificar_integridad()` vacío; `v_conciliacion_inventario` conciliada; los conteos de la línea base iguales; `00052-gev` responde |
+| Recuperación | No hace falta revertirla (aditiva y sin uso). Si hubiera daño: restaurar el respaldo (sección 13.2) |
+| GO / NO GO | GO si el dry-run muestra solo esa migración y el ensayo dio OK. NO GO ante cualquier otra migración pendiente o una falla del ensayo |
+
+**Paso 3. Versionado del bucket (P2-11)**
+
+| | |
+|---|---|
+| Recurso | `gs://rt-rma-uat-fotos` (configuración) |
+| Procedimiento | Leer el estado: `gcloud storage buckets describe gs://rt-rma-uat-fotos --format="yaml(versioning,lifecycle,soft_delete_policy)"`. Aplicar: `gcloud storage buckets update gs://rt-rma-uat-fotos --versioning` y `--lifecycle-file` con `{"rule":[{"action":{"type":"Delete"},"condition":{"isLive":false,"daysSinceNoncurrentTime":30}}]}`. Verificar que la cuenta de servicio del backend puede crear, leer, listar y borrar objetos (`get-iam-policy`, solo lectura) |
+| Impacto | Las fotos y los documentos borrados o reemplazados se conservan 30 días como versiones no actuales (costo de almacenamiento marginal) |
+| Datos | Ninguno. La regla de ciclo de vida no toca las versiones vigentes |
+| Respaldo | Anotar la configuración previa (el `describe`) |
+| Validación | `describe` muestra `versioning.enabled: true` y la regla |
+| Recuperación | `gcloud storage buckets update gs://rt-rma-uat-fotos --no-versioning` y quitar la regla (`--clear-lifecycle`) |
+| GO / NO GO | GO si la configuración previa coincide con la documentada y si hay autorización de recursos. NO GO si el bucket tiene otra política de retención o reglas que no se conocen |
+
+**Paso 4. Revisión etiquetada sin tráfico**
+
+| | |
+|---|---|
+| Recurso | Cloud Run `rt-rma-uat-api` |
+| Procedimiento | `git archive d92dd86 app/backend` a un temporal. Después, `gcloud run deploy rt-rma-uat-api --source … --no-traffic --tag conc --update-labels commit=d92dd86 --update-env-vars RMA_PDF_LECTURA_AISLADA=1,RMA_PDF_MEMORIA_MB=200`, que hereda la plantilla de `00052-gev`: secretos con versión fijada, `RMA_ENTORNO=uat`, 512 MiB y la cuenta de servicio |
+| Humo | Por la URL de la etiqueta: `/health` 200; 401 sin token, también en `/api/inventory/reconciliations/preview`; `/docs` y `/openapi.json` 404; CORS ajeno rechazado. Arranque sin errores, con `pdfplumber` importable. Después, `verificar_escalado_uat.py --esperada rt-rma-uat-api-00052-gev` |
+| Impacto | Ninguno para los usuarios: el 100 % del tráfico sigue en `00052-gev` |
+| Datos | Ninguno |
+| Respaldo | El del paso 2 |
+| Validación | La plantilla igual a la de `00052-gev` salvo la imagen y las dos variables; las dependencias iguales salvo `pdfplumber` y `pdfminer.six` |
+| Recuperación | `gcloud run services update-traffic rt-rma-uat-api … --remove-tags conc`. La revisión queda sin tráfico ni etiqueta |
+| GO / NO GO | GO si el humo da bien. NO GO ante un error de arranque, una variable distinta o un 5xx |
+
+**Paso 5. Permisos con Supabase Auth real** (por la etiqueta; requiere B1 y B6)
+
+| | |
+|---|---|
+| Recurso | La revisión `conc`, con las cuatro cuentas reales |
+| Procedimiento | Con cada rol, `/api/me` informa `INVENTARIO_CONCILIAR` solo a Administración y Coordinación RMA. Administración y Coordinación reciben 200 y Técnico y Recepción 403 en estos endpoints: `GET /api/inventory/reconciliations`, `GET /api/inventory/exclusions`, la vista previa con un PDF sintético, `POST /api/inventory/reconciliations/orphan-documents` **sin** `aplicar` y `GET …/CONC-9999/document` (404 en lugar de 200). Además, la auditoría de Configuración filtrada por `INVENTARIO_EXCLUSION` responde sin 500 |
+| Impacto y datos | Ninguno: lecturas, vista previa (no escribe) y rechazos. No se crean exclusiones |
+| Respaldo | No requiere |
+| Validación | La matriz de 4 roles por 6 operaciones, con el resultado esperado; ninguna escritura en la base (los conteos del paso 1 iguales) |
+| Recuperación | No aplica. Si un permiso da distinto: NO GO y analizar (la configuración de permisos del UAT puede tener cambios) |
+| GO / NO GO | GO con la matriz completa como se esperaba |
+
+**Paso 6. Almacenamiento privado** (requiere el paso 3 y B1)
+
+| | |
+|---|---|
+| Recurso | `gs://rt-rma-uat-fotos/conciliaciones/` |
+| Procedimiento | Con Administración, por la etiqueta, `POST /api/inventory/reconciliations` con un **PDF sintético**, `recuento_completo=false` y cualquier huella válida, sin clave de idempotencia. El backend guarda el original y rechaza con `CONFIRMACION_REQUERIDA` **sin abrir la transacción** (verificado en el código: `preparar_recuento` guarda antes, y `aplicar_conciliacion` rechaza antes de la transacción). Después, `orphan-documents` sin `aplicar`: el objeto figura en `recientes_conservados` |
+| Impacto | Un objeto sintético en el bucket |
+| Datos | Ninguno en la base |
+| Respaldo | No requiere (no hay datos) |
+| Validación | `gcloud storage objects describe gs://rt-rma-uat-fotos/conciliaciones/<sha256>.pdf`: existe, sin acceso público, y `sha256sum` de la copia descargada igual al nombre. Los conteos del paso 1 iguales (ninguna conciliación ni acción) |
+| Recuperación | El paso 10 |
+| GO / NO GO | GO si el objeto existe con su SHA-256 y la base no cambió. NO GO si el backend no puede escribir (503 `ALMACENAMIENTO…`): revisar los permisos de la cuenta de servicio, sin cambiarlos sin autorización |
+
+**Paso 7. Memoria del backend y del lector en Cloud Run** (requiere B1; B2 recomendado)
+
+| | |
+|---|---|
+| Recurso | La revisión `conc` |
+| Procedimiento | Vista previa, tres veces cada una, con el **PDF real del recuento** (no se guarda) y con uno **sintético de 50 páginas**, de a un pedido por vez. Después, dos vistas previas simultáneas: una tiene que dar `LECTOR_OCUPADO` o esperar, no fallar por memoria |
+| Medición | Tiempo de cada vista previa (mediana y máximo). Cloud Monitoring: `run.googleapis.com/container/memory/utilizations` de la revisión `conc`. Registros: ningún «Memory limit exceeded», ningún reinicio de instancia, ningún 5xx. Con B2, el pico del lector en el log |
+| Impacto y datos | Ninguno: la vista previa no escribe. El PDF real pasa por la memoria del backend y no se guarda |
+| Respaldo | No requiere |
+| Validación | Sin OOM ni 5xx. El margen documentado: 512 MiB menos (el backend en reposo más el pico del lector) |
+| Recuperación | Si una instancia se cae, el tráfico general no se afecta (la revisión no lo tiene). Ajustar `RMA_PDF_MEMORIA_MB` o la memoria de Cloud Run **solo con decisión** (DEC-AJ-71) |
+| GO / NO GO | GO con margen positivo y sin OOM. NO GO si hubo OOM o si el margen no se puede medir y no se acepta medirlo en E5-B |
+
+**Paso 8. Rendimiento, bloqueos y concurrencia** (entorno aislado; requiere B3)
+
+| | |
+|---|---|
+| Recurso | El proyecto Supabase descartable y el servicio Cloud Run aislado, en la misma región que el UAT |
+| Procedimiento | Las 66 migraciones; una inicialización mínima; 279 productos y su stock sintéticos (como en §19.4); PDF sintéticos. Protocolo de §19.4, tres repeticiones con mediana y máximo: vista previa, aplicación con y sin diferencias, la duración total, y durante la aplicación un ingreso en otro producto y una lectura de Inventario (esperas y 409) |
+| Impacto | Solo el entorno aislado. El UAT no se toca |
+| Datos | Sintéticos, en el entorno aislado |
+| Respaldo | No requiere (descartable) |
+| Validación | Los tiempos frente al `lock_timeout` de 5 s; ningún 5xx; el libro conciliado después de cada aplicación |
+| Recuperación | Borrar el entorno (paso 10) |
+| GO / NO GO | GO si la aplicación de 279 productos con diferencias termina dentro del margen del `lock_timeout` y las operaciones concurrentes esperan o reciben 409 reintentable, sin errores. NO GO si los bloqueos superan el `lock_timeout` en forma sistemática: se rediseña antes de E5-B |
+
+**Paso 9. Integridad del libro de movimientos** (solo lectura, después de los pasos 5 a 7)
+
+| | |
+|---|---|
+| Recurso | La base del UAT, en lectura |
+| Procedimiento | `verificar_integridad()`, `v_conciliacion_inventario` (concilia en todos los productos), conteos y huellas de `movimiento_inventario`, stock total, ingresos `INV-INICIAL` sin vincular, `conciliacion_inventario` (0 filas), `inventario_exclusion` (0 filas) y `accion_usuario` de la conciliación (0) |
+| Datos | Ninguno |
+| Validación | Iguales a la línea base del paso 1, salvo el uso normal del UAT entre medio (se identifica por fecha y usuario, como en la sección 23.1) |
+| Recuperación | Una diferencia atribuible a E5-A: NO GO, detenerse y analizar antes de seguir |
+| GO / NO GO | GO si no hay diferencias atribuibles a E5-A |
+
+**Paso 10. Limpieza de lo sintético**
+
+| | |
+|---|---|
+| Recurso | El objeto del paso 6 y el entorno del paso 8 |
+| Procedimiento | **Objeto:** pasadas 24 h, `orphan-documents?aplicar=true` con Administración (lo borra con el cerrojo y queda auditado; se niega si existe `rma_respaldo_reinicio`). Alternativa sin esperar: `gcloud storage rm` del objeto exacto, sin auditoría en la aplicación. **Entorno aislado:** borrar el servicio Cloud Run, su imagen y el proyecto Supabase |
+| Impacto | Con el versionado activo, el objeto borrado queda como versión no actual hasta 30 días (y el borrado suave, 7). Es sintético |
+| Datos | La limpieza con `aplicar=true` registra una acción de auditoría (no se borra) |
+| Validación | `orphan-documents` sin `aplicar` vacío; los recursos aislados ya no existen (`gcloud run services list`, el panel de Supabase) |
+| Recuperación | No aplica |
+| GO / NO GO | Cierre de E5-A: los criterios de aceptación de §19.10 cumplidos |
+
+### 24.4 Recursos y datos afectados
+
+| Recurso | Cambio | Reversible |
+|---|---|---|
+| Base del UAT | Migración aditiva (paso 2) | Sí, por restauración; no hace falta |
+| Bucket `rt-rma-uat-fotos` | Versionado y regla de 30 días (paso 3); un objeto sintético (pasos 6 y 10) | Sí |
+| Bucket `rt-rma-uat-respaldos` | Un respaldo nuevo y la migración en `_herramientas/` (paso 2) | Sí; se conservan |
+| Cloud Run `rt-rma-uat-api` | Una revisión sin tráfico con la etiqueta `conc` (paso 4) | Sí |
+| Entorno aislado (nuevo) | Proyecto Supabase y servicio Cloud Run (paso 8) | Sí; se borran en el paso 10 |
+| Inventario, Órdenes, catálogo y precios del UAT | **Ninguno** | — |
+| Vercel | **Ninguno** en E5-A | — |
+
+### 24.5 Fuera de E5-A, cada uno con su autorización
+
+- **Corte del tráfico** a la revisión `conc` y frontend de `d92dd86` (la pantalla de Inventario):
+  - la validación de la pantalla con usuarios reales requiere el frontend publicado, porque el CORS del backend solo admite el dominio del UAT;
+  - se propone como paso aparte, después de E5-A, con la vuelta atrás de la sección 21 (`00052-gev` y `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU`);
+  - el backend nuevo es compatible con el frontend actual.
+- **E5-B:** los 15 SKU, la fecha efectiva, las exclusiones reales, la habilitación remota de `CONC-0000` (§20.4) y su registro.
+- **P2-29 y P2-30**, si se decide un reinicio del UAT.
