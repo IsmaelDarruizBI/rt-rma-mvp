@@ -205,7 +205,9 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Datos:** ningún cambio atribuible a E5-A; integridad sin problemas.
   - **Desviación autorizada:** el restablecimiento de la contraseña de `RECEP-001`.
 
-**Siguiente:** autorizar E5-B (checklist en `DESPLIEGUE_UAT.md`, sección 24.10). Antes de producción: descifrar y restaurar una copia real con la clave bajo custodia.
+- **E5-A aprobada y cerrada por el PO** (03/12/2026). Cloud Run sin cambios; P2-10 antes de la publicación definitiva; la ampliación de B1 (P2-34) y la recuperación de un respaldo real con la clave bajo custodia, antes de producción ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.10).
+
+**Siguiente:** E5-B.1, la habilitación controlada de `CONC-0000` en remoto: desarrollo y pruebas locales, autorizados el 03/12/2026, sin ejecución remota.
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

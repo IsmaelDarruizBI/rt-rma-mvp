@@ -2693,3 +2693,13 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
 | 10 | Revisiones viejas con etiqueta (P2-10) y reinicios del UAT (P2-29 y P2-30) | No bloquean E5-B; antes de cualquier reinicio |
 
 **E5-A cerrada.** Siguiente: E5-B, con su autorización.
+
+**Decisiones del PO al cierre** (03/12/2026):
+
+- **Cloud Run:** se mantiene como está (512 MiB, 1 CPU, la concurrencia y el escalado actuales).
+- **Tiempos:** se aceptan los de las vistas previas.
+- **Infraestructura:** no se crea ninguna adicional.
+- **Seguimiento:** la memoria y el rendimiento se siguen en la operación real (B2 y B7).
+- **P2-10:** se resuelve antes de la publicación definitiva.
+- **B1:** su ampliación es un pendiente previo a producción (P2-34).
+- **Respaldo real:** sigue como requisito la recuperación de un respaldo real con la clave privada bajo custodia.
