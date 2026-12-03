@@ -96,7 +96,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2` (`8a9d33e`), SIN DESPLEGAR; E5-A PREPARADO (B1, B2 Y B7 INTEGRADOS)
+### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2` (`8a9d33e`), SIN DESPLEGAR; E5-A: BLOQUE A EJECUTADO (P2-11 RESUELTO EN EL UAT)
 
 **Diseño y decisiones:**
 
@@ -181,7 +181,13 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 - **B1, B2 y B7 aprobados e integrados** (03/12/2026). B7 mide la aplicación: la espera y la retención de los bloqueos, la transacción, los tramos y el resultado, siempre activo. El paso 1 de E5-A, completo en lectura; el orden definitivo de E5-A y los criterios de la primera conciliación controlada están en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.7.
 
-**Siguiente:** autorizar E5-A operación por operación (sección 24.7.3), empezando por el respaldo y P2-11.
+- **E5-A, bloque A ejecutado** (03/12/2026; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.8):
+  - `verificar_integridad()` sin problemas;
+  - respaldo `uat/20261203T033549Z` y su ensayo de restauración, OK;
+  - **P2-11 resuelto en el UAT:** versionado y regla de 30 días solo para las versiones no vigentes;
+  - ningún dato operativo cambió.
+
+**Siguiente:** autorizar el bloque B de E5-A (migración, respaldo posterior y revisión etiquetada sin tráfico).
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

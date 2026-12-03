@@ -71,7 +71,7 @@ Procedimiento:
 
 ## 6. Versionado del bucket, respaldos y restauración
 
-**P2-11 es obligatorio antes del primer PDF real:** versionado del bucket y una regla que borre las versiones no actuales a los 30 días. El `pg_dump` cubre las cinco tablas, los ajustes y la auditoría; **el PDF no está en el volcado**.
+**P2-11 es obligatorio antes del primer PDF real:** versionado del bucket y una regla que borre las versiones no actuales a los 30 días. En el UAT quedó aplicado y validado el 03/12/2026 (`--versioning` y `{"rule":[{"action":{"type":"Delete"},"condition":{"isLive":false,"daysSinceNoncurrentTime":30}}]}`; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.8): repetir lo mismo en el bucket de producción. El `pg_dump` cubre las cinco tablas, los ajustes y la auditoría; **el PDF no está en el volcado**.
 
 Restauración ([`RESPALDOS.md`](RESPALDOS.md), sección 7):
 

@@ -55,8 +55,8 @@ El Job usa el rol `rma_respaldo`, creado con [`crear_secreto_respaldo.py`](../su
 **Fuera de la base:**
 
 - **Fotos:** `gs://rt-rma-uat-fotos`, en GCS, no en Supabase.
-  - Hoy tiene borrado suave de 7 días, sin versionado, y está vacío.
-  - Pendiente (P2): versionado más una regla que borre las versiones no actuales a los 30 días, antes de que haya fotos reales.
+  - Borrado suave de 7 días. **Versionado activo desde el 03/12/2026** (P2-11), con una regla de ciclo de vida que borra solo las versiones no vigentes (`isLive: false`) a los 30 días de dejar de serlo. Las vigentes nunca se borran por antigüedad.
+  - Un objeto borrado o reemplazado se recupera de su versión no vigente (30 días) o del borrado suave (7 días): `gcloud storage ls --all-versions` y `gcloud storage cp gs://…#<generación> …`.
 - **PDF originales de las conciliaciones de inventario** (cuando se publique la funcionalidad; sección 7): mismo bucket, prefijo `conciliaciones/<sha256>.pdf`. **El versionado (P2-11) es requisito previo** a guardar el primer PDF real.
 - **Documentos emitidos:** se generan desde la base; no hay archivos que respaldar (`archivo_clave` vacío).
 - **Configuración de Auth y claves del proyecto:** no están en la base. Se documentan en [`MIGRACION_SUPABASE_SAO_PAULO.md`](MIGRACION_SUPABASE_SAO_PAULO.md), sección 4, y se repiten a mano.
@@ -291,6 +291,6 @@ Diseño: [`ajuste-inventario-pdf-discovery.md`](ajuste-inventario-pdf-discovery.
 
 **Antes del primer PDF real en el UAT:**
 
-- P2-11 (versionado y regla de 30 días para las versiones no actuales);
+- ~~P2-11 (versionado y regla de 30 días para las versiones no actuales)~~ aplicado el 03/12/2026;
 - un respaldo y un ensayo de restauración con al menos una conciliación de prueba;
 - la verificación de documentos del punto 3.

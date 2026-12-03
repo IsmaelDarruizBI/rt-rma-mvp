@@ -2406,3 +2406,41 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 | §20.4 | Habilitar `CONC-0000` en remoto (código, sin autorizar) | E5-B |
 | — | Los 15 SKU y la fecha efectiva del recuento | E5-B |
 | P2-29 / P2-30 | No afectan E5-A; antes de cualquier reinicio del UAT | — |
+
+### 24.8 E5-A, bloque A: protección del entorno (ejecutado el 03/12/2026 UTC)
+
+**Qué se autorizó y qué no:**
+
+- **Autorizado:** solo el bloque A. Los bloques B (migración y revisión etiquetada) y C (validación técnica) siguen pendientes de autorización.
+- **Ensayo de restauración:** el del runbook, en el Job existente, autorizado expresamente por el usuario. Usa un PostgreSQL temporal dentro del contenedor, solo con socket local y borrado al terminar. No se restauró sobre el UAT ni se creó infraestructura.
+- **No se usaron** los scripts de reinicio afectados por P2-29 y P2-30.
+
+| Paso | Resultado |
+|---|---|
+| Diagnóstico (03:35 UTC, lectura) | Proyecto `rosariotecno-460217`. `00052-gev` (`5a2f7f3`) al 100 %, 512 MiB y 1 CPU. 65 migraciones (pendiente solo `20261204000100`), 85 tablas. Sin esquema de reinicio ni ejecuciones del Job en curso. **Igual al diagnóstico anterior** (24.7.2) |
+| Línea base del inventario | 279 productos; stock físico 1977, reservado 0; 255 movimientos (el último, 02/12 19:55:26 UTC); el libro concilia (0 productos sin conciliar); 13 Órdenes; 6062 cambios de configuración. Huella de saldos `6b96d09c…`; huella del libro `276ef53f…` |
+| `verificar_integridad()` | **0 problemas.** Sesión administrativa de la CLI, en `begin transaction read only … rollback`, con `--yes` para esa sola sentencia. Sin cambiar permisos |
+| Respaldo | **`uat/20261203T033549Z`**, ejecución `rt-rma-respaldo-db-hn79m` (03:35:54 UTC, 8,5 s). `SHA256SUMS` verificado en local para los tres archivos (las copias locales se borraron enseguida). Manifiesto: PostgreSQL 17.11, 65 migraciones, 85 tablas, 279 insumos, 255 movimientos, 13 Órdenes, 9 usuarios y 9 cuentas de Auth: **igual a la línea base** |
+| Ensayo de restauración | **`ENSAYO_RESTAURACION_OK`**, ejecución `rt-rma-respaldo-db-t4s9x` (03:43:29 UTC). Respaldo con una clave descartable, sin escribir en el bucket; 65 migraciones en el PostgreSQL temporal; `rma` restaurada con las 85 tablas, sus conteos e integridad sin problemas (revertido); secuencias iguales al manifiesto; Auth con 9 cuentas en una base de trabajo |
+| P2-11, antes | `rt-rma-uat-fotos`: sin versionado ni ciclo de vida, borrado suave de 7 días, acceso público bloqueado, acceso uniforme, 5 vínculos IAM, metageneración 3, **0 objetos** (el «1» del diagnóstico anterior era el encabezado del listado) |
+| P2-11, cambio (03:45:37 UTC) | `gcloud storage buckets update gs://rt-rma-uat-fotos --versioning --lifecycle-file` con `{"rule":[{"action":{"type":"Delete"},"condition":{"isLive":false,"daysSinceNoncurrentTime":30}}]}` |
+| P2-11, después | Solo cambiaron `versioning_enabled: true`, la regla (`isLive: false`, 30 días: **nunca borra un objeto vigente**), la metageneración (4) y la hora. **IAM idéntico**, acceso público bloqueado, objetos sin cambios. `rt-rma-uat-respaldos` sin cambios (última modificación, 11/11) |
+| Datos después | Los mismos conteos y **las mismas huellas** de saldos y del libro: ningún dato operativo cambió |
+
+**P2-11: resuelto en el UAT.** Producción sigue pendiente (traspaso, sección 6).
+
+**Operaciones remotas realizadas** (todas autorizadas):
+
+- lecturas;
+- `verificar_integridad()` en una transacción de solo lectura;
+- una ejecución del Job de respaldo;
+- una ejecución del Job con el ensayo;
+- la actualización de la configuración de `rt-rma-uat-fotos`.
+
+**Hallazgos:**
+
+- En Git Bash, `MSYS_NO_PATHCONV=1` rompe el lanzador de `gcloud`. El ensayo se lanza desde PowerShell, como dice la sección 14.2, y los filtros de `gcloud logging read` se pasan desde Git Bash, porque PowerShell 5.1 les quita las comillas.
+- La CLI de Supabase exige `--yes` para cualquier sentencia que no use `--read-only`.
+- El ensayo prueba la cadena completa con una clave descartable. Que **esta** copia se descifra con la clave real se prueba aparte, en la máquina de quien la guarda (`RESPALDOS.md`, sección 3). Se recomienda hacerlo antes del bloque B.
+
+**Siguiente:** el bloque B (24.7.3, operaciones 4 a 6: migración, respaldo posterior y revisión etiquetada), con su autorización.
