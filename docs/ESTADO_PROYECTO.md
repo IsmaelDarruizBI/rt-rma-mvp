@@ -96,7 +96,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Conciliación de inventario con el PDF del recuento (02/12/2026): ETAPAS 1 A 4 Y E4.5 CERRADAS; RAMA PUBLICADA, SIN INTEGRAR EN `mvp-v2` NI DESPLEGAR
+### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2` (`505d9ea`), SIN DESPLEGAR
 
 **Diseño y decisiones:**
 
@@ -162,10 +162,12 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 - **Corregido (preexistente):** `02_restaurar.sql` no restauraba `descuento_recalculo`, `detalle_pieza` ni `importacion_precio` desde el 24/11, así que la vuelta atrás de cualquier reinicio fallaba entera. Nuevas en la deuda: P2-29, P2-30 y P2-31 (bundle).
 - **Commits** en `feat/conciliacion-inventario`, publicada: `f566265` (diseño), `1c50651` (lector y motor), `4ebc9b8` (persistencia, aplicación, API, migración, scripts del reinicio y pruebas), `898f492` (pantalla), `0e64d35` (pruebas del QA) y el de esta documentación con la copia funcional.
 - **Pruebas finales:** frontend 520 passed, TypeScript y build correctos; `ruff` sin errores; backend unitarias 2594 passed, 29 skipped; `tests/postgres` 804 passed y 1 falla de P2-28 (pasa 8 de 8 sola); `validate:all` en verde.
-- **`mvp-v2`, detenida:** la base (`feat/p37-matriz-precios`, `05f49f3`) tiene 33 commits que `mvp-v2` no tiene (P-35 a P-37, importador del catálogo, saldos iniciales y herramientas de limpieza del UAT); integrarla los incorpora. Alcance exacto en §20.2.
+- **Integrada en `mvp-v2`** (02/12/2026, autorizada): avance rápido `77f01ee..505d9ea`, sin force push, con los 6 commits de la conciliación y los 33 de la base (P-35 a P-37, «Repuestos necesarios» por categoría, matriz de precios, importador del catálogo y saldos iniciales, herramientas de limpieza del UAT y su documentación). Árbol idéntico al validado; CI de `505d9ea` en verde.
+- **Traspaso a producción:** [`TRASPASO_PRODUCCION_CONCILIACION.md`](TRASPASO_PRODUCCION_CONCILIACION.md). Los documentos de producción del otro *worktree* no se modificaron.
+- **Especificación:** `rt-rma-app` `main` (`c79fea1`, 26/10) divergió de toda la línea de especificación desde el 11/11 y su integración tiene 3 conflictos; no se integró (decisión del PO pendiente). La referencia de `business/` es `spec/conciliacion-inventario` `5a8fd23`, publicada.
 - **Sin cambios** en UAT ni producción: sin despliegues, migraciones remotas, datos ni recursos cloud; `CONC-0000` sin registrar.
 
-**Siguiente:** que el PO autorice, o no, integrar en `mvp-v2` los 33 commits de la base junto con la conciliación (§20.2). Después, autorizar E5-A (pendientes en §20.5).
+**Siguiente:** autorizar E5-A (pendientes en §20.5 del diseño). P2-29 y P2-30, antes de depender de los reinicios en un entorno compartido.
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

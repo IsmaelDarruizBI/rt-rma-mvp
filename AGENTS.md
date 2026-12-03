@@ -56,5 +56,6 @@ No repetir información entre documentos: enlazar.
 | Catálogo de reparaciones (Tipo → Variante → Modelo) y su carga inicial | `docs/catalogo-reparaciones.md` |
 | Catálogo maestro de modelos (RMA, Ventas y Productos RT) y su conciliación | `docs/catalogo-modelos-maestro.md` |
 | Conciliación de inventario con el PDF del recuento (diseño, etapas y escenarios) | `docs/ajuste-inventario-pdf-discovery.md` |
+| Traspaso de la conciliación de inventario al despliegue productivo | `docs/TRASPASO_PRODUCCION_CONCILIACION.md` |
 | Preparación de UAT 1 (catálogo comercial → modelo técnico → reparaciones) | `docs/UAT1_PREPARACION.md` |
 | Catálogo de productos (Repuestos, Insumos, Herramientas), importación y depuración VAL-41 | `docs/catalogo-productos.md` |
