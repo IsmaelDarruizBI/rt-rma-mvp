@@ -5,7 +5,9 @@ Para quien prepara el despliegue productivo. Resume lo que la conciliación de i
 - **Código integrado:** `mvp-v2` en `505d9ea` (02/12/2026, avance rápido desde `77f01ee`). Incluye la conciliación y los 33 commits anteriores de la misma línea (P-35 a P-37, «Repuestos necesarios» por categoría, matriz de precios, importador del catálogo y saldos iniciales, herramientas de limpieza del UAT).
 - **Especificación:** `rt-rma-app` `5a8fd23` (`spec/conciliacion-inventario`); `business/` es copia exacta de ese commit.
 - **Diseño:** [`ajuste-inventario-pdf-discovery.md`](ajuste-inventario-pdf-discovery.md), en especial las secciones 17, 19.10 y 20.
-- **Estado:** sin desplegar en UAT ni en producción. La validación en la nube (E5-A) y con el negocio (E5-B) no está autorizada todavía.
+- **Estado:** sin desplegar en producción.
+  - **UAT (03/12/2026):** la migración `20261204000100` está aplicada, y la revisión `00054-xal` (`conc`, `4c4cf31`) está desplegada sin tráfico ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.9).
+  - **Pendientes:** la validación técnica (E5-A, bloque C) y con el negocio (E5-B).
 
 ## 1. Cambios para los documentos de producción
 
@@ -100,6 +102,13 @@ Restauración ([`RESPALDOS.md`](RESPALDOS.md), sección 7):
 **Un lector a la vez por instancia:** el segundo pedido recibe `LECTOR_OCUPADO`.
 
 **Medido** en Linux, en un contenedor de 512 MiB con 1 CPU: el PDF real del recuento llevó al lector a 100 MB, y uno sintético de 50 páginas a 189 MB. **No se midió en Cloud Run** la memoria del backend y del lector juntos. No aumentar límites sin decisión (DEC-AJ-71).
+
+**Lecciones del bloque B en el UAT, para producción:**
+
+- **Restauración con la clave real:** descifrar y restaurar una copia real con la clave privada bajo custodia es **requisito previo** al despliegue productivo (`RESPALDOS.md`, sección 3).
+- **Migración y backend se despliegan juntos:** la herramienta de reinicio de las versiones anteriores a la conciliación (`scripts/inicializacion_uat.py` de `5a2f7f3`) se niega a operar con las tablas nuevas. No afecta a la API.
+- **Supabase CLI:** `db push` sin terminal interactiva exige `--yes`.
+- **Fin de línea:** `git archive` en Windows con `core.autocrlf=true` sube el código con CRLF. Es inocuo, pero si se quiere el mismo contenido que el repositorio, usar `git -c core.autocrlf=false archive`.
 
 ## 8. Pendientes de validación en la nube (E5-A)
 

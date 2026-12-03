@@ -2444,3 +2444,102 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 - El ensayo prueba la cadena completa con una clave descartable. Que **esta** copia se descifra con la clave real se prueba aparte, en la máquina de quien la guarda (`RESPALDOS.md`, sección 3). Se recomienda hacerlo antes del bloque B.
 
 **Siguiente:** el bloque B (24.7.3, operaciones 4 a 6: migración, respaldo posterior y revisión etiquetada), con su autorización.
+
+### 24.9 E5-A, bloque B: migración, respaldo posterior y revisión etiquetada (ejecutado el 03/12/2026 UTC)
+
+**Qué se autorizó y qué no:**
+
+- **Autorizado:**
+  - la migración `20261204000100`;
+  - el respaldo posterior y su ensayo en el Job existente;
+  - la revisión `conc` sin tráfico.
+- **Requisito para producción:** el descifrado y la restauración de una copia real con la clave privada bajo custodia (`RESPALDOS.md`, sección 3).
+- **No se hizo:** el bloque C, cambios de tráfico, Vercel, conciliaciones, `CONC-0000`, exclusiones, cambios de datos o de IAM, ni infraestructura adicional.
+
+**Verificaciones previas (12:41 a 13:00 UTC):**
+
+| Control | Resultado |
+|---|---|
+| CI | `4c4cf31`: `seguridad` OK. Solo documentación respecto de `84ed778`, con `backend`, `postgres` y `seguridad` OK |
+| Entorno | `rosariotecno-460217`, base `pcdnmhzwhzymznojndrn`. `00052-gev` (`5a2f7f3`) al 100 %. Las etiquetas `p37`, `uat1-eb7be2d` y `val38-3e598b0`, sin cambios |
+| Código a desplegar | `app/backend` de `origin/mvp-v2` = `4c4cf31` |
+| Respaldo previo | `uat/20261203T033549Z` (bloque A, verificado y ensayado), disponible; los datos no cambiaron desde entonces. También está la copia diaria `uat/20261203T060022Z` |
+| P2-11 | Sigue aplicado (metageneración 4); el bucket, vacío |
+| Línea base | **Idéntica al bloque A.** También se tomó una huella fila por fila de cada una de las 85 tablas de `rma` (12 246 filas) |
+| `verificar_integridad()` | 0 problemas (método de 24.7.2) |
+| Pendientes | `db push --dry-run`: solo `20261204000100` |
+| Compatibilidad de `00052-gev` | Ver «Compatibilidad de la revisión anterior», más abajo |
+
+**Compatibilidad de la revisión anterior:**
+
+- **Prueba local:** el código de `5a2f7f3` corrió contra PostgreSQL local con las 66 migraciones. Se usaron 17 archivos de `tests/postgres` (movimientos, insumos, reservas, compras, lotes, stock mínimo, Órdenes, importación y catálogo de productos, configuración, roles y permisos, permisos de `rma_backend`, cargas iniciales, arranque, VAL-41 e inicialización del UAT).
+- **Resultado:** 156 aprobadas y 7 fallidas.
+- **Las 7 fallidas** son de `test_inicializacion_uat_postgres.py`, por la salvaguarda de la herramienta de reinicio de `5a2f7f3`. Su lista revisada de tablas dependientes no incluye las tres nuevas, así que se niega sin borrar nada.
+- **La API no importa ese script.** `mvp-v2` ya lo actualizó en `4ebc9b8`.
+- **Conclusión:** la revisión activa es compatible. Su herramienta de reinicio queda desactualizada, falla de manera segura y no se usa (P2-29 y P2-30).
+
+**Migración (13:01:54 a 13:02:00 UTC):**
+
+- `db push --remote=pcdnmhzwhzymznojndrn --yes`. El primer intento sin `--yes` no aplicó nada: la CLI exige la confirmación en modo agente.
+- La migración se copió a `_herramientas/migraciones/`: 66 archivos, con MD5 igual al del repositorio.
+
+**Después de la migración:**
+
+| Control | Resultado |
+|---|---|
+| Migraciones y tablas | **66** (la última, `20261204000100`) y **90** |
+| Tablas nuevas | Las cinco existen. Vacías, salvo la fila `id = 1` del cerrojo. Restricciones, índices y triggers iguales a los de una base local con las 66 migraciones |
+| Triggers en tablas existentes | `insumo_cerrojo_conciliacion` (`rma.insumo`) y `movimiento_antes_carga_inicial_cerrada` (`rma.movimiento_inventario`). Sus funciones, `SECURITY DEFINER`. `cambio_configuracion_entidad_check` admite `INVENTARIO_EXCLUSION` |
+| Permisos de `rma_backend` | `SELECT` e `INSERT` en las cuatro tablas de datos. En `inventario_exclusion`, `UPDATE` solo de `motivo` y `activo`. En el cerrojo, `SELECT` y `UPDATE (actualizado_en)`. Ningún `DELETE`, ni `UPDATE` en las tres inmutables. `anon` y `authenticated` sin acceso. RLS como el resto del esquema (0 de 90; `rma` no se expone) |
+| `INVENTARIO_CONCILIAR` | Sin fila en `rma.permiso`: rige el predeterminado del código (Administración y Coordinación RMA) |
+| Datos | **Ninguna de las 85 tablas existentes cambió**, comparando la huella fila por fila. Saldos `6b96d09c…`, libro `276ef53f…`, 255 movimientos y 0 productos sin conciliar. 0 conciliaciones, 0 exclusiones y ningún `CONC-0000` |
+| `verificar_integridad()` | 0 problemas |
+| `00052-gev` | `/health` 200; 401 sin token; `/docs` 404. Sin errores ni 5xx en los registros |
+
+**Límite:** `/health` no consulta la base, y no hubo pedidos autenticados (requieren B6). La compatibilidad con la base se apoya en la prueba local y en la ausencia de errores en vivo.
+
+**Respaldo posterior:**
+
+- **Copia:** `uat/20261203T130359Z`, ejecución `rt-rma-respaldo-db-r5fkn` (13:04:04 UTC).
+- **`SHA256SUMS`:** verificado para los tres archivos. Las copias locales se borraron.
+- **Manifiesto:** PostgreSQL 17.11, 66 migraciones y 90 tablas con los mismos conteos que la base; 18 secuencias; 9 cuentas y 9 identidades de Auth.
+
+**Ensayo de restauración:** **`ENSAYO_RESTAURACION_OK`**, ejecución `rt-rma-respaldo-db-q8jj8` (13:05:12 UTC).
+
+- 66 migraciones aplicadas en el PostgreSQL temporal.
+- `rma` restaurada con 90 tablas, sus conteos e integridad sin problemas (revertido).
+- Secuencias iguales al manifiesto.
+- Auth: 9 cuentas.
+
+**Revisión etiquetada:**
+
+| Dato | Valor |
+|---|---|
+| Revisión | **`rt-rma-uat-api-00054-xal`**, etiqueta `conc`, `commit=4c4cf31` |
+| URL | `https://conc---rt-rma-uat-api-nszqooxxla-rj.a.run.app` |
+| Imagen | `…/cloud-run-source-deploy/rt-rma-uat-api@sha256:4db073d87074497afd6c922c1c2387911cc3aa27b7c59c1781e55409c336ae0f`, construcción `92cc11aa` |
+| Código fuente | El que subió la construcción coincide con `4c4cf31:app/backend`: 561 archivos, sin diferencias salvo el fin de línea (CRLF por `core.autocrlf=true` en Windows, inocuo) |
+| Plantilla | Igual a `00052-gev` salvo la imagen, la etiqueta `commit` y `RMA_PDF_LECTURA_AISLADA=1` y `RMA_PDF_MEMORIA_MB=200`. Iguales: 512 MiB, 1 CPU, concurrencia 40, máximo 1 instancia, `startup-cpu-boost`, timeout 60 s, la cuenta de servicio y las 19 variables, con los secretos en la versión 1 |
+| Arranque | Sonda TCP correcta al primer intento; sin errores. El backend no termina de arrancar sin conectarse a PostgreSQL; la base muestra una conexión nueva de `rma_api` a las 13:10:26 |
+| Humo | `/health` 200. 401 sin token en los endpoints de la conciliación (`GET` del historial, las exclusiones y el documento; `POST` de la vista previa, la aplicación, `orphan-documents` y las exclusiones), en `/api/orders`, `/api/admin/products`, `/api/me` e `/api/inventory`. Una ruta inexistente da 404, así que las rutas de la conciliación existen. `/docs`, `/redoc` y `/openapi.json`, 404. CORS: un origen ajeno da 400 y el del UAT, 200. Ninguna escritura |
+| B2 y B7 | Los módulos `core/medicion.py`, `core/correlacion.py`, `integraciones/memoria.py` y `application/medicion_conciliacion.py`, en la imagen. Sus eventos se verán en el bloque C |
+
+**Tráfico efectivo:** `00052-gev` al **100 %** (`p37`). Sin tráfico: `00054-xal` (`conc`), `00045-vax` (`uat1-eb7be2d`) y `00047-hey` (`val38-3e598b0`).
+
+**Datos al final (13:13 UTC):** las 90 tablas, iguales a las de inmediatamente después de la migración.
+
+**Operaciones remotas** (todas autorizadas):
+
+- lecturas;
+- `verificar_integridad()` dos veces, en solo lectura;
+- `db push`;
+- la copia de la migración a `_herramientas/`;
+- dos ejecuciones del Job (respaldo y ensayo);
+- la construcción y la revisión `conc`.
+
+**Recuperación disponible:**
+
+- **La revisión:** `--remove-tags conc` la deja sin etiqueta ni tráfico.
+- **La migración:** es aditiva y no tiene uso; si hiciera falta, restaurar `uat/20261203T033549Z` (sección 13.2).
+
+**Siguiente:** el bloque C (24.7.3, operaciones 7 a 10, con B1 y las cuatro contraseñas, B6), con su autorización.

@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 02/12/2026.
+**Última actualización:** 03/12/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -96,7 +96,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2` (`8a9d33e`), SIN DESPLEGAR; E5-A: BLOQUE A EJECUTADO (P2-11 RESUELTO EN EL UAT)
+### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2`; E5-A: BLOQUES A Y B EJECUTADOS (MIGRACIÓN EN EL UAT, REVISIÓN `conc` SIN TRÁFICO)
 
 **Diseño y decisiones:**
 
@@ -187,7 +187,15 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **P2-11 resuelto en el UAT:** versionado y regla de 30 días solo para las versiones no vigentes;
   - ningún dato operativo cambió.
 
-**Siguiente:** autorizar el bloque B de E5-A (migración, respaldo posterior y revisión etiquetada sin tráfico).
+- **E5-A, bloque B ejecutado** (03/12/2026; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.9):
+  - migración `20261204000100` en el UAT: 66 migraciones y 90 tablas;
+  - ninguna de las 85 tablas existentes cambió (huella fila por fila);
+  - integridad sin problemas;
+  - respaldo `uat/20261203T130359Z` y su ensayo, OK;
+  - revisión `rt-rma-uat-api-00054-xal` (`conc`, `4c4cf31`) sin tráfico; el 100 % sigue en `00052-gev`;
+  - la herramienta de reinicio de `5a2f7f3` queda desactualizada y falla de manera segura.
+
+**Siguiente:** autorizar el bloque C de E5-A (validación con B1 y las cuatro contraseñas, B6). Antes de producción: descifrar y restaurar una copia real con la clave bajo custodia.
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 
