@@ -167,6 +167,11 @@ class ConciliacionesRepository(Protocol):
 
     def conciliaciones_previas(self) -> list[ConciliacionPrevia]: ...
 
+    def conteos_inventario(self) -> dict[str, int]:
+        """Filas de las tablas del inventario y su configuracion (E5-B.1:
+        se comparan con el manifiesto del respaldo previo)."""
+        ...
+
     def ingresos_iniciales_sin_conciliacion(self) -> int:
         """Ingresos de la carga inicial (``INV-INICIAL-…``) que todavia no
         estan vinculados a una conciliacion (CONC-0000)."""

@@ -1543,9 +1543,13 @@ def test_herramienta_de_carga_inicial(entorno, base, tmp_path, monkeypatch):
     )
     plan = json.loads(informe.read_text(encoding="utf-8"))
     assert plan["aplicable"], plan["excepciones"]
+    import hashlib
+
     registrar = [
         "registrar-carga-inicial",
         *comunes,
+        "--sha256",
+        hashlib.sha256(pdf.read_bytes()).hexdigest(),
         "--huella",
         plan["huella"],
         "--autorizacion",

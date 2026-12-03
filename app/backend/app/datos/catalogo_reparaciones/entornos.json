@@ -1,5 +1,5 @@
 {
-  "descripcion": "Entornos a los que se pueden conectar el inventario, la carga aislada y la depuración del catálogo de reparaciones (scripts.catalogo_reparaciones inventario, cargar-base y depurar-tipos; docs/catalogo-reparaciones.md, sección 13) y la inicialización de UAT 1 (inicializar-uat, solo los que tienen «inicializacion»: true; docs/UAT1_PREPARACION.md). Cualquier otro destino se rechaza antes de conectarse. La URL debe coincidir en host, puerto, base y usuario, y el servidor tiene que responder con la base y el rol esperados. Producción no está: agregarla exige una decisión aparte.",
+  "descripcion": "Entornos a los que se pueden conectar el inventario, la carga aislada y la depuración del catálogo de reparaciones (scripts.catalogo_reparaciones inventario, cargar-base y depurar-tipos; docs/catalogo-reparaciones.md, sección 13) y la inicialización de UAT 1 (inicializar-uat, solo los que tienen «inicializacion»: true; docs/UAT1_PREPARACION.md). CONC-0000 (scripts.conciliacion_inventario registrar-carga-inicial) solo en los remotos con «conciliacion_remota»: true, con su bucket de documentos y el de respaldos. Cualquier otro destino se rechaza antes de conectarse. La URL debe coincidir en host, puerto, base y usuario, y el servidor tiene que responder con la base y el rol esperados. Producción no está: agregarla exige una decisión aparte.",
   "entornos": [
     {
       "nombre": "rma_validacion",
@@ -27,7 +27,11 @@
       "exige_respaldo": true,
       "exige_usuario_vinculado": true,
       "solo_lectura": false,
-      "inicializacion": false
+      "inicializacion": false,
+      "conciliacion_remota": true,
+      "documentos_bucket": "rt-rma-uat-fotos",
+      "respaldos_bucket": "rt-rma-uat-respaldos",
+      "respaldos_prefijo": "uat/"
     },
     {
       "nombre": "uat-lectura",

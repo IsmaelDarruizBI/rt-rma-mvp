@@ -101,6 +101,26 @@ _PREVIAS = consulta(
     """,
     modo=LECTURA,
 )
+# E5-B.1: las tablas que cambian con el inventario o su configuracion. La
+# herramienta de CONC-0000 las compara con el manifiesto del respaldo
+# previo dentro de la transaccion (nada cambio desde la copia).
+TABLAS_INVENTARIO = (
+    "insumo",
+    "movimiento_inventario",
+    "inventario_exclusion",
+    "conciliacion_inventario",
+    "conciliacion_inventario_linea",
+    "conciliacion_inventario_movimiento",
+    "cambio_configuracion",
+)
+_CONTEOS_INVENTARIO = consulta(
+    "conciliaciones.conteos_inventario",
+    "SELECT "
+    + ", ".join(
+        f"(SELECT count(*) FROM rma.{t}) AS {t}" for t in TABLAS_INVENTARIO
+    ),
+    modo=LECTURA,
+)
 _INICIALES_SIN_CONCILIACION = consulta(
     "conciliaciones.iniciales_sin_conciliacion",
     """
@@ -503,6 +523,11 @@ class PostgresConciliacionesRepository:
             )
             for f in filas
         ]
+
+    def conteos_inventario(self) -> dict[str, int]:
+        with self._unidad.lectura() as lector:
+            fila = lector.fila(_CONTEOS_INVENTARIO, {})
+        return {t: int(getattr(fila, t)) for t in TABLAS_INVENTARIO}
 
     def ingresos_iniciales_sin_conciliacion(self) -> int:
         with self._unidad.lectura() as lector:

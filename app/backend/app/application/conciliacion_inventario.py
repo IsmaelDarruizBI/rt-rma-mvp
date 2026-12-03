@@ -771,6 +771,22 @@ def previsualizar_carga_inicial(
     return VistaPreviaConciliacion(nombre_archivo, recuento, plan)
 
 
+def _exigir_conteos(
+    repositorio: ConciliacionesRepository, esperados: dict[str, int]
+) -> None:
+    actuales = repositorio.conteos_inventario()
+    distintas = sorted(
+        t for t in actuales if esperados.get(t) != actuales[t]
+    )
+    if distintas or set(esperados) - set(actuales):
+        raise RecuentoInvalidoError(
+            "RESPALDO_DESACTUALIZADO",
+            "El inventario o su configuración cambió después del respaldo "
+            f"previo ({', '.join(distintas) or 'tablas distintas'}): no se "
+            "registró nada. Tomar otro respaldo con su ensayo.",
+        )
+
+
 def registrar_carga_inicial(
     contexto: ApplicationContext,
     preparado: RecuentoPreparado,
@@ -778,16 +794,29 @@ def registrar_carga_inicial(
     huella_plan: str,
     autorizacion: str,
     medicion: MedicionConciliacion | None = None,
+    auditoria: dict | None = None,
+    conteos_esperados: dict[str, int] | None = None,
 ) -> ConciliacionAplicada:
     """Registra CONC-0000: la carga inicial ya hecha (ingresos INV-INICIAL)
     pasa a ser la primera conciliacion, con el PDF del recuento como
     original, sus lineas y los ingresos vinculados. No crea, modifica ni
     elimina movimientos. Idempotente: con el mismo archivo ya registrado
     devuelve CONC-0000 sin cambios. ``autorizacion`` (la referencia de quien
-    la autorizo) queda auditada. ``medicion``: B7, como al aplicar."""
+    la autorizo) queda auditada. ``medicion``: B7, como al aplicar.
+    ``auditoria``: lo que agrega la herramienta (entorno, destino, respaldo
+    verificado), en la misma accion auditada y la misma transaccion.
+    ``conteos_esperados``: los del manifiesto del respaldo previo; con el
+    cerrojo y los productos bloqueados, las tablas del inventario tienen que
+    tenerlos (nada cambio desde la copia), o no se registra nada."""
     with _medida(contexto, medicion, OPERACION_CARGA_INICIAL) as medida:
         return _registrar_carga_inicial(
-            contexto, preparado, huella_plan, autorizacion, medida
+            contexto,
+            preparado,
+            huella_plan,
+            autorizacion,
+            medida,
+            auditoria,
+            conteos_esperados,
         )
 
 
@@ -797,6 +826,8 @@ def _registrar_carga_inicial(
     huella_plan: str,
     autorizacion: str,
     medida: MedicionConciliacion,
+    auditoria: dict | None = None,
+    conteos_esperados: dict[str, int] | None = None,
 ) -> ConciliacionAplicada:
     autorizacion = _texto(autorizacion)
     if not autorizacion:
@@ -809,6 +840,8 @@ def _registrar_carga_inicial(
     medida.marcar("transaccion_inicio")
     with contexto.transaccion():
         _revalidar_en_transaccion(contexto, preparado, repositorio, medida)
+        if conteos_esperados is not None:
+            _exigir_conteos(repositorio, conteos_esperados)
         with medida.tramo("plan"):
             plan = _plan_carga_inicial(
                 contexto,
@@ -865,7 +898,9 @@ def _registrar_carga_inicial(
                 "autorizacion": autorizacion,
                 "archivo_sha256": preparado.recuento.huella,
                 "corte": preparado.corte.isoformat(),
+                "huella_plan": plan.huella,
                 "ingresos_vinculados": sum(len(v) for v in vinculos.values()),
+                **({"ejecucion": dict(auditoria)} if auditoria else {}),
             },
         )
         medida.contar(conciliacion=CODIGO_CARGA_INICIAL)

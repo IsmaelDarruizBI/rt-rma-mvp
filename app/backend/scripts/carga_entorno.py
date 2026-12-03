@@ -100,6 +100,13 @@ class Entorno:
     # DEC-AJ-44: solo los entornos marcados admiten la inicializacion de
     # UAT 1 (scripts/inicializacion_uat.py); nunca rma_validacion.
     inicializacion: bool = False
+    # E5-B.1: CONC-0000 en un entorno remoto, solo si esta marcado. El PDF
+    # va a su bucket privado (versionado exigido) y el respaldo previo se
+    # verifica en su bucket de respaldos, bajo su prefijo.
+    conciliacion_remota: bool = False
+    documentos_bucket: str | None = None
+    respaldos_bucket: str | None = None
+    respaldos_prefijo: str | None = None
 
 
 def leer_entornos(ruta: Path = ENTORNOS) -> dict[str, Entorno]:
@@ -187,8 +194,13 @@ def _settings(entorno: Entorno, url: str):
 
     # Todo explicito: ninguna variable RMA_* de la sesion ni un .env cambia
     # el destino ni enciende sincronizaciones o almacenamiento de fotos.
+    predeterminado = Settings.model_fields
     return Settings(
         _env_file=None,
+        # La zona del negocio y la CA, fijas: ninguna variable de la sesion
+        # las cambia (la zona decide el dia de la carga inicial).
+        utc_offset_horas=predeterminado["utc_offset_horas"].default,
+        db_sslrootcert=predeterminado["db_sslrootcert"].default,
         persistencia="postgres",
         database_url=SecretStr(url),
         db_remoto_habilitado=entorno.remoto,
