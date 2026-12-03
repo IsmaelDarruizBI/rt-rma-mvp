@@ -51,6 +51,11 @@ from app.application.conciliacion_inventario import (
     preparar_recuento,
     previsualizar_conciliacion,
 )
+from app.application.medicion_conciliacion import (
+    REPETIDA,
+    MedicionConciliacion,
+)
+from app.core import correlacion
 from app.integraciones.inventario_pdf import MAX_BYTES
 from app.services import permisos
 from app.services.conciliacion_inventario import RecuentoInvalidoError
@@ -68,7 +73,10 @@ _CODIGO = r"^CONC-[0-9]{4,}$"
 
 async def _archivo(request: Request) -> bytes:
     """El PDF crudo, cortando al pasar ``MAX_BYTES`` (QA O-5): primero por
-    ``Content-Length`` y despues mientras llega, por si no lo declara."""
+    ``Content-Length`` y despues mientras llega, por si no lo declara.
+    Fija tambien la correlacion del pedido para el registro de la lectura
+    (``app.core.correlacion``): lo que sigue corre en el mismo contexto."""
+    correlacion.fijar(correlacion.desde_encabezados(request.headers))
     declarado = request.headers.get("content-length")
     if declarado and declarado.isdigit() and int(declarado) > MAX_BYTES:
         raise _demasiado_grande()
@@ -136,6 +144,9 @@ async def post_conciliacion(
     almacenamiento privado antes de la transaccion; dentro, el plan se
     recalcula y su huella tiene que ser la revisada."""
     contenido = await _archivo(request)
+    # B7: la medicion la cierra este endpoint, despues de la transaccion de
+    # la clave de idempotencia (los bloqueos se sueltan al confirmar).
+    medicion = MedicionConciliacion(OPERACION_APLICAR)
     # Los parametros de la clave no dependen de leer el PDF: un reintento
     # con la clave ya confirmada recibe la respuesta guardada antes de
     # leer, guardar o revalidar nada (QA etapa 3, F8).
@@ -157,35 +168,46 @@ async def post_conciliacion(
             )
         )
         if guardada is not None:
+            medicion.emitir(resultado=REPETIDA)
             return JSONResponse(guardada.cuerpo, status_code=guardada.estado)
-    preparado = await run_in_threadpool(
-        preparar_recuento,
-        contexto,
-        usuario_id=usuario_id,
-        contenido=contenido,
-        nombre_archivo=nombre,
-        corte=corte,
-        corte_motivo=motivo_corte,
-    )
-
-    def ejecutar():
-        return aplicar_conciliacion(
+    try:
+        preparado = await run_in_threadpool(
+            preparar_recuento,
             contexto,
-            preparado,
-            huella_plan=huella,
-            recuento_completo_confirmado=recuento_completo,
-        ).json()
+            usuario_id=usuario_id,
+            contenido=contenido,
+            nombre_archivo=nombre,
+            corte=corte,
+            corte_motivo=motivo_corte,
+            medicion=medicion,
+        )
 
-    return await run_in_threadpool(
-        con_clave,
-        contexto,
-        clave_idempotencia,
-        operacion=OPERACION_APLICAR,
-        usuario_id=usuario_id,
-        parametros=parametros,
-        ejecutar=ejecutar,
-        estado=status.HTTP_201_CREATED,
-    )
+        def ejecutar():
+            return aplicar_conciliacion(
+                contexto,
+                preparado,
+                huella_plan=huella,
+                recuento_completo_confirmado=recuento_completo,
+                medicion=medicion,
+            ).json()
+
+        respuesta = await run_in_threadpool(
+            con_clave,
+            contexto,
+            clave_idempotencia,
+            operacion=OPERACION_APLICAR,
+            usuario_id=usuario_id,
+            parametros=parametros,
+            ejecutar=ejecutar,
+            estado=status.HTTP_201_CREATED,
+        )
+    except BaseException as error:
+        medicion.emitir(error=error)
+        raise
+    if medicion.transaccion_iniciada:
+        medicion.marcar("confirmada")
+    medicion.emitir()
+    return respuesta
 
 
 # --- Historial ---------------------------------------------------------------

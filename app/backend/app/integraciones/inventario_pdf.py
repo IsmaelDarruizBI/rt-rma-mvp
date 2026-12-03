@@ -52,6 +52,7 @@ from app.domain.models.recuento import (
     RecuentoLeido,
     huella_de,
 )
+from app.integraciones.memoria import pico_del_proceso_kb
 
 FORMATO_LISTA_DE_PRECIOS = "LISTA_DE_PRECIOS"
 NOMBRE_REPORTE = "Lista de Precios"
@@ -676,8 +677,14 @@ def _lector_aislado(conexion, contenido, max_segundos, max_memoria) -> None:
                 [],
             ),
         )
+    # B2 (E5-A): el pico de memoria del propio lector, medido al terminar.
+    # Solo lectura del sistema operativo: no cambia limites ni resultado.
     try:
-        conexion.send(resultado)
+        medicion = {"lector_pico_kb": pico_del_proceso_kb()}
+    except BaseException:  # noqa: BLE001 - medir nunca cambia el resultado
+        medicion = {}
+    try:
+        conexion.send((*resultado, medicion))
     finally:
         conexion.close()
 
@@ -688,12 +695,17 @@ def leer_recuento_pdf_aislado(
     max_segundos: float = MAX_SEGUNDOS,
     max_memoria: int = MAX_MEMORIA_LECTURA,
     margen_arranque: float = MARGEN_ARRANQUE_SEGUNDOS,
+    medicion: dict | None = None,
     _objetivo=None,
 ) -> RecuentoLeido:
     """``leer_recuento_pdf`` en un proceso aparte (``spawn``): si no
     responde en ``max_segundos`` mas el arranque, se termina y el archivo se
     rechaza; si se queda sin memoria (tope del sistema operativo en Linux)
-    o se cae, tambien. El servidor no comparte memoria con el lector."""
+    o se cae, tambien. El servidor no comparte memoria con el lector.
+
+    ``medicion``, si se pasa, recibe lo que se pudo medir del proceso
+    lector (su pico de memoria y su codigo de salida), aunque la lectura
+    falle. No cambia los limites ni el resultado."""
     _controles_previos(contenido)
     if not _LECTORES.acquire(timeout=ESPERA_LECTOR_SEGUNDOS):
         raise RecuentoIlegibleError(
@@ -703,14 +715,19 @@ def leer_recuento_pdf_aislado(
         )
     try:
         return _leer_en_proceso(
-            contenido, max_segundos, max_memoria, margen_arranque, _objetivo
+            contenido,
+            max_segundos,
+            max_memoria,
+            margen_arranque,
+            _objetivo,
+            {} if medicion is None else medicion,
         )
     finally:
         _LECTORES.release()
 
 
 def _leer_en_proceso(
-    contenido, max_segundos, max_memoria, margen_arranque, _objetivo
+    contenido, max_segundos, max_memoria, margen_arranque, _objetivo, medicion
 ) -> RecuentoLeido:
     contexto = multiprocessing.get_context("spawn")
     receptor, emisor = contexto.Pipe(duplex=False)
@@ -737,7 +754,10 @@ def _leer_en_proceso(
                     "La lectura del PDF superó el tiempo máximo.",
                 )
         try:
-            estado, datos = receptor.recv()
+            mensaje = receptor.recv()
+            estado, datos = mensaje[0], mensaje[1]
+            if len(mensaje) > 2 and isinstance(mensaje[2], dict):
+                medicion.update(mensaje[2])
         except (EOFError, OSError) as error:
             raise RecuentoIlegibleError(
                 CodigoLectura.PDF_ILEGIBLE,
@@ -749,6 +769,9 @@ def _leer_en_proceso(
         if proceso.is_alive():
             proceso.kill()
             proceso.join(timeout=5)
+        # Negativo: terminado por una senal (por ejemplo, SIGKILL al agotar
+        # el tiempo o la memoria).
+        medicion["lector_salida"] = proceso.exitcode
     if estado != "ok":
         codigo, mensaje, detalles = datos
         raise RecuentoIlegibleError(CodigoLectura(codigo), mensaje, detalles)

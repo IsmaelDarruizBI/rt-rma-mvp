@@ -41,16 +41,23 @@ Cualquier falla revierte todo: ni ajustes, ni conciliacion, ni vinculos.
 
 import logging
 import os
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from app.core import correlacion
+from app.core import medicion as mediciones
 from app.domain.models.recuento import RecuentoLeido
 from app.integraciones.inventario_pdf import (
+    MAX_MEMORIA_LECTURA,
     RecuentoIlegibleError,
     leer_recuento_pdf,
     leer_recuento_pdf_aislado,
 )
+from app.integraciones.memoria import memoria_actual
 from app.repositories.conciliaciones import (
     ConciliacionesRepository,
     NuevaConciliacion,
@@ -81,6 +88,10 @@ from app.storage.documentos import (
 )
 
 from .contexto import ApplicationContext
+from .medicion_conciliacion import (
+    YA_REGISTRADA,
+    MedicionConciliacion,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -107,18 +118,74 @@ def lectura_aislada() -> bool:
     return os.environ.get("RMA_PDF_LECTURA_AISLADA", "1") != "0"
 
 
+EVENTO_LECTURA = "lectura_pdf_recuento"
+
+
+def _registrar_lectura(
+    *,
+    aislada: bool,
+    inicio: float,
+    tamano: int,
+    resultado: str,
+    medicion: dict,
+    paginas: int | None = None,
+    codigo: str | None = None,
+) -> None:
+    """Un registro estructurado por lectura (B2 de E5-A): tiempo, memoria
+    del lector, del backend y del contenedor, paginas, correlacion y el
+    codigo del rechazo. **Nunca** el contenido del PDF, sus filas, el
+    mensaje del rechazo ni sus detalles (pueden citar SKU, nombres o
+    cantidades). Medir nunca cambia el resultado de la lectura."""
+    try:
+        datos = {
+            "correlacion": correlacion.actual(),
+            "resultado": resultado,
+            "codigo": codigo,
+            "aislada": aislada,
+            "duracion_ms": round((time.perf_counter() - inicio) * 1000),
+            "bytes": tamano,
+            "paginas": paginas,
+            "lector_pico_kb": medicion.get("lector_pico_kb"),
+            "lector_salida": medicion.get("lector_salida"),
+            "lector_limite_kb": medicion.get("lector_limite_kb"),
+            **memoria_actual(),
+        }
+    except Exception:  # noqa: BLE001 - una medicion fallida no es un error
+        return
+    mediciones.registrar(EVENTO_LECTURA, datos)
+
+
 def leer_recuento(contenido: bytes) -> RecuentoLeido:
     """El recuento del PDF, o ``RecuentoInvalidoError`` con el codigo del
-    lector (archivo ilegible, formato no reconocido, incompleto...)."""
-    lector = leer_recuento_pdf_aislado if lectura_aislada() else (
-        leer_recuento_pdf
-    )
+    lector (archivo ilegible, formato no reconocido, incompleto...).
+    Cada lectura deja un registro estructurado (``_registrar_lectura``)."""
+    aislada = lectura_aislada()
+    medicion: dict = {}
+    inicio = time.perf_counter()
+    registro = {
+        "aislada": aislada,
+        "inicio": inicio,
+        "tamano": len(contenido),
+        "medicion": medicion,
+    }
     try:
-        return lector(contenido)
+        if aislada:
+            medicion["lector_limite_kb"] = MAX_MEMORIA_LECTURA // 1024
+            recuento = leer_recuento_pdf_aislado(contenido, medicion=medicion)
+        else:
+            recuento = leer_recuento_pdf(contenido)
     except RecuentoIlegibleError as error:
+        _registrar_lectura(
+            **registro, resultado="rechazado", codigo=error.codigo.value
+        )
         raise RecuentoInvalidoError(
             error.codigo.value, str(error), error.detalles
         ) from error
+    except BaseException:
+        _registrar_lectura(**registro, resultado="error")
+        raise
+    _registrar_lectura(**registro, resultado="ok", paginas=recuento.paginas)
+    return recuento
 
 
 # --- Resultados --------------------------------------------------------------
@@ -315,17 +382,22 @@ def preparar_recuento(
     nombre_archivo: str | None,
     corte: datetime | None,
     corte_motivo: str | None,
+    medicion: MedicionConciliacion | None = None,
 ) -> RecuentoPreparado:
     """Todo lo que va antes de la transaccion: el permiso (antes de leer el
     archivo), el PDF validado, la fecha efectiva y el original guardado en
     el almacenamiento privado (§7.2: primero el archivo, despues la base).
-    Si no se puede guardar, 503 y no se aplica nada."""
+    Si no se puede guardar, 503 y no se aplica nada. ``medicion`` (B7)
+    recibe los tiempos de la lectura y del almacenamiento."""
+    medicion = medicion or MedicionConciliacion(OPERACION_APLICAR)
     _autorizar(contexto, usuario_id)
     _repositorio(contexto)
     documentos = _documentos(contexto)
-    recuento = leer_recuento(contenido)
+    with medicion.tramo("lectura_pdf"):
+        recuento = leer_recuento(contenido)
     efectivo, generado = _fechas(contexto, recuento, corte)
-    objeto = _guardar_documento(documentos, contenido, recuento.huella)
+    with medicion.tramo("almacenamiento"):
+        objeto = _guardar_documento(documentos, contenido, recuento.huella)
     return RecuentoPreparado(
         usuario_id=usuario_id,
         contenido=contenido,
@@ -342,11 +414,49 @@ def _revalidar_en_transaccion(
     contexto: ApplicationContext,
     preparado: RecuentoPreparado,
     repositorio: ConciliacionesRepository,
+    medicion: MedicionConciliacion,
 ):
-    """Pasos 1 a 3: cerrojo, productos bloqueados y permiso vigente."""
+    """Pasos 1 a 3: cerrojo, productos bloqueados y permiso vigente. La
+    medicion separa la espera de cada bloqueo (B7)."""
+    medicion.marcar("espera_bloqueos_inicio")
     repositorio.tomar_cerrojo()
+    medicion.marcar("cerrojo_tomado")
     repositorio.bloquear_universo()
+    medicion.marcar("productos_bloqueados")
     return _autorizar(contexto, preparado.usuario_id)
+
+
+def _en_curso(contexto: ApplicationContext) -> bool:
+    unidad = getattr(contexto, "unidad_de_trabajo", None)
+    try:
+        return bool(unidad is not None and unidad.en_curso())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+@contextmanager
+def _medida(
+    contexto: ApplicationContext,
+    medicion: MedicionConciliacion | None,
+    operacion: str,
+) -> Iterator[MedicionConciliacion]:
+    """La medicion de B7. Si la trae quien llama (la API, que conoce la
+    transaccion de la clave de idempotencia), la emite el despues de la
+    confirmacion. Si no, el caso de uso la emite al terminar, y la marca
+    confirmada solo si la transaccion era suya."""
+    if medicion is not None:
+        yield medicion
+        return
+    medicion = MedicionConciliacion(operacion)
+    confirma_aqui = not _en_curso(contexto)
+    try:
+        yield medicion
+    except BaseException as error:
+        medicion.emitir(error=error)
+        raise
+    if confirma_aqui:
+        medicion.marcar("confirmada")
+    medicion.emitir()
 
 
 def _exigir_plan(plan: PlanConciliacion, huella_plan: str) -> None:
@@ -524,55 +634,77 @@ def aplicar_conciliacion(
     *,
     huella_plan: str,
     recuento_completo_confirmado: bool,
+    medicion: MedicionConciliacion | None = None,
 ) -> ConciliacionAplicada:
     """La conciliacion completa, atomica y revalidada (ver el modulo).
-    Se une a la transaccion en curso (la de la clave de idempotencia)."""
-    if not recuento_completo_confirmado:
-        raise RecuentoInvalidoError(
-            "CONFIRMACION_REQUERIDA",
-            "Confirmá que el PDF es el recuento completo del inventario, sin "
-            "filtros ni exclusiones parciales: no se aplicó nada.",
-        )
+    Se une a la transaccion en curso (la de la clave de idempotencia).
+    ``medicion``: B7 (``_medida``); no cambia nada de lo anterior."""
+    with _medida(contexto, medicion, OPERACION_APLICAR) as medida:
+        medida.marcar("confirmacion")
+        if not recuento_completo_confirmado:
+            raise RecuentoInvalidoError(
+                "CONFIRMACION_REQUERIDA",
+                "Confirmá que el PDF es el recuento completo del inventario, "
+                "sin filtros ni exclusiones parciales: no se aplicó nada.",
+            )
+        return _aplicar(contexto, preparado, huella_plan, medida)
+
+
+def _aplicar(
+    contexto: ApplicationContext,
+    preparado: RecuentoPreparado,
+    huella_plan: str,
+    medida: MedicionConciliacion,
+) -> ConciliacionAplicada:
     repositorio = _repositorio(contexto)
     documentos = _documentos(contexto)
+    medida.marcar("transaccion_inicio")
     with contexto.transaccion():
-        usuario = _revalidar_en_transaccion(contexto, preparado, repositorio)
-        productos, exclusiones, previas = _leer_estado(
-            repositorio, preparado.corte
+        usuario = _revalidar_en_transaccion(
+            contexto, preparado, repositorio, medida
         )
-        plan = planificar(
-            preparado.recuento,
-            corte=preparado.corte,
-            corte_motivo=preparado.corte_motivo,
-            generado_en=preparado.generado_en,
-            productos=productos,
-            exclusiones=exclusiones,
-            previas=previas,
-            carga_inicial_sin_registrar=(
-                repositorio.ingresos_iniciales_sin_conciliacion()
-            ),
-            ahora=contexto.ahora(),
-        )
-        _exigir_plan(plan, huella_plan)
-        _asegurar_documento(documentos, preparado)
-        fecha = contexto.ahora()
-        codigo = repositorio.siguiente_codigo()
-        movimientos, por_linea = _ajustes(
-            contexto, plan, codigo, usuario, fecha
-        )
-        repositorio.insertar_movimientos(movimientos)
-        repositorio.registrar(
-            _nueva(
-                preparado,
-                plan,
-                codigo=codigo,
-                fuente=FUENTE_PDF,
-                operacion=OPERACION_APLICAR,
-                fecha=fecha,
-                movimientos=por_linea,
+        with medida.tramo("lectura_estado"):
+            productos, exclusiones, previas = _leer_estado(
+                repositorio, preparado.corte
             )
-        )
-        _exigir_libro_conciliado(repositorio)
+            iniciales = repositorio.ingresos_iniciales_sin_conciliacion()
+        with medida.tramo("plan"):
+            plan = planificar(
+                preparado.recuento,
+                corte=preparado.corte,
+                corte_motivo=preparado.corte_motivo,
+                generado_en=preparado.generado_en,
+                productos=productos,
+                exclusiones=exclusiones,
+                previas=previas,
+                carga_inicial_sin_registrar=iniciales,
+                ahora=contexto.ahora(),
+            )
+            _exigir_plan(plan, huella_plan)
+        medida.contar(productos=len(plan.lineas))
+        with medida.tramo("documento"):
+            _asegurar_documento(documentos, preparado)
+        with medida.tramo("escritura"):
+            fecha = contexto.ahora()
+            codigo = repositorio.siguiente_codigo()
+            movimientos, por_linea = _ajustes(
+                contexto, plan, codigo, usuario, fecha
+            )
+            repositorio.insertar_movimientos(movimientos)
+            repositorio.registrar(
+                _nueva(
+                    preparado,
+                    plan,
+                    codigo=codigo,
+                    fuente=FUENTE_PDF,
+                    operacion=OPERACION_APLICAR,
+                    fecha=fecha,
+                    movimientos=por_linea,
+                )
+            )
+            _exigir_libro_conciliado(repositorio)
+        medida.contar(conciliacion=codigo, movimientos=len(movimientos))
+        medida.marcar("fin_del_bloque")
     logger.info(
         "Conciliacion %s aplicada: %s ajustes, archivo %s",
         codigo,
@@ -645,13 +777,27 @@ def registrar_carga_inicial(
     *,
     huella_plan: str,
     autorizacion: str,
+    medicion: MedicionConciliacion | None = None,
 ) -> ConciliacionAplicada:
     """Registra CONC-0000: la carga inicial ya hecha (ingresos INV-INICIAL)
     pasa a ser la primera conciliacion, con el PDF del recuento como
     original, sus lineas y los ingresos vinculados. No crea, modifica ni
     elimina movimientos. Idempotente: con el mismo archivo ya registrado
     devuelve CONC-0000 sin cambios. ``autorizacion`` (la referencia de quien
-    la autorizo) queda auditada."""
+    la autorizo) queda auditada. ``medicion``: B7, como al aplicar."""
+    with _medida(contexto, medicion, OPERACION_CARGA_INICIAL) as medida:
+        return _registrar_carga_inicial(
+            contexto, preparado, huella_plan, autorizacion, medida
+        )
+
+
+def _registrar_carga_inicial(
+    contexto: ApplicationContext,
+    preparado: RecuentoPreparado,
+    huella_plan: str,
+    autorizacion: str,
+    medida: MedicionConciliacion,
+) -> ConciliacionAplicada:
     autorizacion = _texto(autorizacion)
     if not autorizacion:
         raise PrecondicionInvalidaError(
@@ -660,17 +806,22 @@ def registrar_carga_inicial(
         )
     repositorio = _repositorio(contexto)
     documentos = _documentos(contexto)
+    medida.marcar("transaccion_inicio")
     with contexto.transaccion():
-        _revalidar_en_transaccion(contexto, preparado, repositorio)
-        plan = _plan_carga_inicial(
-            contexto,
-            repositorio,
-            preparado.recuento,
-            preparado.corte,
-            preparado.corte_motivo,
-            preparado.generado_en,
-        )
+        _revalidar_en_transaccion(contexto, preparado, repositorio, medida)
+        with medida.tramo("plan"):
+            plan = _plan_carga_inicial(
+                contexto,
+                repositorio,
+                preparado.recuento,
+                preparado.corte,
+                preparado.corte_motivo,
+                preparado.generado_en,
+            )
+        medida.contar(productos=len(plan.lineas), movimientos=0)
         if plan.conciliacion_aplicada == CODIGO_CARGA_INICIAL:
+            medida.resultado = YA_REGISTRADA
+            medida.contar(conciliacion=CODIGO_CARGA_INICIAL)
             return ConciliacionAplicada(
                 CODIGO_CARGA_INICIAL,
                 FUENTE_CARGA_INICIAL,
@@ -679,7 +830,9 @@ def registrar_carga_inicial(
                 ya_registrada=True,
             )
         _exigir_plan(plan, huella_plan)
-        _asegurar_documento(documentos, preparado)
+        with medida.tramo("documento"):
+            _asegurar_documento(documentos, preparado)
+        medida.marcar("escritura")
         fecha = contexto.ahora()
         vinculos = {
             linea.numero: list(linea.movimientos_vinculados)
@@ -715,6 +868,8 @@ def registrar_carga_inicial(
                 "ingresos_vinculados": sum(len(v) for v in vinculos.values()),
             },
         )
+        medida.contar(conciliacion=CODIGO_CARGA_INICIAL)
+        medida.marcar("fin_del_bloque")
     vinculados = sum(len(v) for v in vinculos.values())
     logger.info(
         "Carga inicial registrada como %s: %s ingresos vinculados",

@@ -40,11 +40,14 @@ from datetime import datetime
 from pathlib import Path
 
 from app.application.conciliacion_inventario import (
+    OPERACION_CARGA_INICIAL,
     preparar_recuento,
     previsualizar_carga_inicial,
     previsualizar_conciliacion,
     registrar_carga_inicial,
 )
+from app.application.medicion_conciliacion import MedicionConciliacion
+from app.core import correlacion
 from app.services import DomainError
 from app.storage import AlmacenFotosDirectorio
 
@@ -150,20 +153,33 @@ def main(argv=None) -> int:
             with entorno_mod.conexion_lectura(entorno, url) as conexion:
                 entorno_mod.comprobar_usuario(conexion, args.usuario, entorno)
                 entorno_mod.comprobar_administracion(conexion, args.usuario)
-            preparado = preparar_recuento(
-                contexto,
-                usuario_id=args.usuario,
-                contenido=contenido,
-                nombre_archivo=args.pdf.name,
-                corte=corte,
-                corte_motivo=args.motivo,
-            )
-            resultado = registrar_carga_inicial(
-                contexto,
-                preparado,
-                huella_plan=args.huella,
-                autorizacion=f"{args.autorizacion.strip()} (respaldo: {args.respaldo.strip()})",
-            ).json()
+            # B7: la medicion de CONC-0000, con su correlacion; la
+            # transaccion es del caso de uso, que la confirma.
+            correlacion.fijar(correlacion.desde_encabezados({}))
+            medicion = MedicionConciliacion(OPERACION_CARGA_INICIAL)
+            try:
+                preparado = preparar_recuento(
+                    contexto,
+                    usuario_id=args.usuario,
+                    contenido=contenido,
+                    nombre_archivo=args.pdf.name,
+                    corte=corte,
+                    corte_motivo=args.motivo,
+                    medicion=medicion,
+                )
+                resultado = registrar_carga_inicial(
+                    contexto,
+                    preparado,
+                    huella_plan=args.huella,
+                    autorizacion=f"{args.autorizacion.strip()} (respaldo: {args.respaldo.strip()})",
+                    medicion=medicion,
+                ).json()
+            except BaseException as error:
+                medicion.emitir(error=error)
+                raise
+            if medicion.transaccion_iniciada:
+                medicion.marcar("confirmada")
+            medicion.emitir()
             informe = {
                 "entorno": entorno.nombre,
                 "autorizacion": args.autorizacion,
