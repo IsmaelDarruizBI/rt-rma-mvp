@@ -1654,7 +1654,12 @@ Los documentos de preparación de producción se trabajan en otro *worktree* (`r
    - local, con una copia del estado del UAT, antes de la ejecución real;
    - las pruebas de los controles de entorno, sin conectarse.
 
-No se implementó.
+**Implementada (E5-B.1), aprobada por el PO e integrada en `mvp-v2` el 03/12/2026, sin ejecutar en remoto.** Los controles, las pruebas y la revisión independiente están en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 25.1. Agregados a la propuesta:
+- la verificación del respaldo en su bucket (integridad, antigüedad y conteos, repetidos dentro de la transacción);
+- el `--sha256` del PDF;
+- la fecha con zona;
+- el plan validado antes de subir;
+- la reconstrucción al corte en el informe.
 
 ### 20.5 Pendientes para UAT y producción
 

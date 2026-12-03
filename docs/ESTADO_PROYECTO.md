@@ -96,7 +96,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 ## B. Últimos avances
 
-### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2`; E5-A CERRADA EN EL UAT (REVISIÓN `conc` SIN TRÁFICO); E5-B SIN AUTORIZAR
+### Conciliación de inventario con el PDF del recuento (02/12/2026): INTEGRADA EN `mvp-v2`; E5-A CERRADA EN EL UAT (REVISIÓN `conc` SIN TRÁFICO); E5-B.1 INTEGRADA, SIN EJECUCIÓN REMOTA
 
 **Diseño y decisiones:**
 
@@ -207,7 +207,18 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 - **E5-A aprobada y cerrada por el PO** (03/12/2026). Cloud Run sin cambios; P2-10 antes de la publicación definitiva; la ampliación de B1 (P2-34) y la recuperación de un respaldo real con la clave bajo custodia, antes de producción ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.10).
 
-**Siguiente:** E5-B.1, la habilitación controlada de `CONC-0000` en remoto: desarrollo y pruebas locales, autorizados el 03/12/2026, sin ejecución remota.
+- **E5-B.1 aprobada e integrada** (03/12/2026; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 25):
+  - **Herramienta:** `CONC-0000` en remoto, solo para el UAT. Controles: destino, confirmación, SHA-256 y huella, y un respaldo verificado en el bucket (fuera y dentro de la transacción).
+  - **Pruebas:** 36 casos nuevos con PostgreSQL local y Cloud Storage simulado.
+  - **Revisión independiente:** el mayor y 4 menores, corregidos.
+  - **Decisiones del PO:**
+    - el corte va antes de las exclusiones;
+    - en el UAT se acepta el riesgo residual de identificación; en producción, P2-35 es requisito previo;
+    - el Job de respaldos no cambia (P2-36), y se mitiga con huellas antes y después del respaldo;
+    - los saldos de los pendientes completan la carga histórica: no son un recuento actual.
+  - **Ningún cambio** en el UAT ni en producción.
+
+**Siguiente:** las decisiones del negocio (los 15 SKU y sus duplicados, las exclusiones y la fecha efectiva) y la autorización de E5-B.2, empezando por la verificación de solo lectura de los SKU en el UAT y el corte coordinado (25.3).
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

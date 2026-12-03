@@ -61,7 +61,12 @@ Procedimiento:
 3. **Verificación:** no quedan ingresos `INV-INICIAL` sin vincular.
 4. **Cierre de la carga inicial:** después de `CONC-0000` (o de cualquier conciliación), la base rechaza ingresos `INV-INICIAL` nuevos.
 
-**Bloqueo vigente:** la herramienta de `CONC-0000` rechaza cualquier entorno remoto antes de conectarse, y guarda el PDF en un directorio local. Habilitarla en el UAT y en producción es un cambio de código **sin autorizar**; la propuesta está en la sección 20.4 del diseño. Sin ese cambio, `CONC-0000` no se puede registrar ni en el UAT ni en producción.
+**Habilitación remota (E5-B.1, integrada el 03/12/2026):** la herramienta acepta solo los entornos marcados con `conciliacion_remota` en `entornos.json`: hoy, únicamente el UAT. Guarda el PDF en el bucket privado y verifica el respaldo previo ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 25.1). **Producción no está habilitada.** Para habilitarla hace falta:
+
+- la identificación inequívoca del proyecto y el entorno desde la base (**P2-35, requisito previo**);
+- sus buckets, con P2-11 resuelto en producción;
+- la recuperación de un respaldo real con la clave bajo custodia;
+- la decisión sobre la huella de contenido en el manifiesto (P2-36). Mientras tanto, se aplica el procedimiento de huellas antes y después del respaldo.
 
 **Requisitos de negocio:** los 15 SKU del PDF sin producto en el catálogo, resueltos; la fecha efectiva del recuento, confirmada; la vista previa, sin excepciones.
 
@@ -164,3 +169,5 @@ Detalle en [`DEUDA_TECNICA.md`](DEUDA_TECNICA.md).
 | P2-30 | `00_exportar.sql` no lista las tablas operativas nuevas, entre ellas las de la conciliación | La copia externa antes de un reinicio. Resolver antes de depender de ella |
 | P2-28 | Falla intermitente de una prueba del pool de conexiones | Solo el CI y las pruebas locales; no es un procedimiento operativo |
 | P2-31 | Bundle del frontend de 862 kB | El tiempo de la primera carga; no es un procedimiento operativo |
+| P2-35 | El servidor no confirma el proyecto ni el entorno a la herramienta de `CONC-0000` | **Requisito previo** a habilitarla en producción |
+| P2-36 | El manifiesto del respaldo guarda conteos, no una huella del contenido | La verificación del respaldo de `CONC-0000`; mitigada con huellas antes y después del respaldo |
