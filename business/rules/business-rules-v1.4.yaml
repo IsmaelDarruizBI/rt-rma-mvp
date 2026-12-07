@@ -2396,8 +2396,8 @@ rules:
       corte y respetando los movimientos posteriores. Un producto ausente del
       recuento cuenta cero al corte. La conciliacion se aplica completa, con
       una sola confirmacion y todo o nada, mediante ajustes de stock
-      trazados que no modifican reservas; ninguna excepcion bloqueante
-      queda pendiente al aplicar y solo los servicios se excluyen, con un
+      trazados que no modifican reservas; ninguna excepcion general queda
+      pendiente al aplicar y solo los servicios se excluyen, con un
       registro persistente y auditado. Tiene su propio permiso,
       independiente del ajuste manual, conserva el documento original y un
       snapshot completo por producto, y mide la exactitud del inventario.
@@ -2414,6 +2414,15 @@ rules:
       posteriores se registran segun su origen real. DEC-AJ-71: una
       exclusion nunca queda sin la auditoria de su autorizacion; en un
       reinicio del UAT se vacia y se restaura junto con ella.
+      DEC-AJ-74: una excepcion de un producto o de una fila no impide ajustar
+      el resto; queda en el historial con su motivo, sin movimientos, y se
+      resuelve despues. Ningun producto se lleva a cero si su cantidad no se
+      puede determinar con seguridad, ni se corrige de nuevo lo que ya se
+      ajusto a mano despues del recuento. DEC-AJ-73: el ajuste manual de un
+      producto sin lote ni serie tambien se puede expresar como la cantidad
+      fisica contada, con confirmacion siempre; la diferencia se calcula con
+      el producto bloqueado y, si el stock cambio desde que el usuario lo
+      vio, no se ajusta y se pide una nueva confirmacion.
     status: approved
 
   - id: BR-REP-050

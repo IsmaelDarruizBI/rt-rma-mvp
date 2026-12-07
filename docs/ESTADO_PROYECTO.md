@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 03/12/2026.
+**Última actualización:** 07/12/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -168,7 +168,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 - **Sin cambios** en UAT ni producción: sin despliegues, migraciones remotas, datos ni recursos cloud; `CONC-0000` sin registrar.
 
 - **Cierre documental** (02/12/2026, autorizado): `mvp-v2` avanzó a `d92dd86` (traspaso, estado y `AGENTS.md`), con avance rápido.
-- **Referencia funcional oficial vigente:** `spec/conciliacion-inventario` `5a8fd23`, temporal. La reconciliación de `main` de `rt-rma-app` queda como tarea independiente (P2-32).
+- **Referencia funcional oficial vigente:** `spec/conciliacion-inventario` `e4307da` (DEC-AJ-59 a 74), temporal. La reconciliación de `main` de `rt-rma-app` queda como tarea independiente (P2-32).
 - **Runbook de E5-A:** [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24. Sin ejecutar. Bloqueantes B1 a B6. P2-29 y P2-30 no afectan E5-A.
 
 - **Preparación técnica de E5-A** (02/12/2026; detalle en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.6):
@@ -218,7 +218,16 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
     - los saldos de los pendientes completan la carga histórica: no son un recuento actual.
   - **Ningún cambio** en el UAT ni en producción.
 
-**Siguiente:** las decisiones del negocio (los 15 SKU y sus duplicados, las exclusiones y la fecha efectiva) y la autorización de E5-B.2, empezando por la verificación de solo lectura de los SKU en el UAT y el corte coordinado (25.3).
+- **E5-B.2, verificación de solo lectura de los 15 SKU en el UAT** (03/12/2026): sin anomalías entre el PDF, el catálogo y los ingresos `INV-INICIAL`; sin duplicados confirmados. El resultado y la lista de los 19 servicios a excluir están en el listado privado (fuera del repositorio).
+
+- **DEC-AJ-72 a 74, aprobadas para integrar por el PO** (07/12/2026; sin desplegar; [`ajuste-inventario-pdf-discovery.md`](ajuste-inventario-pdf-discovery.md), sección 22; despliegue en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 25):
+  - **Conciliación parcial automática (DEC-AJ-74):** se ajusta lo válido, todo o nada; lo dudoso queda en el historial con su motivo, sin movimientos. Los 15 SKU pendientes ya no bloquean nada.
+  - **Protecciones:** un producto no se lleva a cero si podría ser un SKU desconocido, no se corrige dos veces lo que se ajustó a mano después del recuento y no se duplica el stock de un producto dado de alta después del corte.
+  - **Ajuste individual por cantidad contada (DEC-AJ-73).**
+  - **Una migración aditiva,** `20261207000100`, sin aplicar en el UAT. Decisiones en `rt-rma-app` `e4307da`; `business/` sincronizado.
+  - **Vuelta atrás ensayada en local** con una conciliación parcial registrada ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 25.5).
+
+**Siguiente:** con autorización del PO, la migración y el despliegue conjunto en el UAT (25.4, con la validación funcional de 25.7); luego las exclusiones y `CONC-0000` (25.3). Faltan del negocio la aprobación de los 19 servicios y la fecha efectiva del recuento.
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

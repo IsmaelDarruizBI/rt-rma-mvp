@@ -2682,7 +2682,7 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
 | # | Punto | Estado |
 |---|---|---|
 | 1 | Habilitar la herramienta de `CONC-0000` en remoto (§20.4 del diseño): cambio de código, revisión y CI | Pendiente, sin autorizar |
-| 2 | Resolver los 15 SKU pendientes (alta o exclusión) y registrar las exclusiones de los 19 servicios desde la pantalla, auditadas | Pendiente (decisión del negocio) |
+| 2 | Registrar las exclusiones de los 19 servicios desde la pantalla, auditadas. Los 15 SKU pendientes los registra `CONC-0000` (DEC-AJ-74), sin incorporarlos | Pendiente (aprobación de la lista) |
 | 3 | Confirmar la fecha efectiva del recuento del 30/11/2026 para `CONC-0000` | Pendiente |
 | 4 | Publicar el frontend con la pantalla de Inventario y pasar el tráfico al backend nuevo: corte coordinado, como en 14.2 pasos 7 y 8 | Pendiente, sin autorizar |
 | 5 | Respaldo con su ensayo inmediatamente antes de `CONC-0000` y de la primera conciliación | Procedimiento probado (24.8 y 24.9) |
@@ -2714,7 +2714,7 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
 - **Identificación del entorno:** se acepta el riesgo residual en el UAT (25.6). Antes de habilitar la herramienta en producción, la base tiene que identificar el proyecto y el entorno sin ambigüedad (P2-35). La habilitación de producción no se implementa todavía.
 - **Respaldo:** el Job general no cambia en esta iteración; la huella de contenido en el manifiesto queda como deuda (P2-36). Para `CONC-0000` se mantiene la verificación actual, más el procedimiento de 25.3, paso 6: ventana controlada, huellas antes y después del respaldo, la huella del plan revalidada dentro de la transacción, y detenerse ante cualquier diferencia no explicada. **La coincidencia de conteos no garantiza por sí sola que el contenido sea igual.**
 - **Prueba existente:** se aprueba que `test_herramienta_de_carga_inicial` pase el `--sha256`, ahora obligatorio.
-- **Saldos de los SKU pendientes:** completan la carga inicial histórica del 30/11. **No son un recuento físico actualizado.** La primera conciliación ordinaria se hace con un PDF nuevo. No se crean productos, saldos ni exclusiones sin aprobación funcional.
+- **Saldos de los SKU pendientes:** completan la carga inicial histórica del 30/11. **No son un recuento físico actualizado.** La primera conciliación ordinaria se hace con un PDF nuevo. No se crean productos, saldos ni exclusiones sin aprobación funcional. *(Reemplazado por DEC-AJ-72 y 74: los pendientes no se incorporan antes de `CONC-0000`, que los registra sin producto, 25.3. La verificación de solo lectura del 03/12 y su resultado están en el listado privado.)*
 
 ### 25.1 E5-B.1: la herramienta de `CONC-0000` en remoto
 
@@ -2733,9 +2733,9 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
 | 7 | Operador | Administrador activo y vinculado. El caso de uso exige además `INVENTARIO_CONCILIAR` |
 | 8 | Respaldo previo **verificado** | `--respaldo uat/<marca>` del Job. Se comprueba en `rt-rma-uat-respaldos`:<br>• existen `SHA256SUMS`, el manifiesto y los dos volcados, y los tres coinciden con sus sumas;<br>• la copia tiene menos de 24 h;<br>• las tablas del inventario y su configuración (productos, movimientos, exclusiones, conciliaciones y `cambio_configuracion`) tienen **los mismos conteos que el manifiesto**, así que nada cambió desde la copia, tampoco una edición auditada sin filas nuevas.<br>**Se repite dentro de la transacción**, con el cerrojo y los productos bloqueados (`RESPALDO_DESACTUALIZADO`) |
 | 9 | P2-11 | El bucket de documentos tiene versionado, verificado antes de escribir |
-| 9b | Plan antes de subir | Antes de guardar el PDF, el plan de hoy tiene que ser el de `--huella` y aplicable. Así, un plan cambiado o con excepciones no deja el archivo en el bucket |
+| 9b | Plan antes de subir | Antes de guardar el PDF, el plan de hoy tiene que ser el de `--huella` y aplicable. Así, un plan cambiado o con excepciones que bloquean no deja el archivo en el bucket |
 | 9c | Sesión limpia | En remoto se rechazan las variables `PG*` de libpq. La zona del negocio y la CA quedan fijas: ninguna variable de la sesión las cambia |
-| 10 | Carga inicial | El motor exige, producto por producto:<br>• ingresos `INV-INICIAL` con una sola referencia, del día del corte, sin lote y uno por producto;<br>• stock al corte igual al recuento (si no, `CARGA_INICIAL_INCONSISTENTE`);<br>• ninguna excepción: SKU desconocidos, duplicados, etcétera |
+| 10 | Carga inicial | El motor exige, producto por producto:<br>• ingresos `INV-INICIAL` con una sola referencia, del día del corte, sin lote y uno por producto;<br>• stock al corte igual al recuento (si no, `CARGA_INICIAL_INCONSISTENTE`);<br>• ninguna otra duda sobre un producto (duplicados, etcétera).<br>Un SKU desconocido no bloquea: queda pendiente en el historial (DEC-AJ-74) |
 | 11 | Todo o nada, idempotente y auditado | Una transacción con el cerrojo y todos los productos bloqueados. Repetida con el mismo PDF: `ya_registrada` sin cambios. La acción `AUTORIZAR_CARGA_INICIAL_INVENTARIO` guarda en la misma transacción la autorización, el SHA-256, el corte, la huella, los ingresos vinculados, el entorno, el destino sin contraseña y el respaldo verificado |
 | 12 | Sin tocar el libro | No crea, modifica ni elimina movimientos y **no genera saldos**: solo vincula los ingresos existentes. El trigger de la migración cierra después la referencia `INV-INICIAL` |
 
@@ -2754,7 +2754,7 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
 | Producto creado después del corte, fuera del recuento | Teórico al corte 0, sin diferencia |
 | Pendiente incorporado después del corte con su `INV-INICIAL` | Se vincula, aunque después se haya consumido |
 | Pendiente incorporado con un ingreso común | `CARGA_INICIAL_INCONSISTENTE`: bloquea, porque si no duplicaría el saldo |
-| SKU desconocido | `SKU_DESCONOCIDO`: no registra y no escribe nada |
+| SKU desconocido (DEC-AJ-74) | Registra; el SKU queda pendiente, sin producto ni movimiento |
 | Exclusión conocida | Línea excluida; registra |
 | Fecha sin zona, de otro día o futura | Rechazo, `CARGA_INICIAL_ORIGEN_INVALIDO` y `CORTE_FUTURO`, sin escribir |
 | Remoto correcto | Sube el PDF una vez al bucket, registra y audita el respaldo verificado sin el token |
@@ -2784,59 +2784,40 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
 - **El teórico al corte es el stock actual menos el efecto de los movimientos posteriores al corte** que no estén vinculados a una conciliación. Los ingresos `INV-INICIAL`, registrados el 01/12 después del corte, se cuentan **en el corte**. Las reservas no cambian el físico.
 - `CONC-0000` exige que el recuento coincida con ese teórico en todos los productos, así que no asume que el stock actual sea el inicial. Las Órdenes, consumos, reservas, ajustes e ingresos del UAT desde el 30/11 quedan como posteriores, sin tocarse.
 - **Productos creados después del corte:** su teórico al corte es 0. Si no están en el recuento, no hay diferencia.
-- **Pendientes del recuento que se incorporen al catálogo** (de los 15 SKU):
-  - su saldo inicial entra **solo** con `registrar-saldos`, con la referencia `INV-INICIAL-2026-11-30` y la cantidad del recuento, y **antes** de `CONC-0000`;
-  - el motor lo lleva al corte y lo vincula;
-  - **nunca con un ingreso común:** duplicaría el saldo y bloquea;
-  - después de `CONC-0000` la referencia queda cerrada, y un pendiente que se incorpore más tarde entra por la conciliación siguiente o con su origen real.
+- **Los 15 SKU pendientes no se incorporan antes de `CONC-0000`** (DEC-AJ-72 y 74): la herramienta los registra sola como pendientes (25.3). Más adelante se dan de alta con su SKU original y stock cero, y su stock físico entra con un ajuste individual (DEC-AJ-73) o con una conciliación. Después de `CONC-0000` la referencia `INV-INICIAL` queda cerrada: **nunca** se usa para ellos.
 
-### 25.3 E5-B.2: los 15 SKU, las exclusiones y `CONC-0000`
+### 25.3 E5-B.2: exclusiones y `CONC-0000`
 
-**Resolución de los 15 SKU** (el listado está fuera del repositorio, porque tiene datos comerciales: `datos-catalogo/salida/conciliacion/sku_pendientes_para_decision.md`, en la carpeta hermana del repositorio). Por cada uno, **el negocio decide**, y nada se implementa sin esa decisión:
+**Decisiones del PO** (DEC-AJ-72 a 74; [diseño, sección 22](ajuste-inventario-pdf-discovery.md)):
 
-| Clasificación | Qué se hace | Cuándo |
-|---|---|---|
-| Producto de inventario | Alta en el catálogo normalizado: `scripts.catalogo_productos importar`, con su vista previa, huella, autorización y respaldo. Después, `registrar-saldos` con la tabla maestra: crea **solo** su `INV-INICIAL` con la cantidad del recuento, porque saltea los productos con stock o movimientos | Antes de `CONC-0000` |
-| Producto con cantidad 0 | Alta sin saldo inicial (`registrar-saldos` no crea nada) | Antes de `CONC-0000` |
-| No es inventario (servicio) | Exclusión con motivo, auditada | Antes de `CONC-0000` |
-| Posible duplicado de un producto existente | **Decisión pendiente** (ver 25.6). No se resuelve cambiando el PDF ni sumando saldos | — |
-
-**Verificación previa de los SKU** (decisión del PO del 03/12/2026). La cantidad de cada pendiente es la del recuento del 30/11: completa la carga inicial histórica, no dice cuánto hay hoy.
-
-- **Hecho en local** (03/12/2026; tabla maestra de la carga, sin conectarse al UAT; el detalle está en el listado de los 15 SKU):
-  - las 313 filas del PDF suman 2106 unidades: 298 validadas y 15 pendientes, con 105 unidades;
-  - **duplicados dentro del PDF:** 2 pares con el mismo nombre (#3 y #4; #14 y #15);
-  - **posibles productos existentes con otro SKU:** 2 candidatos. Son #9 (flex de power, iPhone 11) y #10 (módulo de iPhone 11 Pro Max, «INCELL»), parecidos a productos ya cargados; ninguno es concluyente. Las dos filas están en el PDF, así que no se resuelven sumando saldos: si el negocio confirma que son el mismo producto, el recuento del sistema anterior se corrige y se genera otro PDF (opción B o C).
-- **En el UAT, solo lectura y con autorización, al empezar E5-B.2 y antes de cualquier alta:**
-  - para cada SKU, que no exista ya un producto con ese código ni con su nombre, modelo y categoría, incluidos los creados después de la carga inicial;
-  - los movimientos de esos productos parecidos desde el 30/11 (consumos, ingresos, ajustes), por si una salida física se registró en otro SKU;
-  - la correspondencia entre el PDF, los ingresos `INV-INICIAL-2026-11-30` y el catálogo: cada fila validada con un producto y un solo ingreso de la misma cantidad, y los pendientes sin ninguno;
-  - **consumos físicos sin registrar:** un pendiente no tiene producto, así que nada lo pudo descontar desde el 30/11. Si se usó, `CONC-0000` igual registra el saldo histórico, y la diferencia aparece en la primera conciliación ordinaria con el PDF nuevo, que es la que corrige el stock. Se le avisa al responsable de inventario antes de registrar.
-
-  Cualquier hallazgo vuelve al negocio antes de crear productos.
+- **Los 15 SKU** (105 unidades) **no se incorporan en esta iteración** ni se clasifican como servicios. `CONC-0000` los registra como pendientes, con la cantidad del PDF. El listado y la verificación del 03/12 siguen en `datos-catalogo/salida/conciliacion/sku_pendientes_para_decision.md` (carpeta hermana, fuera del repositorio por los datos comerciales).
+- **No hace falta resolverlos** para las conciliaciones siguientes: si vuelven a figurar, quedan pendientes otra vez y el resto se ajusta.
+- **Exclusiones:** las de los **19 servicios** del listado (sección 4 del documento privado), cuando el PO apruebe la lista. **Antes de `CONC-0000`:** sin ellas, los servicios quedarían en el historial como pendientes, y ese registro no se modifica.
 
 **Orden de E5-B.2** (cada paso con su autorización; cada escritura con un respaldo y su ensayo inmediatamente antes):
 
-1. **Decisiones del negocio:** la clasificación de los 15 SKU, los duplicados (con la verificación previa) y la **fecha y hora efectivas del recuento**, con zona. Si difieren de la generación del PDF (30/11 19:40:08 -03:00), el motivo. El día tiene que ser el 30/11, el de la referencia `INV-INICIAL-2026-11-30`.
-2. **Corte de E5-B.3, pasos 1 a 4** (25.4): el backend y el frontend nuevos con el tráfico. Hace falta antes de las exclusiones, porque **se registran desde la pantalla**, auditadas; no hay herramienta de línea de comandos para eso y no se improvisa.
+1. **Aprobaciones:**
+   - la lista de los 19 servicios a excluir;
+   - la **fecha y hora efectivas del recuento**, con zona. Si difieren de la generación del PDF (30/11 19:40:08 -03:00), el motivo. El día tiene que ser el 30/11, el de la referencia `INV-INICIAL-2026-11-30`.
+2. **Corte de E5-B.3, pasos 0 a 4** (25.4): la migración, y el backend y el frontend nuevos con el tráfico. Hace falta antes de las exclusiones, porque **se registran desde la pantalla**, auditadas; no hay herramienta de línea de comandos para eso y no se improvisa.
    - Mientras no exista `CONC-0000`, ninguna conciliación se puede aplicar: el plan tiene `CARGA_INICIAL_SIN_REGISTRAR`.
    - La pantalla muestra la vista previa, pero no se aplica nada.
-3. **Productos de inventario:** importar sus altas y registrar sus saldos (`INV-INICIAL-2026-11-30`). No usar ingresos comunes ni ajustes en esos productos hasta `CONC-0000`.
-4. **Exclusiones:** las 19 de servicios y las de los SKU que se clasifiquen como servicio. Las registra Administración desde la pantalla de Inventario.
-5. **Validar la carga inicial** (solo lectura): `carga-inicial --entorno uat` con el PDF del 30/11 y la fecha confirmada. Se espera:
-   - `aplicable: true`, sin excepciones;
-   - en `reconstruccion_al_corte`, todos los productos del recuento, los ingresos iniciales vinculados (239 más los incorporados), `productos_con_diferencia: 0` y las filas excluidas;
-   - las unidades actuales distintas de las contadas, explicadas por los posteriores.
+3. **Exclusiones:** las 19 de servicios. Las registra Administración desde la pantalla de Inventario.
+4. **Validar la carga inicial** (solo lectura): `carga-inicial --entorno uat` con el PDF del 30/11 y la fecha confirmada. Se espera:
+   - `aplicable: true`; como excepciones, **solo 15 `SKU_DESCONOCIDO`**, que tienen que ser exactamente los del listado privado. Cualquier otro SKU se investiga antes de seguir;
+   - en `reconstruccion_al_corte`, `filas_pendientes: 15` y `unidades_pendientes: 105`;
+   - en `reconstruccion_al_corte`: los productos del recuento, los 239 ingresos iniciales vinculados, `productos_con_diferencia: 0` y las 19 filas excluidas;
+   - las unidades actuales distintas de las contadas, explicadas por los movimientos posteriores.
 
    Revisar el informe (fuera del repositorio) con el responsable de inventario.
-6. **Ventana controlada y respaldo con su ensayo** (decisión del PO del 03/12/2026):
-   - se avisa y empieza la ventana: sin movimientos de stock, altas, exclusiones, cambios de configuración ni ninguna operación que pueda cambiar el plan;
+5. **Ventana controlada y respaldo con su ensayo** (decisión del PO del 03/12/2026):
+   - se avisa y empieza la ventana: sin movimientos de stock (tampoco ajustes individuales), altas, exclusiones, cambios de configuración ni ninguna operación que pueda cambiar el plan;
    - **huellas antes del respaldo** (solo lectura, como en 24.8): saldos, libro de movimientos, productos, exclusiones, conciliaciones, `cambio_configuracion` y los ingresos `INV-INICIAL`;
    - respaldo con el Job, y su ensayo (`ENSAYO_RESTAURACION_OK`);
-   - **las mismas huellas después del respaldo** y otra vez **inmediatamente antes del paso 7**: tienen que ser idénticas a las de antes;
+   - **las mismas huellas después del respaldo** y otra vez **inmediatamente antes del paso 6**: tienen que ser idénticas a las de antes;
    - **cualquier diferencia no explicada detiene el procedimiento**: se investiga, y con la ventana de nuevo se toma otro respaldo;
    - la herramienta verifica los conteos del respaldo fuera y dentro de la transacción, y la huella del plan dentro de la transacción. **Esos conteos no prueban por sí solos que el contenido sea igual**: por eso se comparan las huellas.
-7. **Registrar `CONC-0000`**, con autorización:
+6. **Registrar `CONC-0000`**, con autorización:
 
    ```powershell
    # app/backend; la URL de rma_api solo en la sesión, desde Secret Manager
@@ -2844,22 +2825,28 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
    .venv\Scripts\python -m scripts.conciliacion_inventario registrar-carga-inicial --entorno uat `
      --pdf <ruta fuera del repo>\INVENTARIO_30_11_2026.pdf --sha256 <sha256 revisado> `
      --usuario ADMIN-001 --corte <fecha con zona> [--motivo <si difiere del PDF>] `
-     --huella <la de la vista previa del paso 5> --autorizacion <referencia> `
-     --respaldo uat/<marca del paso 6> --confirmar uat/registrar-carga-inicial --informe <fuera del repo>
+     --huella <la de la vista previa del paso 4> --autorizacion <referencia> `
+     --respaldo uat/<marca del paso 5> --confirmar uat/registrar-carga-inicial --informe <fuera del repo>
    Remove-Item Env:RMA_CARGA_DATABASE_URL
    ```
-8. **Verificar** (lectura):
+7. **Verificar** (lectura):
    - `CONC-0000` existe y es la única conciliación;
    - sus líneas, el universo y los vínculos son los del plan;
+   - 15 líneas `EXCEPCION` sin producto, con 105 unidades, visibles en el historial; ningún producto ni exclusión con esos SKU;
    - `movimiento_inventario` y los saldos, iguales a antes (las huellas de 24.8);
    - el libro concilia y `verificar_integridad()` no da problemas;
    - el PDF está en el bucket con su SHA-256, y la acción auditada existe;
    - B7: el evento `aplicacion_conciliacion` con `operacion` de carga inicial, `aplicada` y `confirmada`.
-9. **Respaldo posterior** y su ensayo.
+8. **Respaldo posterior** y su ensayo.
 
 ### 25.4 E5-B.3: publicación y primera conciliación
 
-1. **Backend:** una revisión etiquetada nueva, construida desde el commit integrado de `mvp-v2` que incluya E5-B.1, como en 24.9:
+0. **Migración `20261207000100`** (DEC-AJ-74), antes que el backend nuevo, con un respaldo y su ensayo inmediatamente antes:
+   - es aditiva: un estado y una columna en `conciliacion_inventario_linea`, que en el UAT está vacía. Verificar que sea la única pendiente;
+   - **compatible con la revisión actual** (`00052-gev`, que no usa esas tablas) y con `conc` (`00054-xal`, que nunca escribe el estado nuevo);
+   - el backend nuevo **sin** la migración falla al guardar o consultar una conciliación y en algunas vistas previas (no pierde datos: la transacción se revierte). Por eso va primero;
+   - después, huellas de las tablas, `verificar_integridad()`, y un respaldo con su ensayo.
+1. **Backend:** una revisión etiquetada nueva, construida desde el commit integrado de `mvp-v2` que incluya DEC-AJ-73 y 74, como en 24.9:
    - sin tráfico, con la plantilla de `00052-gev` más `RMA_PDF_*`;
    - pruebas de humo;
    - B1 con las cuatro cuentas (permisos, vista previa sintética y `orphan-documents` sin aplicar).
@@ -2869,18 +2856,18 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
    - `--remove-tags` de la etiqueta temporal;
    - `verificar_escalado_uat.py`.
 
-   **Vuelta atrás:** el tráfico a `00052-gev` y `vercel promote` del despliegue actual. La migración es compatible con `00052-gev` (24.9).
+   **Vuelta atrás:** el tráfico a `00052-gev` y `vercel promote` del despliegue actual. Las dos migraciones son compatibles con `00052-gev`; no se revierten.
 4. **Permisos reales en la URL pública:** B1. Lectura autenticada de Órdenes e Inventario.
-5. *(E5-B.2, pasos 3 a 9: los SKU, las exclusiones y `CONC-0000`.)*
+5. *(E5-B.2, pasos 3 a 8: las exclusiones y `CONC-0000`.)*
 6. **Respaldo con su ensayo**, inmediatamente antes de la primera conciliación.
 7. **Ventana de baja actividad**, avisada, sin detener el uso.
 8. **Un PDF nuevo de un recuento completo:** el responsable de inventario lo genera con su fecha y hora. **No se usa el del 30/11:** ya es `CONC-0000`, y el motor lo rechaza (`ARCHIVO_YA_APLICADO`).
-9. **Vista previa desde la pantalla**, revisada con el responsable de inventario: las diferencias, las ausencias que quedan en cero, las excepciones (tienen que ser 0) y la huella.
+9. **Vista previa desde la pantalla**, revisada con el responsable de inventario: las diferencias, las ausencias que quedan en cero, la cobertura, la huella y **cada excepción**: las que bloquean tienen que ser 0; las demás quedan sin ajustar, y se confirma que sean las esperadas (los 15 SKU y las que se expliquen). Entre la generación del PDF y la aplicación conviene **no hacer ajustes manuales**: dejan al producto en excepción (DEC-AJ-74).
 10. **Aplicar**, solo con autorización explícita: desde la pantalla, confirmando el recuento completo.
 11. **Medir con B7** (24.7.4): `transaccion_ms`, `bloqueo_productos_ms`, `espera_bloqueos_ms`, los 409 y 5xx concurrentes y la memoria de B2.
 12. **Verificar:**
    - **Saldos:** iguales al contado más los posteriores.
-   - **Movimientos:** los ajustes son exactamente los del plan, cada uno vinculado.
+   - **Movimientos:** los ajustes son exactamente los del plan, cada uno vinculado; ninguno en una línea `EXCEPCION`.
    - **Reservas:** sin cambios.
    - **Snapshot:** todas las líneas del universo.
    - **Documento:** se descarga con su SHA-256 verificado.
@@ -2893,11 +2880,23 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
 - **`CONC-0000` registrada por error:** es inmutable. La vuelta atrás es restaurar el respaldo del paso 6 (13.2), que es el último recurso y necesita su autorización.
 - **Primera conciliación con un problema:** se corrige con otra conciliación o con ajustes auditados. Restaurar es el último recurso.
 
+- **Volver a la versión anterior con conciliaciones parciales ya registradas** (ensayado en local el 07/12/2026: una conciliación parcial creada con el código nuevo, la misma base operada con el código anterior y de nuevo con el nuevo):
+  - **`00052-gev` (`5a2f7f3`)**, la vuelta atrás: inventario, movimientos, Órdenes, ingresos y ajustes funcionan. No tiene conciliación: el historial no se ve, pero se conserva. El frontend anterior tampoco tiene la pantalla.
+  - **`conc` (`4c4cf31`)**: además lee el historial, sin los motivos de las excepciones. **No se usa para conciliar:** no tiene las protecciones de DEC-AJ-74 (ajuste manual y alta posteriores al corte).
+  - **Al volver al código nuevo**, el historial es idéntico, el libro concilia y se puede conciliar otra vez.
+  - **No se revierte la migración:** con líneas `EXCEPCION` no se puede sin borrar historial. Los ajustes ya aplicados quedan: volver el código no los deshace.
+  - **Límite:** es el código anterior en local, no la imagen desplegada, y con datos ficticios.
+
 ### 25.6 Riesgos y decisiones pendientes
 
 | Tema | Detalle | Decide |
 |---|---|---|
-| Los 15 SKU | La clasificación de cada uno. Los **duplicados**: 2 pares dentro del PDF y 2 candidatos a producto existente con otro SKU (25.3, verificación previa). No se resuelven sumando saldos ni editando el PDF a mano | Negocio y PO |
+| Unificar un SKU pendiente con un producto existente | Si el producto deja de figurar en el PDF con su código, cuenta como ausente y va a cero, porque `CONC-0000` es evidencia de que son cosas distintas. Revisarlo antes de unificar, sobre todo los 2 candidatos del listado privado | Negocio |
+| Un ingreso usado como corrección | Es indistinguible de una recepción y se suma al recuento. Para corregir se usa el ajuste | Operación |
+| Excluir como servicio un SKU que es un producto | Deja de proteger a los ausentes, y vale para todos los PDF futuros | Negocio |
+| Cantidad fuera de rango en el PDF | Error interno al aplicar, sin cambios (ya existía) | Aceptado |
+| Los 15 SKU | **Postergados** (DEC-AJ-72 y 74): `CONC-0000` los registra como pendientes. Su clasificación, los **duplicados** (2 pares dentro del PDF y 2 candidatos a producto existente con otro SKU) y las marcas quedan para la iteración que los regularice. No se resuelven sumando saldos ni editando el PDF a mano | Negocio y PO, más adelante |
+| Un SKU desconocido nuevo | La primera vez que aparece, todo producto **ausente** con stock queda en excepción, porque podría ser ese SKU. Se resuelve dando de alta el SKU o excluyéndolo, o cuando ambos figuren juntos en una conciliación | Aceptado (diseño) |
 | Fecha efectiva | La fecha y hora del conteo físico, y si hubo movimientos entre el conteo y la generación del PDF (§19.8) | Negocio |
 | Orden del corte | Publicar el backend y el frontend antes de las exclusiones, porque se registran desde la pantalla (25.3, paso 2) | **Aprobado** por el PO (03/12/2026) |
 | UAT en uso diario | El respaldo tiene que coincidir con el inventario: el registro necesita una ventana controlada **sin operaciones que cambien el plan** (25.3, paso 6), aunque se puedan seguir usando otras funciones | Operación |
@@ -2909,3 +2908,17 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
 | Integridad del respaldo | `SHA256SUMS` está en el mismo bucket: detecta corrupción, no manipulación. El ensayo de restauración se hace aparte, con el Job | Aceptado (procedimiento) |
 | Saldos de los pendientes | Son los del 30/11. Si un pendiente se usó después sin registrarse, la diferencia aparece en la primera conciliación ordinaria con el PDF nuevo | Aceptado (decisión del PO) |
 | Idempotencia en remoto | Repetir el registro exige un respaldo nuevo, porque la conciliación cambia los conteos | Documentado |
+
+### 25.7 Validación funcional en el UAT (DEC-AJ-73 y 74, pedida por el PO el 07/12/2026)
+
+Desde el navegador, con cada escritura autorizada. Los ajustes sobre datos reales se acuerdan antes: los movimientos no se borran.
+
+| # | Verificación | Cuándo | Esperado |
+|---|---|---|---|
+| 1 | Ajuste individual positivo y negativo | Después del corte (25.4, paso 4), **antes de generar el PDF** | Confirmación siempre; un movimiento por ajuste; reservas iguales; el disponible resultante es el mostrado |
+| 2 | Doble clic, reintento y stock cambiado con el formulario abierto | Igual | Un solo movimiento; `STOCK_CAMBIADO` muestra los valores nuevos y pide confirmar otra vez |
+| 3 | Vista previa de una conciliación | Antes de `CONC-0000` | «Impiden aplicar» incluye la falta de la carga inicial; no se puede aplicar |
+| 4 | `CONC-0000` en el historial | Después de 25.3 | 15 pendientes con su SKU, cantidad y motivo; sin movimientos |
+| 5 | Conciliación parcial con productos válidos y SKU desconocidos | Primera conciliación (25.4, pasos 8 a 12) | Se ajusta solo lo válido; lo demás, en «Quedan sin ajustar» y en el historial con su motivo; la cobertura no llega al 100 % |
+| 6 | Productos ausentes | Igual, en la vista previa | Cada uno que va a cero, confirmado con el responsable de inventario; los dudosos, en excepción |
+| 7 | Sin duplicar ajustes ni ingresos | Igual | Todo producto con un ajuste manual posterior al corte y diferencia, o dado de alta y con stock después del corte, en excepción; saldo final = contado + posteriores; el mismo PDF se rechaza (`ARCHIVO_YA_APLICADO`) |

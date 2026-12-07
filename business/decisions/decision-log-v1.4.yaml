@@ -3951,6 +3951,108 @@ decisions:
       evidence: "rt-rma-mvp feat/conciliacion-inventario: inventario_exclusion operativa en supabase/scripts/reinicio_uat/01_reiniciar.sql, 06_limpiar_e2e.sql y 02_restaurar.sql; app/backend/tests/postgres/test_reinicio_exclusiones_postgres.py"
       gap: "integracion en mvp-v2 y operacion en el UAT segun la autorizacion"
 
+  - id: DEC-AJ-72
+    block: AJ
+    title: CONC-0000 sin incorporar los SKU del recuento inicial que no tienen producto
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 04/12/2026 por el responsable de producto y modificada por
+      DEC-AJ-74 el 06/12/2026. Los 15 SKU del recuento del 30/11/2026 sin
+      producto (105 unidades) no se incorporan en esta iteracion: no se crean
+      productos, saldos, exclusiones ni compatibilidades, no se resuelven
+      duplicados y no se clasifican como servicios. CONC-0000 se registra
+      sobre los productos validados y los deja documentados, con el PDF
+      original entero. Se podran incorporar despues con su SKU original y
+      stock cero; su stock entra con un ajuste individual (DEC-AJ-73) o una
+      conciliacion. La declaracion manual de esas filas que preveia esta
+      decision se retiro sin publicarse: DEC-AJ-74 las registra
+      automaticamente, y ya no bloquean las conciliaciones comunes.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "ver DEC-AJ-74"
+      gap: "ver DEC-AJ-74"
+
+  - id: DEC-AJ-73
+    block: AJ
+    title: Ajuste individual de inventario por la cantidad fisica contada
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 04/12/2026 por el responsable de producto. (1) Desde el
+      detalle del producto, la accion de ajuste existente pide la cantidad
+      fisica contada en lugar de la diferencia: muestra el stock fisico,
+      reservado y disponible, calcula la diferencia y el fisico y disponible
+      resultantes, exige un motivo (texto libre), admite observaciones y pide
+      confirmacion en todos los ajustes, positivos y negativos; sin
+      diferencia no se puede confirmar. Se conserva el historial de
+      movimientos. (2) En esta iteracion, solo productos sin lote ni numero de
+      serie; los controlados siguen con el ajuste por diferencia y lote. (3)
+      Reutiliza el endpoint y las reglas del ajuste existente (motivo, sin
+      fisico negativo ni por debajo de lo reservado, reservas intactas,
+      permisos de ingresos y ajustes, idempotencia, auditoria) sin entidades
+      ni migraciones nuevas; las dos modalidades son excluyentes. (4) La
+      diferencia se calcula dentro de la transaccion con el producto
+      bloqueado. Si el stock fisico cambio desde que el usuario abrio el
+      formulario, se rechaza con STOCK_CAMBIADO y los valores actuales: la
+      pantalla los muestra y pide una nueva confirmacion explicita, sin
+      aplicar automaticamente el ajuste recalculado. (5) Respeta la
+      concurrencia con la conciliacion: un ajuste entre la vista previa y la
+      aplicacion cambia el plan (PLAN_CAMBIADO), y durante la aplicacion
+      espera al bloqueo del producto. Un ajuste posterior al corte de un
+      recuento se trata segun DEC-AJ-74. (6) Si no se pueden leer los saldos
+      del producto, la pantalla muestra el error y permite reintentar, sin
+      cambiar de modalidad.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/conciliacion-inventario: AjusteStockIn con stock_contado y stock_fisico_esperado, registrar_ajuste_stock y StockCambiadoError, FormularioAjusteConteo (app/frontend/src/features/inventario); app/backend/tests/test_ajuste_por_conteo.py, tests/postgres/test_ajuste_conteo_conc0000_postgres.py y app/frontend/tests/ajuste-conteo.test.ts"
+      gap: "despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-74
+    block: AJ
+    title: Conciliacion parcial automatica - se ajusta lo valido y las excepciones quedan registradas para resolverlas despues
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 06/12/2026 por el responsable de producto. Modifica DEC-AJ-62
+      (2), DEC-AJ-63 (2) y (3), DEC-AJ-67 (1) y (7), DEC-AJ-68, DEC-AJ-69 y
+      DEC-AJ-72 en lo que decian sobre el bloqueo total y la ausencia de
+      aplicacion parcial. (1) Las excepciones de un producto o de una fila no
+      impiden ajustar el resto: SKU desconocido, repetido o ambiguo, SKU
+      excluido que es un producto, inactivo o controlado por lote o serie con
+      diferencia, y stock final negativo o inferior al reservado. Lo afectado
+      no genera movimientos. El motor lo determina: nadie elige que productos
+      se ajustan. (2) Siguen bloqueando todo el PDF invalido, la fecha
+      efectiva, el archivo ya aplicado, la falta de coincidencias, de CONC-0000,
+      de la confirmacion del recuento completo o de permisos, el plan cambiado
+      y los errores de persistencia. Los ajustes validos se aplican todos o
+      ninguno. (3) Ningun producto se lleva a cero si no se puede determinar
+      con seguridad su cantidad: un producto ausente cuenta cero solo si hay
+      evidencia de que ningun SKU desconocido o repetido del PDF es ese producto, es decir
+      que ambos ya figuraron como cosas distintas en una conciliacion aplicada y
+      el producto conserva su codigo; si no, queda en excepcion. Sin similitud
+      de nombres. (4) Un producto con diferencia y un ajuste manual posterior al
+      corte queda en excepcion, para no corregir dos veces lo mismo; los
+      ingresos, consumos y reservas posteriores se respetan como hasta ahora.
+      Un producto contado en el PDF que se dio de alta y recibio stock despues
+      del corte tambien queda en excepcion, para no duplicar existencias
+      (aprobado el 07/12/2026).
+      (5) Cada excepcion queda en el historial inmutable con su motivo y la
+      cantidad informada; resolverla despues (catalogo, ajuste individual o una
+      conciliacion futura) no lo modifica, y no hace falta para las
+      conciliaciones siguientes. (6) En CONC-0000 un SKU desconocido queda
+      pendiente; cualquier duda sobre un producto bloquea, para vincular todos
+      los ingresos iniciales. (7) La exactitud se informa con su cobertura y con
+      la exactitud minima, para que dejar productos en excepcion no la mejore en
+      apariencia.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/conciliacion-inventario: migracion 20261207000100_conciliacion_excepciones.sql, app/services/conciliacion_inventario.py; app/backend/tests/test_conciliacion_parcial.py, tests/postgres/test_conciliacion_parcial_postgres.py y app/frontend/tests/conciliacion-inventario.test.ts"
+      gap: "migracion y despliegue en el UAT segun la autorizacion"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE

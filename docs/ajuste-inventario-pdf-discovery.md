@@ -1719,3 +1719,59 @@ Los documentos de preparación de producción se trabajan en otro *worktree* (`r
   - la medición de la aplicación y del bloqueo en una primera conciliación controlada de E5-B.
 - **No se crea** un proyecto de Supabase ni un servicio de Cloud Run solo para medir rendimiento, salvo una justificación técnica concreta aprobada por el PO. Análisis y criterios: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 24.6.5.
 - **Los controles no se relajan:** atomicidad, cerrojo, concurrencia, idempotencia, seguridad e integridad del inventario siguen iguales. La baja frecuencia no justifica debilitarlos.
+
+## 22. DEC-AJ-72 a 74: conciliación parcial automática y ajuste por cantidad contada (04 al 07/12/2026)
+
+**Decisiones del PO** (registro funcional en `rt-rma-app`; despliegue en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 25):
+
+- **DEC-AJ-74:** una excepción de un producto o de una fila no impide ajustar el resto. Reemplaza el bloqueo total de DEC-AJ-63 **en todo este documento**: donde las secciones anteriores dicen que una de esas excepciones bloquea, rige esta.
+- **DEC-AJ-72:** los 15 SKU del recuento inicial sin producto no se incorporan. La declaración manual que preveía se retiró antes de publicarse.
+- **DEC-AJ-73:** el ajuste manual de un producto sin lote ni serie se expresa como la cantidad contada.
+
+### 22.1 Conciliación parcial automática
+
+**Bloquean todo** (`BLOQUEANTES` en el motor): `ARCHIVO_YA_APLICADO`, `CORTE_*`, `CARGA_INICIAL_*`, `SIN_CARGA_INICIAL` y `SIN_COINCIDENCIAS` (ninguna fila identifica bien a un producto); además, como hasta ahora, el PDF inválido, los permisos, la confirmación, `PLAN_CAMBIADO` y la persistencia.
+
+**Dejan sin ajustar solo lo que nombran** (línea `EXCEPCION`, con su motivo):
+
+| Excepción | Qué queda sin ajustar |
+|---|---|
+| `SKU_DESCONOCIDO` | La fila: no tiene producto |
+| `SKU_DUPLICADO`, `SKU_AMBIGUO` | Cada fila y **todos** los productos a los que podría corresponder, sin cantidad. No cuentan como ausentes |
+| `EXCLUSION_CON_PRODUCTO`, `PRODUCTO_INACTIVO_CON_DIFERENCIA`, `REQUIERE_DETALLE_DE_LOTE`, `FISICO_FINAL_NEGATIVO`, `FISICO_FINAL_BAJO_RESERVADO` | El producto |
+| `AUSENTE_SIN_EVIDENCIA` (nueva) | Un producto ausente con stock, si un SKU desconocido o repetido del PDF podría ser él |
+| `AJUSTE_MANUAL_POSTERIOR` (nueva) | Un producto con diferencia y un ajuste manual posterior al corte |
+| `ALTA_POSTERIOR_CON_STOCK` (nueva) | Un producto contado en el PDF que se dio de alta y recibió stock después del corte: pueden ser las mismas unidades |
+
+- **Ausentes.** La evidencia de que un SKU desconocido **no** es un producto: los dos figuraron, como filas distintas, en el PDF de una conciliación aplicada, y el producto conserva el código con que figuró. Hace falta para **todos** los desconocidos del PDF. Sin nombres parecidos ni entidades nuevas. Los 15 SKU figuran en el PDF del 30/11 junto a los 279 productos: `CONC-0000` da esa evidencia. **Límite:** si el negocio decide que uno de esos SKU **era** un producto existente y unifica los dos bajo el SKU pendiente, el producto figuraría ausente e iría a cero. Primero hay que cambiar el código del producto o corregirlo en el sistema anterior.
+- **Ajustes manuales.** El sistema decía 10, se contaron 7 y alguien lo ajustó a 7 antes de aplicar el PDF: el motor tomaba ese ajuste como un movimiento más y dejaba 4. Los ingresos, consumos y reservas posteriores se siguen respetando; los ajustes de otra conciliación no son manuales. **Límite:** un **ingreso** usado para corregir el stock de un producto existente es indistinguible de una recepción, así que se suma. Para corregir se usa el ajuste.
+- **Cortes siguientes.** Una excepción no altera las conciliaciones posteriores: el teórico sale del stock y los movimientos de ese momento, no de la conciliación anterior. El mismo PDF no se vuelve a aplicar.
+- **`CONC-0000`.** Solo un `SKU_DESCONOCIDO` queda pendiente. Cualquier duda sobre un producto bloquea: después la carga inicial se cierra y su ingreso ya no se podría vincular.
+- **Indicadores** (versión 2 de las fórmulas). Los de antes son de lo conciliado. Se agregan la **cobertura** (lo relevante que se concilió, contando como no conciliados los productos en excepción y los SKU sin producto; también en unidades) y la **exactitud mínima** (si todo lo que quedó afuera estuviera mal).
+
+**Migración `20261207000100_conciliacion_excepciones.sql`**, aditiva: el estado `EXCEPCION`, la columna `excepciones` (lista de `{codigo, motivo}`) y las restricciones relajadas solo para ese estado. La base exige el motivo, que no haya físico final (no se ajusta) y que una fila pendiente conserve su SKU y su cantidad. El historial sigue inmutable.
+
+### 22.2 Ajuste por cantidad contada
+
+| Pieza | Qué hace |
+|---|---|
+| API | El mismo `POST /api/inventory/{id}/adjustments`. Modalidades excluyentes: `diferencia` (como siempre) o `stock_contado` con `stock_fisico_esperado`. Las dos a la vez, ninguna, el esperado sin el contado o el contado con `lote_id` dan 422. Nuevo `observacion`, opcional (hasta 1000 caracteres) |
+| Caso de uso | Con el producto bloqueado: el permiso de ingresos y ajustes; un reintento con el mismo `operacion_id` se informa como ya registrado; solo productos sin lote ni serie. Si el físico no es el esperado, `STOCK_CAMBIADO` (409) con el físico, el reservado y el disponible actuales en `error.datos`, sin ajustar. Sin diferencia, se rechaza. Sin `confirmado`, `CONFIRMACION_REQUERIDA` con el efecto, también en los positivos. Después, las reglas de siempre del movimiento operativo (no negativo, no por debajo de lo reservado, reservas intactas, duplicados) |
+| Movimiento | El mismo `AJUSTE_POSITIVO` o `AJUSTE_NEGATIVO`, con el stock anterior y el resultante. Las observaciones van a la columna existente `movimiento_inventario.observacion`; el historial las devuelve como `observaciones` |
+| Pantalla | Para productos sin lote ni serie, «Ajustar stock» abre «Ajustar inventario»: el físico, el reservado y el disponible que se vieron al abrir; la cantidad contada; la diferencia y el físico y disponible resultantes; el motivo; las observaciones; «Revisar y confirmar», deshabilitado sin diferencia o por debajo de lo reservado; confirmación siempre. Con `STOCK_CAMBIADO`, muestra los valores nuevos y pide confirmar de nuevo (otra operación, otra clave). Los productos con lote o serie siguen con el formulario por diferencia, sin cambios. Si no se pueden leer los saldos, muestra el error con «Reintentar» y no cambia de modalidad |
+
+**Concurrencia:**
+
+- Un ajuste entre la vista previa y la aplicación de una conciliación cambia el plan (`PLAN_CAMBIADO`).
+- Durante la aplicación, el ajuste espera el bloqueo del producto y, como el físico cambió, responde `STOCK_CAMBIADO`.
+- Antes de `CONC-0000`, un ajuste es un movimiento posterior al corte y el motor lo descuenta.
+- Después del corte de un recuento común y antes de aplicarlo, deja al producto en excepción si tiene diferencia (22.1).
+
+### 22.3 Otras correcciones
+
+- **Registro de mediciones** (`app/core/medicion.py`): guardaba la salida estándar del primer uso. Si se cerraba, `logging` imprimía el traceback con el detalle del error en curso. Aparecía como una falla por orden en las suites de PostgreSQL. Ahora usa la salida vigente y, si no puede escribir, no muestra nada.
+- **Herramienta de `CONC-0000`:** cierra sus conexiones a la base, también si algo falla.
+
+### 22.4 Pruebas
+
+`tests/test_conciliacion_parcial.py`, `tests/postgres/test_conciliacion_parcial_postgres.py`, `tests/test_ajuste_por_conteo.py`, `tests/postgres/test_ajuste_conteo_conc0000_postgres.py`, `tests/test_medicion_salida.py`, `app/frontend/tests/conciliacion-inventario.test.ts` y `app/frontend/tests/ajuste-conteo.test.ts`.
