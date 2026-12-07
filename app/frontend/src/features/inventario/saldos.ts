@@ -28,6 +28,26 @@ export interface SaldosDeInsumo {
   sin_lote_identificado: string;
 }
 
+/** Una lectura de saldos: sin `saldos` ni `error`, todavía está cargando. */
+export interface LecturaSaldos {
+  saldos: SaldosDeInsumo | null;
+  error: boolean;
+}
+
+export type FormularioDeAjuste = "cargando" | "error" | "conteo" | "diferencia";
+
+/**
+ * Con qué se ajusta un producto (DEC-AJ-73). El control por lote o serie sale
+ * de sus saldos: sin leerlos no se sabe, así que se espera o se ofrece
+ * reintentar; nunca se elige una modalidad por las dudas. Los saldos de otro
+ * producto (el que se miraba antes) no cuentan.
+ */
+export function formularioDeAjuste(insumoId: string, lectura: LecturaSaldos): FormularioDeAjuste {
+  if (lectura.error) return "error";
+  if (lectura.saldos?.insumo_id !== insumoId) return "cargando";
+  return lectura.saldos.control === "SIN_LOTE" ? "conteo" : "diferencia";
+}
+
 export const NOMBRE_CONTROL: Record<ControlInsumo, string> = {
   SIN_LOTE: "Sin lote",
   LOTE: "Por lote",

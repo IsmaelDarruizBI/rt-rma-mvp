@@ -34,6 +34,8 @@ import {
   ordenarLineas,
   porcentajeTexto,
   requiereMotivo,
+  separarExcepciones,
+  textoSinAjustar,
 } from "../src/features/inventario/conciliacion.ts";
 
 function linea(datos: Partial<LineaConciliacion>): LineaConciliacion {
@@ -97,7 +99,9 @@ const LINEAS: LineaConciliacion[] = [
   }),
   linea({
     numero: 4,
-    estado: "AJUSTE_NEGATIVO",
+    estado: "EXCEPCION",
+    fisico_despues: null,
+    motivos: ["INS-001 quedaría con físico 0, por debajo de lo reservado (1)."],
     cero_explicito: true,
     contada: "0",
     diferencia: "-2",
@@ -125,9 +129,10 @@ describe("vistas rápidas y filtros", () => {
   test("cuentan cada vista sin recalcular nada", () => {
     const c = conteosPorVista(LINEAS);
     assert.equal(c.todos, 5);
-    assert.equal(c.diferencias, 3);
+    // DEC-AJ-74: la línea en excepción no se ajusta.
+    assert.equal(c.diferencias, 2);
     assert.equal(c.positivos, 1);
-    assert.equal(c.negativos, 2);
+    assert.equal(c.negativos, 1);
     assert.equal(c.ausentes, 1);
     assert.equal(c.sin_diferencia, 1);
     assert.equal(c.excepciones, 1);
@@ -206,6 +211,40 @@ describe("excepciones", () => {
     assert.equal(describirExcepcion("FISICO_FINAL_BAJO_RESERVADO").reservas, true);
     assert.equal(describirExcepcion("CORTE_SIN_JUSTIFICACION").fecha, true);
     assert.equal(describirExcepcion("OTRO").titulo, "OTRO");
+    for (const codigo of ["AUSENTE_SIN_EVIDENCIA", "AJUSTE_MANUAL_POSTERIOR", "ALTA_POSTERIOR_CON_STOCK"]) {
+      assert.notEqual(describirExcepcion(codigo).titulo, codigo);
+      assert.equal(describirExcepcion(codigo).resolver?.hash, "#/inventario");
+    }
+  });
+
+  test("DEC-AJ-74: las que impiden aplicar van aparte de las que dejan algo sin ajustar", () => {
+    const general = { codigo: "CORTE_FUTURO", bloqueante: true };
+    const fila = { codigo: "SKU_DESCONOCIDO", bloqueante: false };
+    assert.deepEqual(separarExcepciones([fila, general]), {
+      bloqueantes: [general],
+      localizadas: [fila],
+    });
+    // Un backend anterior no manda el dato: todas bloquean.
+    const anterior = { codigo: "X" } as unknown as { bloqueante: boolean };
+    assert.deepEqual(separarExcepciones([anterior]).localizadas, []);
+  });
+
+  test("DEC-AJ-74: una excepción no se lista entre los ajustes por ausencia", () => {
+    const ausente = linea({ numero: 9, estado: "EXCEPCION", cero_por_ausencia: true, presente_en_archivo: false });
+    assert.deepEqual(negativosPorAusencia([ausente]), []);
+    assert.deepEqual(marcasDe(ausente), ["EXCEPCION"]);
+    assert.deepEqual(filtrarLineas([ausente], "excepciones").length, 1);
+    assert.deepEqual(filtrarLineas([ausente], "negativos").length, 0);
+  });
+
+  test("DEC-AJ-74: qué quedó sin ajustar", () => {
+    assert.equal(textoSinAjustar({ productos_en_excepcion: 0, filas_pendientes: 0 }), null);
+    assert.equal(textoSinAjustar({}), null);
+    assert.equal(textoSinAjustar({ productos_en_excepcion: 0, filas_pendientes: 15 }), "15 fila(s) del PDF");
+    assert.equal(
+      textoSinAjustar({ productos_en_excepcion: 2, filas_pendientes: 15 }),
+      "2 producto(s) y 15 fila(s) del PDF",
+    );
   });
 });
 

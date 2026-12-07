@@ -1798,6 +1798,9 @@ export interface MovimientoInventario {
   stock_anterior: string | null;
   stock_resultante: string | null;
   disponible_resultante: string | null;
+  /** DEC-AJ-73: observaciones del usuario en un ingreso o ajuste manual
+   * (en esos, `observacion` es el motivo). */
+  observaciones?: string | null;
 }
 
 export interface EvidenciaFaltante {

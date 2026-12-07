@@ -23,6 +23,19 @@ class PrecondicionInvalidaError(DomainError):
     codigo = "PRECONDICION_INVALIDA"
 
 
+class StockCambiadoError(PrecondicionInvalidaError):
+    """El stock fisico del producto ya no es el que vio el usuario al
+    abrir el ajuste (DEC-AJ-73): no se ajusta nada. ``datos`` lleva los
+    valores actuales para que la pantalla los muestre y pida una nueva
+    confirmacion."""
+
+    codigo = "STOCK_CAMBIADO"
+
+    def __init__(self, mensaje: str, datos: dict) -> None:
+        super().__init__(mensaje)
+        self.datos = datos
+
+
 class OrdenCerradaError(PrecondicionInvalidaError):
     """La Orden ya termino su proceso: solo se puede consultar (E1)."""
 

@@ -14,7 +14,7 @@
  * - una vista previa nueva, o cualquier cambio de fecha, motivo o
  *   exclusiones, invalida la anterior y lo pendiente de aplicar;
  * - aplicar (o reintentar) exige las dos confirmaciones, ninguna excepción
- *   y la vista previa al día.
+ *   bloqueante y la vista previa al día.
  */
 
 import type { ParametrosRecuento } from "../../api/rutasConciliacion.ts";

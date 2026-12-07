@@ -117,6 +117,9 @@ class LineaRegistrada:
     exclusion_sku: str | None
     exclusion_motivo: str | None
     movimientos: tuple[str, ...]
+    # DEC-AJ-74: codigos y motivos de una linea EXCEPCION.
+    excepciones: tuple[str, ...] = ()
+    motivos: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -166,6 +169,14 @@ class ConciliacionesRepository(Protocol):
     def exclusiones_vigentes(self) -> list[ExclusionVigente]: ...
 
     def conciliaciones_previas(self) -> list[ConciliacionPrevia]: ...
+
+    def coexistencias(
+        self, skus: list[str], productos: list[str]
+    ) -> set[tuple[str, str]]:
+        """De esos SKU desconocidos y productos, los pares (SKU, producto)
+        que ya figuraron como cosas distintas en el recuento de una misma
+        conciliacion (DEC-AJ-74)."""
+        ...
 
     def conteos_inventario(self) -> dict[str, int]:
         """Filas de las tablas del inventario y su configuracion (E5-B.1:

@@ -6,7 +6,8 @@
  * El backend lee el PDF, calcula el plan, los indicadores y las
  * excepciones, y aplica todo o nada revalidando la huella. Esta pantalla no
  * recalcula nada (`conciliacion.ts` solo filtra, ordena y rotula), no
- * permite elegir ajustes sueltos ni ignorar excepciones, y nunca reintenta
+ * permite elegir ajustes sueltos (qué queda sin ajustar lo decide el backend:
+ * DEC-AJ-74), y nunca reintenta
  * sola una aplicación cuyo plan cambió.
  */
 
@@ -59,6 +60,8 @@ import {
   jerarquia,
   marcasDe,
   negativosPorAusencia,
+  separarExcepciones,
+  textoSinAjustar,
   opcionesDeFiltro,
   ordenarLineas,
   porcentajeTexto,
@@ -633,7 +636,7 @@ function TarjetasIndicadores({
   /** Ya aplicada: los textos van en pasado. */
   historico?: boolean;
 }) {
-  const excepciones = Object.values(indicadores.excepciones ?? {}).reduce((a, b) => a + b, 0);
+  const sinAjustar = textoSinAjustar(indicadores);
   const pct = (valor: string | null) => (cargaInicial ? undefined : valor);
   const relevantes = indicadores.productos_relevantes;
   return (
@@ -664,9 +667,17 @@ function TarjetasIndicadores({
           detalle={
             cargaInicial
               ? "La carga inicial no mide exactitud"
-              : `En unidades: ${porcentajeTexto(indicadores.exactitud_en_unidades)}`
+              : `De lo conciliado. En unidades: ${porcentajeTexto(indicadores.exactitud_en_unidades)}`
           }
         />
+        {!cargaInicial && indicadores.cobertura_por_producto !== undefined && (
+          <Indicador
+            titulo="Cobertura"
+            valor={porcentajeTexto(indicadores.cobertura_por_producto)}
+            detalle={`De los productos con existencias o contados, y los SKU sin producto. Unidades: ${porcentajeTexto(indicadores.cobertura_en_unidades)}`}
+            tono={sinAjustar ? colores.alerta : colores.ok}
+          />
+        )}
         <Indicador
           titulo="Ajustes positivos"
           valor={String(indicadores.productos_con_ajuste_positivo)}
@@ -679,15 +690,23 @@ function TarjetasIndicadores({
         />
         <Indicador titulo="Diferencia neta" valor={diferenciaTexto(indicadores.diferencia_neta)} detalle={`Absoluta: ${cantidadTexto(indicadores.diferencia_absoluta)} unidades`} />
         <Indicador titulo="Excluidas (servicios)" valor={String(indicadores.filas_excluidas)} detalle={`${cantidadTexto(indicadores.unidades_excluidas)} unidades no conciliadas`} />
-        {!historico && (
-          <Indicador
-            titulo="Excepciones bloqueantes"
-            valor={String(excepciones)}
-            tono={excepciones ? colores.error : colores.ok}
-            detalle={excepciones ? "No se puede aplicar" : "Ninguna"}
-          />
-        )}
+        <Indicador
+          titulo={cargaInicial ? "No incorporadas" : "Sin ajustar (excepciones)"}
+          valor={String((indicadores.productos_en_excepcion ?? 0) + (indicadores.filas_pendientes ?? 0))}
+          tono={sinAjustar ? colores.alerta : colores.ok}
+          detalle={
+            sinAjustar
+              ? `${sinAjustar}; ${cantidadTexto(indicadores.unidades_pendientes)} unidades en esas filas`
+              : "Ninguna"
+          }
+        />
       </div>
+      {!cargaInicial && sinAjustar && (
+        <p style={{ margin: "0.6rem 0 0", fontSize: "0.85rem", color: colores.alerta }}>
+          La exactitud es solo de lo conciliado: {sinAjustar} {historico ? "quedaron" : "quedan"} afuera. Contando
+          como incorrecto lo que quedó afuera, la exactitud es {porcentajeTexto(indicadores.exactitud_minima)}.
+        </p>
+      )}
       <p style={{ ...suave, marginTop: "0.5rem" }}>
         Valorización económica: todavía no disponible (no hay costos confiables; ABI-58).
         {cargaInicial
@@ -721,6 +740,12 @@ function BloqueAusencias({ ausencias }: { ausencias: Ausencias }) {
         <li>
           Ceros: {ausencias.ceros_explicitos} informados en el PDF y {ausencias.ceros_por_ausencia} por ausencia.
         </li>
+        {(ausencias.ausentes_en_excepcion ?? 0) > 0 && (
+          <li>
+            Además, {ausencias.ausentes_en_excepcion} producto(s) que no figuran en el PDF <strong>no</strong> se
+            llevan a cero: quedan en excepción.
+          </li>
+        )}
       </ul>
     </div>
   );
@@ -744,24 +769,44 @@ function Excepciones({
     for (const l of lineas) if (l.producto_id && l.producto_nombre) mapa.set(l.producto_id, l.producto_nombre);
     return mapa;
   }, [lineas]);
+  const { bloqueantes, localizadas } = separarExcepciones(excepciones);
+  const lista = (items: ExcepcionPlan[]) => (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.5rem" }}>
+      {items.map((excepcion, i) => (
+        <ItemExcepcion
+          key={`${excepcion.codigo}-${excepcion.fila ?? ""}-${excepcion.producto ?? ""}-${i}`}
+          excepcion={excepcion}
+          nombre={excepcion.producto ? nombres.get(excepcion.producto) : undefined}
+          usuarioId={usuarioId}
+          onExclusion={onExclusion}
+        />
+      ))}
+    </ul>
+  );
   return (
-    <Panel titulo={`Excepciones bloqueantes (${excepciones.length})`}>
-      <p style={{ ...suave, marginBottom: "0.5rem" }}>
-        Mientras haya alguna, la conciliación no se puede aplicar. No se pueden
-        ignorar: se resuelven en su pantalla y después se recalcula la vista previa.
-      </p>
-      <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.5rem" }}>
-        {excepciones.map((excepcion, i) => (
-          <ItemExcepcion
-            key={`${excepcion.codigo}-${excepcion.fila ?? ""}-${excepcion.producto ?? ""}-${i}`}
-            excepcion={excepcion}
-            nombre={excepcion.producto ? nombres.get(excepcion.producto) : undefined}
-            usuarioId={usuarioId}
-            onExclusion={onExclusion}
-          />
-        ))}
-      </ul>
-    </Panel>
+    <>
+      {bloqueantes.length > 0 && (
+        <Panel titulo={`Impiden aplicar (${bloqueantes.length})`}>
+          <p style={{ ...suave, marginBottom: "0.5rem" }}>
+            Afectan a toda la conciliación: mientras haya alguna no se puede aplicar. Resolvelas y recalculá la
+            vista previa.
+          </p>
+          {lista(bloqueantes)}
+        </Panel>
+      )}
+      {localizadas.length > 0 && (
+        <Panel titulo={`Quedan sin ajustar (${localizadas.length})`}>
+          <p style={{ ...suave, marginBottom: "0.5rem" }}>
+            No impiden aplicar: lo que nombran no se ajusta, queda registrado en el historial y se resuelve después.
+            También podés resolverlas ahora y recalcular la vista previa.
+          </p>
+          <details open={localizadas.length <= 5}>
+            <summary style={{ cursor: "pointer", fontSize: "0.85rem", marginBottom: "0.4rem" }}>Ver el detalle</summary>
+            {lista(localizadas)}
+          </details>
+        </Panel>
+      )}
+    </>
   );
 }
 
@@ -782,10 +827,11 @@ function ItemExcepcion({
   const [motivo, setMotivo] = useState("");
   const [estado, setEstado] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const color = excepcion.bloqueante ? colores.error : colores.alerta;
   return (
-    <li style={{ border: `1px solid ${colores.error}`, borderRadius: 8, padding: "0.5rem 0.7rem", background: "#fff5f5", fontSize: "0.85rem" }}>
+    <li style={{ border: `1px solid ${color}`, borderRadius: 8, padding: "0.5rem 0.7rem", background: excepcion.bloqueante ? "#fff5f5" : "#fff8e6", fontSize: "0.85rem" }}>
       <div style={{ display: "flex", gap: "0.5rem", alignItems: "baseline", flexWrap: "wrap" }}>
-        <Etiqueta color={colores.error}>{descripcion.titulo}</Etiqueta>
+        <Etiqueta color={color}>{descripcion.titulo}</Etiqueta>
         {excepcion.sku && <code>{excepcion.sku}</code>}
         {excepcion.fila && <span style={{ color: colores.suave }}>fila {excepcion.fila} del PDF</span>}
         {excepcion.producto && (
@@ -916,7 +962,7 @@ const COLOR_MARCA: Record<Marca, string> = {
   CERO_INFORMADO: "#1d4ed8",
   CERO_POR_AUSENCIA: colores.alerta,
   EXCLUIDA: colores.suave,
-  EXCEPCION: colores.error,
+  EXCEPCION: colores.alerta,
   CREADO_DESPUES: "#7c3aed",
   INACTIVO: colores.suave,
   LOTE: colores.suave,
@@ -1051,7 +1097,6 @@ function Leyenda() {
           <Etiqueta color={COLOR_MARCA[m]}>{TEXTO_MARCA[m]}</Etiqueta>
         </span>
       ))}
-      <span>· Los SKU desconocidos no tienen línea: figuran en Excepciones.</span>
     </div>
   );
 }
@@ -1068,7 +1113,7 @@ function FilaLinea({ linea, abierta, onAbrir }: { linea: LineaConciliacion; abie
         style={{
           borderTop: `1px solid ${colores.borde}`,
           cursor: "pointer",
-          background: marcas.includes("EXCEPCION") ? "#fff5f5" : excluida ? colores.fondo : undefined,
+          background: marcas.includes("EXCEPCION") ? "#fff8e6" : excluida ? colores.fondo : undefined,
           color: excluida ? colores.suave : undefined,
         }}
       >
@@ -1098,7 +1143,7 @@ function FilaLinea({ linea, abierta, onAbrir }: { linea: LineaConciliacion; abie
             </div>
           )}
         </td>
-        <td style={{ ...celda, fontSize: "0.78rem" }}>{excluida ? "—" : jerarquia(linea) ?? "Sin clasificar"}</td>
+        <td style={{ ...celda, fontSize: "0.78rem" }}>{linea.producto_id === null ? "—" : jerarquia(linea) ?? "Sin clasificar"}</td>
         <td style={derecha}>{cantidadTexto(linea.teorico_al_corte)}</td>
         <td style={{ ...derecha, fontWeight: 600 }}>
           {cantidadTexto(linea.contada)}
@@ -1106,11 +1151,16 @@ function FilaLinea({ linea, abierta, onAbrir }: { linea: LineaConciliacion; abie
         <td style={derecha}>{linea.movimientos_posteriores === null ? "—" : diferenciaTexto(linea.movimientos_posteriores)}</td>
         <td style={derecha}>{cantidadTexto(linea.fisico_antes)}</td>
         <td style={derecha}>{cantidadTexto(linea.reservado)}</td>
-        <td style={{ ...derecha, fontWeight: 700, color: colorDiferencia }}>{excluida ? "—" : diferenciaTexto(linea.diferencia)}</td>
+        <td
+          style={{ ...derecha, fontWeight: 700, color: linea.estado === "EXCEPCION" ? colores.suave : colorDiferencia }}
+          title={linea.estado === "EXCEPCION" ? "Informativa: no se aplica" : undefined}
+        >{excluida ? "—" : diferenciaTexto(linea.diferencia)}</td>
         <td style={{ ...derecha, color: colorDiferencia }} title={linea.diferencia_porcentual === null && d ? "Sin stock teórico" : undefined}>
           {excluida ? "—" : porcentajeTexto(linea.diferencia_porcentual)}
         </td>
-        <td style={{ ...derecha, fontWeight: 600 }}>{cantidadTexto(linea.fisico_despues)}</td>
+        <td style={{ ...derecha, fontWeight: 600 }}>
+          {linea.estado === "EXCEPCION" ? <span style={{ ...suave, fontWeight: 400 }}>Sin ajuste</span> : cantidadTexto(linea.fisico_despues)}
+        </td>
         <td style={celda}>{TEXTO_ESTADO[linea.estado]}</td>
       </tr>
       {abierta && (
@@ -1129,12 +1179,12 @@ function DetalleLinea({ linea }: { linea: LineaConciliacion }) {
     ["Producto", linea.producto_id ? `${linea.producto_id} · ${linea.producto_codigo ?? ""}` : null],
     ["Clasificación", jerarquia(linea)],
     ["Marca fabricante", linea.marca_fabricante],
-    ["En el PDF", linea.presente_en_archivo ? `fila ${linea.fila_archivo}: «${linea.sku_archivo}» ${linea.nombre_archivo ?? ""} (${linea.categoria_archivo ?? "—"})` : "No figura: cuenta 0 al corte"],
+    ["En el PDF", linea.presente_en_archivo ? `fila ${linea.fila_archivo}: «${linea.sku_archivo}» ${linea.nombre_archivo ?? ""} (${linea.categoria_archivo ?? "—"})` : linea.estado === "EXCEPCION" ? (linea.cero_por_ausencia ? "No figura; no se lleva a cero" : "Sin una fila que lo identifique") : "No figura: cuenta 0 al corte"],
     ["Disponible antes", cantidadTexto(linea.disponible_antes)],
     ["Control", linea.control === "SIN_LOTE" || !linea.control ? null : linea.control],
     ["Activo", linea.activo === null ? null : linea.activo ? "Sí" : "No"],
     ["Exclusión", linea.exclusion_sku ? `${linea.exclusion_sku}: ${linea.exclusion_motivo ?? ""}` : null],
-    ["Excepciones", (linea.excepciones ?? []).length ? (linea.excepciones ?? []).map((c) => describirExcepcion(c).titulo).join(", ") : null],
+    ["Por qué no se ajusta", (linea.excepciones ?? []).map((c, i) => `${describirExcepcion(c).titulo}: ${linea.motivos?.[i] ?? ""}`).join(" ") || null],
     ["Movimientos", (linea.movimientos ?? linea.movimientos_vinculados ?? []).join(", ") || null],
   ];
   return (
@@ -1176,6 +1226,7 @@ function ConfirmarAplicacion({
   const enviando = useRef(false);
   const indicadores = vista.indicadores as Indicadores;
   const ausentes = negativosPorAusencia(vista.lineas);
+  const sinAjustar = textoSinAjustar(indicadores);
   useEffect(() => {
     setCompleto(false);
     setConfirmo(false);
@@ -1199,16 +1250,22 @@ function ConfirmarAplicacion({
     <Panel titulo="Confirmar y aplicar">
       {!vista.aplicable ? (
         <p role="alert" style={{ margin: 0, color: colores.error, fontSize: "0.9rem" }}>
-          No se puede aplicar: hay excepciones bloqueantes. Resolvelas y recalculá la vista previa.
+          No se puede aplicar: hay algo que afecta a toda la conciliación. Resolvelo y recalculá la vista previa.
         </p>
       ) : (
         <>
           <p style={{ margin: "0 0 0.4rem", fontSize: "0.9rem" }}>
-            Se aplicará todo el plan, en una sola operación: {indicadores.productos_con_ajuste_positivo} ajuste(s)
+            Se aplicarán todos los ajustes válidos, en una sola operación: {indicadores.productos_con_ajuste_positivo} ajuste(s)
             positivo(s) ({unidadesConSigno(indicadores.unidades_ajuste_positivo, "+")}) y{" "}
             {indicadores.productos_con_ajuste_negativo} negativo(s) ({unidadesConSigno(indicadores.unidades_ajuste_negativo, "−")}).
             Las reservas no cambian. No se pueden elegir ajustes sueltos.
           </p>
+          {sinAjustar && (
+            <p role="status" style={{ margin: "0 0 0.5rem", fontSize: "0.9rem", color: colores.alerta }}>
+              <strong>{sinAjustar} quedan sin ajustar</strong>, por excepciones. Se registran en el historial para
+              resolverlas después; su stock no cambia.
+            </p>
+          )}
           {ausentes.length > 0 && (
             <details open style={{ marginBottom: "0.5rem", fontSize: "0.85rem" }}>
               <summary style={{ color: colores.alerta, fontWeight: 600 }}>
@@ -1228,7 +1285,7 @@ function ConfirmarAplicacion({
             <input type="checkbox" checked={completo} disabled={bloqueada || aplicando} onChange={(e) => setCompleto(e.target.checked)} />
             <span>
               El PDF es el <strong>recuento completo del inventario</strong>, sin filtros ni exclusiones parciales.
-              Lo que no figura cuenta 0.
+              Lo que no figura cuenta 0, salvo lo que quedó en excepción.
             </span>
           </label>
           <label style={{ display: "flex", gap: "0.45rem", alignItems: "flex-start", fontSize: "0.88rem", marginBottom: "0.6rem" }}>
@@ -1280,6 +1337,12 @@ function ResultadoConciliacion({
       <p role="status" style={{ margin: "0 0 0.6rem", color: colores.ok, fontSize: "0.95rem" }}>
         Se registraron {resultado.movimientos} ajuste(s) de stock en una sola operación.
       </p>
+      {textoSinAjustar(i) && (
+        <p style={{ margin: "0 0 0.6rem", color: colores.alerta, fontSize: "0.9rem" }}>
+          {textoSinAjustar(i)} quedaron sin ajustar: están en el detalle histórico, en «Sin ajustar (excepciones)», con
+          su motivo.
+        </p>
+      )}
       <dl style={{ margin: "0 0 0.75rem", fontSize: "0.85rem", display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.2rem 0.8rem" }}>
         <dt style={{ color: colores.suave }}>Código</dt>
         <dd style={{ margin: 0 }}>{resultado.codigo}</dd>
@@ -1481,6 +1544,13 @@ function DetalleHistorico({ usuarioId, codigo, onVolver }: { usuarioId: string; 
         </div>
         {aviso && <MensajeError mensaje={aviso} />}
         <TarjetasIndicadores indicadores={detalle.indicadores} cargaInicial={inicial} historico />
+        {inicial && textoSinAjustar(detalle.indicadores) && (
+          <p style={{ margin: "0.6rem 0 0", fontSize: "0.85rem", color: colores.alerta }}>
+            {textoSinAjustar(detalle.indicadores)} no se incorporaron a la carga inicial (
+            {cantidadTexto(detalle.indicadores.unidades_pendientes)} unidades): no tenían un producto. Están en el
+            detalle, en «Sin ajustar (excepciones)».
+          </p>
+        )}
         {detalle.indicadores.ausencias && !inicial && <BloqueAusencias ausencias={detalle.indicadores.ausencias} />}
       </Panel>
       {movimientos && (

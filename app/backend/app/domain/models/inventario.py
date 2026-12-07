@@ -104,3 +104,5 @@ class MovimientoStock(BaseModel):
     operacion_id: str | None = None
     # DEC-MI-10: lote o unidad serializada del ingreso o ajuste.
     lote_id: str | None = None
+    # DEC-AJ-73: observaciones opcionales del usuario (el motivo es aparte).
+    observacion: str | None = None

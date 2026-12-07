@@ -45,7 +45,7 @@ import {
   LotesDelInsumo,
   type SaldosDeInsumo,
   SelectorLote,
-  useSaldosLotes,
+  useLecturaSaldos,
 } from "./lotes";
 import {
   type ClasificacionInsumos,
@@ -55,7 +55,17 @@ import {
   resumenClasificacion,
   textoCompatibilidad,
 } from "./clasificacion";
+import { formularioDeAjuste } from "./saldos";
 import { NOMBRE_REPOSICION, tonoReposicion } from "./stockMinimo";
+import {
+  type DatosAjusteConteo,
+  type ValoresStock,
+  calcularAjuste,
+  cuerpoAjusteConteo,
+  puedeConfirmar,
+  textoDiferencia,
+  valoresDeStockCambiado,
+} from "./ajusteConteo";
 import { puedeConciliar } from "./ConciliacionInventario";
 import type { VistaConciliacion } from "../ordenes-reparacion/rutas";
 
@@ -169,6 +179,44 @@ export function InventarioPanel({
   useEffect(() => {
     void recargar();
   }, [recargar]);
+
+  /** DEC-AJ-73: el ajuste por cantidad contada. `true` si se registró;
+   * con `STOCK_CAMBIADO`, los valores actuales (no se ajustó nada y la
+   * pantalla pide confirmar de nuevo); `false` ante otro error. */
+  const ajustarPorConteo = async (
+    insumoId: string,
+    datos: DatosAjusteConteo,
+  ): Promise<true | false | ValoresStock> => {
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    // La operación es este conteo sobre este físico: confirmar de nuevo
+    // después de STOCK_CAMBIADO (otro físico esperado) es otra operación.
+    const alcance = `conteo:${insumoId}`;
+    try {
+      const r = await api.registrarAjusteConteo(
+        insumoId,
+        cuerpoAjusteConteo(actor?.id ?? "", datos, operaciones.id(alcance, datos)),
+      );
+      operaciones.olvidar(alcance, datos);
+      setAviso(
+        `Ajuste registrado (${r.movimiento.id}): físico ${r.insumo.stock_fisico}, disponible ${r.insumo.disponible}.`,
+      );
+      void recargar();
+      return true;
+    } catch (fallo) {
+      void recargar();
+      if (fallo instanceof ApiError && fallo.codigo === "STOCK_CAMBIADO") {
+        operaciones.olvidar(alcance, datos);
+        const actuales = valoresDeStockCambiado(fallo.datos);
+        if (actuales) return actuales;
+      }
+      setError(mensajeDe(fallo));
+      return false;
+    } finally {
+      setOcupado(false);
+    }
+  };
 
   /** Ejecuta una operación; `true` si se registró (cierra su ventana). */
   const operar = async (operacion: () => Promise<string>): Promise<boolean> => {
@@ -352,6 +400,7 @@ export function InventarioPanel({
               return `Ajuste registrado (${r.movimiento.id}): físico ${r.insumo.stock_fisico}, disponible ${r.insumo.disponible}.`;
             })
           }
+          onAjusteConteo={(datos) => ajustarPorConteo(seleccionado, datos)}
         />
       )}
     </div>
@@ -550,6 +599,7 @@ function DetalleDeInsumo({
   onCerrar,
   onIngreso,
   onAjuste,
+  onAjusteConteo,
   error,
 }: {
   detalle: DetalleInsumo;
@@ -571,13 +621,19 @@ function DetalleDeInsumo({
     confirmado: boolean,
     loteId: string | null,
   ) => Promise<boolean>;
+  onAjusteConteo: (datos: DatosAjusteConteo) => Promise<true | false | ValoresStock>;
   /** El error de la última operación: se muestra en su ventana. */
   error: string | null;
 }) {
   const { insumo } = detalle;
   const [ventana, setVentana] = useState<"ingreso" | "ajuste" | null>(null);
+  // DEC-AJ-73: la ventana conserva lo escrito; después de registrar un
+  // ajuste, el próximo empieza de cero, con el stock de ese momento.
+  const [ajustesPorConteo, setAjustesPorConteo] = useState(0);
   // DEC-MI-10: se releen al cambiar el detalle (después de operar).
-  const saldos = useSaldosLotes(insumo.id, detalle.movimientos.length);
+  const lecturaSaldos = useLecturaSaldos(insumo.id, detalle.movimientos.length);
+  const { saldos } = lecturaSaldos;
+  const formulario = formularioDeAjuste(insumo.id, lecturaSaldos);
   return (
     <Panel titulo={`Insumo ${insumo.codigo} · ${insumo.nombre}`}>
       <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", color: colores.suave }}>
@@ -681,14 +737,41 @@ function DetalleDeInsumo({
             titulo={`Ajustar stock · ${insumo.codigo}`}
             onCerrar={() => setVentana(null)}
           >
-            <FormularioAjuste
-              insumo={insumo}
-              saldos={saldos}
-              ocupado={ocupado}
-              onConfirmar={async (...datos) => {
-                if (await onAjuste(...datos)) setVentana(null);
-              }}
-            />
+            {/* DEC-AJ-73: sin lote ni serie, por cantidad contada; los
+                controlados siguen con la diferencia y el lote. */}
+            {formulario === "cargando" ? (
+              <p style={{ margin: 0, fontSize: "0.85rem", color: colores.suave }}>Cargando…</p>
+            ) : formulario === "error" ? (
+              <div>
+                <MensajeError mensaje="No se pudieron leer los saldos del producto: no se puede ajustar todavía." />
+                <div style={{ marginTop: "0.5rem" }}>
+                  <Boton onClick={lecturaSaldos.reintentar}>Reintentar</Boton>
+                </div>
+              </div>
+            ) : formulario === "conteo" ? (
+              <FormularioAjusteConteo
+                key={`${insumo.id}-${ajustesPorConteo}`}
+                insumo={insumo}
+                ocupado={ocupado}
+                onConfirmar={async (datos) => {
+                  const resultado = await onAjusteConteo(datos);
+                  if (resultado === true) {
+                    setVentana(null);
+                    setAjustesPorConteo((n) => n + 1);
+                  }
+                  return resultado;
+                }}
+              />
+            ) : (
+              <FormularioAjuste
+                insumo={insumo}
+                saldos={saldos}
+                ocupado={ocupado}
+                onConfirmar={async (...datos) => {
+                  if (await onAjuste(...datos)) setVentana(null);
+                }}
+              />
+            )}
             {ventana === "ajuste" && error && <MensajeError mensaje={error} />}
           </VentanaConservada>
         </div>
@@ -769,6 +852,9 @@ function TablaMovimientos({
               <td style={{ ...celda, color: colores.suave }}>
                 {movimiento.observacion ?? ""}
                 {movimiento.referencia ? ` · ref. ${movimiento.referencia}` : ""}
+                {movimiento.observaciones ? (
+                  <div style={{ fontSize: "0.78rem" }}>Obs.: {movimiento.observaciones}</div>
+                ) : null}
               </td>
             </tr>
           ))}
@@ -850,6 +936,115 @@ function FormularioIngreso({
       <p style={{ margin: "0.4rem 0 0", fontSize: "0.75rem", color: colores.suave }}>
         Suma al físico de {insumo.codigo}; las reservas no cambian.
       </p>
+    </div>
+  );
+}
+
+/**
+ * DEC-AJ-73: ajuste por la cantidad física contada. Muestra el físico, el
+ * reservado y el disponible que se vieron al abrirlo, la diferencia y lo
+ * que resulta; siempre pide confirmación. Si el backend responde
+ * `STOCK_CAMBIADO`, muestra los valores nuevos y vuelve a pedir confirmar:
+ * nunca aplica solo un ajuste recalculado.
+ */
+function FormularioAjusteConteo({
+  insumo,
+  ocupado,
+  onConfirmar,
+}: {
+  insumo: SituacionInsumo;
+  ocupado: boolean;
+  onConfirmar: (datos: DatosAjusteConteo) => Promise<true | false | ValoresStock>;
+}) {
+  // El stock que vio el usuario: fijo mientras ajusta; solo cambia con
+  // STOCK_CAMBIADO, con aviso.
+  const [base, setBase] = useState<ValoresStock>(() => ({
+    stock_fisico: insumo.stock_fisico,
+    reservado: insumo.reservado,
+    disponible: insumo.disponible,
+  }));
+  const [contado, setContado] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [observacion, setObservacion] = useState("");
+  const [confirmando, setConfirmando] = useState(false);
+  const [cambio, setCambio] = useState<{ antes: ValoresStock; ahora: ValoresStock } | null>(null);
+  useEffect(() => setConfirmando(false), [contado, motivo, observacion]);
+
+  const calculo = calcularAjuste(base, contado);
+  const listo = puedeConfirmar(calculo, motivo);
+
+  const enviar = async () => {
+    if (!listo || calculo.contado === null) return;
+    const resultado = await onConfirmar({
+      stock_contado: calculo.contado,
+      stock_fisico_esperado: base.stock_fisico,
+      motivo,
+      observacion: observacion.trim() || null,
+    });
+    if (resultado === true || resultado === false) {
+      if (resultado === false) setConfirmando(false);
+      return;
+    }
+    setCambio({ antes: base, ahora: resultado });
+    setBase(resultado);
+    setConfirmando(false);
+  };
+
+  const fila = (etiqueta: string, valor: string, destacado = false) => (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: "1rem", fontWeight: destacado ? 600 : 400 }}>
+      <span style={{ color: colores.suave }}>{etiqueta}</span>
+      <span>{valor}</span>
+    </div>
+  );
+
+  return (
+    <div style={{ border: `1px solid ${colores.borde}`, borderRadius: 6, padding: "0.7rem" }}>
+      <p style={{ margin: "0 0 0.5rem", fontWeight: 600 }}>Ajustar inventario</p>
+      {cambio && (
+        <p style={{ margin: "0 0 0.5rem", padding: "0.45rem 0.6rem", borderRadius: 6, fontSize: "0.82rem", background: "#fff7ed", border: `1px solid ${colores.alerta}` }}>
+          El stock cambió mientras ajustabas: el físico era {cambio.antes.stock_fisico} y ahora es{" "}
+          {cambio.ahora.stock_fisico} (reservado {cambio.ahora.reservado}). No se ajustó nada: revisá la
+          cantidad contada y confirmá de nuevo.
+        </p>
+      )}
+      <div style={{ display: "grid", gap: "0.15rem", fontSize: "0.85rem", marginBottom: "0.6rem" }}>
+        {fila("Stock físico", cantidad(base.stock_fisico, insumo))}
+        {fila("Reservado", base.reservado)}
+        {fila("Disponible", base.disponible)}
+      </div>
+      <Campo etiqueta="Cantidad física contada">
+        <input value={contado} inputMode="decimal" onChange={(e) => setContado(e.target.value)} style={estiloInput} placeholder={base.stock_fisico} />
+      </Campo>
+      {calculo.diferencia !== null && (
+        <div style={{ display: "grid", gap: "0.15rem", fontSize: "0.85rem", margin: "0 0 0.5rem" }}>
+          {fila("Diferencia", calculo.diferencia === 0 ? "0" : textoDiferencia(calculo.diferencia), true)}
+          {fila("Stock físico resultante", String(calculo.fisicoResultante))}
+          {fila("Disponible resultante", String(calculo.disponibleResultante))}
+        </div>
+      )}
+      {contado.trim() !== "" && calculo.problema && (
+        <p style={{ margin: "0 0 0.5rem", fontSize: "0.78rem", color: calculo.diferencia === 0 ? colores.suave : colores.error }}>
+          {calculo.problema}
+        </p>
+      )}
+      <Campo etiqueta="Motivo (obligatorio)">
+        <input value={motivo} onChange={(e) => setMotivo(e.target.value)} style={estiloInput} placeholder="Conteo, rotura, extravío…" />
+      </Campo>
+      <Campo etiqueta="Observaciones (opcional)">
+        <textarea value={observacion} onChange={(e) => setObservacion(e.target.value)} style={{ ...estiloInput, minHeight: "3rem" }} maxLength={1000} />
+      </Campo>
+      {!confirmando ? (
+        <Boton disabled={ocupado || !listo} onClick={() => setConfirmando(true)}>
+          Revisar y confirmar
+        </Boton>
+      ) : (
+        <Confirmacion
+          texto={`¿Confirmás el ajuste de ${insumo.codigo}? El físico pasa de ${base.stock_fisico} a ${calculo.fisicoResultante} (${textoDiferencia(calculo.diferencia ?? 0)}) y el disponible queda en ${calculo.disponibleResultante}. Las reservas (${base.reservado}) no cambian.`}
+          ocupado={ocupado}
+          onVolver={() => setConfirmando(false)}
+          onConfirmar={() => void enviar()}
+        />
+      )}
     </div>
   );
 }

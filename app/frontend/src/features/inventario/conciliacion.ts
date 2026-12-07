@@ -35,7 +35,7 @@ export const VISTAS_RAPIDAS: readonly [VistaRapida, string][] = [
   ["negativos", "Ajustes negativos"],
   ["ausentes", "Ausentes en el PDF"],
   ["sin_diferencia", "Sin diferencias"],
-  ["excepciones", "Productos con excepción"],
+  ["excepciones", "Sin ajustar (excepciones)"],
   ["excluidas", "Excluidas"],
 ];
 
@@ -58,7 +58,7 @@ export function enVista(linea: LineaConciliacion, vista: VistaRapida): boolean {
     case "sin_diferencia":
       return linea.estado === "SIN_DIFERENCIA";
     case "excepciones":
-      return (linea.excepciones ?? []).length > 0;
+      return linea.estado === "EXCEPCION";
     case "excluidas":
       return linea.estado === "EXCLUIDA";
   }
@@ -263,7 +263,7 @@ export const TEXTO_MARCA: Record<Marca, string> = {
   CERO_INFORMADO: "0 informado",
   CERO_POR_AUSENCIA: "0 por ausencia",
   EXCLUIDA: "SKU excluido",
-  EXCEPCION: "Bloquea",
+  EXCEPCION: "Sin ajustar",
   CREADO_DESPUES: "Alta posterior al corte",
   INACTIVO: "Inactivo",
   LOTE: "Por lote o serie",
@@ -274,7 +274,7 @@ export const AYUDA_MARCA: Record<Marca, string> = {
   CERO_POR_AUSENCIA:
     "El producto no figura en el PDF: cuenta 0 al corte (DEC-AJ-62).",
   EXCLUIDA: "SKU de un servicio del registro de exclusiones: no se concilia.",
-  EXCEPCION: "Tiene una excepción bloqueante: la conciliación no se aplica.",
+  EXCEPCION: "Tiene una excepción: no se ajusta y se resuelve después (DEC-AJ-74).",
   CREADO_DESPUES:
     "El producto se dio de alta después del corte: su stock al corte es 0.",
   INACTIVO: "El producto está inactivo.",
@@ -284,9 +284,10 @@ export const AYUDA_MARCA: Record<Marca, string> = {
 export function marcasDe(linea: LineaConciliacion): Marca[] {
   const marcas: Marca[] = [];
   if (linea.estado === "EXCLUIDA") marcas.push("EXCLUIDA");
-  if (linea.cero_por_ausencia) marcas.push("CERO_POR_AUSENCIA");
+  // En excepción no se lleva a cero: la marca diría lo contrario.
+  if (linea.cero_por_ausencia && linea.estado !== "EXCEPCION") marcas.push("CERO_POR_AUSENCIA");
   if (linea.cero_explicito) marcas.push("CERO_INFORMADO");
-  if ((linea.excepciones ?? []).length > 0) marcas.push("EXCEPCION");
+  if (linea.estado === "EXCEPCION") marcas.push("EXCEPCION");
   if (linea.creado_despues_del_corte) marcas.push("CREADO_DESPUES");
   if (linea.activo === false) marcas.push("INACTIVO");
   if (linea.control && linea.control !== "SIN_LOTE") marcas.push("LOTE");
@@ -298,6 +299,7 @@ export const TEXTO_ESTADO: Record<EstadoLinea, string> = {
   AJUSTE_POSITIVO: "Ajuste +",
   AJUSTE_NEGATIVO: "Ajuste −",
   EXCLUIDA: "Excluida",
+  EXCEPCION: "Excepción",
 };
 
 /** Productos que reciben un ajuste negativo por no figurar en el PDF. */
@@ -310,6 +312,29 @@ export function negativosPorAusencia(
 }
 
 // --- Excepciones -------------------------------------------------------------------
+
+/** Las que impiden aplicar y las que solo dejan algo sin ajustar. */
+export function separarExcepciones<T extends { bloqueante: boolean }>(
+  excepciones: readonly T[],
+): { bloqueantes: T[]; localizadas: T[] } {
+  return {
+    // Sin el dato (un backend anterior), se toma como bloqueante.
+    bloqueantes: excepciones.filter((e) => e.bloqueante !== false),
+    localizadas: excepciones.filter((e) => e.bloqueante === false),
+  };
+}
+
+/** «2 producto(s) y 15 fila(s) del PDF», o null si no quedó nada sin ajustar. */
+export function textoSinAjustar(i: {
+  productos_en_excepcion?: number;
+  filas_pendientes?: number;
+}): string | null {
+  const partes = [
+    i.productos_en_excepcion ? `${i.productos_en_excepcion} producto(s)` : null,
+    i.filas_pendientes ? `${i.filas_pendientes} fila(s) del PDF` : null,
+  ].filter((p): p is string => p !== null);
+  return partes.length ? partes.join(" y ") : null;
+}
 
 export interface DescripcionExcepcion {
   titulo: string;
@@ -344,6 +369,21 @@ export function describirExcepcion(codigo: string): DescripcionExcepcion {
     case "REQUIERE_DETALLE_DE_LOTE":
       return {
         titulo: "Producto por lote o serie con diferencia",
+        resolver: { texto: "Ir a Inventario", hash: "#/inventario" },
+      };
+    case "AUSENTE_SIN_EVIDENCIA":
+      return {
+        titulo: "Ausente que podría ser otro SKU del PDF",
+        resolver: { texto: "Ir a Inventario", hash: "#/inventario" },
+      };
+    case "AJUSTE_MANUAL_POSTERIOR":
+      return {
+        titulo: "Ajustado a mano después del recuento",
+        resolver: { texto: "Ir a Inventario", hash: "#/inventario" },
+      };
+    case "ALTA_POSTERIOR_CON_STOCK":
+      return {
+        titulo: "Dado de alta y con stock después del recuento",
         resolver: { texto: "Ir a Inventario", hash: "#/inventario" },
       };
     case "ARCHIVO_YA_APLICADO":

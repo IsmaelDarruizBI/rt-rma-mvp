@@ -234,6 +234,9 @@ class MovimientoHistorial:
     stock_resultante: Decimal | None = None
     disponible_resultante: Decimal | None = None
     lote_id: str | None = None
+    # DEC-AJ-73: observaciones del usuario en un ingreso o ajuste manual
+    # (en esos, ``observacion`` es el motivo).
+    observaciones: str | None = None
 
 
 def historial_movimientos(
@@ -284,6 +287,7 @@ def historial_movimientos(
                 stock_resultante=movimiento.stock_resultante,
                 disponible_resultante=movimiento.disponible_resultante,
                 lote_id=movimiento.lote_id,
+                observaciones=movimiento.observacion,
             )
         )
     return sorted(
@@ -392,6 +396,7 @@ def registrar_movimiento_operativo(
     confirmado: bool = False,
     lote_id: str | None = None,
     roles=None,
+    observacion: str | None = None,
 ) -> MovimientoStock:
     """Arma un ingreso o ajuste valido; quien lo persiste es el caller.
 
@@ -427,12 +432,8 @@ def registrar_movimiento_operativo(
         )
     referencia = _texto(referencia)
     insumo = situacion.insumo
+    exigir_operacion_nueva(existentes, operacion_id)
     for existente in existentes:
-        if operacion_id and existente.operacion_id == operacion_id:
-            raise PrecondicionInvalidaError(
-                f"La operacion ya se registro como {existente.id}: no se "
-                "aplica dos veces."
-            )
         if (
             referencia
             and existente.insumo_id == insumo.id
@@ -489,10 +490,25 @@ def registrar_movimiento_operativo(
         usuario_id=usuario.id,
         fecha=fecha,
         motivo=motivo,
+        observacion=_texto(observacion),
         referencia=referencia,
         operacion_id=_texto(operacion_id),
         lote_id=lote_id,
     )
+
+
+def exigir_operacion_nueva(
+    existentes: Sequence[MovimientoStock], operacion_id: str | None
+) -> None:
+    """Un reintento (mismo ``operacion_id``) no se aplica dos veces."""
+    if not operacion_id:
+        return
+    for existente in existentes:
+        if existente.operacion_id == operacion_id:
+            raise PrecondicionInvalidaError(
+                f"La operacion ya se registro como {existente.id}: no se "
+                "aplica dos veces."
+            )
 
 
 def tipo_de_ajuste(diferencia: Decimal) -> TipoMovimientoInsumo:

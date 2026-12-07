@@ -8,7 +8,7 @@ alli: los ``Decimal`` viajan como string y las cantidades derivadas
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.application import (
     DetalleInsumo,
@@ -47,19 +47,54 @@ class IngresoStockIn(BaseModel):
 class AjusteStockIn(BaseModel):
     """``POST /api/inventory/{insumo_id}/adjustments``.
 
-    ``diferencia`` en unidades: positiva suma, negativa resta. Todo ajuste
-    negativo exige ``confirmado: true`` (409 CONFIRMACION_REQUERIDA, con el
-    impacto en el mensaje).
+    Dos modalidades, excluyentes (422 si llegan las dos o ninguna):
+
+    - ``diferencia`` en unidades: positiva suma, negativa resta. Todo
+      ajuste negativo exige ``confirmado: true`` (409
+      CONFIRMACION_REQUERIDA, con el impacto en el mensaje).
+    - DEC-AJ-73: ``stock_contado`` (la cantidad fisica contada) con
+      ``stock_fisico_esperado`` (el fisico que vio el usuario). Exige
+      ``confirmado: true`` siempre; si el fisico cambio, 409 STOCK_CAMBIADO
+      con los valores actuales en ``error.datos``. Sin ``lote_id``: solo
+      productos sin lote ni serie.
     """
 
     usuario_id: str = Field(min_length=1)
-    diferencia: Decimal
+    diferencia: Decimal | None = None
     motivo: str = Field(min_length=1)
     referencia: str | None = None
     operacion_id: str | None = None
     confirmado: bool = False
     # DEC-MI-10: lote ajustado; sin lote, el stock sin lote identificado.
     lote_id: str | None = None
+    # Como la base (numeric(12,3)): una escala mayor se redondearia.
+    stock_contado: Decimal | None = Field(
+        default=None, ge=0, max_digits=12, decimal_places=3
+    )
+    stock_fisico_esperado: Decimal | None = Field(
+        default=None, max_digits=12, decimal_places=3
+    )
+    observacion: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _una_modalidad(self) -> "AjusteStockIn":
+        if (self.diferencia is None) == (self.stock_contado is None):
+            raise ValueError(
+                "indicá la diferencia o la cantidad contada (stock_contado):"
+                " una de las dos"
+            )
+        if self.stock_contado is not None:
+            if self.stock_fisico_esperado is None:
+                raise ValueError(
+                    "stock_contado exige stock_fisico_esperado"
+                )
+            if self.lote_id is not None:
+                raise ValueError("stock_contado no admite lote_id")
+        elif self.stock_fisico_esperado is not None:
+            raise ValueError(
+                "stock_fisico_esperado solo acompaña a stock_contado"
+            )
+        return self
 
 
 class RevalidacionIn(BaseModel):
@@ -178,6 +213,8 @@ class MovimientoInventarioOut(BaseModel):
     # DEC-MI-10: lote o unidad serializada; sin lote, el stock sin lote
     # identificado.
     lote_id: str | None = None
+    # DEC-AJ-73: observaciones del usuario en un ingreso o ajuste manual.
+    observaciones: str | None = None
 
     @classmethod
     def desde_servicio(
@@ -253,6 +290,7 @@ class MovimientoStockOut(BaseModel):
                 stock_resultante=movimiento.stock_resultante,
                 disponible_resultante=movimiento.disponible_resultante,
                 lote_id=movimiento.lote_id,
+                observaciones=movimiento.observacion,
             ),
             insumo=SituacionInsumoOut.desde_servicio(resultado.situacion),
         )

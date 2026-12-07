@@ -144,7 +144,8 @@ def post_ajuste(
     cuerpo: AjusteStockIn,
     contexto: ContextoDep,
 ) -> MovimientoStockOut:
-    """Ajuste manual (+/- unidades) con motivo; nunca toca reservas."""
+    """Ajuste manual con motivo, por diferencia (+/- unidades) o por la
+    cantidad contada (DEC-AJ-73); nunca toca reservas."""
     return MovimientoStockOut.desde_aplicacion(
         registrar_ajuste_stock(
             contexto,
@@ -156,6 +157,9 @@ def post_ajuste(
             operacion_id=cuerpo.operacion_id,
             confirmado=cuerpo.confirmado,
             lote_id=cuerpo.lote_id,
+            stock_contado=cuerpo.stock_contado,
+            stock_fisico_esperado=cuerpo.stock_fisico_esperado,
+            observacion=cuerpo.observacion,
         )
     )
 

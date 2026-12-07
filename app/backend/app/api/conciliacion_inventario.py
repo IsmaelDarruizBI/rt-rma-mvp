@@ -107,10 +107,11 @@ async def post_vista_previa(
     corte: datetime | None = None,
     motivo_corte: str | None = Query(default=None, max_length=500),
 ) -> dict:
-    """El plan completo: una linea por producto del universo y por fila
-    excluida, las excepciones bloqueantes, los indicadores, lo que produce
-    la ausencia (DEC-AJ-67) y la huella del plan. ``aplicable`` es falso con
-    cualquier excepcion."""
+    """El plan completo: una linea por producto del universo, por fila
+    excluida y por fila pendiente, las excepciones, los indicadores, lo que
+    produce la ausencia (DEC-AJ-67) y la huella del plan. ``aplicable`` es
+    falso solo con una excepcion ``bloqueante``: las demas dejan sin ajustar
+    lo que nombran (DEC-AJ-74)."""
     contenido = await _archivo(request)
     vista = await run_in_threadpool(
         previsualizar_conciliacion,

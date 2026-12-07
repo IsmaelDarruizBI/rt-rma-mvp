@@ -92,6 +92,18 @@ export function registrarAjuste(
   );
 }
 
+/**
+ * DEC-AJ-73: ajuste por la cantidad física contada (productos sin lote ni
+ * serie). El cuerpo lo arma `cuerpoAjusteConteo`; si el físico cambió, el
+ * backend responde 409 `STOCK_CAMBIADO` con los valores actuales.
+ */
+export function registrarAjusteConteo(
+  insumoId: string,
+  cuerpo: Record<string, unknown>,
+): Promise<ResultadoMovimientoStock> {
+  return post<ResultadoMovimientoStock>(`/api/inventory/${insumoId}/adjustments`, cuerpo);
+}
+
 /** Revalida las Órdenes que esperan recursos con el stock actual. */
 export function revalidarOrdenes(
   usuarioId: string,

@@ -30,6 +30,7 @@ from app.repositories import RepositoryError
 from app.services import (
     ACCION_REVALIDAR_RECURSOS,
     ROLES_REVALIDACION_RECURSOS,
+    ConfirmacionRequeridaError,
     DomainError,
     EvidenciaFaltante,
     MovimientoHistorial,
@@ -54,6 +55,11 @@ from app.services import (
     validar_alguno_de,
 )
 from app.services.compras import en_camino
+from app.services.exceptions import StockCambiadoError
+from app.services.inventario_operativo import (
+    ROLES_GESTION_STOCK,
+    exigir_operacion_nueva,
+)
 from app.services.lotes import (
     lote_para_ingreso,
     validar_ingreso,
@@ -181,8 +187,8 @@ def _registrar_movimiento(
     *,
     insumo_id: str,
     usuario_id: str,
-    tipo: TipoMovimientoInsumo,
-    cantidad: Decimal,
+    tipo: TipoMovimientoInsumo | None,
+    cantidad: Decimal | None,
     motivo: str,
     referencia: str | None,
     operacion_id: str | None,
@@ -192,11 +198,16 @@ def _registrar_movimiento(
     origen_lote: OrigenLote = OrigenLote.INGRESO_MANUAL,
     roles=None,
     carga_inicial: bool = False,
+    conteo: tuple[Decimal, Decimal] | None = None,
+    observacion: str | None = None,
 ) -> ResultadoMovimientoStock:
     """``lote``: numero del lote o serie de un ingreso (se crea si no
     existe); ``lote_id``: el lote existente de un ajuste (DEC-MI-10).
     ``carga_inicial``: solo la herramienta de saldos iniciales usa la
-    referencia reservada ``INV-INICIAL-…`` (DEC-AJ-68)."""
+    referencia reservada ``INV-INICIAL-…`` (DEC-AJ-68).
+    ``conteo``: (contado, fisico esperado) del ajuste por cantidad contada
+    (DEC-AJ-73); el tipo y la cantidad salen de ahi, con el insumo
+    bloqueado."""
     _exigir_referencia_no_reservada(referencia, carga_inicial)
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
@@ -209,6 +220,18 @@ def _registrar_movimiento(
         insumo = contexto.catalogos.obtener_insumo(insumo_id)
         ordenes = contexto.ordenes.listar_con_reservas([insumo_id])
         (situacion,) = situacion_inventario([insumo], ordenes)
+        existentes = contexto.catalogos.listar_movimientos_stock()
+        if conteo is not None:
+            # El permiso primero: STOCK_CAMBIADO trae valores. Despues, un
+            # reintento de un ajuste ya registrado se informa como tal,
+            # antes de comparar el stock (que ese ajuste ya cambio).
+            validar_alguno_de(
+                usuario, ROLES_GESTION_STOCK if roles is None else roles
+            )
+            exigir_operacion_nueva(existentes, operacion_id)
+            tipo, cantidad = _ajuste_por_conteo(
+                insumo, situacion, *conteo, confirmado
+            )
         lote_id = _lote_del_movimiento(
             contexto,
             insumo,
@@ -228,12 +251,13 @@ def _registrar_movimiento(
             usuario=usuario,
             fecha=fecha,
             motivo=motivo,
-            existentes=contexto.catalogos.listar_movimientos_stock(),
+            existentes=existentes,
             referencia=referencia,
             operacion_id=operacion_id,
             confirmado=confirmado,
             lote_id=lote_id,
             roles=roles,
+            observacion=observacion,
         )
         insumo = contexto.catalogos.registrar_movimiento_stock(movimiento)
         (situacion,) = situacion_inventario([insumo], ordenes)
@@ -295,32 +319,148 @@ def registrar_ajuste_stock(
     *,
     insumo_id: str,
     usuario_id: str,
-    diferencia: Decimal,
     motivo: str,
+    diferencia: Decimal | None = None,
     referencia: str | None = None,
     operacion_id: str | None = None,
     confirmado: bool = False,
     lote_id: str | None = None,
+    stock_contado: Decimal | None = None,
+    stock_fisico_esperado: Decimal | None = None,
+    observacion: str | None = None,
 ) -> ResultadoMovimientoStock:
-    """Ajuste expresado como diferencia de unidades (+ suma, - resta).
-    ``lote_id``: el lote ajustado (sin lote: stock sin lote identificado).
+    """Ajuste manual con motivo; las reservas nunca se modifican. Dos
+    modalidades, excluyentes:
 
-    Todo ajuste negativo exige ``confirmado``; las reservas nunca se
-    modifican.
+    - ``diferencia`` en unidades (+ suma, - resta), como siempre.
+      ``lote_id``: el lote ajustado (sin lote: stock sin lote
+      identificado). Todo ajuste negativo exige ``confirmado``.
+    - DEC-AJ-73, ``stock_contado``: la cantidad fisica contada, con
+      ``stock_fisico_esperado`` (el fisico que vio el usuario). La
+      diferencia se calcula dentro de la transaccion, con el producto
+      bloqueado: si el fisico ya no es el esperado, ``STOCK_CAMBIADO`` con
+      los valores actuales y no se ajusta nada; sin diferencia, se
+      rechaza. Exige ``confirmado`` siempre (positivo o negativo). Solo
+      productos sin lote ni serie.
+
+    En las dos, las mismas reglas del movimiento operativo (fisico no
+    negativo ni por debajo de lo reservado, motivo, reintentos).
+    ``observacion``: opcional, queda en el movimiento.
     """
-    tipo = tipo_de_ajuste(diferencia)
+    if (diferencia is None) == (stock_contado is None):
+        raise PrecondicionInvalidaError(
+            "Un ajuste indica la diferencia o la cantidad contada: una de "
+            "las dos, no ambas."
+        )
+    if stock_contado is None:
+        if stock_fisico_esperado is not None:
+            raise PrecondicionInvalidaError(
+                "El stock esperado solo acompaña a la cantidad contada."
+            )
+        return _registrar_movimiento(
+            contexto,
+            insumo_id=insumo_id,
+            usuario_id=usuario_id,
+            tipo=tipo_de_ajuste(diferencia),
+            cantidad=abs(diferencia),
+            motivo=motivo,
+            referencia=referencia,
+            operacion_id=operacion_id,
+            confirmado=confirmado,
+            lote_id=lote_id,
+            observacion=observacion,
+        )
+    if stock_fisico_esperado is None:
+        raise PrecondicionInvalidaError(
+            "La cantidad contada exige el stock físico que se vio al abrir "
+            "el ajuste."
+        )
+    if lote_id is not None:
+        raise PrecondicionInvalidaError(
+            "El ajuste por cantidad contada es para productos sin lote ni "
+            "serie: no indica un lote."
+        )
+    if not (motivo or "").strip():
+        raise PrecondicionInvalidaError(
+            "El ingreso o ajuste de stock exige un motivo."
+        )
+    if not stock_contado.is_finite() or stock_contado < 0:
+        raise PrecondicionInvalidaError(
+            "La cantidad contada tiene que ser un número mayor o igual a "
+            "cero."
+        )
     return _registrar_movimiento(
         contexto,
         insumo_id=insumo_id,
         usuario_id=usuario_id,
-        tipo=tipo,
-        cantidad=abs(diferencia),
+        tipo=None,
+        cantidad=None,
         motivo=motivo,
         referencia=referencia,
         operacion_id=operacion_id,
         confirmado=confirmado,
-        lote_id=lote_id,
+        conteo=(stock_contado, stock_fisico_esperado),
+        observacion=observacion,
     )
+
+
+def _ajuste_por_conteo(
+    insumo,
+    situacion: SituacionInsumo,
+    contado: Decimal,
+    esperado: Decimal,
+    confirmado: bool,
+) -> tuple[TipoMovimientoInsumo, Decimal]:
+    """DEC-AJ-73: el tipo y la cantidad del ajuste que lleva el fisico a lo
+    contado, con el producto ya bloqueado. No aplica un ajuste recalculado
+    sobre un stock distinto del que vio el usuario."""
+    if insumo.control is not ControlInsumo.SIN_LOTE:
+        raise PrecondicionInvalidaError(
+            f"{insumo.codigo} se controla por lote o serie: ajustá el lote "
+            "o la unidad, no la cantidad total."
+        )
+    fisico = insumo.stock_fisico
+    if fisico != esperado:
+        raise StockCambiadoError(
+            f"El stock de {insumo.codigo} cambió mientras ajustabas: el "
+            f"físico era {esperado} y ahora es {fisico} (reservado "
+            f"{situacion.reservado}, disponible {situacion.disponible}). "
+            "No se ajustó nada: revisá la cantidad contada y confirmá de "
+            "nuevo.",
+            {
+                "insumo_id": insumo.id,
+                # Como texto, igual que las cantidades del resto de la API.
+                "stock_fisico": str(fisico),
+                "reservado": str(situacion.reservado),
+                "disponible": str(situacion.disponible),
+            },
+        )
+    diferencia = contado - fisico
+    if diferencia == 0:
+        raise PrecondicionInvalidaError(
+            f"La cantidad contada ({contado}) es igual al stock físico de "
+            f"{insumo.codigo}: no hay diferencia que ajustar."
+        )
+    if contado < situacion.reservado:
+        # H-1 antes de pedir la confirmacion: no se confirma algo que no se
+        # puede registrar (la regla del movimiento operativo lo repite).
+        ordenes = ", ".join(
+            sorted({reserva.orden_id for reserva in situacion.reservas})
+        )
+        raise PrecondicionInvalidaError(
+            f"La cantidad contada ({contado}) deja el stock físico de "
+            f"{insumo.codigo} por debajo de lo reservado "
+            f"({situacion.reservado} por {ordenes}): el disponible no puede "
+            "quedar negativo. Regulariza antes esas reservas."
+        )
+    if not confirmado:
+        raise ConfirmacionRequeridaError(
+            f"El ajuste lleva el físico de {insumo.codigo} de {fisico} a "
+            f"{contado} (diferencia {diferencia:+}); disponible "
+            f"{situacion.disponible} -> {contado - situacion.reservado}. "
+            "Confirmá el ajuste para registrarlo."
+        )
+    return tipo_de_ajuste(diferencia), abs(diferencia)
 
 
 def _lote_del_movimiento(

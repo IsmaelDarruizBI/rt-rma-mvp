@@ -412,8 +412,9 @@ def test_exclusiones_y_skus_desconocidos(cliente, base):
             corte=corte.isoformat(),
         )
     )
+    # DEC-AJ-74: queda pendiente y no impide aplicar el resto.
     assert _codigos(pendiente) == ["SKU_DESCONOCIDO"]
-    assert not pendiente["aplicable"]
+    assert pendiente["aplicable"]
 
 
 def test_inactivos_lotes_y_creados_despues_del_corte(cliente, base):
@@ -465,13 +466,17 @@ def test_inactivos_lotes_y_creados_despues_del_corte(cliente, base):
         )
     )
     assert _codigos(distintos) == [
+        "ALTA_POSTERIOR_CON_STOCK",
         "PRODUCTO_INACTIVO_CON_DIFERENCIA",
         "REQUIERE_DETALLE_DE_LOTE",
     ]
     linea = _linea(distintos, nuevo)
     assert linea["creado_despues_del_corte"]
-    assert (linea["teorico_al_corte"], linea["diferencia"]) == ("0", "4")
-    assert float(linea["fisico_despues"]) == float(inventario[nuevo][1]) + 8
+    # DEC-AJ-74: el ingreso posterior puede ser el mismo stock contado; sumar
+    # ambos lo duplicaria (4 + 4). Queda en excepcion, sin ajuste.
+    assert linea["estado"] == "EXCEPCION"
+    assert linea["teorico_al_corte"] == "0"
+    assert linea["fisico_despues"] is None
 
 
 def test_reservas_existentes_limitan_el_ajuste(catalogo, cliente, base):

@@ -149,10 +149,11 @@ def _rechazo(error: DomainError) -> RespuestaGuardada:
         estado, codigo = status.HTTP_409_CONFLICT, error.codigo
     else:
         estado, codigo = status.HTTP_409_CONFLICT, "CONFLICTO_FUNCIONAL"
-    return RespuestaGuardada(
-        estado=estado,
-        cuerpo={"error": {"codigo": codigo, "mensaje": str(error)}},
-    )
+    contenido = {"codigo": codigo, "mensaje": str(error)}
+    datos = getattr(error, "datos", None)
+    if datos:
+        contenido["datos"] = jsonable_encoder(datos)
+    return RespuestaGuardada(estado=estado, cuerpo={"error": contenido})
 
 
 def idempotente(operacion: str, *, estado: int = status.HTTP_200_OK):

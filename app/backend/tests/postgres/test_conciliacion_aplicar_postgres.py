@@ -299,21 +299,24 @@ def test_exige_confirmar_el_recuento_completo(entorno, base):
     assert _estado(base) == antes
 
 
-def test_un_plan_con_excepciones_no_se_aplica(entorno, base):
+def test_un_plan_con_excepciones_generales_no_se_aplica(entorno, base):
+    """DEC-AJ-74: solo las generales bloquean (y solo ellas se nombran)."""
     _, cliente, _ = entorno
     inventario = _inventario(base)
     corte = _corte(base)
     contenido = pdf_recuento(
         _filas(inventario) + [fila("PEND-01", 4)], generado=None
     )
-    vista = _ok(_vista(cliente, contenido, corte=corte.isoformat()))
-    assert _codigos(vista) == ["SKU_DESCONOCIDO"]
+    sin_motivo = {"corte": corte.isoformat(), "motivo_corte": ""}
+    vista = _ok(_vista(cliente, contenido, **sin_motivo))
+    assert _codigos(vista) == ["CORTE_SIN_JUSTIFICACION", "SKU_DESCONOCIDO"]
+    assert not vista["aplicable"]
     antes = _estado(base)
-    respuesta = _aplicar(
-        cliente, contenido, vista["huella"], corte=corte.isoformat()
-    )
+    respuesta = _aplicar(cliente, contenido, vista["huella"], **sin_motivo)
     assert _error(respuesta) == "PLAN_NO_APLICABLE"
-    assert "SKU_DESCONOCIDO" in respuesta.json()["error"]["mensaje"]
+    mensaje = respuesta.json()["error"]["mensaje"]
+    assert "CORTE_SIN_JUSTIFICACION" in mensaje
+    assert "SKU_DESCONOCIDO" not in mensaje
     assert _estado(base) == antes
 
 

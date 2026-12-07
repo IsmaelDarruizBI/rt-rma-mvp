@@ -375,7 +375,7 @@ _MOVIMIENTOS_STOCK = consulta(
            m.stock_fisico_anterior, m.stock_fisico_resultante,
            m.stock_reservado_resultante, u.codigo AS usuario,
            m.registrado_en, m.motivo_texto, m.referencia, m.operacion_id,
-           l.codigo AS lote
+           l.codigo AS lote, m.observacion
     FROM rma.movimiento_inventario m
     JOIN rma.insumo i ON i.id = m.insumo_id
     JOIN rma.usuario u ON u.id = m.usuario_id
@@ -391,10 +391,12 @@ _INSERTAR_MOVIMIENTO_STOCK = consulta(
     """
     INSERT INTO rma.movimiento_inventario
         (codigo, tipo, insumo_id, cantidad, motivo_texto, referencia,
-         operacion_id, usuario_id, accion_id, registrado_en, lote_id)
+         operacion_id, usuario_id, accion_id, registrado_en, lote_id,
+         observacion)
     SELECT %(codigo)s, %(tipo)s, i.id, %(cantidad)s, %(motivo)s,
            %(referencia)s, %(operacion)s, u.id, %(accion)s, %(fecha)s,
-           (SELECT id FROM rma.lote_insumo WHERE codigo = %(lote)s)
+           (SELECT id FROM rma.lote_insumo WHERE codigo = %(lote)s),
+           %(observacion)s
     FROM rma.insumo i, rma.usuario u
     WHERE i.clave = %(insumo)s AND u.codigo = %(usuario)s
     RETURNING stock_fisico_anterior, stock_fisico_resultante,
@@ -545,6 +547,7 @@ class PostgresCatalogosRepository:
                 "operacion": movimiento.operacion_id,
                 "usuario": movimiento.usuario_id,
                 "lote": movimiento.lote_id,
+                "observacion": movimiento.observacion,
                 "accion": accion_del_comando(
                     self._unidad,
                     ejecutor,
@@ -831,4 +834,5 @@ def _movimiento_stock(f) -> MovimientoStock:
         referencia=f.referencia,
         operacion_id=f.operacion_id,
         lote_id=f.lote,
+        observacion=f.observacion,
     )

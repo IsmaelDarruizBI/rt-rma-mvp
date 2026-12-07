@@ -41,6 +41,7 @@ leer.
 import logging
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -180,7 +181,14 @@ def registrar_manejadores_de_error(application: FastAPI) -> None:
         _: Request,
         error: PrecondicionInvalidaError,
     ) -> JSONResponse:
-        return _respuesta(error.codigo, str(error), status.HTTP_409_CONFLICT)
+        contenido = {"codigo": error.codigo, "mensaje": str(error)}
+        datos = getattr(error, "datos", None)
+        if datos:
+            # STOCK_CAMBIADO: los valores actuales, para volver a confirmar.
+            contenido["datos"] = jsonable_encoder(datos)
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT, content={"error": contenido}
+        )
 
     @application.exception_handler(RecursoNoDisponibleError)
     async def _sin_recurso(

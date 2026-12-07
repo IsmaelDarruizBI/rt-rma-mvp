@@ -73,6 +73,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -248,13 +249,18 @@ def _entorno(nombre: str):
     return entorno, url
 
 
+@contextmanager
 def _contexto(entorno, url, almacen=None):
+    """El contexto de la aplicacion; al salir cierra sus conexiones, tambien
+    si algo falla."""
     from app.application import construir_contexto
 
     contexto = construir_contexto(entorno_mod._settings(entorno, url))
-    if almacen is not None:
-        contexto = replace(contexto, fotos=almacen)
-    return contexto
+    try:
+        yield contexto if almacen is None else replace(contexto, fotos=almacen)
+    finally:
+        if contexto.cerrar:
+            contexto.cerrar()
 
 
 def _corte(valor: str | None, *, con_zona: bool) -> datetime | None:
@@ -397,6 +403,11 @@ def reconstruccion(plan: dict) -> dict:
 
     lineas = plan.get("lineas", [])
     productos = [x for x in lineas if x.get("producto_id")]
+    pendientes = [
+        x
+        for x in lineas
+        if x.get("estado") == "EXCEPCION" and not x.get("producto_id")
+    ]
     return {
         "productos": len(productos),
         "productos_en_el_recuento": sum(
@@ -406,6 +417,9 @@ def reconstruccion(plan: dict) -> dict:
             1 for x in productos if x.get("creado_despues_del_corte")
         ),
         "filas_excluidas": sum(1 for x in lineas if x.get("estado") == "EXCLUIDA"),
+        # DEC-AJ-74: SKU del recuento sin producto, registrados sin incorporar.
+        "filas_pendientes": len(pendientes),
+        "unidades_pendientes": suma(pendientes, "contada"),
         "ingresos_iniciales_vinculados": sum(
             len(x.get("movimientos_vinculados") or ()) for x in productos
         ),
@@ -457,25 +471,27 @@ def main(
         contenido = args.pdf.read_bytes()
         corte = _corte(args.corte, con_zona=args.comando != "vista-previa")
         if args.comando == "vista-previa":
-            vista = previsualizar_conciliacion(
-                _contexto(entorno, url),
-                usuario_id=args.usuario,
-                contenido=contenido,
-                nombre_archivo=args.pdf.name,
-                corte=corte,
-                corte_motivo=args.motivo,
-            ).json()
+            with _contexto(entorno, url) as contexto:
+                vista = previsualizar_conciliacion(
+                    contexto,
+                    usuario_id=args.usuario,
+                    contenido=contenido,
+                    nombre_archivo=args.pdf.name,
+                    corte=corte,
+                    corte_motivo=args.motivo,
+                ).json()
             informe = {"entorno": entorno.nombre, **vista}
             resumen = _resumen(vista)
         elif args.comando == "carga-inicial":
-            vista = previsualizar_carga_inicial(
-                _contexto(entorno, url),
-                usuario_id=args.usuario,
-                contenido=contenido,
-                nombre_archivo=args.pdf.name,
-                corte=corte,
-                corte_motivo=args.motivo,
-            ).json()
+            with _contexto(entorno, url) as contexto:
+                vista = previsualizar_carga_inicial(
+                    contexto,
+                    usuario_id=args.usuario,
+                    contenido=contenido,
+                    nombre_archivo=args.pdf.name,
+                    corte=corte,
+                    corte_motivo=args.motivo,
+                ).json()
             situacion = reconstruccion(vista)
             informe = {
                 "entorno": entorno.nombre,
@@ -566,8 +582,13 @@ def _registrar(args, entorno, url, contenido, corte, token, abrir):
         almacen = AlmacenDocumentosOperador(entorno.documentos_bucket, gcs, abrir)
     else:
         almacen = AlmacenFotosDirectorio(args.almacen_dir)
-    contexto = _contexto(entorno, url, almacen)
+    with _contexto(entorno, url, almacen) as contexto:
+        return _registrar_con(
+            contexto, args, entorno, url, contenido, corte, verificado
+        )
 
+
+def _registrar_con(contexto, args, entorno, url, contenido, corte, verificado):
     # Antes de guardar el PDF: el plan de hoy tiene que ser el revisado y
     # aplicable (salvo que ya este registrado: la repeticion no cambia
     # nada). Asi un plan cambiado o con excepciones no deja el archivo en
@@ -587,7 +608,7 @@ def _registrar(args, entorno, url, contenido, corte, token, abrir):
             )
         if not plan.aplicable:
             raise entorno_mod.Rechazo(
-                "El plan tiene excepciones: no se registra ni se guarda el PDF."
+                "El plan tiene excepciones que bloquean: no se registra ni se guarda el PDF."
             )
 
     auditoria = {

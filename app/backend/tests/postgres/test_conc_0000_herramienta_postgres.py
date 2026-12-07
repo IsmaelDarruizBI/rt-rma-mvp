@@ -524,7 +524,7 @@ def test_productos_creados_despues_del_corte_y_pendientes_incorporados(
     assert (codigo, resultado["movimientos"]) == (0, 3)
 
 
-def test_sku_desconocido_bloquea_y_la_exclusion_conocida_no(
+def test_sku_desconocido_queda_pendiente_y_la_exclusion_conocida_no(
     entorno, base, tmp_path, usar
 ):
     app, cliente, _ = entorno
@@ -539,11 +539,10 @@ def test_sku_desconocido_bloquea_y_la_exclusion_conocida_no(
     corrida = Corrida(base, tmp_path, pdf, corte)
     extra = _local(corrida)
     plan = corrida.vista()
+    # DEC-AJ-74: pendiente, no bloquea.
     assert [e["codigo"] for e in plan["excepciones"]] == ["SKU_DESCONOCIDO"]
-    antes = _estado(base)
-    codigo, _ = corrida.registrar(plan["huella"], extra=extra)
-    assert codigo == 2
-    assert _estado(base) == antes
+    assert plan["aplicable"]
+    assert plan["reconstruccion_al_corte"]["filas_pendientes"] == 1
 
     app_conc.crear_exclusion(
         app.state.contexto,
@@ -551,9 +550,16 @@ def test_sku_desconocido_bloquea_y_la_exclusion_conocida_no(
         sku="SERV-FICTICIO",
         motivo="Servicio, no es inventario",
     )
+    # Con la exclusion el plan es otro: la vista previa anterior no sirve.
+    antes = _estado(base)
+    codigo, _ = corrida.registrar(plan["huella"], extra=extra)
+    assert codigo == 2
+    assert _estado(base) == antes
     plan = corrida.vista()
     assert plan["aplicable"], plan["excepciones"]
+    assert plan["excepciones"] == []
     assert plan["reconstruccion_al_corte"]["filas_excluidas"] == 1
+    assert plan["reconstruccion_al_corte"]["filas_pendientes"] == 0
     codigo, resultado = corrida.registrar(plan["huella"], extra=extra)
     assert (codigo, resultado["codigo"]) == (0, "CONC-0000")
 

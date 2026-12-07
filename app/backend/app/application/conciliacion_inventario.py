@@ -27,10 +27,11 @@ Dentro, en este orden:
 3. el permiso de nuevo, con los roles vigentes;
 4. relectura del universo, exclusiones, previas y carga inicial, y el plan
    recalculado: si la huella no es la aprobada, ``PLAN_CAMBIADO`` y nada;
-5. el plan tiene que ser aplicable (ninguna excepcion);
+5. el plan tiene que ser aplicable (ninguna excepcion general; las de un
+   producto o una fila quedan registradas, sin ajuste: DEC-AJ-74);
 6. el documento verificado otra vez con el cerrojo tomado (si la limpieza lo
    borro antes, se vuelve a guardar; si no coincide, no se aplica);
-7. un ajuste por producto con diferencia, con la regla del ajuste manual
+7. un ajuste por producto valido con diferencia, con la regla del ajuste manual
    (``registrar_movimiento_operativo``: fisico >= reservado >= 0, motivo,
    referencia y operacion unicas) y el permiso de conciliar, en lote;
 8. la conciliacion, el snapshot completo y los vinculos;
@@ -73,12 +74,14 @@ from app.services import (
     validar_alguno_de,
 )
 from app.services.conciliacion_inventario import (
+    EstadoLinea,
     PlanConciliacion,
     RecuentoInvalidoError,
     ceros,
     diferencia_porcentual,
     planificar,
     planificar_carga_inicial,
+    posibles_coincidencias,
 )
 from app.storage.documentos import (
     DocumentoAlteradoError,
@@ -333,6 +336,14 @@ def _leer_estado(repositorio: ConciliacionesRepository, corte: datetime):
     )
 
 
+def _coexistencias(repositorio, recuento, productos, exclusiones):
+    """La evidencia del historial sobre los ausentes (DEC-AJ-74). Se lee en
+    el mismo instante que el resto del estado."""
+    return repositorio.coexistencias(
+        *posibles_coincidencias(recuento, productos, exclusiones)
+    )
+
+
 # --- Vista previa ------------------------------------------------------------
 
 
@@ -357,6 +368,9 @@ def previsualizar_conciliacion(
     with contexto.lectura():
         productos, exclusiones, previas = _leer_estado(repositorio, efectivo)
         iniciales = repositorio.ingresos_iniciales_sin_conciliacion()
+        coexistencias = _coexistencias(
+            repositorio, recuento, productos, exclusiones
+        )
     plan = planificar(
         recuento,
         corte=efectivo,
@@ -367,6 +381,7 @@ def previsualizar_conciliacion(
         previas=previas,
         carga_inicial_sin_registrar=iniciales,
         ahora=contexto.ahora(),
+        coexistencias=coexistencias,
     )
     return VistaPreviaConciliacion(nombre_archivo, recuento, plan)
 
@@ -475,7 +490,7 @@ def _exigir_plan(plan: PlanConciliacion, huella_plan: str) -> None:
             "Repetí la vista previa.",
         )
     if not plan.aplicable:
-        codigos = sorted({e.codigo for e in plan.excepciones})
+        codigos = sorted({e.codigo for e in plan.excepciones if e.bloqueante})
         raise RecuentoInvalidoError(
             "PLAN_NO_APLICABLE",
             "El plan tiene excepciones bloqueantes: no se aplicó nada.",
@@ -521,11 +536,13 @@ def _motivo_ajuste(contexto, codigo: str, corte: datetime) -> str:
 
 def _ajustes(contexto, plan: PlanConciliacion, codigo: str, usuario, fecha):
     """Paso 7: los movimientos con la regla del ajuste de stock
-    (``registrar_movimiento_operativo``), leidos una sola vez."""
+    (``registrar_movimiento_operativo``), leidos una sola vez. Solo de las
+    lineas con ajuste: una en excepcion nunca genera un movimiento."""
     lineas = [
         linea
         for linea in plan.lineas
-        if linea.producto_id and linea.diferencia
+        if linea.estado
+        in (EstadoLinea.AJUSTE_POSITIVO, EstadoLinea.AJUSTE_NEGATIVO)
     ]
     if not lineas:
         return [], {}
@@ -668,6 +685,9 @@ def _aplicar(
                 repositorio, preparado.corte
             )
             iniciales = repositorio.ingresos_iniciales_sin_conciliacion()
+            coexistencias = _coexistencias(
+                repositorio, preparado.recuento, productos, exclusiones
+            )
         with medida.tramo("plan"):
             plan = planificar(
                 preparado.recuento,
@@ -679,6 +699,7 @@ def _aplicar(
                 previas=previas,
                 carga_inicial_sin_registrar=iniciales,
                 ahora=contexto.ahora(),
+                coexistencias=coexistencias,
             )
             _exigir_plan(plan, huella_plan)
         medida.contar(productos=len(plan.lineas))
@@ -973,7 +994,9 @@ def _linea_historica(linea) -> dict:
     """La linea persistida y lo que se deriva de ella con las mismas
     funciones del plan (sin datos actuales del catalogo)."""
     por_ausencia, explicito = ceros(
-        linea.presente_en_archivo, linea.contada, linea.producto_id is not None
+        linea.presente_en_archivo,
+        linea.contada,
+        linea.producto_id is not None and linea.contada is not None,
     )
     porcentaje = diferencia_porcentual(
         linea.diferencia, linea.teorico_al_corte

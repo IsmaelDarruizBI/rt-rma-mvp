@@ -18,16 +18,23 @@ Por cada producto del universo (todo ``rma.insumo``):
     D  = diferencia           C - T
     F' = fisico final         F + D = C + M
 
-Una conciliacion es completa y atomica: con cualquier excepcion
-bloqueante el plan no es aplicable. Los productos ausentes cuentan cero
-(DEC-AJ-62) y la vista previa los muestra aparte (DEC-AJ-67).
+DEC-AJ-74, conciliacion parcial automatica. Las excepciones generales (el
+archivo, la fecha, la carga inicial) bloquean todo el plan. Las de un
+producto o de una fila quedan como lineas ``EXCEPCION``, con su motivo y
+sin ajuste, y el resto se concilia: nadie elige que productos se ajustan.
+Los ajustes validos se aplican todos o ninguno.
+
+Los productos ausentes cuentan cero (DEC-AJ-62) y la vista previa los
+muestra aparte (DEC-AJ-67), salvo que un SKU desconocido del recuento pueda
+ser ese producto: entonces no se sabe su cantidad y queda en excepcion.
 """
 
 import hashlib
 import json
 import re
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone, tzinfo
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
@@ -36,7 +43,8 @@ from app.domain.models.recuento import FilaRecuento, RecuentoLeido, clave_sku
 
 from .exceptions import PrecondicionInvalidaError
 
-VERSION_FORMULAS = 1
+# 2: DEC-AJ-74, los indicadores son de lo conciliado e informan su cobertura.
+VERSION_FORMULAS = 2
 CERO = Decimal(0)
 CIEN = Decimal(100)
 
@@ -59,10 +67,12 @@ class EstadoLinea(StrEnum):
     AJUSTE_POSITIVO = "AJUSTE_POSITIVO"
     AJUSTE_NEGATIVO = "AJUSTE_NEGATIVO"
     EXCLUIDA = "EXCLUIDA"
+    EXCEPCION = "EXCEPCION"  # sin ajuste (DEC-AJ-74)
 
 
 class Excepcion(StrEnum):
-    """Bloqueantes (DEC-AJ-63): con cualquiera, el plan no se aplica."""
+    """Generales: bloquean todo el plan. De una fila o un producto: dejan
+    sin ajustar solo lo afectado (DEC-AJ-74). ``BLOQUEANTES`` las separa."""
 
     # Del archivo o del corte
     ARCHIVO_YA_APLICADO = "ARCHIVO_YA_APLICADO"
@@ -80,12 +90,30 @@ class Excepcion(StrEnum):
     FISICO_FINAL_BAJO_RESERVADO = "FISICO_FINAL_BAJO_RESERVADO"
     PRODUCTO_INACTIVO_CON_DIFERENCIA = "PRODUCTO_INACTIVO_CON_DIFERENCIA"
     REQUIERE_DETALLE_DE_LOTE = "REQUIERE_DETALLE_DE_LOTE"
+    AUSENTE_SIN_EVIDENCIA = "AUSENTE_SIN_EVIDENCIA"
+    AJUSTE_MANUAL_POSTERIOR = "AJUSTE_MANUAL_POSTERIOR"
+    ALTA_POSTERIOR_CON_STOCK = "ALTA_POSTERIOR_CON_STOCK"
     # Del registro de la carga inicial (CONC-0000, DEC-AJ-68)
     SIN_CARGA_INICIAL = "SIN_CARGA_INICIAL"
     CARGA_INICIAL_NO_ES_PRIMERA = "CARGA_INICIAL_NO_ES_PRIMERA"
     CARGA_INICIAL_ORIGEN_INVALIDO = "CARGA_INICIAL_ORIGEN_INVALIDO"
     CARGA_INICIAL_INCONSISTENTE = "CARGA_INICIAL_INCONSISTENTE"
 
+
+BLOQUEANTES = frozenset(
+    {
+        Excepcion.ARCHIVO_YA_APLICADO,
+        Excepcion.CORTE_NO_POSTERIOR,
+        Excepcion.CORTE_FUTURO,
+        Excepcion.CORTE_SIN_JUSTIFICACION,
+        Excepcion.CARGA_INICIAL_SIN_REGISTRAR,
+        Excepcion.SIN_COINCIDENCIAS,
+        Excepcion.SIN_CARGA_INICIAL,
+        Excepcion.CARGA_INICIAL_NO_ES_PRIMERA,
+        Excepcion.CARGA_INICIAL_ORIGEN_INVALIDO,
+        Excepcion.CARGA_INICIAL_INCONSISTENTE,
+    }
+)
 
 _SUGERENCIAS = {
     Excepcion.ARCHIVO_YA_APLICADO: (
@@ -111,8 +139,9 @@ _SUGERENCIAS = {
     ),
     Excepcion.SKU_DESCONOCIDO: (
         "Si es un producto, dalo de alta en Configuración → Productos con "
-        "ese SKU; si es un servicio, agregalo a las exclusiones. Después, "
-        "repetí la vista previa."
+        "ese SKU, sin cargarle stock (la conciliación incorpora lo "
+        "contado); si es un servicio, agregalo a las exclusiones. Podés "
+        "resolverlo ahora y repetir la vista previa, o después."
     ),
     Excepcion.SKU_DUPLICADO: (
         "Corregí el recuento en el sistema de gestión y generá el PDF de "
@@ -139,6 +168,19 @@ _SUGERENCIAS = {
     Excepcion.REQUIERE_DETALLE_DE_LOTE: (
         "El recuento no informa lotes: resolvé la diferencia del producto "
         "controlado por lote o serie antes de conciliar."
+    ),
+    Excepcion.AUSENTE_SIN_EVIDENCIA: (
+        "Revisá si alguno de los SKU desconocidos es este producto con otro "
+        "código. Si no lo es, contalo y ajustalo desde Inventario."
+    ),
+    Excepcion.AJUSTE_MANUAL_POSTERIOR: (
+        "Verificá el stock actual del producto: si el ajuste manual ya "
+        "corrigió la diferencia, no hay nada que hacer; si no, ajustalo "
+        "desde Inventario."
+    ),
+    Excepcion.ALTA_POSTERIOR_CON_STOCK: (
+        "Verificá el stock actual del producto y, si hace falta, ajustalo "
+        "desde Inventario."
     ),
     Excepcion.SIN_CARGA_INICIAL: (
         "No hay ingresos de la carga inicial para registrar: CONC-0000 no "
@@ -177,6 +219,8 @@ class ProductoAlCorte:
     fisico: Decimal
     reservado: Decimal
     posteriores: Decimal  # M
+    # DEC-AJ-74: ajustes manuales posteriores al corte, incluidos en M.
+    ajustes_posteriores: int = 0
 
 
 @dataclass(frozen=True)
@@ -205,6 +249,9 @@ class ExcepcionPlan:
     fila: int | None = None
     sku: str | None = None
     producto: str | None = None
+    # DEC-AJ-74: verdadera, impide aplicar; falsa, solo deja sin ajustar lo
+    # que nombra.
+    bloqueante: bool = True
 
 
 @dataclass(frozen=True)
@@ -239,7 +286,9 @@ class LineaPlan:
     # DEC-AJ-67: cero explicito (figura con 0) o cero por ausencia
     cero_por_ausencia: bool = False
     cero_explicito: bool = False
+    # Codigos y, en el mismo orden, el motivo de cada uno (lineas EXCEPCION)
     excepciones: tuple[str, ...] = ()
+    motivos: tuple[str, ...] = ()
     # Exclusion aplicada (copiada al snapshot: no depende de cambios
     # posteriores) y movimientos existentes que la linea vincula (solo la
     # carga inicial, CONC-0000).
@@ -323,15 +372,27 @@ def planificar(
     previas: list[ConciliacionPrevia],
     carga_inicial_sin_registrar: int,
     ahora: datetime,
+    coexistencias: Iterable[tuple[str, str]] = (),
 ) -> PlanConciliacion:
     """El plan completo de la conciliacion, con su huella. ``corte``,
-    ``generado_en`` (la fecha del documento) y ``ahora`` llevan zona."""
+    ``generado_en`` (la fecha del documento) y ``ahora`` llevan zona.
+
+    ``coexistencias``: pares (clave de SKU desconocido, producto) que ya
+    figuraron juntos, como cosas distintas, en el recuento de una
+    conciliacion aplicada. Es la evidencia de que ese SKU no es el producto."""
+    evidencia = set(coexistencias)
     motivo = (corte_motivo or "").strip() or None
     excepciones: list[ExcepcionPlan] = []
 
     def excepcion(codigo: Excepcion, mensaje: str, **donde) -> None:
         excepciones.append(
-            ExcepcionPlan(codigo.value, mensaje, _SUGERENCIAS[codigo], **donde)
+            ExcepcionPlan(
+                codigo.value,
+                mensaje,
+                _SUGERENCIAS[codigo],
+                bloqueante=codigo in BLOQUEANTES,
+                **donde,
+            )
         )
 
     plan = PlanConciliacion(
@@ -400,52 +461,79 @@ def planificar(
 
     filas_de: dict[str, FilaRecuento] = {}  # producto -> su fila
     lineas_excluidas: list[tuple[FilaRecuento, ExclusionVigente]] = []
+    # DEC-AJ-74: motivos por producto, filas sin producto utilizable, y los
+    # productos cuya cantidad no se puede determinar (nunca son «ausentes»).
+    motivos_de: dict[str, list[tuple[Excepcion, str]]] = {}
+    pendientes: list[tuple[FilaRecuento, list[tuple[Excepcion, str]]]] = []
+    sin_cantidad: set[str] = set()
+    desconocidas: dict[str, str] = {}  # clave -> SKU como figura
     coincidencias = 0
+
+    def de_producto(producto, codigo, mensaje) -> None:
+        motivos = motivos_de.setdefault(producto.id, [])
+        if all(c is not codigo for c, _ in motivos):
+            motivos.append((codigo, mensaje))
+
     for fila in recuento.filas:
         clave = clave_sku(fila.sku)
         donde = {"fila": fila.numero, "sku": fila.sku}
-        if clave in repetidas:
-            excepcion(
-                Excepcion.SKU_DUPLICADO,
-                f"El SKU {fila.sku} figura en las filas "
-                f"{', '.join(map(str, repetidas[clave]))}.",
-                **donde,
-            )
         candidatos = por_clave.get(clave, [])
-        if len(candidatos) > 1:
-            excepcion(
-                Excepcion.SKU_AMBIGUO,
-                f"El SKU {fila.sku} coincide con "
-                f"{', '.join(p.id for p in candidatos)}.",
-                **donde,
-            )
-            continue
-        if candidatos:
-            coincidencias += 1
-            (producto,) = candidatos
-            if clave in excluidas:
-                excepcion(
-                    Excepcion.EXCLUSION_CON_PRODUCTO,
-                    (
-                        f"El SKU {fila.sku} está excluido y es el código de "
-                        f"{producto.id}."
-                    ),
-                    producto=producto.id,
-                    **donde,
-                )
-            filas_de.setdefault(producto.id, fila)
-            continue
-        if clave in excluidas:
+        if not candidatos and clave in excluidas:
             lineas_excluidas.append((fila, excluidas[clave]))
             continue
-        excepcion(
-            Excepcion.SKU_DESCONOCIDO,
-            (
-                f"El SKU {fila.sku} («{fila.nombre}») no es un producto ni "
-                "una exclusión."
-            ),
-            **donde,
-        )
+        propios: list[tuple[Excepcion, str]] = []
+        if clave in repetidas:
+            propios.append(
+                (
+                    Excepcion.SKU_DUPLICADO,
+                    f"El SKU {fila.sku} figura en las filas "
+                    f"{', '.join(map(str, repetidas[clave]))}.",
+                )
+            )
+        if len(candidatos) > 1:
+            propios.append(
+                (
+                    Excepcion.SKU_AMBIGUO,
+                    f"El SKU {fila.sku} coincide con "
+                    f"{', '.join(p.id for p in candidatos)}.",
+                )
+            )
+        if not candidatos:
+            desconocidas.setdefault(clave, fila.sku)
+            propios.append(
+                (
+                    Excepcion.SKU_DESCONOCIDO,
+                    f"El SKU {fila.sku} («{fila.nombre}») no es un producto "
+                    "ni una exclusión.",
+                )
+            )
+        # Solo una fila que identifica bien a un producto es una coincidencia.
+        coincidencias += bool(candidatos) and not propios
+        for codigo, mensaje in propios:
+            excepcion(codigo, mensaje, **donde)
+        if propios:
+            # No se sabe que cantidad le corresponde a que producto: la fila
+            # queda pendiente y ningun candidato se ajusta (ni a cero).
+            pendientes.append((fila, propios))
+            for producto in candidatos:
+                sin_cantidad.add(producto.id)
+                for codigo, mensaje in propios:
+                    de_producto(producto, codigo, mensaje)
+            continue
+        (producto,) = candidatos
+        if clave in excluidas:
+            mensaje = (
+                f"El SKU {fila.sku} está excluido y es el código de "
+                f"{producto.id}."
+            )
+            de_producto(producto, Excepcion.EXCLUSION_CON_PRODUCTO, mensaje)
+            excepcion(
+                Excepcion.EXCLUSION_CON_PRODUCTO,
+                mensaje,
+                producto=producto.id,
+                **donde,
+            )
+        filas_de[producto.id] = fila
     if recuento.filas and not coincidencias:
         excepcion(
             Excepcion.SIN_COINCIDENCIAS,
@@ -453,11 +541,21 @@ def planificar(
             "inventario.",
         )
 
+    sku_repetidos = sorted(
+        {
+            f.sku.strip()
+            for f, propios in pendientes
+            if any(c is Excepcion.SKU_DUPLICADO for c, _ in propios)
+        }
+    )
+
     # --- Lineas por producto (todo el universo) ------------------------------
     lineas: list[LineaPlan] = []
     for producto in sorted(productos, key=lambda p: p.id):
         fila = filas_de.get(producto.id)
-        contada = Decimal(fila.cantidad) if fila else CERO
+        contada: Decimal | None = Decimal(fila.cantidad) if fila else CERO
+        if producto.id in sin_cantidad:
+            contada = None
         # QA M-1: T = F - M siempre, con la M de la base. Un producto creado
         # despues del corte tiene todos sus movimientos despues del corte,
         # asi que su M ya es F y su teorico es cero (DEC-AJ-67); salvo los
@@ -466,31 +564,67 @@ def planificar(
         creado_despues = producto.creado_en > corte
         posteriores = producto.posteriores
         teorico = producto.fisico - posteriores
-        diferencia = contada - teorico
-        final = contada + posteriores
-        codigos: list[Excepcion] = []
-        if diferencia and not producto.activo:
-            codigos.append(Excepcion.PRODUCTO_INACTIVO_CON_DIFERENCIA)
-        if diferencia and producto.control != "SIN_LOTE":
-            codigos.append(Excepcion.REQUIERE_DETALLE_DE_LOTE)
-        if final < 0:
-            codigos.append(Excepcion.FISICO_FINAL_NEGATIVO)
-        elif final < producto.reservado:
-            codigos.append(Excepcion.FISICO_FINAL_BAJO_RESERVADO)
-        for codigo in codigos:
-            excepcion(
-                codigo,
-                _mensaje_producto(codigo, producto, teorico, contada, final),
-                producto=producto.id,
-                fila=fila.numero if fila else None,
-                sku=producto.codigo,
-            )
+        motivos = list(motivos_de.get(producto.id, []))
+        if contada is None:
+            diferencia = final = None
+        else:
+            diferencia = contada - teorico
+            final = contada + posteriores
+            codigos: list[Excepcion] = []
+            if diferencia and not producto.activo:
+                codigos.append(Excepcion.PRODUCTO_INACTIVO_CON_DIFERENCIA)
+            if diferencia and producto.control != "SIN_LOTE":
+                codigos.append(Excepcion.REQUIERE_DETALLE_DE_LOTE)
+            if final < 0:
+                codigos.append(Excepcion.FISICO_FINAL_NEGATIVO)
+            elif final < producto.reservado:
+                codigos.append(Excepcion.FISICO_FINAL_BAJO_RESERVADO)
+            if diferencia and producto.ajustes_posteriores:
+                # El ajuste manual pudo corregir esta misma diferencia:
+                # aplicarla seria corregirla dos veces.
+                codigos.append(Excepcion.AJUSTE_MANUAL_POSTERIOR)
+            if diferencia and creado_despues and fila and posteriores:
+                # Contado antes de existir en el sistema: lo cargado despues
+                # pueden ser esas mismas unidades.
+                codigos.append(Excepcion.ALTA_POSTERIOR_CON_STOCK)
+            if diferencia and fila is None and (
+                clave_sku(producto.codigo) in excluidas
+            ):
+                # Una exclusion dice que ese SKU no se concilia.
+                codigos.append(Excepcion.EXCLUSION_CON_PRODUCTO)
+            # Que podria ser un ausente: un desconocido sin evidencia en
+            # contra, o un SKU repetido (una de sus filas, mal codificada).
+            sospechosos = [
+                sku
+                for clave, sku in desconocidas.items()
+                if clave not in repetidas
+                and (clave, producto.id) not in evidencia
+            ] + sku_repetidos
+            if diferencia and fila is None and sospechosos:
+                codigos.append(Excepcion.AUSENTE_SIN_EVIDENCIA)
+            for codigo in codigos:
+                mensaje = _mensaje_producto(
+                    codigo, producto, teorico, contada, final, sospechosos
+                )
+                motivos.append((codigo, mensaje))
+                excepcion(
+                    codigo,
+                    mensaje,
+                    producto=producto.id,
+                    fila=fila.numero if fila else None,
+                    sku=producto.codigo,
+                )
         estado = (
-            EstadoLinea.SIN_DIFERENCIA
+            EstadoLinea.EXCEPCION
+            if motivos
+            else EstadoLinea.SIN_DIFERENCIA
             if diferencia == 0
             else EstadoLinea.AJUSTE_POSITIVO
             if diferencia > 0
             else EstadoLinea.AJUSTE_NEGATIVO
+        )
+        por_ausencia, explicito = ceros(
+            fila is not None, contada, contada is not None
         )
         lineas.append(
             LineaPlan(
@@ -521,12 +655,27 @@ def planificar(
                 fisico_antes=producto.fisico,
                 reservado=producto.reservado,
                 disponible_antes=producto.fisico - producto.reservado,
-                fisico_despues=final,
-                cero_por_ausencia=ceros(
-                    fila is not None, contada, True
-                )[0],
-                cero_explicito=ceros(fila is not None, contada, True)[1],
-                excepciones=tuple(c.value for c in codigos),
+                # Sin ajuste no hay fisico final.
+                fisico_despues=None if motivos else final,
+                cero_por_ausencia=por_ausencia,
+                cero_explicito=explicito,
+                excepciones=tuple(c.value for c, _ in motivos),
+                motivos=tuple(m for _, m in motivos),
+            )
+        )
+    for fila, propios in pendientes:
+        lineas.append(
+            LineaPlan(
+                numero=0,
+                estado=EstadoLinea.EXCEPCION.value,
+                presente_en_archivo=True,
+                fila_archivo=fila.numero,
+                sku_archivo=fila.sku,
+                nombre_archivo=fila.nombre,
+                categoria_archivo=fila.categoria,
+                contada=Decimal(fila.cantidad),
+                excepciones=tuple(c.value for c, _ in propios),
+                motivos=tuple(m for _, m in propios),
             )
         )
     for fila, exclusion in sorted(
@@ -554,7 +703,7 @@ def planificar(
     plan.excepciones = excepciones
     plan.indicadores = indicadores(plan.lineas, excepciones)
     plan.ausencias = ausencias(plan.lineas)
-    plan.aplicable = not excepciones
+    plan.aplicable = not any(e.bloqueante for e in excepciones)
     plan.huella = _huella(plan, productos, exclusiones, previas)
     return plan
 
@@ -565,7 +714,9 @@ def _n(valor: Decimal) -> str:
     return "0" if texto in ("-0", "0") else texto
 
 
-def _mensaje_producto(codigo, producto, teorico, contada, final) -> str:
+def _mensaje_producto(
+    codigo, producto, teorico, contada, final, sospechosos
+) -> str:
     base = f"{producto.id} ({producto.codigo})"
     teorico, contada, final = _n(teorico), _n(contada), _n(final)
     if codigo is Excepcion.PRODUCTO_INACTIVO_CON_DIFERENCIA:
@@ -580,6 +731,34 @@ def _mensaje_producto(codigo, producto, teorico, contada, final) -> str:
         )
     if codigo is Excepcion.FISICO_FINAL_NEGATIVO:
         return f"{base} quedaría con físico {final}."
+    if codigo is Excepcion.AJUSTE_MANUAL_POSTERIOR:
+        return (
+            f"{base} tiene {producto.ajustes_posteriores} ajuste(s) "
+            "manual(es) después de la fecha del recuento y una diferencia "
+            f"({teorico} → {contada}): aplicarla podría corregir dos veces "
+            f"lo mismo. El stock actual ({_n(producto.fisico)}) no cambia."
+        )
+    if codigo is Excepcion.ALTA_POSTERIOR_CON_STOCK:
+        return (
+            f"{base} se dio de alta y recibió stock después de la fecha del "
+            f"recuento, que cuenta {contada}: aplicarlo podría duplicarlo. El "
+            f"stock actual ({_n(producto.fisico)}) no cambia."
+        )
+    if codigo is Excepcion.EXCLUSION_CON_PRODUCTO:
+        return (
+            f"{base} no figura en el recuento y su código está excluido: no "
+            "se lleva a cero."
+        )
+    if codigo is Excepcion.AUSENTE_SIN_EVIDENCIA:
+        nombrados = ", ".join(sospechosos[:5])
+        resto = len(sospechosos) - 5
+        return (
+            f"{base} no figura en el recuento y podría ser uno de sus SKU "
+            f"desconocidos o repetidos ({nombrados}"
+            + (f" y {resto} más" if resto > 0 else "")
+            + f"): no se lleva a cero. Su stock actual es "
+            f"{_n(producto.fisico)}."
+        )
     return (
         f"{base} quedaría con físico {final}, por debajo de lo reservado "
         f"({_n(producto.reservado)})."
@@ -629,8 +808,10 @@ def planificar_carga_inicial(
     Origen exigido de cada ingreso: tipo INGRESO (lo filtra la lectura),
     referencia ``INV-INICIAL-<AAAA-MM-DD>`` igual para todos y con la fecha
     del corte (en la zona del negocio), sin lote y uno por producto. Las
-    demas reglas del motor (SKU desconocidos, duplicados, ausentes, corte
-    futuro o sin motivo...) rigen igual."""
+    demas reglas del motor (duplicados, ausentes, corte futuro o sin
+    motivo...) rigen igual, y aca cualquier excepcion bloquea, salvo un SKU
+    desconocido: queda registrado como pendiente (DEC-AJ-74), sin producto,
+    movimiento ni exclusion."""
     extra: list[ExcepcionPlan] = []
 
     def excepcion(codigo: Excepcion, mensaje: str, **donde) -> None:
@@ -770,9 +951,15 @@ def planificar_carga_inicial(
             else linea
         )
     plan.lineas = lineas
-    plan.excepciones = plan.excepciones + extra
+    # DEC-AJ-74: en CONC-0000 solo un SKU desconocido queda pendiente. Toda
+    # duda sobre un producto bloquea: despues la carga inicial se cierra y su
+    # ingreso ya no se podria vincular.
+    plan.excepciones = [
+        replace(e, bloqueante=e.codigo != Excepcion.SKU_DESCONOCIDO)
+        for e in plan.excepciones + extra
+    ]
     plan.indicadores = indicadores(plan.lineas, plan.excepciones)
-    plan.aplicable = not plan.excepciones
+    plan.aplicable = not any(e.bloqueante for e in plan.excepciones)
     plan.huella = _huella(
         plan, ajustados, exclusiones, [], _ingresos(ingresos)
     )
@@ -797,8 +984,28 @@ def indicadores(
 ) -> dict:
     """Formulas y denominadores explicitos. U: lineas con producto; Z: sin
     existencias (T = 0 y C = 0); U*: relevantes (U sin Z). La exactitud se
-    mide sobre U*, asi los ceros en RMA y en el recuento no la inflan."""
-    universo = [linea for linea in lineas if linea.producto_id]
+    mide sobre U*, asi los ceros en RMA y en el recuento no la inflan.
+
+    DEC-AJ-74: U es lo conciliado, sin las excepciones. Como sacarlas puede
+    mejorar la exactitud, se informa siempre con su cobertura (que parte de
+    lo relevante se concilio, contando los SKU sin producto) y con la
+    exactitud minima (si todo lo que quedo afuera estuviera mal)."""
+    con_producto = [linea for linea in lineas if linea.producto_id]
+    universo = [x for x in con_producto if x.estado != EstadoLinea.EXCEPCION]
+    en_excepcion = [
+        x for x in con_producto if x.estado == EstadoLinea.EXCEPCION
+    ]
+    # Sin cantidad determinada (contada None) tambien es relevante.
+    excepcion_relevante = [
+        x
+        for x in en_excepcion
+        if x.contada is None or x.teorico_al_corte or x.contada
+    ]
+    filas_pendientes = [
+        x
+        for x in lineas
+        if x.estado == EstadoLinea.EXCEPCION and not x.producto_id
+    ]
     sin_existencias = [
         linea
         for linea in universo
@@ -818,8 +1025,35 @@ def indicadores(
         linea for linea in lineas if linea.estado == EstadoLinea.EXCLUIDA
     ]
     con_diferencia = len(positivos) + len(negativos)
+    unidades_conciliadas = sum((x.contada for x in universo), CERO)
+    unidades_pendientes = sum((x.contada for x in filas_pendientes), CERO)
+    # Lo informado o, si es mas, lo que dice el sistema: un ausente en
+    # excepcion tambien es stock sin conciliar.
+    unidades_en_excepcion = sum(
+        (max(x.contada or CERO, x.teorico_al_corte) for x in en_excepcion),
+        CERO,
+    )
+    sku_sin_producto = {
+        clave_sku(x.sku_archivo)
+        for x in filas_pendientes
+        if Excepcion.SKU_DESCONOCIDO in x.excepciones
+    }
+    alcance = (
+        len(relevantes) + len(excepcion_relevante) + len(sku_sin_producto)
+    )
     return {
         "version_formulas": VERSION_FORMULAS,
+        "productos_del_inventario": len(con_producto),
+        "productos_en_excepcion": len(en_excepcion),
+        "filas_pendientes": len(filas_pendientes),
+        "unidades_pendientes": unidades_pendientes,
+        "unidades_en_excepcion": unidades_en_excepcion,
+        "cobertura_por_producto": _porcentaje(len(relevantes), alcance),
+        "cobertura_en_unidades": _porcentaje(
+            unidades_conciliadas,
+            unidades_conciliadas + unidades_pendientes + unidades_en_excepcion,
+        ),
+        "exactitud_minima": _porcentaje(len(sin_diferencia), alcance),
         "productos_conciliados": len(universo),
         "productos_sin_existencias": len(sin_existencias),
         "productos_relevantes": len(relevantes),
@@ -859,7 +1093,11 @@ def indicadores(
 
 def ausencias(lineas: list[LineaPlan]) -> dict:
     """DEC-AJ-67: lo que produce la regla «ausente cuenta cero»."""
-    universo = [linea for linea in lineas if linea.producto_id]
+    universo = [
+        linea
+        for linea in lineas
+        if linea.producto_id and linea.estado != EstadoLinea.EXCEPCION
+    ]
     ausentes = [linea for linea in universo if linea.cero_por_ausencia]
     negativos = [linea for linea in ausentes if linea.diferencia < 0]
     return {
@@ -880,7 +1118,32 @@ def ausencias(lineas: list[LineaPlan]) -> dict:
             1 for linea in universo if linea.cero_explicito
         ),
         "ceros_por_ausencia": len(ausentes),
+        # DEC-AJ-74: no figuran en el PDF y no se llevan a cero.
+        "ausentes_en_excepcion": sum(
+            1
+            for linea in lineas
+            if linea.estado == EstadoLinea.EXCEPCION
+            and linea.cero_por_ausencia
+        ),
     }
+
+
+def posibles_coincidencias(
+    recuento: RecuentoLeido,
+    productos: list[ProductoAlCorte],
+    exclusiones: list[ExclusionVigente],
+) -> tuple[list[str], list[str]]:
+    """DEC-AJ-74: los SKU desconocidos del recuento (su clave) y los
+    productos ausentes: de esos pares se busca evidencia en el historial."""
+    del_recuento = {clave_sku(f.sku) for f in recuento.filas}
+    de_productos = {clave_sku(p.codigo) for p in productos}
+    excluidas = {clave_sku(e.sku) for e in exclusiones}
+    return (
+        sorted(del_recuento - de_productos - excluidas),
+        sorted(
+            p.id for p in productos if clave_sku(p.codigo) not in del_recuento
+        ),
+    )
 
 
 # --- Huella del plan ---------------------------------------------------------
@@ -936,4 +1199,5 @@ __all__ = [
     "indicadores",
     "planificar",
     "planificar_carga_inicial",
+    "posibles_coincidencias",
 ]

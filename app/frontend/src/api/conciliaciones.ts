@@ -21,7 +21,9 @@ export type EstadoLinea =
   | "SIN_DIFERENCIA"
   | "AJUSTE_POSITIVO"
   | "AJUSTE_NEGATIVO"
-  | "EXCLUIDA";
+  | "EXCLUIDA"
+  /** Sin ajuste: se resuelve después (DEC-AJ-74). */
+  | "EXCEPCION";
 
 /** Una línea del plan (vista previa) o del snapshot (historial). */
 export interface LineaConciliacion {
@@ -55,8 +57,9 @@ export interface LineaConciliacion {
   cero_explicito: boolean;
   exclusion_sku: string | null;
   exclusion_motivo: string | null;
-  /** Solo en la vista previa. */
+  /** Códigos y, en el mismo orden, sus motivos (líneas EXCEPCION). */
   excepciones?: string[];
+  motivos?: string[];
   /** Movimientos de la línea: en el historial. */
   movimientos?: string[];
   movimientos_vinculados?: string[];
@@ -69,11 +72,23 @@ export interface ExcepcionPlan {
   fila: number | null;
   sku: string | null;
   producto: string | null;
+  /** Impide aplicar; si no, solo deja sin ajustar lo que nombra. */
+  bloqueante: boolean;
 }
 
 /** Los indicadores tal como los calcula el backend (§9 del diseño). */
 export interface Indicadores {
   version_formulas: number;
+  /** DEC-AJ-74: qué parte se concilió; la exactitud es solo de esa parte. */
+  productos_del_inventario: number;
+  productos_en_excepcion: number;
+  filas_pendientes: number;
+  unidades_pendientes: string;
+  unidades_en_excepcion: string;
+  cobertura_por_producto: string | null;
+  cobertura_en_unidades: string | null;
+  /** Si todo lo que quedó en excepción estuviera mal. */
+  exactitud_minima: string | null;
   productos_conciliados: number;
   productos_sin_existencias: number;
   productos_relevantes: number;
@@ -100,6 +115,8 @@ export interface Indicadores {
 
 export interface Ausencias {
   productos_ausentes: number;
+  /** No figuran en el PDF y no se llevan a cero (DEC-AJ-74). */
+  ausentes_en_excepcion?: number;
   ausentes_con_ajuste_negativo: number;
   unidades_por_ausencia: string;
   ausentes_que_quedan_en_cero: number;

@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { get } from "../../api/client";
 import { Campo, colores, estiloInput } from "../../components/ui";
 import { NOMBRE_CONTROL, muestraLotes, opcionesDeLote, origenDelLote } from "./saldos";
-import type { SaldosDeInsumo } from "./saldos";
+import type { LecturaSaldos, SaldosDeInsumo } from "./saldos";
 
 export type { ControlInsumo, SaldoLote, SaldosDeInsumo } from "./saldos";
 export { NOMBRE_CONTROL } from "./saldos";
@@ -28,18 +28,28 @@ export function useSaldosLotes(
   insumoId: string | null,
   version = 0,
 ): SaldosDeInsumo | null {
-  const [saldos, setSaldos] = useState<SaldosDeInsumo | null>(null);
+  return useLecturaSaldos(insumoId, version).saldos;
+}
+
+/** Lo mismo, distinguiendo «cargando» de «no se pudo leer», con reintento. */
+export function useLecturaSaldos(
+  insumoId: string | null,
+  version = 0,
+): LecturaSaldos & { reintentar: () => void } {
+  const [lectura, setLectura] = useState<LecturaSaldos>({ saldos: null, error: false });
+  const [intento, setIntento] = useState(0);
   useEffect(() => {
     if (!insumoId) return;
     let vigente = true;
+    setLectura((previa) => ({ ...previa, error: false }));
     leerSaldos(insumoId)
-      .then((datos) => vigente && setSaldos(datos))
-      .catch(() => vigente && setSaldos(null));
+      .then((saldos) => vigente && setLectura({ saldos, error: false }))
+      .catch(() => vigente && setLectura({ saldos: null, error: true }));
     return () => {
       vigente = false;
     };
-  }, [insumoId, version]);
-  return saldos;
+  }, [insumoId, version, intento]);
+  return { ...lectura, reintentar: () => setIntento((n) => n + 1) };
 }
 
 export function LotesDelInsumo({ saldos }: { saldos: SaldosDeInsumo | null }) {

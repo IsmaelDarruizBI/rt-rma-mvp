@@ -34,6 +34,7 @@ from app.repositories.conciliaciones import (
 from app.repositories.exceptions import PersistenciaError
 from app.services.conciliacion_inventario import (
     ConciliacionPrevia,
+    EstadoLinea,
     ExclusionVigente,
     IngresoInicial,
     ProductoAlCorte,
@@ -52,6 +53,9 @@ _PRODUCTOS_AL_CORTE = consulta(
     """
     WITH posteriores AS (
         SELECT m.insumo_id,
+               count(*) FILTER (
+                 WHERE m.tipo IN ('AJUSTE_POSITIVO', 'AJUSTE_NEGATIVO')
+                   AND m.orden_id IS NULL) AS ajustes,
                SUM(CASE
                      WHEN m.tipo IN
                           ('INGRESO', 'AJUSTE_POSITIVO', 'DEVOLUCION')
@@ -72,7 +76,8 @@ _PRODUCTOS_AL_CORTE = consulta(
            i.creado_en, i.stock_fisico, i.stock_reservado,
            c.nombre AS categoria, p.nombre AS categoria_padre,
            f.nombre AS fabricante,
-           COALESCE(po.efecto, 0) AS posteriores
+           COALESCE(po.efecto, 0) AS posteriores,
+           COALESCE(po.ajustes, 0) AS ajustes_posteriores
       FROM rma.insumo i
       LEFT JOIN rma.categoria_insumo c ON c.id = i.categoria_id
       LEFT JOIN rma.categoria_insumo p ON p.id = c.padre_id
@@ -98,6 +103,35 @@ _PREVIAS = consulta(
     SELECT c.codigo, c.corte, c.archivo_sha256
       FROM rma.conciliacion_inventario c
      ORDER BY c.corte
+    """,
+    modo=LECTURA,
+)
+# DEC-AJ-74: evidencia de que un SKU desconocido no es un producto: los dos
+# figuraron, como filas distintas, en el recuento de una conciliacion
+# aplicada. El producto tiene que conservar el codigo con que figuro, y su
+# fila tiene que haberlo identificado sin dudas (con cantidad), y nunca
+# haberse conciliado como ese SKU.
+_COEXISTENCIAS = consulta(
+    "conciliaciones.coexistencias",
+    """
+    SELECT DISTINCT lower(btrim(r.sku_archivo)) AS sku, i.clave
+      FROM rma.conciliacion_inventario_linea r
+      JOIN rma.conciliacion_inventario_linea p
+        ON p.conciliacion_id = r.conciliacion_id
+      JOIN rma.insumo i ON i.id = p.insumo_id
+     WHERE r.estado = 'EXCEPCION'
+       AND r.insumo_id IS NULL
+       AND r.excepciones @> '[{"codigo": "SKU_DESCONOCIDO"}]'::jsonb
+       AND lower(btrim(r.sku_archivo)) = ANY(%(skus)s)
+       AND i.clave = ANY(%(productos)s)
+       AND p.presente_en_archivo
+       AND p.contada IS NOT NULL
+       AND lower(btrim(p.producto_codigo)) = lower(btrim(i.codigo))
+       AND NOT EXISTS (
+             SELECT 1 FROM rma.conciliacion_inventario_linea q
+              WHERE q.insumo_id = i.id
+                AND lower(btrim(q.producto_codigo))
+                    = lower(btrim(r.sku_archivo)))
     """,
     modo=LECTURA,
 )
@@ -260,7 +294,7 @@ _INSERTAR_LINEA = consulta(
          producto_nombre, clase, categoria, subcategoria, marca_fabricante,
          activo, control, creado_despues_del_corte, contada,
          teorico_al_corte, diferencia, movimientos_posteriores, fisico_antes,
-         reservado, disponible_antes, fisico_despues, estado)
+         reservado, disponible_antes, fisico_despues, estado, excepciones)
     VALUES
         (%(conciliacion)s, %(numero)s, %(presente)s, %(fila)s, %(sku)s,
          %(nombre)s, %(categoria_archivo)s, %(exclusion)s::uuid,
@@ -270,7 +304,8 @@ _INSERTAR_LINEA = consulta(
          %(subcategoria)s, %(marca)s, %(activo)s, %(control)s,
          %(creado_despues)s, %(contada)s, %(teorico)s, %(diferencia)s,
          %(posteriores)s, %(fisico_antes)s, %(reservado)s,
-         %(disponible_antes)s, %(fisico_despues)s, %(estado)s)
+         %(disponible_antes)s, %(fisico_despues)s, %(estado)s,
+         %(excepciones)s::jsonb)
     """,
     modo=ESCRITURA,
 )
@@ -354,7 +389,7 @@ _LINEAS = consulta(
            l.activo, l.control, l.creado_despues_del_corte, l.contada,
            l.teorico_al_corte, l.diferencia, l.movimientos_posteriores,
            l.fisico_antes, l.reservado, l.disponible_antes, l.fisico_despues,
-           l.exclusion_sku, l.exclusion_motivo,
+           l.exclusion_sku, l.exclusion_motivo, l.excepciones,
            COALESCE(
              array_agg(m.codigo ORDER BY m.codigo)
                FILTER (WHERE m.codigo IS NOT NULL),
@@ -480,6 +515,21 @@ def _uuid_o_none(valor: str | None) -> str | None:
         return None
 
 
+def _excepciones(linea) -> str | None:
+    """Los motivos de una linea EXCEPCION (DEC-AJ-74)."""
+    if linea.estado != EstadoLinea.EXCEPCION:
+        return None
+    return json.dumps(
+        [
+            {"codigo": codigo, "motivo": motivo}
+            for codigo, motivo in zip(
+                linea.excepciones, linea.motivos, strict=True
+            )
+        ],
+        ensure_ascii=False,
+    )
+
+
 class PostgresConciliacionesRepository:
     def __init__(self, unidad: UnidadDeTrabajoPostgres) -> None:
         self._unidad = unidad
@@ -505,6 +555,7 @@ class PostgresConciliacionesRepository:
                 fisico=Decimal(f.stock_fisico),
                 reservado=Decimal(f.stock_reservado),
                 posteriores=Decimal(f.posteriores),
+                ajustes_posteriores=int(f.ajustes_posteriores),
             )
             for f in filas
         ]
@@ -523,6 +574,17 @@ class PostgresConciliacionesRepository:
             )
             for f in filas
         ]
+
+    def coexistencias(
+        self, skus: list[str], productos: list[str]
+    ) -> set[tuple[str, str]]:
+        if not skus or not productos:
+            return set()
+        with self._unidad.lectura() as lector:
+            filas = lector.filas(
+                _COEXISTENCIAS, {"skus": skus, "productos": productos}
+            )
+        return {(f.sku, f.clave) for f in filas}
 
     def conteos_inventario(self) -> dict[str, int]:
         with self._unidad.lectura() as lector:
@@ -712,6 +774,7 @@ class PostgresConciliacionesRepository:
                         "disponible_antes": linea.disponible_antes,
                         "fisico_despues": linea.fisico_despues,
                         "estado": linea.estado,
+                        "excepciones": _excepciones(linea),
                     }
                     for linea in c.lineas
                 ],
@@ -826,6 +889,8 @@ class PostgresConciliacionesRepository:
                 exclusion_sku=f.exclusion_sku,
                 exclusion_motivo=f.exclusion_motivo,
                 movimientos=tuple(f.movimientos),
+                excepciones=tuple(e["codigo"] for e in f.excepciones or ()),
+                motivos=tuple(e["motivo"] for e in f.excepciones or ()),
             )
             for f in filas
         ]

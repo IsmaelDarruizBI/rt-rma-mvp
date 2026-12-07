@@ -102,6 +102,18 @@ def linea(resultado, clave):
     return encontrada
 
 
+def sin_ajuste(resultado, clave):
+    """DEC-AJ-74: el producto queda en excepcion, con su motivo, sin ajuste,
+    y no impide aplicar el resto."""
+    x = linea(resultado, clave)
+    assert x.estado == EstadoLinea.EXCEPCION
+    assert x.fisico_despues is None
+    assert x.excepciones and len(x.motivos) == len(x.excepciones)
+    assert all(not e.bloqueante for e in resultado.excepciones)
+    assert resultado.aplicable
+    return x
+
+
 def codigos(resultado):
     return sorted(e.codigo for e in resultado.excepciones)
 
@@ -161,6 +173,7 @@ def test_producto_ausente_cuenta_cero_al_corte():
         "productos_que_quedan_en_cero": 1,
         "ceros_explicitos": 0,
         "ceros_por_ausencia": 1,
+        "ausentes_en_excepcion": 0,
     }
     assert resultado.aplicable
 
@@ -220,7 +233,11 @@ def test_producto_creado_despues_del_corte():
         Decimal(4),
         Decimal(4),
     )
-    assert n.fisico_despues == Decimal(8)
+    # DEC-AJ-74: los 4 cargados despues pueden ser los 4 contados. Antes
+    # quedaba en 8; ahora no se ajusta.
+    assert sin_ajuste(presente, "N").excepciones == (
+        Excepcion.ALTA_POSTERIOR_CON_STOCK,
+    )
     ausente = plan(recuento(("SKU-X", 1)), [nuevo, producto("X", 1)])
     n = linea(ausente, "N")
     assert (n.diferencia, n.fisico_despues) == (Decimal(0), Decimal(4))
@@ -286,13 +303,13 @@ def test_inactivo_sin_diferencia_no_bloquea():
     assert resultado.aplicable
 
 
-def test_inactivo_con_diferencia_bloquea():
+def test_inactivo_con_diferencia_queda_en_excepcion():
     resultado = plan(
         recuento(("SKU-A", 1)),
         [producto("A", 1), producto("I", 3, activo=False)],
     )
     assert codigos(resultado) == [Excepcion.PRODUCTO_INACTIVO_CON_DIFERENCIA]
-    assert not resultado.aplicable
+    sin_ajuste(resultado, "I")
 
 
 @pytest.mark.parametrize("control", ["LOTE", "SERIE"])
@@ -304,20 +321,21 @@ def test_lote_o_serie_sin_diferencia_no_bloquea(control):
 
 
 @pytest.mark.parametrize("control", ["LOTE", "SERIE"])
-def test_lote_o_serie_con_diferencia_bloquea(control):
+def test_lote_o_serie_con_diferencia_queda_en_excepcion(control):
     resultado = plan(
         recuento(("SKU-L", 1)), [producto("L", 2, control=control)]
     )
     assert codigos(resultado) == [Excepcion.REQUIERE_DETALLE_DE_LOTE]
+    sin_ajuste(resultado, "L")
 
 
 # --- Stock fisico y reservado ------------------------------------------------
 
 
-def test_fisico_final_bajo_lo_reservado_bloquea():
+def test_fisico_final_bajo_lo_reservado_queda_en_excepcion():
     resultado = plan(recuento(("SKU-A", 2)), [producto("A", 5, reservado=3)])
     assert codigos(resultado) == [Excepcion.FISICO_FINAL_BAJO_RESERVADO]
-    assert linea(resultado, "A").fisico_despues == Decimal(2)
+    sin_ajuste(resultado, "A")
 
 
 def test_fisico_final_igual_a_lo_reservado_no_bloquea():
@@ -325,34 +343,55 @@ def test_fisico_final_igual_a_lo_reservado_no_bloquea():
     assert resultado.aplicable
 
 
-def test_fisico_final_negativo_bloquea():
+def test_fisico_final_negativo_queda_en_excepcion():
     # Un consumo posterior con override dejo el fisico en -2.
     resultado = plan(
         recuento(("SKU-A", 0)), [producto("A", -2, posteriores=-2)]
     )
     assert codigos(resultado) == [Excepcion.FISICO_FINAL_NEGATIVO]
+    sin_ajuste(resultado, "A")
 
 
 # --- Correspondencia y exclusiones -------------------------------------------
 
 
-def test_sku_desconocido_bloquea_y_no_se_excluye_solo():
-    # Los 15 SKU pendientes de la carga inicial: bloquean (DEC-AJ-67, 7).
+def test_sku_desconocido_queda_pendiente_y_no_se_excluye_solo():
+    # DEC-AJ-74: los 15 SKU pendientes no impiden conciliar el resto.
     resultado = plan(
         recuento(("SKU-A", 1), ("PENDIENTE-1", 4)), [producto("A", 1)]
     )
     assert codigos(resultado) == [Excepcion.SKU_DESCONOCIDO]
     (error,) = resultado.excepciones
     assert (error.fila, error.sku) == (2, "PENDIENTE-1")
-    assert error.sugerencia
+    assert error.sugerencia and not error.bloqueante
+    assert resultado.aplicable
+    (fila,) = [x for x in resultado.lineas if x.estado == "EXCEPCION"]
+    assert (fila.producto_id, fila.sku_archivo, fila.contada) == (
+        None,
+        "PENDIENTE-1",
+        Decimal(4),
+    )
 
 
-def test_sku_duplicado_bloquea():
-    resultado = plan(recuento(("SKU-A", 1), ("sku-a", 1)), [producto("A", 1)])
+def test_sku_duplicado_deja_el_producto_en_excepcion():
+    resultado = plan(
+        recuento(("SKU-A", 1), ("sku-a", 1), ("SKU-B", 2)),
+        [producto("A", 1), producto("B", 2)],
+    )
     assert codigos(resultado) == [Excepcion.SKU_DUPLICADO] * 2
+    assert sin_ajuste(resultado, "A").contada is None
 
 
-def test_sku_ambiguo_bloquea():
+def test_sin_ninguna_fila_bien_identificada_no_se_aplica():
+    """Solo filas dudosas: el resto del inventario pareceria ausente."""
+    resultado = plan(
+        recuento(("SKU-A", 1), ("sku-a", 1)), [producto("A", 1), producto("B")]
+    )
+    assert Excepcion.SIN_COINCIDENCIAS in codigos(resultado)
+    assert not resultado.aplicable
+
+
+def test_sku_ambiguo_bloquea_si_es_lo_unico():
     resultado = plan(
         recuento(("ABC", 1)),
         [producto("A", 1, sku="ABC"), producto("B", 1, sku="abc")],
@@ -379,13 +418,14 @@ def test_servicio_excluido_no_bloquea():
     assert resultado.indicadores["unidades_excluidas"] == Decimal(3)
 
 
-def test_exclusion_que_es_un_producto_bloquea():
+def test_exclusion_que_es_un_producto_queda_en_excepcion():
     resultado = plan(
         recuento(("SKU-A", 1)),
         [producto("A", 1)],
         exclusiones=[ExclusionVigente("e1", "SKU-A", "SERVICIO", "Servicio")],
     )
     assert codigos(resultado) == [Excepcion.EXCLUSION_CON_PRODUCTO]
+    sin_ajuste(resultado, "A")
 
 
 def test_ningun_sku_coincide():
