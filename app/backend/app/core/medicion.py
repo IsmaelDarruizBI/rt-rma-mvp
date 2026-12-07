@@ -25,10 +25,31 @@ from typing import Any
 NOMBRE = "rma.medicion"
 
 
+class _Manejador(logging.StreamHandler):
+    """Escribe en la salida estandar vigente en cada evento, no en la del
+    primer uso (que pudo cerrarse). Si no se puede escribir, el evento se
+    pierde en silencio: ``logging`` mostraria el traceback entero, con el
+    detalle de la excepcion en curso."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if sys.stdout is not None:
+            self.stream = sys.stdout
+            super().emit(record)
+
+    def flush(self) -> None:
+        try:
+            super().flush()
+        except (OSError, ValueError):
+            pass
+
+    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802
+        pass
+
+
 def _registro() -> logging.Logger:
     registro = logging.getLogger(NOMBRE)
     if not registro.handlers:
-        manejador = logging.StreamHandler(sys.stdout)
+        manejador = _Manejador()
         manejador.setFormatter(logging.Formatter("%(message)s"))
         registro.addHandler(manejador)
         registro.setLevel(logging.INFO)
