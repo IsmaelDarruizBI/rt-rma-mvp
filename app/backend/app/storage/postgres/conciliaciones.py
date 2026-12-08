@@ -56,6 +56,11 @@ _PRODUCTOS_AL_CORTE = consulta(
                count(*) FILTER (
                  WHERE m.tipo IN ('AJUSTE_POSITIVO', 'AJUSTE_NEGATIVO')
                    AND m.orden_id IS NULL) AS ajustes,
+               count(*) FILTER (
+                 WHERE m.tipo IN
+                       ('INGRESO', 'AJUSTE_POSITIVO', 'DEVOLUCION',
+                        'CONSUMO', 'DESPERDICIO', 'AJUSTE_NEGATIVO')
+               ) AS operaciones,
                SUM(CASE
                      WHEN m.tipo IN
                           ('INGRESO', 'AJUSTE_POSITIVO', 'DEVOLUCION')
@@ -77,7 +82,8 @@ _PRODUCTOS_AL_CORTE = consulta(
            c.nombre AS categoria, p.nombre AS categoria_padre,
            f.nombre AS fabricante,
            COALESCE(po.efecto, 0) AS posteriores,
-           COALESCE(po.ajustes, 0) AS ajustes_posteriores
+           COALESCE(po.ajustes, 0) AS ajustes_posteriores,
+           COALESCE(po.operaciones, 0) AS operaciones_posteriores
       FROM rma.insumo i
       LEFT JOIN rma.categoria_insumo c ON c.id = i.categoria_id
       LEFT JOIN rma.categoria_insumo p ON p.id = c.padre_id
@@ -556,6 +562,7 @@ class PostgresConciliacionesRepository:
                 reservado=Decimal(f.stock_reservado),
                 posteriores=Decimal(f.posteriores),
                 ajustes_posteriores=int(f.ajustes_posteriores),
+                operaciones_posteriores=int(f.operaciones_posteriores),
             )
             for f in filas
         ]

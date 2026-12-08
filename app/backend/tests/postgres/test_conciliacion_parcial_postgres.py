@@ -37,6 +37,7 @@ from tests.postgres.test_ajuste_conteo_conc0000_postgres import (  # noqa: E402
     _vista_carga,
 )
 from tests.postgres.test_conc_0000_herramienta_postgres import (  # noqa: E402
+    _carga_inicial,
     _preparar,
     usar,
 )
@@ -54,6 +55,7 @@ from tests.postgres.test_conciliacion_inventario_postgres import (  # noqa: E402
     _corte,
     _filas,
     _ingreso,
+    _ingreso_inicial,
     _inventario,
     _linea,
     _productos,
@@ -61,6 +63,8 @@ from tests.postgres.test_conciliacion_inventario_postgres import (  # noqa: E402
 )
 from tests.postgres.test_ordenes_postgres import _ejecutar, _sql  # noqa: E402
 from tests.postgres.test_requisitos_pieza_postgres import (  # noqa: E402
+    IPHONE_8,
+    _alta,
     _elegir,
     _iniciar,
     _orden,
@@ -399,6 +403,137 @@ def test_dar_de_alta_un_pendiente_y_cargarle_stock_no_lo_duplica(
     ]
     assert _movidos(base, r.aplicar_ok()) == []
     assert _stock(base, "INS-P-8") == 6
+
+
+def _pieza_nueva(cliente, cantidad, referencia=None, nombre="nueva") -> str:
+    """Una bateria dada de alta ahora, con su ingreso (comun o inicial)."""
+    pieza = _alta(
+        cliente,
+        "/api/admin/supplies",
+        nombre=f"Batería ficticia {nombre}",
+        categoria_id="CAT-001",
+        modelos_compatibles=[IPHONE_8],
+    )["id"]
+    if referencia:
+        _ingreso_inicial(cliente, pieza, cantidad, referencia)
+    else:
+        _ingreso(cliente, pieza, cantidad)
+    return pieza
+
+
+def _consumir(cliente, pieza) -> None:
+    """Una reparacion real que reserva y consume una unidad."""
+    orden = _orden(cliente)
+    f.ok(_elegir(cliente, orden, pieza))
+    ejecucion = _iniciar(cliente, orden)
+    f.ok(
+        cliente.post(
+            f"/api/orders/{orden}/executions/{ejecucion}/complete",
+            json={
+                "usuario_id": f.TECNICO,
+                "insumos_utilizados": [
+                    {"insumo_id": pieza, "cantidad": "1"},
+                    {"insumo_id": f.INSUMO_BATERIA, "cantidad": "1"},
+                ],
+            },
+        )
+    )
+
+
+@pytest.mark.parametrize("cargado", [1, 2], ids=["todo", "parte"])
+def test_un_alta_posterior_consumida_no_se_vuelve_a_sumar(
+    catalogo, entorno, base, cargado
+):
+    """El defecto del UAT: dada de alta, cargada y consumida por una Orden
+    despues del recuento. Con neto cero se sumaba otra vez lo contado."""
+    _, cliente, _ = entorno
+    _sembrar(base, cliente)
+    corte = _corte(base)
+    pieza = _pieza_nueva(cliente, cargado)
+    _consumir(cliente, pieza)
+    # La bateria de siempre: existia antes y su consumo se respeta.
+    bateria = int(_stock(base, f.INSUMO_BATERIA))
+    r = Recuento(
+        base,
+        cliente,
+        _pdf(
+            base, cambios={pieza: cargado, A: 3, f.INSUMO_BATERIA: bateria}
+        ),
+        corte,
+    )
+    assert _linea(r.vista, pieza)["excepciones"] == [
+        "ALTA_POSTERIOR_CON_STOCK"
+    ]
+    x = _linea(r.vista, f.INSUMO_BATERIA)
+    assert (x["excepciones"], x["diferencia"]) == ([], "-1")
+    codigo = r.aplicar_ok()
+    assert _movidos(base, codigo) == sorted([f.INSUMO_BATERIA, A])
+    assert _stock(base, pieza) == cargado - 1
+    assert _stock(base, f.INSUMO_BATERIA) == bateria - 1
+    assert _concilia(base)
+
+
+@pytest.mark.parametrize("cargado", [1, 2], ids=["todo", "parte"])
+def test_conc_0000_vincula_la_carga_inicial_consumida(
+    catalogo, entorno, base, tmp_path, usar, cargado
+):
+    """La pieza se dio de alta con la carga inicial, despues del recuento, y
+    una Orden la consumio: CONC-0000 la reconoce sin diferencia. La misma
+    pieza con un ingreso comun bloquea."""
+    app, cliente, _ = entorno
+    corte, referencia, _ = _carga_inicial(base, cliente, app)
+    filas = _filas(_inventario(base))
+    inicial = _pieza_nueva(cliente, cargado, referencia)
+    _consumir(cliente, inicial)
+    ((sku,),) = _sql(
+        base, "select codigo from rma.insumo where clave = %s", (inicial,)
+    )
+    pdf = tmp_path / "recuento.pdf"
+    pdf.write_bytes(pdf_recuento([*filas, fila(sku, cargado)], generado=None))
+    usar()
+    plan = _vista_carga(tmp_path, pdf, corte)
+    assert plan["aplicable"], plan["excepciones"]
+    x = _linea(plan, inicial)
+    assert (x["estado"], x["diferencia"]) == ("SIN_DIFERENCIA", "0")
+    assert len(x["movimientos_vinculados"]) == 1
+    # Otra igual, pero con un ingreso comun.
+    comun = _pieza_nueva(cliente, cargado, nombre="comun")
+    _consumir(cliente, comun)
+    ((otro,),) = _sql(
+        base, "select codigo from rma.insumo where clave = %s", (comun,)
+    )
+    pdf.write_bytes(
+        pdf_recuento(
+            [*filas, fila(sku, cargado), fila(otro, cargado)], generado=None
+        )
+    )
+    plan = _vista_carga(tmp_path, pdf, corte)
+    assert not plan["aplicable"]
+    assert {e["producto"] for e in plan["excepciones"]} == {comun}
+
+
+def test_una_reserva_sola_no_es_stock_cargado(catalogo, entorno, base):
+    """Las reservas no cuentan como movimientos del fisico."""
+    _, _, acme, _, _ = catalogo
+    _, cliente, _ = entorno
+    _sembrar(base, cliente)
+    corte = _corte(base)
+    orden = _orden(cliente)
+    f.ok(_elegir(cliente, orden, acme))
+    _iniciar(cliente, orden)
+    assert _sql(
+        base,
+        "select stock_reservado from rma.insumo where clave = %s",
+        (acme,),
+    ) == [(1,)]
+    _ingreso(cliente, A, 1)
+    operaciones = {
+        p.id: p.operaciones_posteriores
+        for p in cliente.app.state.contexto.conciliaciones.productos_al_corte(
+            corte
+        )
+    }
+    assert (operaciones[acme], operaciones[A], operaciones[B]) == (0, 1, 0)
 
 
 def test_ingresos_y_consumos_posteriores_no_son_ajustes(entorno, base):

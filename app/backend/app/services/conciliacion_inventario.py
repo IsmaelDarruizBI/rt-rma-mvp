@@ -221,6 +221,8 @@ class ProductoAlCorte:
     posteriores: Decimal  # M
     # DEC-AJ-74: ajustes manuales posteriores al corte, incluidos en M.
     ajustes_posteriores: int = 0
+    # Cuantos movimientos del fisico hay en M: con neto cero, M no los muestra.
+    operaciones_posteriores: int = 0
 
 
 @dataclass(frozen=True)
@@ -583,9 +585,15 @@ def planificar(
                 # El ajuste manual pudo corregir esta misma diferencia:
                 # aplicarla seria corregirla dos veces.
                 codigos.append(Excepcion.AJUSTE_MANUAL_POSTERIOR)
-            if diferencia and creado_despues and fila and posteriores:
+            if (
+                diferencia
+                and creado_despues
+                and fila
+                and (posteriores or producto.operaciones_posteriores)
+            ):
                 # Contado antes de existir en el sistema: lo cargado despues
-                # pueden ser esas mismas unidades.
+                # pueden ser esas mismas unidades, aunque ya se hayan
+                # consumido y el neto sea cero.
                 codigos.append(Excepcion.ALTA_POSTERIOR_CON_STOCK)
             if diferencia and fila is None and (
                 clave_sku(producto.codigo) in excluidas
@@ -898,19 +906,20 @@ def planificar_carga_inicial(
     # ser el corte. Los anteriores ya estan en el teorico.
     ajustados = []
     for producto in productos:
-        posteriores = sum(
-            (
-                i.cantidad
-                for i in por_producto.get(producto.id, [])
-                if i.registrado_en > corte
-            ),
-            CERO,
-        )
+        propios = [
+            i
+            for i in por_producto.get(producto.id, [])
+            if i.registrado_en > corte
+        ]
+        posteriores = sum((i.cantidad for i in propios), CERO)
         ajustados.append(
             ProductoAlCorte(
                 **{
                     **asdict(producto),
                     "posteriores": producto.posteriores - posteriores,
+                    "operaciones_posteriores": max(
+                        producto.operaciones_posteriores - len(propios), 0
+                    ),
                 }
             )
         )
@@ -1152,8 +1161,9 @@ def posibles_coincidencias(
 def _huella(plan, productos, exclusiones, previas, extra=None) -> str:
     """Todo lo que, si cambia entre la vista previa y la aplicacion, obliga
     a revisar de nuevo (§10.3): el archivo, el corte y su motivo, cada
-    producto (clasificacion, activacion, control, alta, F, R y M), las
-    exclusiones, las conciliaciones previas y el plan resultante."""
+    producto (clasificacion, activacion, control, alta, F, R, M y
+    sus movimientos), las exclusiones, las conciliaciones previas y el
+    plan resultante."""
     contenido = {
         "version": VERSION_FORMULAS,
         "archivo": plan.huella_archivo,

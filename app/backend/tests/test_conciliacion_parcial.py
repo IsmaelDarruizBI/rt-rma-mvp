@@ -316,6 +316,64 @@ def test_un_alta_posterior_con_stock_cargado_no_se_duplica():
     assert linea(resultado, "A").estado == "SIN_DIFERENCIA"
 
 
+@pytest.mark.parametrize(
+    ("fisico", "operaciones"),
+    [(0, 2), (2, 3), (6, 1), (6, 3)],
+    ids=["consumido_todo", "consumido_parte", "sin_consumir", "repuesto"],
+)
+def test_un_alta_posterior_con_movimientos_queda_en_excepcion(
+    fisico, operaciones
+):
+    """El defecto del UAT (08/12/2026): se cargo y se consumio todo despues
+    del recuento; con neto cero se sumaba de nuevo lo contado."""
+    nuevo = replace(
+        producto(
+            "A",
+            fisico,
+            posteriores=fisico,
+            creado_en=CORTE + timedelta(hours=1),
+        ),
+        operaciones_posteriores=operaciones,
+    )
+    resultado = parcial(
+        recuento(("SKU-A", 6), ("SKU-B", 2)), [nuevo, producto("B", 5)]
+    )
+    x = sin_ajuste(resultado, "A")
+    assert x.excepciones == (Excepcion.ALTA_POSTERIOR_CON_STOCK,)
+    # No impide ajustar el resto.
+    assert resultado.aplicable
+    assert ajustes(resultado) == {"B": Decimal(-3)}
+    # Lo que no se concilio no cuenta como cubierto.
+    assert resultado.indicadores["cobertura_por_producto"] == Decimal("50.00")
+    assert resultado.indicadores["unidades_en_excepcion"] == Decimal(6)
+
+
+def test_un_alta_posterior_con_neto_cero_sin_diferencia_no_es_excepcion():
+    nuevo = replace(
+        producto("A", 0, creado_en=CORTE + timedelta(hours=1)),
+        operaciones_posteriores=2,
+    )
+    contado_cero = parcial(recuento(("SKU-A", 0)), [nuevo])
+    assert linea(contado_cero, "A").estado == "SIN_DIFERENCIA"
+    ausente = parcial(recuento(("SKU-B", 1)), [nuevo, producto("B", 1)])
+    assert linea(ausente, "A").estado == "SIN_DIFERENCIA"
+
+
+@pytest.mark.parametrize("posteriores", [-3, 0, 4])
+def test_un_producto_existente_con_movimientos_se_ajusta_como_siempre(
+    posteriores,
+):
+    """Dado de alta antes del recuento: sus movimientos posteriores se
+    respetan, tambien con neto cero, y la diferencia se aplica."""
+    existente = replace(
+        producto("A", 10, posteriores=posteriores), operaciones_posteriores=2
+    )
+    contado = 10 - posteriores - 1
+    resultado = parcial(recuento(("SKU-A", contado)), [existente])
+    assert ajustes(resultado) == {"A": Decimal(-1)}
+    assert linea(resultado, "A").fisico_despues == 9
+
+
 # --- Indicadores y cobertura -------------------------------------------------
 
 
@@ -408,6 +466,42 @@ def test_conc_0000_registra_los_desconocidos_como_pendientes():
         for x in pendientes
     )
     assert resultado.indicadores["unidades_pendientes"] == 43
+
+
+@pytest.mark.parametrize(
+    ("consumido", "operaciones"), [(0, 1), (3, 2), (7, 2)]
+)
+def test_conc_0000_reconoce_la_carga_inicial_consumida(consumido, operaciones):
+    """Dado de alta con la carga inicial, despues del recuento: se vincula
+    sin diferencia aunque se haya consumido en parte o por completo."""
+    quedan = 7 - consumido
+    cargado = replace(
+        producto(
+            "A",
+            quedan,
+            posteriores=quedan,
+            creado_en=CORTE + timedelta(hours=1),
+        ),
+        operaciones_posteriores=operaciones,
+    )
+    resultado = carga(recuento(("SKU-A", 7)), [cargado], [("A", 7)])
+    assert resultado.aplicable and codigos(resultado) == []
+    x = linea(resultado, "A")
+    assert (x.estado, x.teorico_al_corte) == ("SIN_DIFERENCIA", 7)
+    assert x.movimientos_vinculados == ("MST-A",)
+    # Si no coincide con lo contado, la duda es de la carga inicial: su propio
+    # ingreso no cuenta como un alta posterior.
+    if not consumido:
+        distinto = carga(recuento(("SKU-A", 6)), [cargado], [("A", 7)])
+        assert codigos(distinto) == ["CARGA_INICIAL_INCONSISTENTE"]
+    # El mismo stock cargado con un ingreso comun no es la carga inicial.
+    comun = carga(
+        recuento(("SKU-A", 7), ("SKU-B", 1)),
+        [cargado, producto("B", 1, posteriores=1)],
+        [("B", 1)],
+    )
+    assert not comun.aplicable
+    assert "ALTA_POSTERIOR_CON_STOCK" in codigos(comun)
 
 
 @pytest.mark.parametrize(
