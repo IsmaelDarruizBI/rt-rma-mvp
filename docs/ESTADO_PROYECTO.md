@@ -220,7 +220,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 - **E5-B.2, verificación de solo lectura de los 15 SKU en el UAT** (03/12/2026): sin anomalías entre el PDF, el catálogo y los ingresos `INV-INICIAL`; sin duplicados confirmados. El resultado y la lista de los 19 servicios a excluir están en el listado privado (fuera del repositorio).
 
-- **DEC-AJ-72 a 74, aprobadas para integrar por el PO** (07/12/2026; sin desplegar; [`ajuste-inventario-pdf-discovery.md`](ajuste-inventario-pdf-discovery.md), sección 22; despliegue en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 25):
+- **DEC-AJ-72 a 74, aprobadas para integrar por el PO** (07/12/2026; en el UAT desde el 08/12/2026; [`ajuste-inventario-pdf-discovery.md`](ajuste-inventario-pdf-discovery.md), sección 22; despliegue en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 25):
   - **Conciliación parcial automática (DEC-AJ-74):** se ajusta lo válido, todo o nada; lo dudoso queda en el historial con su motivo, sin movimientos. Los 15 SKU pendientes ya no bloquean nada.
   - **Protecciones:** un producto no se lleva a cero si podría ser un SKU desconocido, no se corrige dos veces lo que se ajustó a mano después del recuento y no se duplica el stock de un producto dado de alta después del corte.
   - **Corrección previa al corte** (08/12/2026): la protección del alta posterior miraba el neto de los movimientos, así que un producto cargado y consumido por completo después del recuento se volvía a sumar. Ahora queda en excepción. `CONC-0000` no estaba afectada.
@@ -228,7 +228,11 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
   - **Una migración aditiva,** `20261207000100`, **aplicada en el UAT el 07/12/2026** con respaldo y ensayo antes y después. Decisiones en `rt-rma-app` `e4307da`; `business/` sincronizado.
   - **Vuelta atrás ensayada en local** con una conciliación parcial registrada ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 25.5).
 
-**Siguiente:** con autorización del PO, el corte coordinado en el UAT (25.4, con la validación funcional de 25.7); luego las exclusiones y `CONC-0000` (25.3). Faltan del negocio la aprobación de los 19 servicios y la fecha efectiva del recuento.
+- **Corte coordinado en el UAT** (08/12/2026, 21:34 UTC): backend `rt-rma-uat-api-00057-jiy` (`4b016a0`) y frontend `dpl_3Zi6LCy9pAm6YBNjHdHnkhw3qczP`. Los hallazgos de UX de la validación son P-40 ([`pendientes-producto.md`](pendientes-producto.md)), sin implementar.
+
+- **Inicialización del inventario cerrada por el PO: `CONC-0000` registrada en el UAT** (08/12/2026, 23:23:54 UTC), con las 19 exclusiones, 239 ingresos vinculados y los 15 SKU pendientes; sin cambios de saldos ni movimientos ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 25.8).
+
+**Siguiente:** evaluar la interfaz (P-40) con la vista previa de un PDF nuevo, sin aplicar. La primera conciliación ordinaria necesita la autorización del PO.
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

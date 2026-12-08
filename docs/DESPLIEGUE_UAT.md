@@ -2704,9 +2704,9 @@ El original, en la API: 10 páginas, 313 filas, 2106 unidades, 313 SKU distintos
 - **B1:** su ampliación es un pendiente previo a producción (P2-34).
 - **Respaldo real:** sigue como requisito la recuperación de un respaldo real con la clave privada bajo custodia.
 
-## 25. E5-B: CONC-0000 y primera conciliación (preparado el 03/12/2026, sin ejecutar)
+## 25. E5-B: CONC-0000 (registrada el 08/12/2026) y primera conciliación (pendiente)
 
-**Qué está autorizado:** E5-B.1 (desarrollo y pruebas locales), aprobada por el PO e integrada en `mvp-v2` el 03/12/2026, y este runbook. **Nada de esta sección se ejecutó en el UAT.** Cada paso remoto necesita su autorización.
+**Qué está autorizado:** E5-B.1 (desarrollo y pruebas locales), aprobada por el PO e integrada en `mvp-v2` el 03/12/2026, y este runbook. **Lo ejecutado en el UAT está en 25.8.** Cada paso remoto necesita su autorización.
 
 **Decisiones del PO al cerrar E5-B.1** (03/12/2026):
 
@@ -2922,3 +2922,45 @@ Desde el navegador, con cada escritura autorizada. Los ajustes sobre datos reale
 | 5 | Conciliación parcial con productos válidos y SKU desconocidos | Primera conciliación (25.4, pasos 8 a 12) | Se ajusta solo lo válido; lo demás, en «Quedan sin ajustar» y en el historial con su motivo; la cobertura no llega al 100 % |
 | 6 | Productos ausentes | Igual, en la vista previa | Cada uno que va a cero, confirmado con el responsable de inventario; los dudosos, en excepción |
 | 7 | Sin duplicar ajustes ni ingresos | Igual | Todo producto con un ajuste manual posterior al corte y diferencia, o dado de alta y con stock después del corte, en excepción; saldo final = contado + posteriores; el mismo PDF se rechaza (`ARCHIVO_YA_APLICADO`) |
+
+### 25.8 Exclusiones y `CONC-0000` (ejecutado el 08/12/2026)
+
+**Punto de partida.** El corte se hizo el 08/12/2026 a las 21:34 UTC: backend `rt-rma-uat-api-00057-jiy` (`4b016a0`), frontend `dpl_3Zi6LCy9pAm6YBNjHdHnkhw3qczP`, sin etiquetas. Vuelta atrás: `00052-gev` y `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU`. Quedaban los pasos 1 y 3 a 8 de 25.3, que manda en el detalle.
+
+**Simulación** (el motor real en memoria, con los datos del UAT leídos en solo lectura): con las 19 exclusiones, `CONC-0000` es aplicable, con 239 ingresos vinculados, 0 diferencias y como únicas excepciones los 15 SKU del listado (105 unidades). Los ajustes de prueba de DEC-AJ-73 no la afectan.
+
+**Decisiones previas (negocio):**
+
+1. La lista de los 19 servicios, y que los códigos `0` a `3` no sean productos físicos.
+2. La fecha y hora efectivas del recuento. Si el negocio no tiene otra, la del PDF (`2026-11-30T19:40:08-03:00`), que no necesita motivo.
+3. Las pruebas de ajuste pendientes: terminarlas antes de la ventana o darlas por cerradas.
+
+**Etapas, cada una con su autorización:**
+
+| Etapa | Qué se hace | Escribe |
+|---|---|---|
+| A. Exclusiones | Respaldo y ensayo; Administración carga las 19 en Inventario › Conciliar inventario desde PDF › Exclusiones; se comparan con la lista | 19 exclusiones |
+| B. Validación | `carga-inicial --entorno uat` con el PDF y la fecha aprobada; se presentan el plan y su huella | Nada |
+| C. `CONC-0000` | Ventana sin operaciones de inventario ni configuración; huellas, respaldo y ensayo; huellas iguales; registro; verificación (25.3, paso 7); respaldo posterior y ensayo | `CONC-0000`, el PDF en el bucket y la auditoría |
+| D. Evaluación de UX | Vista previa de un PDF **nuevo**, sin aplicar (P-40) | Nada |
+
+**Detenerse** si el plan de B no es el simulado, cambia una huella, falla un ensayo o la herramienta rechaza el registro.
+
+**Para la etapa D:** si el PDF nuevo sale del sistema anterior sin un recuento físico, no refleja lo consumido en RMA desde el 30/11, y la vista previa propondría volver a sumarlo. Sirve para evaluar la pantalla, pero no para aplicar.
+
+**Etapas A y B ejecutadas** (08/12/2026, autorizadas por el PO):
+
+- **A:** respaldo `uat/20261208T230724Z` con su ensayo correcto. Las 19 exclusiones activas son las de la lista; ningún SKU pendiente quedó excluido. Las cargó `COORD-001` con el motivo «Es servicio», distinto del texto aprobado, que el PO aceptó. Los códigos `0` a `3` son solo servicios en el PDF y no existen en el catálogo; el sistema anterior no se consultó.
+- **Pruebas de ajuste:** 4 movimientos, `paños` y `limpiezafinal` otra vez en 3. Saldos iguales, 303 movimientos, integridad sin problemas.
+- **Fecha efectiva:** `2026-11-30T19:40:08-03:00`. Se adopta la de generación del PDF ante la ausencia de otra hora de recuento confirmada; va también en `--motivo`.
+- **B:** aplicable; 239 ingresos vinculados, 0 diferencias, 19 excluidas y los 15 SKU pendientes (105 unidades). Huella `f00b422d9cd4…`: cambia si cambia el inventario o el motivo de una exclusión, y entonces se repite B.
+
+**Etapa C ejecutada** (08/12/2026, autorizada por el PO y con la pausa confirmada): **`CONC-0000` registrada a las 23:23:54 UTC.**
+
+- **Respaldos**, los dos con `ENSAYO_RESTAURACION_OK`: previo `uat/20261208T232215Z` (punto de recuperación) y posterior `uat/20261208T232447Z`.
+- **Antes de registrar:** huellas de contenido iguales antes y después del respaldo y justo antes del registro; la huella del plan, la aprobada.
+- **Registro:** 315 líneas (281 sin diferencia, 19 excluidas y 15 pendientes sin producto, con 105 unidades) y 239 ingresos vinculados (1985 unidades). Transacción de 3,2 s.
+- **Sin cambios** en productos, saldos, los 303 movimientos, exclusiones, configuración y Órdenes (mismas huellas). Integridad sin problemas; el PDF en el bucket con su SHA-256; la autorización, auditada.
+- **Control:** la vista previa del mismo PDF da `ARCHIVO_YA_APLICADO`.
+
+**Falta:** la etapa D. La primera conciliación ordinaria necesita otra autorización (25.4, pasos 6 a 13).

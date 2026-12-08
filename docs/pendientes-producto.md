@@ -45,6 +45,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-37 | Pestaña «Precios»: matriz editable de precios por modelo | Precios | **COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA** (02/12/2026). Matriz `5a2f7f3`, orden de la planilla `95d9b60` y navegación `a3ae3d7`. Backend `rt-rma-uat-api-00052-gev`, frontend `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 21 a 23.2). Siguen aparte P-38, P-39 y los 38 registros de P-36 |
 | P-38 | Prueba controlada de guardado real desde la matriz de precios (vista previa, huella, auditoría y vuelta atrás con el editor individual) | Precios | Pendiente, antes de producción; con autorización y un precio acordado |
 | P-39 | Matriz de precios para Multimarca (el alcance ya está parametrizado en `matrizDePrecios.ts`) | Precios | Pendiente: definir el orden, las particularidades y la importación de Multimarca (D-13.2, D-58.3) |
+| P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Registrado el 08/12/2026, sin implementar: se evalúa después de `CONC-0000`, con la vista previa de un PDF nuevo |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -313,6 +314,23 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 Ver [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 20.
 
 **Antes:** revisar con el negocio `requieren_decision.csv` (D2 a D4 y la fila «12 - 13 MINI»). Con autorización, cargar los 292 precios en el UAT siguiendo el procedimiento de la herramienta: instantánea y normalización el mismo día, vista previa en la aplicación, respaldo y aplicación. La pestaña «Precios» se analiza aparte (P-37).
+
+## P-40. Interfaz de la conciliación de inventario (08/12/2026)
+
+Hallazgos del PO en la validación funcional en el UAT (DEC-AJ-74):
+
+| N.º | Hallazgo | Propuesta |
+|---|---|---|
+| P-40.1 | Demasiados indicadores con la misma jerarquía visual | Separar los operativos (qué se ajusta, qué queda sin ajustar, qué impide aplicar) de los analíticos (exactitud, cobertura, diferencia neta) |
+| P-40.2 | Terminología demasiado técnica | Textos en lenguaje de la operación |
+| P-40.3 | Información repetida | Cada dato una sola vez; el resto, en detalles desplegables |
+| P-40.4 | Una tarjeta extensa por cada excepción | Agrupar por motivo, con los productos afectados en tablas compactas |
+| P-40.5 | Demasiadas columnas visibles en la tabla de productos (12) | Pocas columnas, y el resto en el detalle desplegable de la fila |
+| P-40.6 | Conteos distintos, 273 y 274, para las excepciones | Un solo conteo, en productos o SKU, con los motivos aparte |
+
+**Causa de P-40.6.** Las dos cifras cuentan cosas distintas: la tarjeta «Sin ajustar» cuenta productos y SKU (239 + 34 = 273), y el panel «Quedan sin ajustar», motivos. `paños` pasó a tener dos con el ajuste de prueba (alta posterior y ajuste manual posterior): 274. Reproducido con el motor y los datos del UAT en solo lectura. No afecta al cálculo.
+
+**Decidido:** no se rediseña todavía. Se evalúa con la vista previa de un PDF nuevo: la de los hallazgos tenía casi todo en excepción porque faltaba `CONC-0000` (registrada el mismo día; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 25.8) y no era representativa. El rediseño no cambia el motor ni los saldos.
 
 ## Nota técnica: `capacidad` como texto
 
