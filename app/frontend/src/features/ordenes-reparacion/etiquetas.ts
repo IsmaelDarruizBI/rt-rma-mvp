@@ -160,7 +160,7 @@ export const NOMBRE_ACCION: Record<string, string> = {
   OVERRIDE_RECURSOS: "Forzar el trabajo sin stock",
   REGISTRAR_DEVOLUCION: "Registrar la devolución del equipo",
   CANCELAR_DETALLE: "Cancelar el trabajo",
-  CANCELAR_ORDEN: "Cancelar la Orden",
+  CANCELAR_ORDEN: "Anular la Orden",
   // VAL-15: Recepción autoriza o rechaza los trabajos del taller.
   REGISTRAR_DECISION_CLIENTE: "Autorizar o rechazar trabajos",
   DESISTIR_DETALLE: "El cliente desiste de un trabajo",
@@ -182,6 +182,8 @@ export const NOMBRE_ACCION: Record<string, string> = {
   REGISTRAR_CHECKIN: "Registrar Check-in",
   // DEC-AJ-12: trabajo con el precio pendiente de definir.
   DEFINIR_PRECIO: "Definir el precio del trabajo",
+  // REQ011: hasta la entrega, con motivo.
+  MODIFICAR_PRECIO: "Modificar el precio",
 };
 
 /**

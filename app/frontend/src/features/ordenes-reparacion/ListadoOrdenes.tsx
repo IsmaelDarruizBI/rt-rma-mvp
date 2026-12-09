@@ -1151,8 +1151,8 @@ export function FormularioNuevaOrden({
    */
   onCrear: (datos: DatosNuevaOrden) => void;
 }) {
-  const [nombreApellido, setNombreApellido] = useState("Cliente de Prueba");
-  const [telefono, setTelefono] = useState("341-0000000");
+  const [nombreApellido, setNombreApellido] = useState("");
+  const [telefono, setTelefono] = useState("");
   const [dni, setDni] = useState("");
   // Cliente que ya tiene Órdenes y cuyos datos eligió usar Recepción.
   const [clienteId, setClienteId] = useState<string | null>(null);
@@ -1374,6 +1374,11 @@ export function FormularioNuevaOrden({
       {!nombreApellido.trim() && (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>
           Falta el nombre y apellido del cliente.
+        </p>
+      )}
+      {!telefono.trim() && (
+        <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>
+          Falta el teléfono del cliente.
         </p>
       )}
       {faltanDelIngreso.length > 0 && (

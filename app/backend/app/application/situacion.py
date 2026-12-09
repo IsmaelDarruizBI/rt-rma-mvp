@@ -29,6 +29,7 @@ from app.domain.models import (
     EstadoWorkflow,
     OrdenReparacion,
     RolUsuario,
+    SolicitanteAnulacion,
 )
 from app.domain.politicas import CondicionComercial, politica_de
 from app.domain.prioridad import nombre_de_prioridad
@@ -53,7 +54,7 @@ from app.services import (
     situacion_de_la_orden,
     toma_activa,
 )
-from app.services.cancelaciones import sin_trabajos_vigentes
+from app.services.cancelaciones import anulacion_de, sin_trabajos_vigentes
 from app.services.precio_trabajo import (
     detalles_con_precio_de_otro_modelo,
     detalles_con_precio_pendiente,
@@ -61,6 +62,7 @@ from app.services.precio_trabajo import (
 )
 
 from .acciones import (
+    ACCION_DEFINIR_PRECIO,
     AccionDisponible,
     acciones_de_autorizacion,
     acciones_de_cancelacion,
@@ -454,6 +456,8 @@ def _cerrada(datos: _Datos) -> _Principal:
             descripcion = "Cancelada. El equipo nunca ingresó al local."
         else:
             descripcion = "Cancelada y cerrada."
+        if anulacion_de(orden) is not None:
+            descripcion = f"{descripcion} {_texto_anulacion(orden)}"
     else:
         titulo = "Devuelta a Gestión RT"
         descripcion = "El equipo volvió a Gestión RT."
@@ -518,8 +522,8 @@ def _sin_trabajos_vigentes(datos: _Datos) -> _Principal:
     if cancelar and not tareas:
         tareas.append(
             _tarea(
-                "Cancelar la Orden",
-                "No quedan trabajos ni nada pendiente: la cancelación la "
+                "Anular la Orden",
+                "No quedan trabajos ni nada pendiente: la anulación la "
                 "cierra definitivamente.",
                 cancelar,
             )
@@ -527,13 +531,13 @@ def _sin_trabajos_vigentes(datos: _Datos) -> _Principal:
     desde = _ultimo_paso(orden, "PROC-REP-307", "PROC-REP-270")
     if faltan:
         descripcion = (
-            "Todos los trabajos se cancelaron. Antes de cancelar la Orden "
-            f"falta {_unir(faltan, 'y')}."
+            f"Todos los trabajos se cancelaron. Falta {_unir(faltan, 'y')} y "
+            "anular la Orden."
         )
     elif cancelar:
         descripcion = (
             "Todos los trabajos se cancelaron y no queda nada pendiente: "
-            "la Orden ya se puede cancelar."
+            "la Orden ya se puede anular."
         )
     else:
         descripcion = (
@@ -545,6 +549,21 @@ def _sin_trabajos_vigentes(datos: _Datos) -> _Principal:
         descripcion=descripcion,
         desde=desde,
         tareas=tuple(tareas),
+    )
+
+
+def _texto_anulacion(orden: OrdenReparacion) -> str:
+    """REQ001: quien la pidio y por que (Recepcion no ve el historial)."""
+    anulacion = anulacion_de(orden)
+    if anulacion is None:
+        return "La Orden se canceló."
+    quien = {
+        SolicitanteAnulacion.CLIENTE: " a pedido del cliente",
+        SolicitanteAnulacion.INTERNA: " internamente",
+    }.get(anulacion.solicitada_por, "")
+    return (
+        f"La Orden se anuló{quien}. "
+        f"Motivo: {anulacion.motivo.rstrip('.')}."
     )
 
 
@@ -590,8 +609,10 @@ def _cancelada(datos: _Datos) -> _Principal:
         return _Principal(
             codigo=CodigoSituacion.SIN_TAREAS,
             titulo="Cancelada",
-            descripcion="La Orden se canceló.",
-            desde=_ultimo_paso(orden, "PROC-REP-305", "PROC-REP-306"),
+            descripcion=_texto_anulacion(orden),
+            desde=_ultimo_paso(
+                orden, "PROC-REP-305", "PROC-REP-306", "PROC-REP-308"
+            ),
         )
     titulo = (
         "Cancelada: devolver el equipo"
@@ -605,9 +626,11 @@ def _cancelada(datos: _Datos) -> _Principal:
     return _Principal(
         codigo=CodigoSituacion.CANCELADA_PENDIENTE_DEVOLUCION,
         titulo=titulo,
-        descripcion=f"La Orden se canceló. Para cerrarla falta "
+        descripcion=f"{_texto_anulacion(orden)} Para cerrarla falta "
         f"{_unir(faltan, 'y')}.",
-        desde=_ultimo_paso(orden, "PROC-REP-305", "PROC-REP-306"),
+        desde=_ultimo_paso(
+                orden, "PROC-REP-305", "PROC-REP-306", "PROC-REP-308"
+            ),
         tareas=tuple(tareas),
     )
 
@@ -1240,7 +1263,11 @@ def _avisos(datos: _Datos, principal: str) -> tuple[AvisoOperativo, ...]:
                     if precio_pendiente_bloquea(orden)
                     else "."
                 ),
-                acciones_de_precio(orden),
+                [
+                    a
+                    for a in acciones_de_precio(orden)
+                    if a.codigo == ACCION_DEFINIR_PRECIO
+                ],
             )
         )
     otro_modelo = detalles_con_precio_de_otro_modelo(orden)

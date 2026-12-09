@@ -26,7 +26,12 @@ from app.domain.models import (
     OrigenCancelacion,
     OrigenOrden,
     ResultadoControl,
+    SolicitanteAnulacion,
     TipoMovimientoInsumo,
+)
+from app.services.cancelaciones import (
+    anulacion_de,
+    cancelada_por_el_cliente,
 )
 from app.services.pagos import credito_pendiente, es_cobrable
 
@@ -140,6 +145,16 @@ class ReporteOperativo:
     reprocesos: dict[str, int] = field(default_factory=dict)
     consumo_insumos: list[dict] = field(default_factory=list)
     cobros: dict[str, str] = field(default_factory=dict)
+    # REQ001: anulaciones de Ordenes y trabajos que cancelo el cliente.
+    cancelaciones: dict[str, int] = field(default_factory=dict)
+    ordenes_anuladas: list[dict] = field(default_factory=list)
+
+
+# REQ001: sin el dato de quien la pidio, la anulacion queda sin clasificar.
+_INDICADOR_ANULACION = {
+    SolicitanteAnulacion.CLIENTE: "ordenes_pedidas_por_el_cliente",
+    SolicitanteAnulacion.INTERNA: "ordenes_internas",
+}
 
 
 def _horas(desde: datetime, hasta: datetime) -> Decimal:
@@ -168,12 +183,42 @@ def reporte_operativo(contexto: ApplicationContext) -> ReporteOperativo:
         "garantias_rma": 0,
         "excepciones_de_garantia": 0,
     }
+    cancelaciones = {
+        "ordenes_pedidas_por_el_cliente": 0,
+        "ordenes_internas": 0,
+        "ordenes_sin_clasificar": 0,
+        "trabajos_cancelados_por_el_cliente": 0,
+    }
     cobrado = devuelto = pendiente = a_favor = Decimal("0")
 
     for orden in ordenes:
         por_estado[orden.estado_workflow.value] += 1
         por_origen[orden.origen.value] += 1
         detalles = {d.id: d for d in orden.reparaciones_detail}
+        cancelaciones["trabajos_cancelados_por_el_cliente"] += sum(
+            map(cancelada_por_el_cliente, orden.reparaciones_detail)
+        )
+        anulacion = anulacion_de(orden)
+        if anulacion is not None:
+            cancelaciones[
+                _INDICADOR_ANULACION.get(
+                    anulacion.solicitada_por, "ordenes_sin_clasificar"
+                )
+            ] += 1
+            reporte.ordenes_anuladas.append(
+                {
+                    "orden_id": orden.id,
+                    "fecha": anulacion.fecha,
+                    "solicitada_por": (
+                        anulacion.solicitada_por.value
+                        if anulacion.solicitada_por
+                        else None
+                    ),
+                    "motivo": anulacion.motivo,
+                    "usuario_id": anulacion.usuario_id,
+                    "cerrada": orden.esta_cerrada,
+                }
+            )
         estacion_de_toma = {t.id: t.estacion_id for t in orden.tomas}
         for ejecucion in orden.ejecuciones:
             fila = tecnicos[ejecucion.usuario_id]
@@ -257,6 +302,8 @@ def reporte_operativo(contexto: ApplicationContext) -> ReporteOperativo:
     ]
     reporte.pendientes.sort(key=lambda p: p["dias_abierta"], reverse=True)
     reporte.reprocesos = reprocesos
+    reporte.cancelaciones = cancelaciones
+    reporte.ordenes_anuladas.sort(key=lambda a: a["fecha"], reverse=True)
     reporte.consumo_insumos = [
         {"insumo_id": insumo, "cantidad": f"{cantidad.normalize():f}"}
         for insumo, cantidad in sorted(consumo.items())

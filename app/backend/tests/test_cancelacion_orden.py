@@ -3,14 +3,13 @@
 - Cancelar un Detalle cancela solo ese Detalle y NUNCA la Orden. Si todos
   quedan CANCELADO la Orden sigue abierta: SIN_TRABAJOS_VIGENTES
   (PROC-REP-307), sin trabajo tecnico.
-- Cancelar la Orden es explicito y terminal (PROC-REP-308, o 306 sin
-  Detalles): exige sin Ejecucion, toma, reservas ni saldo, la custodia
-  resuelta (si el equipo ingreso, ya devuelto) y ningun Detalle COMPLETO;
-  si algo falla no cambia nada. Cancela lo pendiente, fija CANCELADA y
-  cierra la Orden en el mismo acto.
-- La devolucion fisica (PROC-REP-270) se registra ANTES de cancelar, con la
-  Orden sin trabajos pendientes: no cobra, no da garantia ni comprobante de
-  entrega.
+- Anular la Orden es una sola accion (PROC-REP-308, o 306 sin Detalles;
+  REQ001): solo la impide el trabajo en ejecucion o terminado, y entonces no
+  cambia nada. Cancela lo pendiente, cierra la toma y fija CANCELADA. Sin
+  nada pendiente la cierra en el mismo acto; con el equipo en el local, la
+  custodia sin definir o dinero a favor queda abierta hasta resolverlo.
+- La devolucion fisica (PROC-REP-270) se registra antes o despues de anular:
+  no cobra, no da garantia ni comprobante de entrega.
 
 Las Ordenes CANCELADA y abiertas del circuito anterior estan en
 ``test_cancelacion_heredada.py``.
@@ -81,6 +80,12 @@ def _cancelar_orden_accion(orden: dict) -> dict | None:
     )
 
 
+def _anular_solo_informa(orden: dict) -> None:
+    """Con un resultado no se anula: se ofrece bloqueada, con el motivo."""
+    assert codigos_cancelacion(orden) == [("CANCELAR_ORDEN", None)]
+    assert "resultado" in _cancelar_orden_accion(orden)["bloqueo"]
+
+
 def _sin_acciones(orden: dict) -> None:
     for grupo in (
         "acciones_disponibles",
@@ -138,9 +143,8 @@ def test_cancelar_el_ultimo_detalle_deja_la_orden_sin_trabajos_vigentes(
     # Sin trabajo tecnico: solo devolver el equipo (esta en el local).
     assert codigos(orden) == ["REGISTRAR_DEVOLUCION"]
     assert orden["toma_activa"] is None
-    # Cancelar la Orden se ofrece, pero bloqueado hasta devolver el equipo.
-    cancelar = _cancelar_orden_accion(orden)
-    assert cancelar is not None and "devolucion" in cancelar["bloqueo"]
+    # Anular la Orden no espera la devolucion (REQ001).
+    assert _cancelar_orden_accion(orden)["bloqueo"] is None
     # El historial de cada Detalle se conserva.
     assert all(
         d["cancelacion"]["motivo"] == MOTIVO
@@ -155,12 +159,6 @@ def test_cancelar_el_ultimo_detalle_deja_la_orden_sin_trabajos_vigentes(
 def test_sin_trabajos_vigentes_devuelve_y_cancela(cliente, tmp_path):
     orden_id = definida(cliente, BATERIA, PANTALLA)
     _cancelar_todos_los_trabajos(cliente, orden_id)
-
-    # Con el equipo en el local no se puede cancelar: no cambia nada.
-    antes = archivo(tmp_path, orden_id)
-    mensaje = conflicto(cancelar_orden(cliente, orden_id))
-    assert "devolucion" in mensaje and "No se cancelo nada" in mensaje
-    assert archivo(tmp_path, orden_id) == antes
 
     # La devolucion fisica no es una entrega: sin cobro ni comprobante.
     conflicto(devolver(cliente, orden_id, usuario=TECNICO))
@@ -192,14 +190,14 @@ def test_sin_trabajos_vigentes_devuelve_y_cancela(cliente, tmp_path):
 
 
 def test_cancelar_la_orden_cancela_varios_pendientes(cliente):
-    """El equipo nunca ingreso: se resuelve la custodia y se cancela todo."""
+    """El equipo nunca ingreso: se anula todo y se resuelve la custodia."""
     orden_id = crear(cliente)
     agregar(cliente, orden_id, BATERIA)
     agregar(cliente, orden_id, PANTALLA)
-    assert "custodia" in conflicto(cancelar_orden(cliente, orden_id))
-
-    ok(no_recibido(cliente, orden_id))
     orden = ok(cancelar_orden(cliente, orden_id))
+    assert orden["cerrada"] is False
+
+    orden = ok(no_recibido(cliente, orden_id))
 
     assert [d["estado"] for d in orden["reparaciones_detail"]] == [
         "CANCELADO",
@@ -218,15 +216,13 @@ def test_cancelar_la_orden_cancela_varios_pendientes(cliente):
 def test_sin_detalles_sin_custodia_definida(cliente, tmp_path):
     orden_id = crear(cliente)
     accion = _cancelar_orden_accion(_orden(cliente, orden_id))
-    assert accion is not None and "custodia" in accion["bloqueo"]
-    antes = archivo(tmp_path, orden_id)
-    conflicto(cancelar_orden(cliente, orden_id))
-    assert archivo(tmp_path, orden_id) == antes
-
-    ok(no_recibido(cliente, orden_id))
+    assert accion is not None and accion["bloqueo"] is None
     orden = ok(cancelar_orden(cliente, orden_id))
-
     assert ids(orden)[-1] == "PROC-REP-306"
+    assert orden["cerrada"] is False
+
+    orden = ok(no_recibido(cliente, orden_id))
+
     assert orden["estado_workflow"] == "CANCELADA"
     assert orden["cerrada"] is True
     assert orden["custodia"]["estado"] == "NO_RECIBIDO"
@@ -237,7 +233,6 @@ def test_sin_detalles_con_equipo_en_custodia(cliente):
     orden_id = crear(cliente)
     ok(enviar_a_revision(cliente, orden_id, RECEPCION))
     confirmar_recepcion(cliente, orden_id)
-    assert "devolucion" in conflicto(cancelar_orden(cliente, orden_id))
     assert "REGISTRAR_DEVOLUCION" in codigos(_orden(cliente, orden_id))
 
     orden = ok(devolver(cliente, orden_id, recibido_por="Cliente"))
@@ -259,23 +254,22 @@ def test_con_ejecucion_activa_y_reservas_no_se_cancela_nada(cliente, tmp_path):
 
     mensaje = conflicto(cancelar_orden(cliente, orden_id))
 
-    assert "Ejecucion activa" in mensaje
-    assert "tomada" in mensaje
-    assert "reservas" in mensaje
+    assert "Ejecucion activa" in mensaje and "No se cancelo nada" in mensaje
     assert archivo(tmp_path, orden_id) == antes
     orden = repo_ordenes(tmp_path).obtener(orden_id)
     motivos = impedimentos_cancelacion(orden)
     assert any("Ejecucion activa" in m for m in motivos)
-    assert any("reservas" in m for m in motivos)
 
 
-def test_con_toma_abierta_no_se_cancela(cliente, tmp_path):
+def test_con_toma_abierta_se_anula_y_la_toma_se_cierra(cliente):
     orden_id = definida(cliente, BATERIA)
     tomada(cliente, orden_id)
-    antes = archivo(tmp_path, orden_id)
 
-    assert "tomada" in conflicto(cancelar_orden(cliente, orden_id))
-    assert archivo(tmp_path, orden_id) == antes
+    orden = ok(cancelar_orden(cliente, orden_id))
+
+    assert orden["estado_workflow"] == "CANCELADA"
+    assert orden["toma_activa"] is None
+    assert [t["estado"] for t in orden["tomas"]] == ["CERRADA"]
 
 
 def test_un_trabajo_completo_impide_la_cancelacion_total(cliente, tmp_path):
@@ -288,8 +282,9 @@ def test_un_trabajo_completo_impide_la_cancelacion_total(cliente, tmp_path):
 
     assert "COMPLETOS" in mensaje
     assert archivo(tmp_path, orden_id) == antes
-    # No se ofrece: lo realizado sigue el cierre normal.
-    assert _cancelar_orden_accion(_orden(cliente, orden_id)) is None
+    # Se ofrece con el motivo: lo realizado sigue el cierre normal.
+    accion = _cancelar_orden_accion(_orden(cliente, orden_id))
+    assert "COMPLETOS" in accion["bloqueo"]
     # Cancelar el pendiente si: la Orden sigue al control, cobro y entrega.
     orden = ok(cancelar_detalle(cliente, orden_id, "DET-002"))
     assert detalle(orden, "DET-001")["estado"] == "COMPLETO"
@@ -300,7 +295,7 @@ def test_un_trabajo_completo_impide_la_cancelacion_total(cliente, tmp_path):
     assert Decimal(entregada["resumen"]["total"]) == Decimal("80000")
 
 
-def test_saldo_a_favor_se_devuelve_antes_de_cancelar(cliente, tmp_path):
+def test_saldo_a_favor_se_devuelve_despues_de_anular(cliente):
     orden_id = definida(cliente, BATERIA)
     orden = ok(
         cliente.post(
@@ -316,17 +311,13 @@ def test_saldo_a_favor_se_devuelve_antes_de_cancelar(cliente, tmp_path):
     _cancelar_todos_los_trabajos(cliente, orden_id)
     ok(devolver(cliente, orden_id))
 
-    antes = archivo(tmp_path, orden_id)
-    assert "a favor del cliente" in conflicto(
-        cancelar_orden(cliente, orden_id)
-    )
-    assert archivo(tmp_path, orden_id) == antes
-    orden = _orden(cliente, orden_id)
+    orden = ok(cancelar_orden(cliente, orden_id))
+    assert orden["cerrada"] is False  # falta devolver el dinero
     assert "REGISTRAR_DEVOLUCION_DINERO" in [
         a["codigo"] for a in orden["acciones_financieras"]
     ]
 
-    ok(
+    orden = ok(
         cliente.post(
             f"/api/orders/{orden_id}/refunds",
             json={
@@ -338,7 +329,6 @@ def test_saldo_a_favor_se_devuelve_antes_de_cancelar(cliente, tmp_path):
             },
         )
     )
-    orden = ok(cancelar_orden(cliente, orden_id))
 
     assert orden["cerrada"] is True
     assert Decimal(orden["resumen"]["saldo"]) == Decimal("0")
@@ -413,10 +403,10 @@ def test_una_orden_lista_no_se_cancela(cliente, tmp_path):
     conflicto(cancelar_orden(cliente, orden_id))
 
     assert archivo(tmp_path, orden_id) == antes
-    assert codigos_cancelacion(_orden(cliente, orden_id)) == []
+    _anular_solo_informa(_orden(cliente, orden_id))
 
 
-def test_una_orden_rt_se_devuelve_a_gestion_rt_y_despues_se_cancela(cliente):
+def test_una_orden_rt_se_anula_y_se_devuelve_a_gestion_rt(cliente):
     respuesta = cliente.post(
         "/api/orders/rt-interno",
         json={
@@ -430,10 +420,10 @@ def test_una_orden_rt_se_devuelve_a_gestion_rt_y_despues_se_cancela(cliente):
         },
     )
     orden_id = ok(respuesta)["id"]
-    assert "devolucion" in conflicto(cancelar_orden(cliente, orden_id))
-
-    ok(devolver(cliente, orden_id, recibido_por="Gestion RT"))
     orden = ok(cancelar_orden(cliente, orden_id))
+    assert orden["cerrada"] is False
+
+    orden = ok(devolver(cliente, orden_id, recibido_por="Gestion RT"))
 
     assert orden["cerrada"] is True
     assert orden["devolucion"]["recibido_por"] == "Gestion RT"
@@ -534,7 +524,7 @@ def test_rt_sin_reparacion_informa_a_gestion_rt_antes_de_devolver(
 
     assert orden["custodia"]["estado"] == "EN_CUSTODIA"
     assert codigos(orden) == ["INFORMAR_RT"]
-    assert codigos_cancelacion(orden) == []
+    _anular_solo_informa(orden)
     _con_continuacion(orden)
     _la_devolucion_previa_se_rechaza(cliente, tmp_path, orden_id)
 
@@ -565,7 +555,7 @@ def test_cliente_sin_reparacion_con_custodia_notifica_y_entrega(
     assert orden["custodia"]["estado"] == "EN_CUSTODIA"
     # DEC-AJ-03: la entrega no espera el aviso, que es opcional.
     assert codigos(orden) == ["NOTIFICAR", "ENTREGAR"]
-    assert codigos_cancelacion(orden) == []
+    _anular_solo_informa(orden)
     _con_continuacion(orden)
     _la_devolucion_previa_se_rechaza(cliente, tmp_path, orden_id)
 

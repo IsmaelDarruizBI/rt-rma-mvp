@@ -2,11 +2,11 @@
 
     cancelar_detalle      PROC-REP-300 -> 211 [-> 307 sin trabajos vigentes
                           | 120 | 125 ...]: nunca cancela la Orden (DC31)
-    cancelar_orden        PROC-REP-308 (o 306 sin Detalles) -> 268 ->
-                          EVT-REP-999: explicita, terminal y atomica (DC31)
+    cancelar_orden        PROC-REP-308 (o 306 sin Detalles) [-> 268 ->
+                          EVT-REP-999]: anular, en una sola accion (REQ001)
     registrar_devolucion  PROC-REP-270 sin reparar: con la Orden activa y sin
-                          trabajos pendientes (DC31), o el circuito anterior
-                          de una Orden CANCELADA abierta -> 268 -> fin
+                          trabajos pendientes (DC31), o de una Orden anulada
+                          (CANCELADA abierta) -> 268 -> fin
                           (+ comprobante de devolucion sin reparacion)
 
 Como el resto de los comandos, cargan la Orden por
@@ -16,7 +16,7 @@ de siempre (``evaluar_situacion_orden``): no hay una segunda maquina de
 estados para la cancelacion.
 """
 
-from app.domain.models import OrdenReparacion
+from app.domain.models import OrdenReparacion, SolicitanteAnulacion
 from app.domain.models.operativa import TipoMotivo
 from app.services import cancelar_detalle as cancelar_detalle_servicio
 from app.services import cancelar_orden as cancelar_orden_servicio
@@ -71,11 +71,12 @@ def cancelar_orden(
     usuario_id: str,
     motivo: str,
     motivo_codigo: str | None = None,
+    solicitada_por: SolicitanteAnulacion | None = None,
 ) -> OrdenReparacion:
-    """Cancela la Orden (DC31): cancela lo pendiente, fija CANCELADA y la
-    cierra en el mismo acto. Si alguna precondicion falla, el service
-    rechaza sin cambiar nada y no se guarda nada. Motivo de catalogo o
-    texto libre (DEC-MI-15)."""
+    """Anula la Orden (DC31, REQ001): cancela lo pendiente y fija CANCELADA;
+    sin equipo ni dinero por devolver, la cierra en el mismo acto. Si alguna
+    precondicion falla no se guarda nada. Motivo de catalogo o texto libre
+    (DEC-MI-15)."""
     motivo = resolver_motivo(
         contexto, TipoMotivo.CANCELACION, motivo_codigo, motivo
     )
@@ -84,7 +85,11 @@ def cancelar_orden(
 
     with orden_para_modificar(contexto, orden_id) as orden:
         orden = cancelar_orden_servicio(
-            orden, usuario=usuario, motivo=motivo, fecha=fecha
+            orden,
+            usuario=usuario,
+            motivo=motivo,
+            fecha=fecha,
+            solicitada_por=solicitada_por,
         )
         contexto.ordenes.guardar(orden)
     return orden

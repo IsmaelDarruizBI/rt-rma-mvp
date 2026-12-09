@@ -41,6 +41,7 @@ import {
   PESTANA_INICIAL_COMPRAS,
   type PestanaCompras,
 } from "./pestanas";
+import { alternarSolicitud, sinSolicitudesDe, textoStock } from "./solicitudes";
 import type { SituacionInsumo, Usuario } from "../../types/api";
 import {
   NOMBRE_ORIGEN,
@@ -331,6 +332,9 @@ function Solicitudes({
               {s.orden_compra_id ? ` (${s.orden_compra_id})` : ""} · {s.motivo}
               {s.motivo_descarte ? ` · descartada: ${s.motivo_descarte}` : ""}
               <span style={{ color: colores.suave }}> · {fechaCorta(s.fecha)}</span>{" "}
+              {s.estado === "PENDIENTE" && (
+                <div style={{ color: colores.suave }}>{textoStock(s.insumo_id, insumos)}</div>
+              )}
               {gestiona.solicitar && s.estado === "PENDIENTE" && descartando !== s.id && (
                 <Boton variante="secundario" disabled={ocupado} onClick={() => setDescartando(s.id)}>
                   Descartar
@@ -524,11 +528,11 @@ function NuevaOrden({
       .catch(() => setUltimos({}));
   }, []);
 
-  const agregar = (insumoId: string, cantidad = "1") =>
+  const agregar = (insumoId: string) =>
     setItems((actual) =>
       actual.some((i) => i.insumo_id === insumoId)
         ? actual
-        : [...actual, { insumo_id: insumoId, cantidad, costo_unitario: ultimos[insumoId] ?? "0" }],
+        : [...actual, { insumo_id: insumoId, cantidad: "1", costo_unitario: ultimos[insumoId] ?? "0" }],
     );
   const valido =
     proveedor !== "" &&
@@ -562,15 +566,22 @@ function NuevaOrden({
                 type="checkbox"
                 checked={incluidas.includes(s.id)}
                 onChange={(e) => {
-                  if (e.target.checked) {
-                    setIncluidas([...incluidas, s.id]);
-                    agregar(s.insumo_id, s.cantidad);
-                  } else {
-                    setIncluidas(incluidas.filter((id) => id !== s.id));
-                  }
+                  const nuevo = alternarSolicitud(
+                    { lineas: items, incluidas },
+                    s,
+                    e.target.checked,
+                    ultimos[s.insumo_id] ?? "0",
+                  );
+                  setItems(nuevo.lineas);
+                  setIncluidas(nuevo.incluidas);
                 }}
               />
-              {s.id} · {nombreInsumo(s.insumo_id)} · {s.cantidad}
+              <span>
+                {s.id} · {nombreInsumo(s.insumo_id)} · {s.cantidad}
+                <span style={{ display: "block", color: colores.suave }}>
+                  {textoStock(s.insumo_id, insumos)}
+                </span>
+              </span>
             </label>
           ))}
         </fieldset>
@@ -607,7 +618,13 @@ function NuevaOrden({
               style={estiloInput}
             />
           </Campo>
-          <Boton variante="secundario" onClick={() => setItems(items.filter((_, i) => i !== indice))}>
+          <Boton
+            variante="secundario"
+            onClick={() => {
+              setItems(items.filter((_, i) => i !== indice));
+              setIncluidas(sinSolicitudesDe(incluidas, item.insumo_id, solicitudes));
+            }}
+          >
             Quitar
           </Boton>
         </div>

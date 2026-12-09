@@ -15,7 +15,8 @@ import { type ReclamoGarantia, listarReclamos } from "../../api/reclamos";
 import { puede } from "../../lib/roles";
 import type { Usuario } from "../../types/api";
 import type { ReporteOperativo } from "../../api/consultas";
-import { colores, importe } from "../../components/ui";
+import { colores, fechaCorta, importe } from "../../components/ui";
+import { SOLICITANTE } from "../ordenes-reparacion/cancelacion";
 import { ESTADO_WORKFLOW, ORIGEN } from "../ordenes-reparacion/etiquetas";
 
 function Tabla({
@@ -165,6 +166,28 @@ export function ReportesPanel({ actor }: { actor?: Usuario | null }) {
           garantias_rma: "Órdenes de garantía RMA",
           excepciones_de_garantia: "Excepciones de garantía vencida",
         })}
+      />
+      <Tabla
+        titulo="Cancelaciones"
+        columnas={["Indicador", "Cantidad"]}
+        filas={pares(reporte.cancelaciones ?? {}, {
+          ordenes_pedidas_por_el_cliente: "Órdenes anuladas a pedido del cliente",
+          ordenes_internas: "Órdenes anuladas internamente",
+          ordenes_sin_clasificar: "Órdenes anuladas sin clasificar (no se informó quién la pidió)",
+          trabajos_cancelados_por_el_cliente: "Trabajos rechazados o desistidos por el cliente",
+        })}
+      />
+      <Tabla
+        titulo="Órdenes anuladas, de la más nueva a la más antigua"
+        columnas={["Orden", "Fecha", "Pedida por", "Motivo", "Registró", "Situación"]}
+        filas={(reporte.ordenes_anuladas ?? []).map((a) => [
+          a.orden_id,
+          fechaCorta(a.fecha),
+          a.solicitada_por ? SOLICITANTE[a.solicitada_por] : "Sin clasificar",
+          a.motivo,
+          a.usuario_id ?? "—",
+          a.cerrada ? "Cerrada" : "Falta devolver",
+        ])}
       />
       <Tabla
         titulo="Consumo de insumos"

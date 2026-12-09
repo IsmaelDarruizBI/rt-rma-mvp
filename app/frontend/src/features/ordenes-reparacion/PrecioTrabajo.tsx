@@ -16,17 +16,21 @@ import { useState } from "react";
 
 import { Boton, Campo, colores, Etiqueta, estiloInput, importe } from "../../components/ui";
 import { puede } from "../../lib/roles";
-import type { Detalle, TipoReparacion, Usuario } from "../../types/api";
+import type { Detalle, Orden, TipoReparacion, Usuario } from "../../types/api";
 import {
   PERMISO_PRECIO_MANUAL,
   SIN_MANUAL,
   etiquetaOrigenPrecio,
+  pedidoModificarPrecio,
   pedidoPrecioManual,
+  preguntaAceptacion,
   precioDelTipo,
   type EstadoPrecioManual,
+  type PedidoModificarPrecio,
   type PedidoPrecioManual,
 } from "./precioModelo";
 import { gruposDeTipos, SIN_CLASIFICAR, textoOpcionDeTipo } from "./compatibilidad";
+import { CANAL, etiqueta } from "./etiquetas";
 import {
   combinacionDeLaOpcion,
   combinacionDelTrabajo,
@@ -318,6 +322,104 @@ export function FormularioDefinirPrecio({
         }}
       >
         Definir el precio
+      </Boton>
+    </div>
+  );
+}
+
+/** REQ011: «Modificar el precio» de un trabajo, hasta la entrega. */
+export function FormularioModificarPrecio({
+  orden,
+  detalle,
+  deshabilitado,
+  onConfirmar,
+}: {
+  orden: Orden;
+  detalle: Detalle | undefined;
+  deshabilitado: boolean;
+  onConfirmar: (pedido: PedidoModificarPrecio) => void;
+}) {
+  const [precio, setPrecio] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [aceptacion, setAceptacion] = useState("");
+  if (!detalle) return null;
+  const cargaAbierta = [...orden.acciones_disponibles, ...orden.acciones_custodia].some(
+    (accion) =>
+      accion.codigo === "FINALIZAR_DEFINICION" || accion.codigo === "GENERAR_COMPROBANTE_INGRESO",
+  );
+  const pregunta = preguntaAceptacion(detalle.estado_autorizacion, cargaAbierta);
+  const sinDecision = detalle.estado_autorizacion === "SIN_DECISION";
+  const pedido = pedidoModificarPrecio(
+    detalle.precio,
+    precio,
+    motivo,
+    pregunta,
+    aceptacion,
+    sinDecision,
+  );
+  return (
+    <div>
+      <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem" }}>
+        Precio actual: <strong>{importe(detalle.precio)}</strong>. El cambio vale solo para esta
+        Orden y queda registrado. Los pagos y los comprobantes ya emitidos no cambian; el saldo se
+        recalcula.
+      </p>
+      <Campo etiqueta="Precio nuevo">
+        <input
+          value={precio}
+          onChange={(e) => setPrecio(e.target.value)}
+          disabled={deshabilitado}
+          inputMode="decimal"
+          style={estiloInput}
+        />
+      </Campo>
+      <Campo etiqueta="Motivo (obligatorio)">
+        <input
+          value={motivo}
+          maxLength={500}
+          onChange={(e) => setMotivo(e.target.value)}
+          disabled={deshabilitado}
+          style={estiloInput}
+        />
+      </Campo>
+      {pregunta && (
+        <>
+          <Campo
+            etiqueta={
+              sinDecision
+                ? "¿El cliente aceptó el precio? (sin precio nuevo, se registra que aceptó el actual)"
+                : "¿El cliente aceptó el precio nuevo?"
+            }
+          >
+            <select
+              value={aceptacion}
+              onChange={(e) => setAceptacion(e.target.value)}
+              disabled={deshabilitado}
+              style={estiloInput}
+            >
+              <option value="">Elegir…</option>
+              {Object.keys(CANAL).map((canal) => (
+                <option key={canal} value={canal}>
+                  Sí, {etiqueta(CANAL, canal)}
+                </option>
+              ))}
+              <option value="NO">Todavía no</option>
+            </select>
+          </Campo>
+          {aceptacion === "NO" && (
+            <p role="note" style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", color: colores.alerta }}>
+              {detalle.estado === "DEFINIDO"
+                ? "El trabajo queda pendiente de la autorización del cliente y el taller no lo empieza hasta registrarla."
+                : "El trabajo sigue su curso con el precio nuevo, sin la aceptación del cliente registrada."}
+            </p>
+          )}
+        </>
+      )}
+      <Boton
+        disabled={deshabilitado || pedido === null}
+        onClick={() => pedido && onConfirmar(pedido)}
+      >
+        Modificar el precio
       </Boton>
     </div>
   );

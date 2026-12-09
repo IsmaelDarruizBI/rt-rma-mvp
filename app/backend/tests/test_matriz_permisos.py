@@ -205,7 +205,14 @@ MATRIZ = {
     ),
     ("POST", "/api/orders/{orden_id}/reception/confirm"): SERVICIO("CUSTODIA"),
     # DEC-AJ-06: el IMEI real, con el permiso de la correccion del ingreso.
+    # REQ011: modificar el precio de un trabajo.
+    ("POST", "/api/orders/{orden_id}/details/{detalle_id}/price-change"): SERVICIO(
+        "PRECIO_MODIFICAR"
+    ),
     ("POST", "/api/orders/{orden_id}/real-imei"): SERVICIO("INGRESO_CORREGIR"),
+    # REQ005: datos del cliente, con la Orden en cualquier estado.
+    ("GET", "/api/orders/{orden_id}/client"): API("INGRESO_CORREGIR"),
+    ("PUT", "/api/orders/{orden_id}/client"): SERVICIO("INGRESO_CORREGIR"),
     ("POST", "/api/orders/{orden_id}/reception/not-received"): SERVICIO(
         "CUSTODIA"
     ),

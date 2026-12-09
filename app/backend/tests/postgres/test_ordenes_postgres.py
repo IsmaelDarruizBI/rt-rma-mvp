@@ -1354,6 +1354,12 @@ def test_a2_3_un_alta_bloquea_cliente_documento_y_equipo(armar, corpus):
         for o in _ultimos(corpus).values()
         if o.ejecuciones and o.cliente is not None
     )
+    # REQ005: el documento solo se toca si la Orden trae un DNI.
+    orden = orden.model_copy(
+        update={
+            "cliente": orden.cliente.model_copy(update={"dni": "40111223"})
+        }
+    )
     nombres = _consultas_de(unidad)
     repo.guardar(orden)
     posiciones = _posiciones(

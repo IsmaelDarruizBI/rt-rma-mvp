@@ -90,6 +90,7 @@ from app.domain.models import (
     ResultadoControl,
     ResultadoEvaluacionTecnica,
     RolUsuario,
+    SolicitanteAnulacion,
     SolicitudDesistimiento,
     TipoDescuento,
     TipoDocumento,
@@ -484,6 +485,15 @@ class DefinirReparacionIn(BaseModel):
     # (DEC-AJ-12) que exige ``precio_motivo``.
     precio: Decimal | None = Field(default=None, ge=0, decimal_places=2)
     precio_motivo: str | None = None
+
+
+class ModificarPrecioIn(BaseModel):
+    """``POST .../details/{id}/price-change`` (REQ011)."""
+
+    usuario_id: str = Field(min_length=1)
+    precio: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    motivo: str = Field(min_length=1, max_length=500)
+    canal_aceptacion: CanalComunicacion | None = None
 
 
 class DefinirPrecioIn(BaseModel):
@@ -1095,11 +1105,14 @@ class CancelarDetalleIn(BaseModel):
 
 
 class CancelarOrdenIn(BaseModel):
-    """``POST /api/orders/{id}/cancel`` (PROC-REP-305 / 306)."""
+    """``POST /api/orders/{id}/cancel`` (PROC-REP-308 / 306).
+
+    ``solicitada_por`` (REQ001): el cliente o la organizacion."""
 
     usuario_id: str = Field(min_length=1)
     motivo: str = ""
     motivo_codigo: str | None = None
+    solicitada_por: SolicitanteAnulacion | None = None
 
     @model_validator(mode="after")
     def _motivo_o_catalogo(self):
@@ -1197,6 +1210,15 @@ class RegistrarImeiRealIn(BaseModel):
     imei: str = Field(min_length=1)
     motivo: str = Field(min_length=1)
     confirmado: bool = False
+
+
+class EditarClienteIn(BaseModel):
+    """``PUT .../client`` (REQ005): nombre, telefono y email. El DNI no."""
+
+    usuario_id: str = Field(min_length=1)
+    nombre_apellido: str = Field(min_length=1, max_length=200)
+    telefono: str = Field(min_length=1, max_length=40)
+    email: str | None = Field(default=None, max_length=200)
 
 
 class ConfirmarRecepcionIn(BaseModel):

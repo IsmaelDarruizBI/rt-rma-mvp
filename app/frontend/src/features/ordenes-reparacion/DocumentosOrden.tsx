@@ -64,6 +64,7 @@ import { imprimirPdf } from "./impresion";
 import { CabeceraInstitucional, PanelPartes } from "./CabeceraInstitucional";
 import { usaPlantillaInstitucional } from "./marca";
 import { nombreDeUsuario } from "./DetalleOrden";
+import { puedeEditarCliente } from "./datosCliente";
 import { CANAL, etiqueta } from "./etiquetas";
 import { Seccion, habilitada } from "./PagosOrden";
 import { BotonDeAccion } from "./presentacion";
@@ -200,6 +201,21 @@ export function DocumentosOrden({
   // llegar el nuevo se abre para descargarlo o compartirlo. Generarlo no
   // es enviarlo: compartir es otro paso, a cargo de Recepción.
   const [pedido, setPedido] = useState<string | null>(null);
+  // REQ005: se comparte al teléfono de hoy, no al de la copia de la Orden.
+  const [vigente, setVigente] = useState<{ orden: string; telefono: string } | null>(null);
+  const copiaTelefono = orden.cliente?.telefono;
+  useEffect(() => {
+    if (copiaTelefono === undefined || !puedeEditarCliente(actor)) return;
+    let vivo = true;
+    api
+      .clienteVigente(orden.id)
+      .then((c) => vivo && setVigente({ orden: orden.id, telefono: c.telefono }))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [orden.id, copiaTelefono, orden.historial.length, actor]);
+  const telefono = vigente?.orden === orden.id ? vigente.telefono : copiaTelefono;
 
   // Se recargan cuando la Orden cambia (emisión, entrega, devolución).
   useEffect(() => {
@@ -345,7 +361,7 @@ export function DocumentosOrden({
                   {CON_PDF.has(documento.tipo) ? "Ver" : "Ver / imprimir"}
                 </Boton>
                 {CON_PDF.has(documento.tipo) && (
-                  <AccionesPdf documento={documento} />
+                  <AccionesPdf documento={documento} telefono={telefono} />
                 )}
                 {/* UX-07: la firma es opcional y nunca bloquea; queda a mano
                     junto al comprobante de ingreso. */}
@@ -434,7 +450,11 @@ export function DocumentosOrden({
       )}
 
       {visible && (
-        <VisorDocumento visible={visible} onCerrar={() => setVisible(null)} />
+        <VisorDocumento
+          visible={visible}
+          telefono={telefono}
+          onCerrar={() => setVisible(null)}
+        />
       )}
     </div>
   );
@@ -634,9 +654,12 @@ function FormularioComprobanteIngreso({
  */
 function AccionesPdf({
   documento,
+  telefono,
   imprimirPrimero = false,
 }: {
   documento: DocumentoEmitido;
+  /** REQ005: el de la Orden (puede haberse corregido después de emitir). */
+  telefono: string | undefined;
   /** DEC-AJ-08: en el visor, «Imprimir» es la acción principal. */
   imprimirPrimero?: boolean;
 }) {
@@ -665,7 +688,7 @@ function AccionesPdf({
         pdf,
         nombre,
         mensaje: mensajeComprobante(contenido),
-        telefono: telefonoParaWhatsapp(contenido.cliente?.telefono),
+        telefono: telefonoParaWhatsapp(telefono ?? contenido.cliente?.telefono),
       });
       setAviso(textoCompartir(resultado, nombre));
     });
@@ -815,9 +838,11 @@ const ESTILO_IMPRESION = `
 
 function VisorDocumento({
   visible,
+  telefono,
   onCerrar,
 }: {
   visible: Visible;
+  telefono: string | undefined;
   onCerrar: () => void;
 }) {
   useEffect(() => {
@@ -859,7 +884,7 @@ function VisorDocumento({
         }}
       >
         {visible.clase === "emitido" && CON_PDF.has(visible.documento.tipo) ? (
-          <AccionesPdf documento={visible.documento} imprimirPrimero />
+          <AccionesPdf documento={visible.documento} telefono={telefono} imprimirPrimero />
         ) : (
           <Boton onClick={() => window.print()}>Imprimir / guardar PDF</Boton>
         )}

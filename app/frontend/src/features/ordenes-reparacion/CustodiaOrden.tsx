@@ -30,6 +30,7 @@ import type {
 import { nombreEquipo } from "./catalogoEquipos";
 import { textoModelo } from "./combinacionTrabajo";
 import { nombreDeUsuario } from "./DetalleOrden";
+import { EditarCliente } from "./EditarCliente";
 import { descripcionQuienRetira } from "./entrega";
 import { CUSTODIA, descripcionCheckin, etiqueta } from "./etiquetas";
 import { Confirmacion, Seccion, habilitada } from "./PagosOrden";
@@ -58,6 +59,8 @@ interface Props {
   actor: Usuario | null;
   usuarios: Usuario[];
   ocupado: boolean;
+  /** REQ005: editar los datos del cliente. */
+  ejecutarComando: (comando: () => Promise<Orden>) => Promise<boolean>;
   /** DEC-MI-07: `motivo` al corregir datos ya registrados. */
   onRegistrar: (
     datos: DatosRecepcion,
@@ -194,6 +197,14 @@ export function CustodiaOrden(props: Props) {
           <Fila etiqueta="Cliente" valor={orden.cliente.nombre_apellido} />
           {orden.cliente.dni && <Fila etiqueta="DNI" valor={orden.cliente.dni} />}
           <Fila etiqueta="Teléfono" valor={orden.cliente.telefono} />
+          {orden.cliente.email && <Fila etiqueta="Email" valor={orden.cliente.email} />}
+          <EditarCliente
+            key={orden.id}
+            orden={orden}
+            actor={props.actor}
+            ocupado={props.ocupado}
+            ejecutarComando={props.ejecutarComando}
+          />
         </>
       ) : (
         <>

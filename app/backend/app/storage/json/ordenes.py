@@ -39,7 +39,12 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from app.domain.equipos import coincide_identificacion
-from app.domain.models import Cliente, OrdenReparacion, TipoMovimientoInsumo
+from app.domain.models import (
+    Cliente,
+    HistorialWorkflow,
+    OrdenReparacion,
+    TipoMovimientoInsumo,
+)
 from app.repositories.exceptions import (
     ConflictoDeEscrituraError,
     EntidadPersistidaNoEncontradaError,
@@ -184,6 +189,24 @@ class JsonOrdenReparacionRepository:
         if dni is None:
             raise ValueError("El DNI a buscar no puede ser None.")
         return []
+
+    def cliente_registrado(self, cliente_id: str) -> Cliente | None:
+        return None
+
+    def actualizar_cliente(
+        self,
+        cliente: Cliente,
+        *,
+        orden_id: str,
+        paso: HistorialWorkflow | None,
+    ) -> None:
+        # El Cliente vive en la copia de su Orden: con la Orden abierta la
+        # escribe ``guardar``; una cerrada no cambia.
+        if paso is not None:
+            raise PersistenciaError(
+                f"La Orden {orden_id} esta cerrada: editar los datos del "
+                "cliente exige la base PostgreSQL."
+            )
 
     def listar_por_equipo(self, equipo_id: str) -> list[OrdenReparacion]:
         return [o for o in self.listar() if o.equipo.id == equipo_id]

@@ -16,6 +16,7 @@ import type { TipoMotivo } from "../../api/operativa";
 import {
   type DatosEntrega,
   type DatosRetiro,
+  type PedidoModificarPrecio,
   type PedidoPrecioManual,
   TIPO_REPARACION_OTROS,
   type TrabajoOtros,
@@ -48,6 +49,8 @@ import { nombreDeUsuario } from "./DetalleOrden";
 import { checkinPendiente, faltantesDelRetiro } from "./entrega";
 import { referenciaParaCheckin } from "./ingresoAjustes";
 import {
+  SOLICITANTE,
+  type SolicitanteAnulacion,
   avisoCancelacionOrden,
   motivosDeBloqueo,
   trabajosACancelar,
@@ -67,6 +70,7 @@ import { Confirmacion } from "./PagosOrden";
 import {
   CamposPrecioManual,
   FormularioDefinirPrecio,
+  FormularioModificarPrecio,
   opcionDeTipo,
   OpcionesTipos,
   ResumenCombinacion,
@@ -100,6 +104,7 @@ export interface EjecutorAcciones {
     manual?: PedidoPrecioManual | null,
   ) => void;
   /** DEC-AJ-12: «Definir precio» de un trabajo pendiente. */
+  modificarPrecio: (detalleId: string, pedido: PedidoModificarPrecio) => void;
   definirPrecio: (detalleId: string, manual: PedidoPrecioManual | null) => void;
   finalizarDefinicion: () => void;
   encolar: (prioridad: number) => void;
@@ -180,7 +185,11 @@ export interface EjecutorAcciones {
     motivoCodigo: string | null,
   ) => void;
   /** PROC-REP-305 / 306 (pide confirmación antes). */
-  cancelarOrden: (motivo: string, motivoCodigo: string | null) => void;
+  cancelarOrden: (
+    motivo: string,
+    motivoCodigo: string | null,
+    solicitadaPor: SolicitanteAnulacion,
+  ) => void;
   /** En cola o en reparación: no vuelve a encolar. */
   cambiarPrioridad: (prioridad: number, motivo: string | null) => void;
   /** La Orden de OTRO técnico: con motivo; ya confirmado en el formulario. */
@@ -474,6 +483,22 @@ function FormularioAccion({
           deshabilitado={deshabilitado || !accion.detalle_id}
           onConfirmar={(manual) =>
             accion.detalle_id && ejecutar.definirPrecio(accion.detalle_id, manual)
+          }
+        />
+      );
+    }
+
+    case "MODIFICAR_PRECIO": {
+      const detalle = orden.reparaciones_detail.find(
+        (candidato) => candidato.id === accion.detalle_id,
+      );
+      return (
+        <FormularioModificarPrecio
+          orden={orden}
+          detalle={detalle}
+          deshabilitado={deshabilitado}
+          onConfirmar={(pedido) =>
+            detalle && ejecutar.modificarPrecio(detalle.id, pedido)
           }
         />
       );
@@ -969,7 +994,7 @@ function FormularioMotivo({
 }
 
 /**
- * Cancelar la Orden (DC31): definitiva. Muestra qué impide cancelarla
+ * Anular la Orden (DC31, REQ001): definitiva. Muestra qué impide anularla
  * todavía (y no deja confirmar), los trabajos que se cancelan y pide el
  * motivo y una confirmación explícita.
  */
@@ -982,7 +1007,11 @@ function FormularioCancelarOrden({
   orden: Orden;
   bloqueo: string | null;
   deshabilitado: boolean;
-  onConfirmar: (motivo: string, motivoCodigo: string | null) => void;
+  onConfirmar: (
+    motivo: string,
+    motivoCodigo: string | null,
+    solicitadaPor: SolicitanteAnulacion,
+  ) => void;
 }) {
   const [elegido, setElegido] = useState<MotivoElegido>(SIN_MOTIVO);
   const catalogo = useMotivos("CANCELACION");
@@ -991,6 +1020,10 @@ function FormularioCancelarOrden({
   const motivos = motivosDeBloqueo(bloqueo);
   const trabajos = trabajosACancelar(orden);
   const bloqueada = motivos.length > 0;
+  // Un Equipo RT no tiene cliente: siempre es una decisión interna.
+  const [solicitante, setSolicitante] = useState<SolicitanteAnulacion | "">(
+    orden.cliente ? "" : "INTERNA",
+  );
 
   return (
     <div>
@@ -1006,7 +1039,7 @@ function FormularioCancelarOrden({
             fontSize: "0.85rem",
           }}
         >
-          <strong>Todavía no se puede cancelar la Orden:</strong>
+          <strong>Todavía no se puede anular la Orden:</strong>
           <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.1rem" }}>
             {motivos.map((texto) => (
               <li key={texto}>{texto}.</li>
@@ -1027,11 +1060,27 @@ function FormularioCancelarOrden({
       <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem" }}>
         {avisoCancelacionOrden(orden)}
       </p>
+      {orden.cliente && (
+        <Campo etiqueta="¿Quién pidió la anulación? (obligatorio)">
+          <select
+            value={solicitante}
+            onChange={(evento) =>
+              setSolicitante(evento.target.value as SolicitanteAnulacion | "")
+            }
+            disabled={deshabilitado || bloqueada}
+            style={estiloInput}
+          >
+            <option value="">Elegir…</option>
+            <option value="CLIENTE">{SOLICITANTE.CLIENTE}</option>
+            <option value="INTERNA">{SOLICITANTE.INTERNA}</option>
+          </select>
+        </Campo>
+      )}
       <CampoMotivo
         motivos={catalogo}
         valor={elegido}
         onCambio={setElegido}
-        etiqueta="Motivo de la cancelación de la Orden (obligatorio)"
+        etiqueta="Motivo de la anulación (obligatorio)"
         deshabilitado={deshabilitado || bloqueada}
       />
       <label
@@ -1050,18 +1099,22 @@ function FormularioCancelarOrden({
           onChange={(evento) => setConfirmada(evento.target.checked)}
           disabled={deshabilitado || bloqueada}
         />
-        Confirmo que la cancelación es definitiva.
+        Confirmo que la anulación es definitiva.
       </label>
       <Boton
         disabled={
           deshabilitado ||
           bloqueada ||
           !confirmada ||
+          solicitante === "" ||
           !motivoCompleto(catalogo, elegido)
         }
-        onClick={() => onConfirmar(elegido.texto.trim(), elegido.codigo)}
+        onClick={() =>
+          solicitante !== "" &&
+          onConfirmar(elegido.texto.trim(), elegido.codigo, solicitante)
+        }
       >
-        Cancelar la Orden
+        Anular la Orden
       </Boton>
     </div>
   );
@@ -1126,8 +1179,8 @@ function FormularioDevolucion({
         Registrar la devolución (sin cobro)
       </Boton>
       <p style={{ margin: "0.4rem 0 0", fontSize: "0.75rem", color: colores.suave }}>
-        Se emite el comprobante de devolución sin reparación. La Orden sigue
-        CANCELADA.
+        Se emite el comprobante de devolución sin reparación. Una Orden anulada
+        se cierra sola si no queda dinero por devolver.
       </p>
     </div>
   );

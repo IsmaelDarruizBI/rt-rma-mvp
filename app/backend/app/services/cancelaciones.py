@@ -15,16 +15,15 @@ compone la capa de aplicacion): con trabajo realizado, el cierre normal;
 con todos CANCELADO, la Orden sigue ABIERTA sin trabajos vigentes
 (PROC-REP-307).
 
-DC31 (09/11/2026): cancelar la ORDEN es una accion explicita y TERMINAL
-(PROC-REP-308, o 306 sin Detalles). Solo se permite sin Ejecucion activa,
-sin toma, sin reservas por conciliar, sin deuda ni credito del cliente, con
-la custodia resuelta (si el equipo ingreso, ya devuelto) y sin Detalles
-COMPLETO; si algo falla no cambia nada. Cancela los Detalles pendientes,
-fija CANCELADA y cierra la Orden (EVT-REP-999) en el mismo acto. Con la
-Orden sin trabajos pendientes, la devolucion fisica se registra ANTES de
-cancelar (``registrar_devolucion_equipo``). Una Orden CANCELADA y abierta
-solo puede venir del circuito anterior a DC31: conserva ese circuito
-(devolucion, custodia y dinero) hasta cerrarse.
+DC31 (09/11/2026), simplificada por REQ001 (PO, 08/12/2026): anular la
+ORDEN es una unica accion explicita (PROC-REP-308, o 306 sin Detalles), con
+motivo y con quien la pidio (el cliente o la organizacion). Se rechaza solo
+con trabajo en ejecucion o terminado, que conservan sus mecanismos. Cancela
+los Detalles pendientes, cierra la toma y fija CANCELADA: la Orden sale del
+taller. Sin nada pendiente se cierra en el mismo acto (EVT-REP-999); con el
+equipo en el local, la custodia sin definir o dinero a favor del cliente
+queda CANCELADA y abierta -a la vista de Recepcion- y se cierra sola al
+completar esas operaciones (``cerrar_cancelada_si_corresponde``).
 
 Una Orden CANCELADA no es una Orden ENTREGADA. Si el equipo esta en
 custodia, su devolucion fisica se registra con
@@ -45,7 +44,9 @@ mismas protecciones: lo unico que cambia es el ``origen`` que queda en
 vez de ``INTERNA``).
 """
 
+import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime
 
 from app.domain.models import (
@@ -53,31 +54,28 @@ from app.domain.models import (
     DevolucionEquipo,
     EstadoEjecucion,
     EstadoReparacionDetail,
+    EstadoTomaOrden,
     EstadoWorkflow,
     OrdenReparacion,
     OrigenCancelacion,
     RegistroCancelacion,
     ReparacionDetail,
+    SolicitanteAnulacion,
     TipoEntrega,
     Usuario,
 )
 
 from . import permisos
 from .autorizacion import validar_alguno_de
-from .custodia import (
-    EstadoCustodia,
-    custodia_por_definir,
-    estado_custodia,
-)
 from .descuentos import registrar_recalculos
 from .exceptions import EntidadNoEncontradaError, PrecondicionInvalidaError
 from .inventario import reservas_activas
 from .ordenes import (
     ROLES_ENTREGA,
     equipo_bajo_custodia,
+    marcar_orden_cancelada,
     verificar_fin_financiero,
 )
-from .pagos import es_cobrable
 from .revisiones import finalizada_sin_reparacion, lista_para_cierre
 from .tomas import hay_ejecucion_activa, toma_activa
 from .workflow import registrar_paso
@@ -421,10 +419,11 @@ def _pendientes(orden: OrdenReparacion) -> list[str]:
 
 
 def impedimentos_cancelacion(orden: OrdenReparacion) -> list[str]:
-    """DC31: por que la Orden todavia no se puede cancelar (vacio: se puede).
+    """REQ001: por que la Orden no se puede anular (vacio: se puede).
 
-    Evalua todas las condiciones a la vez, para decirlas juntas. El saldo
-    se mide como quedaria la Orden con sus trabajos pendientes cancelados.
+    Solo el trabajo en ejecucion o terminado. El equipo en el local, la
+    custodia sin definir y el dinero a favor no lo impiden: se resuelven
+    despues, y la Orden se cierra al completarlos.
     """
     motivos: list[str] = []
     if hay_ejecucion_activa(orden):
@@ -432,13 +431,7 @@ def impedimentos_cancelacion(orden: OrdenReparacion) -> list[str]:
             "hay una Ejecucion activa: primero hay que interrumpirla o "
             "completarla"
         )
-    toma = toma_activa(orden)
-    if toma is not None:
-        motivos.append(
-            f"la Orden esta tomada por {toma.usuario_id}: primero tiene que "
-            "liberarse"
-        )
-    if reservas_activas(orden.movimientos_insumo):
+    elif reservas_activas(orden.movimientos_insumo):
         motivos.append("hay reservas de insumos sin conciliar")
     if any(
         detalle.estado is EstadoReparacionDetail.COMPLETO
@@ -448,34 +441,6 @@ def impedimentos_cancelacion(orden: OrdenReparacion) -> list[str]:
             "hay trabajos COMPLETOS: siguen el cierre normal (control, cobro "
             "y entrega)"
         )
-    pendientes = _pendientes(orden)
-    if custodia_por_definir(orden):
-        motivos.append(
-            "falta definir la custodia del equipo: confirmar la recepcion o "
-            "registrar que nunca ingreso"
-        )
-    elif estado_custodia(orden) is EstadoCustodia.EN_CUSTODIA:
-        motivos.append(
-            "el equipo esta en el local: "
-            + (
-                "cancela los trabajos pendientes, registra la devolucion "
-                "del equipo y despues cancela la Orden"
-                if pendientes
-                else "registra su devolucion antes de cancelar"
-            )
-        )
-    simulada = orden.model_copy(deep=True)
-    for detalle in simulada.reparaciones_detail:
-        if detalle.id in pendientes:
-            detalle.estado = EstadoReparacionDetail.CANCELADO
-    if es_cobrable(simulada) and simulada.saldo != 0:
-        if simulada.saldo > 0:
-            motivos.append(f"el cliente adeuda {simulada.saldo}")
-        else:
-            motivos.append(
-                f"hay {simulada.credito_a_favor} a favor del cliente: "
-                "registra la devolucion del dinero antes de cancelar"
-            )
     return motivos
 
 
@@ -542,28 +507,116 @@ def cancelar_trabajos_pendientes(
     return _recalcular_ajustes(orden, nueva_orden, usuario, fecha)
 
 
+@dataclass(frozen=True)
+class AnulacionDeOrden:
+    """REQ001: quien pidio anular la Orden, por que, quien lo registro y
+    cuando (del historial). ``solicitada_por`` es None si no se informo:
+    queda sin clasificar, no se asume interna."""
+
+    solicitada_por: SolicitanteAnulacion | None
+    motivo: str
+    usuario_id: str | None
+    fecha: datetime
+
+
+_MOTIVO = re.compile(
+    r"Motivo: (.*?)(?:\. Detalles cancelados: .*)?$", re.DOTALL
+)
+_POR_CLIENTE = (
+    OrigenCancelacion.RECHAZO_CLIENTE,
+    OrigenCancelacion.DESISTIMIENTO_CLIENTE,
+)
+
+
+def cancelada_por_el_cliente(detalle: ReparacionDetail) -> bool:
+    """El cliente rechazo el trabajo o desistio de el."""
+    return (
+        detalle.estado is EstadoReparacionDetail.CANCELADO
+        and detalle.cancelacion is not None
+        and detalle.cancelacion.origen in _POR_CLIENTE
+    )
+
+
+def anulacion_de(orden: OrdenReparacion) -> AnulacionDeOrden | None:
+    """La anulacion de una Orden CANCELADA. Si no se informo quien la pidio
+    (anteriores a REQ001 o un cliente de la API sin el dato), queda sin
+    clasificar."""
+    if orden.estado_workflow is not EstadoWorkflow.CANCELADA:
+        return None
+    paso = None
+    for nodos in (("PROC-REP-308", "PROC-REP-306"), ("PROC-REP-305",)):
+        paso = next(
+            (p for p in reversed(orden.historial) if p.process_id in nodos),
+            None,
+        )
+        if paso is not None:
+            break
+    if paso is None:
+        return None
+    solicitante = None
+    if paso.accion.endswith("_CLIENTE"):
+        solicitante = SolicitanteAnulacion.CLIENTE
+    elif paso.accion.endswith("_INTERNA"):
+        solicitante = SolicitanteAnulacion.INTERNA
+    texto = paso.observacion or ""
+    motivo = _MOTIVO.search(texto)
+    return AnulacionDeOrden(
+        solicitada_por=solicitante,
+        motivo=motivo.group(1) if motivo else texto,
+        usuario_id=paso.usuario_id,
+        fecha=paso.fecha,
+    )
+
+
+def _origenes_de(
+    orden: OrdenReparacion,
+    pendientes: list[str],
+    solicitada_por: SolicitanteAnulacion | None,
+) -> dict[str, OrigenCancelacion]:
+    from .autorizacion_cliente import pendiente_de_autorizacion
+
+    if solicitada_por is not SolicitanteAnulacion.CLIENTE:
+        return dict.fromkeys(pendientes, OrigenCancelacion.INTERNA)
+    return {
+        detalle.id: (
+            OrigenCancelacion.RECHAZO_CLIENTE
+            if pendiente_de_autorizacion(orden, detalle)
+            else OrigenCancelacion.DESISTIMIENTO_CLIENTE
+        )
+        for detalle in orden.reparaciones_detail
+        if detalle.id in pendientes
+    }
+
+
 def cancelar_orden(
     orden: OrdenReparacion,
     *,
     usuario: Usuario,
     motivo: str,
     fecha: datetime,
-    origen: OrigenCancelacion = OrigenCancelacion.INTERNA,
-    origenes: Mapping[str, OrigenCancelacion] | None = None,
+    solicitada_por: SolicitanteAnulacion | None = None,
 ) -> OrdenReparacion:
-    """Cancelar la Orden (DC31): explicita, terminal y atomica.
+    """Anular la Orden (DC31, REQ001): una sola accion, atomica.
 
     PROC-REP-308 con Detalles, PROC-REP-306 sin Detalles. Exige que
     ``impedimentos_cancelacion`` este vacio; si no, rechaza con todos los
     motivos y no cambia nada. Cancela los Detalles pendientes (DEFINIDO ->
-    CANCELADO, conservando lo ya CANCELADO y todo el historial), registra
-    usuario, fecha y motivo, fija CANCELADA y cierra la Orden en el mismo
-    acto (PROC-REP-268 -> EVT-REP-999). ``origen`` queda en cada Detalle
-    cancelado, salvo los que ``origenes`` indique por Detalle.
+    CANCELADO, conservando lo ya CANCELADO y todo el historial), cierra la
+    toma, registra usuario, fecha, motivo y quien la pidio, y fija
+    CANCELADA. Sin nada pendiente cierra en el mismo acto (PROC-REP-268 ->
+    EVT-REP-999); si no, queda abierta hasta devolver el equipo y el dinero.
     """
     validar_alguno_de(usuario, ROLES_CANCELACION)
     motivo = _motivo_obligatorio(motivo, "Cancelar la Orden")
     exigir_orden_cancelable(orden)
+    if (
+        solicitada_por is SolicitanteAnulacion.CLIENTE
+        and orden.cliente is None
+    ):
+        raise PrecondicionInvalidaError(
+            f"La Orden {orden.id} es de un Equipo RT: no tiene un cliente "
+            "que pida anularla."
+        )
     motivos = impedimentos_cancelacion(orden)
     if motivos:
         raise PrecondicionInvalidaError(
@@ -574,27 +627,24 @@ def cancelar_orden(
     pendientes = _pendientes(orden)
     for detalle_id in pendientes:
         _sin_reservas_activas(orden, detalle_id)
-    if orden.reparaciones_detail:
-        observacion = f"Motivo: {motivo}"
-        if pendientes:
-            observacion += f". Detalles cancelados: {', '.join(pendientes)}"
-        nueva_orden = registrar_paso(
-            orden,
-            process_id="PROC-REP-308",
-            accion="CANCELAR_ORDEN",
-            fecha=fecha,
-            usuario_id=usuario.id,
-            observacion=observacion,
+    origenes = _origenes_de(orden, pendientes, solicitada_por)
+    # Quien la pidio queda en la accion del historial.
+    sufijo = f"_{solicitada_por.value}" if solicitada_por else ""
+    observacion = f"Motivo: {motivo}"
+    if pendientes:
+        observacion += f". Detalles cancelados: {', '.join(pendientes)}"
+    con_detalles = bool(orden.reparaciones_detail)
+    nueva_orden = registrar_paso(
+        orden,
+        process_id="PROC-REP-308" if con_detalles else "PROC-REP-306",
+        accion=(
+            "CANCELAR_ORDEN" if con_detalles else "CANCELAR_ORDEN_SIN_DETALLES"
         )
-    else:
-        nueva_orden = registrar_paso(
-            orden,
-            process_id="PROC-REP-306",
-            accion="CANCELAR_ORDEN_SIN_DETALLES",
-            fecha=fecha,
-            usuario_id=usuario.id,
-            observacion=f"Motivo: {motivo}",
-        )
+        + sufijo,
+        fecha=fecha,
+        usuario_id=usuario.id,
+        observacion=observacion,
+    )
     for detalle_id in pendientes:
         _cancelar(
             nueva_orden,
@@ -602,18 +652,14 @@ def cancelar_orden(
             usuario=usuario,
             motivo=motivo,
             fecha=fecha,
-            origen=(origenes or {}).get(detalle_id, origen),
+            origen=origenes[detalle_id],
         )
     nueva_orden = _recalcular_ajustes(orden, nueva_orden, usuario, fecha)
-    nueva_orden.estado_workflow = EstadoWorkflow.CANCELADA
-    nueva_orden.updated_at = fecha
-    cerrada = verificar_fin_financiero(nueva_orden, fecha=fecha)
-    if not cerrada.esta_cerrada:  # defensa: las precondiciones lo aseguran
-        raise PrecondicionInvalidaError(
-            f"La Orden {orden.id} no pudo cerrarse al cancelarla. No se "
-            "cancelo nada."
-        )
-    return cerrada
+    for toma in nueva_orden.tomas:
+        if toma.estado is EstadoTomaOrden.ACTIVA:
+            toma.estado = EstadoTomaOrden.CERRADA
+            toma.fin = fecha
+    return marcar_orden_cancelada(nueva_orden, fecha=fecha)
 
 
 def registrar_devolucion_equipo(
@@ -627,10 +673,10 @@ def registrar_devolucion_equipo(
 ) -> OrdenReparacion:
     """PROC-REP-270: devolucion fisica del equipo sin reparar.
 
-    DC31: se registra con la Orden ACTIVA y sin trabajos pendientes
-    (``admite_devolucion_sin_reparar``), antes de cancelarla; la Orden no se
-    cierra ni cambia de estado. En una Orden CANCELADA y abierta (circuito
-    anterior a DC31) sigue como antes: despues verifica el saldo y cierra.
+    Con la Orden ACTIVA y sin trabajos pendientes
+    (``admite_devolucion_sin_reparar``) no la cierra ni cambia su estado. En
+    una Orden anulada (CANCELADA y abierta, REQ001) verifica el saldo y, sin
+    dinero a favor del cliente, la cierra.
 
     Mismos actores que la entrega (``ROLES_ENTREGA``). No es una entrega
     comercial: no pasa por notificacion, cobro ni comprobante final, no

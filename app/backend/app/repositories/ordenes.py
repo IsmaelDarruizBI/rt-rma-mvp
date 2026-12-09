@@ -14,7 +14,7 @@ devuelve ordenada por numero de Orden ascendente, como ``listar()``.
 from collections.abc import Collection
 from typing import Protocol, runtime_checkable
 
-from app.domain.models import Cliente, OrdenReparacion
+from app.domain.models import Cliente, HistorialWorkflow, OrdenReparacion
 
 # Numero de Orden: ``OR-000001``. Es el que una persona lee y dicta,
 # distinto de los IDs tecnicos de las entidades internas.
@@ -97,6 +97,23 @@ class OrdenReparacionRepository(Protocol):
         """VAL-38: los Clientes registrados con ese DNI vigente, tengan o
         no Ordenes (en JSON los Clientes solo existen en sus Ordenes:
         ninguno aparte)."""
+        ...
+
+    def cliente_registrado(self, cliente_id: str) -> Cliente | None:
+        """REQ005: el Cliente con sus datos vigentes, fuera de las copias de
+        sus Ordenes (en JSON no existe aparte: ``None``)."""
+        ...
+
+    def actualizar_cliente(
+        self,
+        cliente: Cliente,
+        *,
+        orden_id: str,
+        paso: HistorialWorkflow | None,
+    ) -> None:
+        """REQ005: cambia nombre, telefono y email del Cliente registrado.
+        ``paso``: el registro en el historial de ``orden_id`` cuando esa
+        Orden esta cerrada (no se guarda entera)."""
         ...
 
     def listar_por_equipo(self, equipo_id: str) -> list[OrdenReparacion]:

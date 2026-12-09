@@ -176,6 +176,13 @@ class CanalComunicacion(str, Enum):
     OTRO = "OTRO"
 
 
+class SolicitanteAnulacion(str, Enum):
+    """Quien pidio anular la Orden (REQ001): el cliente o la organizacion."""
+
+    CLIENTE = "CLIENTE"
+    INTERNA = "INTERNA"
+
+
 class OrigenCancelacion(str, Enum):
     """Por que se cancelo un Detalle (PROC-REP-300/305).
 

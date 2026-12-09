@@ -228,12 +228,12 @@ def test_4_no_recibido_exige_motivo_y_rol(cliente, tmp_path):
 
 def test_no_recibido_resuelve_la_custodia_antes_de_cancelar(cliente):
     """DC31: en una Orden activa sin trabajo completo, "no recibido" resuelve
-    la custodia; no cierra ni cancela: la cancelacion es explicita."""
+    la custodia; no cierra ni cancela: la cancelacion es explicita.
+    (REQ001: tambien se puede anular antes de definir la custodia.)"""
     orden_id = _sin_custodia(cliente)
     assert "REGISTRAR_EQUIPO_NO_RECIBIDO" in _custodia(
         _orden(cliente, orden_id)
     )
-    assert "custodia" in conflicto(cancelar_orden(cliente, orden_id))
 
     orden = ok(no_recibido(cliente, orden_id, MOTIVO))
 

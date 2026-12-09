@@ -112,6 +112,7 @@ from app.domain.equipos import coincide_identificacion
 from app.domain.models import (
     Cliente,
     EstadoWorkflow,
+    HistorialWorkflow,
     OrdenReparacion,
     TipoMovimientoInsumo,
     VigenciaGarantiaOrigen,
@@ -486,6 +487,29 @@ _CLIENTES_POR_DNI = consulta(
      ORDER BY c.codigo
     """,
     modo=LECTURA,
+)
+_CLIENTE_REGISTRADO = consulta(
+    "ordenes.cliente_registrado",
+    """
+    SELECT c.codigo, c.nombre, coalesce(c.telefono, '') AS telefono, c.email,
+           d.numero_normalizado
+      FROM rma.cliente c
+      LEFT JOIN rma.documento_cliente d
+        ON d.cliente_id = c.id AND d.vigente_hasta IS NULL
+       AND d.tipo_documento_id =
+           (SELECT id FROM rma.tipo_documento WHERE codigo = 'DNI')
+     WHERE c.codigo = %(codigo)s
+    """,
+    modo=LECTURA,
+)
+_IDS_DE_EVENTO = consulta(
+    "ordenes.ids_de_evento",
+    """
+    SELECT o.id AS orden,
+           (SELECT id FROM rma.usuario WHERE codigo = %(usuario)s) AS usuario
+      FROM rma.orden o WHERE o.codigo = %(orden)s
+    """,
+    modo=ESCRITURA,
 )
 _EQUIVALENCIAS = consulta(
     "ordenes.equivalencias",
@@ -1056,6 +1080,93 @@ class PostgresOrdenReparacionRepository:
             )
             for f in filas
         ]
+
+    def cliente_registrado(self, cliente_id: str) -> Cliente | None:
+        with self._unidad.lectura() as lector:
+            filas = lector.filas(_CLIENTE_REGISTRADO, {"codigo": cliente_id})
+        return (
+            Cliente(
+                id=filas[0].codigo,
+                dni=filas[0].numero_normalizado,
+                nombre_apellido=filas[0].nombre,
+                telefono=filas[0].telefono,
+                email=filas[0].email,
+            )
+            if filas
+            else None
+        )
+
+    def actualizar_cliente(
+        self,
+        cliente: Cliente,
+        *,
+        orden_id: str,
+        paso: HistorialWorkflow | None,
+    ) -> None:
+        self._exigir_transaccion("Modificar los datos de un cliente")
+        ejecutor = self._unidad.ejecutor()
+        fila = ejecutor.fila(_CLIENTE, {"codigo": cliente.id})
+        if fila is None:
+            raise EntidadPersistidaNoEncontradaError(
+                f"No existe el cliente {cliente.id}"
+            )
+        ejecutor.ejecutar(
+            _ACTUALIZAR_CLIENTE,
+            {
+                "id": fila.id,
+                "nombre": cliente.nombre_apellido,
+                "telefono": cliente.telefono,
+                "email": cliente.email,
+            },
+        )
+        if paso is None:
+            return
+        # Orden cerrada: solo se agrega el evento (el trigger lo admite).
+        referencia = paso.tipo_referencia.value
+        equivalencias = {
+            (f.tipo_referencia, f.accion): f.tipo_evento_id
+            for f in ejecutor.filas(
+                _EQUIVALENCIAS, {"referencias": [paso.referencia_id]}
+            )
+        }
+        tipo_evento = equivalencias.get(
+            (referencia, paso.accion)
+        ) or equivalencias.get((referencia, None))
+        if tipo_evento is None:
+            raise PersistenciaError(
+                f"El paso {paso.referencia_id} ({paso.accion}) no tiene "
+                "equivalencia en rma.equivalencia_historial."
+            )
+        ids = ejecutor.fila(
+            _IDS_DE_EVENTO, {"orden": orden_id, "usuario": paso.usuario_id}
+        )
+        ejecutor.ejecutar_lote(
+            _INSERTAR_EVENTO,
+            [
+                {
+                    "orden": ids.orden,
+                    "tipo_evento": tipo_evento,
+                    "accion": accion_del_comando(
+                        self._unidad,
+                        ejecutor,
+                        operacion=paso.referencia_id,
+                        usuario=ids.usuario,
+                        orden=ids.orden,
+                    ),
+                    "fecha": paso.fecha,
+                    "responsable": "USUARIO",
+                    "usuario": ids.usuario,
+                    "rol": paso.rol.value if paso.rol else None,
+                    "detalle": None,
+                    "ejecucion": None,
+                    "pago": None,
+                    "observacion": paso.observacion,
+                    "tipo_referencia": referencia,
+                    "referencia_id": paso.referencia_id,
+                    "accion_historial": paso.accion,
+                }
+            ],
+        )
 
     def listar_por_equipo(self, equipo_id: str) -> list[OrdenReparacion]:
         return self._leer(
@@ -1723,13 +1834,25 @@ class _Guardado:
             cliente_id = nuevo.id
         else:
             cliente_id = fila.id
+            # REQ005: una Orden nueva que reutiliza el cliente sin informar
+            # su email no lo borra.
+            if previa is None and datos["email"] is None:
+                datos["email"] = fila.email
             if (fila.nombre, fila.telefono, fila.email) != tuple(
                 datos.values()
             ):
                 self._ej.ejecutar(
                     _ACTUALIZAR_CLIENTE, {"id": cliente_id, **datos}
                 )
-        self._documento(cliente_id, cliente.dni)
+        # REQ005: el documento solo cambia si la Orden trae uno distinto del
+        # que tenia; sin DNI (o con la copia de antes) no se cierra el vigente.
+        anterior = previa.orden.cliente if previa is not None else None
+        if cliente.dni and (
+            anterior is None
+            or anterior.id != cliente.id
+            or anterior.dni != cliente.dni
+        ):
+            self._documento(cliente_id, cliente.dni)
         return cliente_id
 
     def _documento(self, cliente_id: UUID, dni: str | None) -> None:

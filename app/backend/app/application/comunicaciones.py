@@ -34,6 +34,7 @@ from app.services.exceptions import (
 )
 
 from .cierre import registrar_aviso_por_comunicacion
+from .clientes import con_datos_vigentes
 from .contexto import ApplicationContext
 from .modificacion import orden_para_modificar
 from .operativa import _editable
@@ -105,7 +106,12 @@ def preparar(
         plantilla=plantilla,
         mensaje=mensaje,
         faltantes=faltantes,
-        destinatario=orden.cliente.telefono if orden.cliente else None,
+        # REQ005: al telefono de hoy, no al de la copia de la Orden.
+        destinatario=(
+            con_datos_vigentes(contexto, orden.cliente).telefono
+            if orden.cliente
+            else None
+        ),
         impedimento=impedimento,
     )
 

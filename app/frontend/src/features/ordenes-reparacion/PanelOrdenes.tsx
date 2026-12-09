@@ -139,7 +139,7 @@ import {
   VentanaCambioContrasena,
 } from "../../auth/CambioContrasena";
 import { puede, rolesDe } from "../../lib/roles";
-import { veDetalleTecnico as puedeVerDetalleTecnico } from "./detalleTecnico";
+import { veDetalleTecnico as puedeVerDetalleTecnico, veHistorialOrden } from "./detalleTecnico";
 import { mensajeConAyudaPieza, puedeElegirPieza, type PedidoPieza } from "./piezas";
 
 type Informativa =
@@ -494,6 +494,10 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
           manual ?? null,
         ),
       ),
+    modificarPrecio: (detalleId, pedido) =>
+      void ejecutarComando(() =>
+        api.modificarPrecio(idOrden, detalleId, idActor, pedido),
+      ),
     definirPrecio: (detalleId, manual) =>
       void ejecutarComando(() =>
         api.definirPrecio(idOrden, detalleId, idActor, manual),
@@ -682,9 +686,9 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
       void ejecutarComando(() =>
         api.cancelarDetalle(idOrden, detalleId, idActor, motivo, motivoCodigo),
       ),
-    cancelarOrden: (motivo, motivoCodigo) =>
+    cancelarOrden: (motivo, motivoCodigo, solicitadaPor) =>
       void ejecutarComando(() =>
-        api.cancelarOrden(idOrden, idActor, motivo, motivoCodigo),
+        api.cancelarOrden(idOrden, idActor, motivo, motivoCodigo, solicitadaPor),
       ),
     cambiarPrioridad: (prioridad, motivo) =>
       void ejecutarComando(() =>
@@ -952,8 +956,8 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                         type="button"
                         className="rt-btn rt-btn--fantasma rt-btn--icono rt-btn--peligro"
                         disabled={ocupado}
-                        aria-label="Cancelar la Orden"
-                        title="Cancelar la Orden"
+                        aria-label="Anular la Orden"
+                        title="Anular la Orden"
                         onClick={() => setAbierta(barraOrden.cancelar!.clave)}
                       >
                         <IconoCancelar />
@@ -1286,6 +1290,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                   actor={actor}
                   usuarios={usuarios}
                   ocupado={ocupado}
+                  ejecutarComando={ejecutarComando}
                   onRegistrar={(datos, equipo, motivo) =>
                     void ejecutarComando(() =>
                       api.registrarRecepcion(
@@ -1545,15 +1550,17 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                 />
               </SeccionPlegable>
 
-              {/* BF-07: el historial de eventos es para todos; los bloques
-                  técnicos, en su propia sección, con el permiso. */}
-              <SeccionPlegable
-                key={`${orden.id}-historial`}
-                titulo="Historial"
-                resumen={`${orden.historial.length} eventos registrados`}
-              >
-                <HistorialOrden orden={orden} />
-              </SeccionPlegable>
+              {/* REQ003: Recepción no ve el historial de eventos. BF-07: los
+                  bloques técnicos, en su propia sección, con su permiso. */}
+              {veHistorialOrden(actor) && (
+                <SeccionPlegable
+                  key={`${orden.id}-historial`}
+                  titulo="Historial"
+                  resumen={`${orden.historial.length} eventos registrados`}
+                >
+                  <HistorialOrden orden={orden} />
+                </SeccionPlegable>
+              )}
 
               {veDetalleTecnico && (
                 <SeccionPlegable

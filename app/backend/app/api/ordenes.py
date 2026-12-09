@@ -102,6 +102,10 @@ from app.application.checklist import (
     confirmar_faltantes,
     registrar_checklist_de_orden,
 )
+from app.application.clientes import (
+    cliente_vigente,
+    editar_cliente_de_orden,
+)
 from app.application.evaluacion import (
     PedidoAdicional,
     agregar_trabajo_adicional,
@@ -118,7 +122,10 @@ from app.application.piezas import (
     opciones_de_pieza,
     piezas_por_detalle,
 )
-from app.application.precio_trabajo import definir_precio_trabajo
+from app.application.precio_trabajo import (
+    definir_precio_trabajo,
+    modificar_precio_trabajo,
+)
 from app.domain.models import (
     EstadoReparacionDetail,
     EstadoWorkflow,
@@ -143,7 +150,7 @@ from app.services import (
     PrecondicionInvalidaError,
     evaluar_vigencia_garantia,
 )
-from app.services.permisos import ORDENES_CONSULTAR
+from app.services.permisos import INGRESO_CORREGIR, ORDENES_CONSULTAR
 
 from .dependencias import ContextoDep
 from .idempotencia import ClaveDep, con_clave, id_de_foto, idempotente
@@ -156,6 +163,7 @@ from .schemas import (
     CambiarPrioridadIn,
     CancelarDetalleIn,
     CancelarOrdenIn,
+    ClienteOut,
     CompletarEjecucionIn,
     ConfirmarRecepcionIn,
     CorregirAjusteIn,
@@ -172,6 +180,7 @@ from .schemas import (
     DocumentoEmitidoOut,
     DocumentosOrdenOut,
     DocumentosOut,
+    EditarClienteIn,
     ElegirPiezaIn,
     EmitirComprobanteAutorizacionIn,
     EmitirDocumentoIn,
@@ -190,6 +199,7 @@ from .schemas import (
     IniciarGarantiaRmaIn,
     InterrumpirEjecucionIn,
     LiberarOrdenIn,
+    ModificarPrecioIn,
     NotificarIn,
     ObservacionRecepcionIn,
     OpcionesPiezaOut,
@@ -1140,6 +1150,28 @@ def post_definir_precio(
     return _salida(orden, contexto)
 
 
+@router.post("/{orden_id}/details/{detalle_id}/price-change")
+@idempotente("MODIFICAR_PRECIO_TRABAJO")
+def post_modificar_precio(
+    orden_id: str,
+    detalle_id: str,
+    cuerpo: ModificarPrecioIn,
+    contexto: ContextoDep,
+) -> OrdenOut:
+    """REQ011: modificar el precio de un trabajo hasta la entrega, con
+    motivo. ``canal_aceptacion``: el cliente ya acepto el precio nuevo."""
+    orden = modificar_precio_trabajo(
+        contexto,
+        orden_id=orden_id,
+        detalle_id=detalle_id,
+        usuario_id=cuerpo.usuario_id,
+        precio=cuerpo.precio,
+        motivo=cuerpo.motivo,
+        canal_aceptacion=cuerpo.canal_aceptacion,
+    )
+    return _salida(orden, contexto)
+
+
 @router.post("/{orden_id}/details/{detalle_id}/pieces")
 @idempotente("ELEGIR_PIEZA")
 def post_elegir_pieza(
@@ -1262,11 +1294,11 @@ def post_cancelar_orden(
     cuerpo: CancelarOrdenIn,
     contexto: ContextoDep,
 ) -> OrdenOut:
-    """Cancelar la Orden / sus trabajos pendientes (PROC-REP-305 / 306).
+    """Anular la Orden (PROC-REP-308 / 306, REQ001). Motivo obligatorio.
 
-    Cancela los Detalles pendientes; lo realizado sigue al cierre. Sin
-    trabajo realizado la Orden queda CANCELADA. Con una Ejecucion activa
-    no se cancela nada (409). Motivo obligatorio.
+    Cancela los trabajos pendientes y deja la Orden CANCELADA: se cierra en
+    el acto o al devolver el equipo y el dinero. Con trabajo en ejecucion o
+    terminado no se anula (409).
     """
     orden = cancelar_orden(
         contexto,
@@ -1274,6 +1306,7 @@ def post_cancelar_orden(
         usuario_id=cuerpo.usuario_id,
         motivo=cuerpo.motivo,
         motivo_codigo=cuerpo.motivo_codigo,
+        solicitada_por=cuerpo.solicitada_por,
     )
     return _salida(orden, contexto)
 
@@ -1429,6 +1462,33 @@ def put_recepcion(
         equipo=cuerpo.equipo.a_dominio() if cuerpo.equipo else None,
         motivo=cuerpo.motivo,
         conservar=cuerpo.conservar(),
+    )
+    return _salida(orden, contexto)
+
+
+@router.get(
+    "/{orden_id}/client",
+    dependencies=[exigir_rol(INGRESO_CORREGIR)],
+)
+def get_cliente_vigente(orden_id: str, contexto: ContextoDep) -> ClienteOut:
+    """REQ005: el cliente de la Orden con sus datos de hoy."""
+    cliente = cliente_vigente(contexto, orden_id)
+    return ClienteOut(**cliente.model_dump())
+
+
+@router.put("/{orden_id}/client")
+def put_cliente(
+    orden_id: str, cuerpo: EditarClienteIn, contexto: ContextoDep
+) -> OrdenOut:
+    """REQ005: corregir nombre, telefono y email del cliente, con la Orden
+    en cualquier estado. Los documentos emitidos no cambian."""
+    orden = editar_cliente_de_orden(
+        contexto,
+        orden_id=orden_id,
+        usuario_id=cuerpo.usuario_id,
+        nombre_apellido=cuerpo.nombre_apellido,
+        telefono=cuerpo.telefono,
+        email=cuerpo.email,
     )
     return _salida(orden, contexto)
 

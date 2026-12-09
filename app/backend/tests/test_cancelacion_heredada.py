@@ -4,7 +4,7 @@ No se migran ni se cierran solas. Se reconocen por su estado (CANCELADA y
 abierta: con DC31 cancelar cierra en el mismo acto), no por su id ni por
 una fecha. Terminan el circuito anterior -custodia, devolucion fisica y
 devolucion del dinero- y, una vez cerradas, no ofrecen acciones. No son
-pendientes de Inicio ni de Taller.
+pendientes de Taller; REQ001: quien devuelve el equipo las ve en Inicio.
 """
 
 import pytest
@@ -130,14 +130,20 @@ def test_con_credito_cierra_al_devolver_el_dinero(cliente, tmp_path):
     _sin_acciones(orden)
 
 
-def test_no_son_pendientes_de_inicio_ni_taller(cliente, tmp_path):
+def test_solo_son_pendientes_de_quien_devuelve_el_equipo(cliente, tmp_path):
     heredada = definida(cliente, BATERIA)
     cancelada_heredada(cliente, tmp_path, heredada)
     activa = definida(cliente, BATERIA)
 
-    for usuario in (RECEPCION, "TECH-001", "COORD-001", "ADMIN-001"):
+    for usuario in ("TECH-001", "COORD-001"):
         ids = _ids_en_bandejas(_bandejas(cliente, usuario))
         assert heredada not in ids, usuario
+    bandejas = [
+        b["codigo"]
+        for b in _bandejas(cliente)["bandejas"]
+        if heredada in {item["orden"]["id"] for item in b["ordenes"]}
+    ]
+    assert bandejas == ["DEVOLUCION_EQUIPO"]
     taller = ok(
         cliente.get("/api/work/workshop", params={"usuario_id": "TECH-001"})
     )

@@ -810,7 +810,8 @@ def test_14_la_devolucion_por_cancelacion_no_es_una_entrega(cliente):
 
 def test_15_devolucion_fisica_y_financiera_en_cualquier_orden(cliente):
     """DC31: ambas antes de cancelar, en cualquier orden; la cancelacion
-    explicita cierra."""
+    explicita cierra. (REQ001: anular antes tambien se puede; lo prueba
+    ``test_uat_entrega1``.)"""
     # Primero el equipo, despues el dinero.
     primero_equipo = _definida(cliente)
     pago = _pagar(cliente, primero_equipo, "30000")["pagos"][-1]["id"]
@@ -821,7 +822,6 @@ def test_15_devolucion_fisica_y_financiera_en_cualquier_orden(cliente):
         "contenido"
     ]
     assert contenido["saldo"] == "-30000"
-    conflicto(cancelar_orden(cliente, primero_equipo))  # falta el dinero
     orden = _devolver_dinero(cliente, primero_equipo, pago, "30000")
     assert orden["cerrada"] is False
     orden = ok(cancelar_orden(cliente, primero_equipo))
@@ -834,7 +834,6 @@ def test_15_devolucion_fisica_y_financiera_en_cualquier_orden(cliente):
     _sin_trabajos(cliente, primero_dinero)
     orden = _devolver_dinero(cliente, primero_dinero, pago, "30000")
     assert orden["cerrada"] is False
-    conflicto(cancelar_orden(cliente, primero_dinero))  # falta el equipo
     orden = ok(_devolver_equipo(cliente, primero_dinero))
     assert orden["cerrada"] is False
     orden = ok(cancelar_orden(cliente, primero_dinero))

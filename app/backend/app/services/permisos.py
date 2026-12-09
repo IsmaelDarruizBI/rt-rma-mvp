@@ -387,6 +387,15 @@ PRECIO_MANUAL = _definir(
     (COORD, ADMIN),
     COMERCIAL,
 )
+# REQ011 (PO, 08/12/2026): cambiar el precio ya definido de un trabajo de UNA
+# Orden, con motivo, hasta la entrega. No cambia el catalogo. No es la
+# aceptacion del cliente: esa se registra aparte.
+PRECIO_MODIFICAR = _definir(
+    "PRECIO_MODIFICAR",
+    "Modificar el precio de un trabajo de la Orden (con motivo)",
+    (RECEP, COORD, ADMIN),
+    COMERCIAL,
+)
 
 # --- Salida ---
 SALIDA = "Custodia, check-in y entrega"
@@ -725,11 +734,23 @@ DETALLE_TECNICO_CONSULTAR = _definir(
     CONSULTAS,
     consulta=True,
 )
+# REQ003 (PO, 08/12/2026): la seccion «Historial» de la Orden. Recepcion no
+# la ve. Es PRESENTACION, como el anterior: la auditoria no cambia y la API
+# sigue devolviendo el historial a quien consulta la Orden.
+HISTORIAL_ORDEN_CONSULTAR = _definir(
+    "HISTORIAL_ORDEN_CONSULTAR",
+    "Ver la sección «Historial» dentro de la Orden",
+    tuple(rol for rol in TODOS if rol != RECEP),
+    CONSULTAS,
+    consulta=True,
+)
 
 # Permisos que solo decide la pantalla (llegan con la sesión, en
 # ``/api/me``): ningún endpoint los exige. La prueba de permisos sin uso
 # los busca en el frontend en lugar del backend.
-SOLO_PRESENTACION = frozenset({DETALLE_TECNICO_CONSULTAR.codigo})
+SOLO_PRESENTACION = frozenset(
+    {DETALLE_TECNICO_CONSULTAR.codigo, HISTORIAL_ORDEN_CONSULTAR.codigo}
+)
 
 # --- Administracion (no configurables) ---
 ADMINISTRACION = "Administración"

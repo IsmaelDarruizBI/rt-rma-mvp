@@ -298,7 +298,7 @@ def aplicar_descuento(
     # BR-REP-016: el ajuste nuevo de un trabajo achica la base del de la
     # Orden; ningun importe fijo vigente queda por encima de su base (antes
     # se recortaba en silencio al calcular).
-    _validar_topes(nueva_orden)
+    validar_topes(nueva_orden)
     return nueva_orden
 
 
@@ -347,7 +347,7 @@ def _validar_revertible(
     return registro
 
 
-def _validar_topes(orden: OrdenReparacion) -> None:
+def validar_topes(orden: OrdenReparacion) -> None:
     """BR-REP-016: ningun ajuste vigente de importe fijo supera el importe
     al que se aplica (y por lo tanto el total nunca es negativo)."""
     destinos: list[str | None] = [
@@ -421,7 +421,7 @@ def revertir_ajuste(
     _marcar_revertido(
         nueva_orden, ajuste_id, usuario=usuario, motivo=motivo, fecha=fecha
     )
-    _validar_topes(nueva_orden)
+    validar_topes(nueva_orden)
     return nueva_orden
 
 
@@ -471,7 +471,7 @@ def corregir_ajuste(
         ),
     )
     nueva_orden.descuentos.append(correcto)
-    _validar_topes(nueva_orden)
+    validar_topes(nueva_orden)
     return nueva_orden
 
 

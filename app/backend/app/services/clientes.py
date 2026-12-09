@@ -9,12 +9,18 @@ resultado, lo corrige si hace falta y recien entonces crea la Orden.
 
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
-from app.domain.models import Cliente, OrdenReparacion
+from app.domain.models import Cliente, OrdenReparacion, Usuario
 
+from . import permisos
+from .autorizacion import validar_alguno_de
 from .exceptions import PrecondicionInvalidaError
+from .workflow import registrar_accion_funcional
+
+# REQ005: datos del cliente modificados desde una Orden (EV-REP-050).
+ACCION_DATOS_CLIENTE = "ACC-REP-087"
 
 
 class ClienteExistenteError(PrecondicionInvalidaError):
@@ -27,6 +33,12 @@ class ClienteExistenteError(PrecondicionInvalidaError):
 # guiones al escribirlo.
 _SEPARADORES = re.compile(r"[\s.\-]")
 _DNI = re.compile(r"\d{7,8}")
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+_CAMPOS_EDITABLES = (
+    ("nombre_apellido", "Nombre y apellido"),
+    ("telefono", "Teléfono"),
+    ("email", "Email"),
+)
 
 
 def normalizar_dni(texto: str | None) -> str:
@@ -113,6 +125,22 @@ def clientes_con_dni(
     # tambien son conocidos (sin ellos, el alta crearia otro Cliente con
     # el mismo DNI y la base lo rechaza: documento_cliente_numero_unico).
     vistos = {conocido.cliente_id for conocido in conocidos}
+    registrados = list(registrados)
+    # REQ005: los datos vigentes son los del registro del cliente (se
+    # corrigen desde cualquier Orden), no los de la copia de su ultima Orden.
+    vigentes = {registrado.id: registrado for registrado in registrados}
+    conocidos = [
+        replace(
+            conocido,
+            nombre_apellido=vigentes[conocido.cliente_id].nombre_apellido,
+            telefono=vigentes[conocido.cliente_id].telefono
+            or conocido.telefono,
+            email=vigentes[conocido.cliente_id].email,
+        )
+        if conocido.cliente_id in vigentes
+        else conocido
+        for conocido in conocidos
+    ]
     for registrado in registrados:
         if registrado.id not in vistos:
             vistos.add(registrado.id)
@@ -153,6 +181,10 @@ def cliente_para_orden(
     con_ese_dni = clientes_con_dni(ordenes, cliente.dni, registrados)
     ids = {conocido.cliente_id for conocido in con_ese_dni}
     if not ids or (reutilizado and cliente.id in ids):
+        # REQ005: reutilizar un cliente sin informar el email no lo borra.
+        for conocido in con_ese_dni:
+            if conocido.cliente_id == cliente.id and cliente.email is None:
+                return cliente.model_copy(update={"email": conocido.email})
         return cliente
     otro = con_ese_dni[0]
     raise ClienteExistenteError(
@@ -160,3 +192,64 @@ def cliente_para_orden(
         f"({otro.nombre_apellido}): usá sus datos con «Buscar datos» o "
         "corregí el DNI."
     )
+
+
+def modificar_datos_cliente(
+    orden: OrdenReparacion,
+    *,
+    vigente: Cliente | None,
+    nombre_apellido: str,
+    telefono: str,
+    email: str | None,
+    usuario: Usuario,
+    fecha: datetime,
+) -> tuple[OrdenReparacion, Cliente] | None:
+    """REQ005: corregir nombre, telefono y email desde cualquier Orden.
+
+    ``vigente``: el cliente como esta registrado hoy (``None``: solo existe
+    en la copia de la Orden). Devuelve la Orden con el cambio anotado en el
+    historial y los datos nuevos, o ``None`` si no cambia nada. El DNI no se
+    modifica aca y los documentos emitidos conservan su copia.
+    """
+    validar_alguno_de(usuario, permisos.INGRESO_CORREGIR)
+    if orden.cliente is None:
+        raise PrecondicionInvalidaError(
+            f"La Orden {orden.id} es de un Equipo RT: no tiene cliente."
+        )
+    nombre = nombre_apellido.strip()
+    numero = telefono.strip()
+    correo = (email or "").strip() or None
+    if not nombre or not numero:
+        raise PrecondicionInvalidaError(
+            "El nombre y apellido y el telefono son obligatorios."
+        )
+    if correo is not None and not _EMAIL.fullmatch(correo):
+        raise PrecondicionInvalidaError(f"El email «{correo}» no es valido.")
+    nuevos = {
+        "nombre_apellido": nombre,
+        "telefono": numero,
+        "email": correo,
+    }
+    actual = vigente or orden.cliente
+    cambios = [
+        f"{etiqueta}: {getattr(actual, campo) or '(vacio)'} -> "
+        f"{nuevos[campo] or '(vacio)'}"
+        for campo, etiqueta in _CAMPOS_EDITABLES
+        if (getattr(actual, campo) or None) != nuevos[campo]
+    ]
+    cliente = orden.cliente.model_copy(update=nuevos)
+    # En una Orden cerrada la copia no se toca: solo cuenta el registro.
+    if not cambios and (orden.esta_cerrada or cliente == orden.cliente):
+        return None
+    orden = registrar_accion_funcional(
+        orden,
+        accion_id=ACCION_DATOS_CLIENTE,
+        accion="DATOS_CLIENTE_MODIFICADOS",
+        fecha=fecha,
+        usuario_id=usuario.id,
+        observacion="; ".join(cambios)
+        or "La Orden toma los datos vigentes del cliente",
+    )
+    if not orden.esta_cerrada:
+        orden.cliente = cliente
+    return orden, cliente

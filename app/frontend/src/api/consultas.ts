@@ -75,6 +75,17 @@ export interface ReporteOperativo {
     saldo_pendiente_ordenes_abiertas: string;
     credito_a_favor_pendiente: string;
   };
+  /** REQ001; un backend anterior no las trae. */
+  cancelaciones?: Record<string, number>;
+  ordenes_anuladas?: {
+    orden_id: string;
+    fecha: string;
+    /** null: no se informó (anulaciones sin clasificar). */
+    solicitada_por: "CLIENTE" | "INTERNA" | null;
+    motivo: string;
+    usuario_id: string | null;
+    cerrada: boolean;
+  }[];
 }
 
 export function obtenerReporteOperativo(): Promise<ReporteOperativo> {

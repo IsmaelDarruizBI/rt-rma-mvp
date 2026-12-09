@@ -86,6 +86,7 @@ from app.services.workflow import registrar_paso
 
 from .autorizacion_cliente import continuar_si_autorizo_trabajos_de_recepcion
 from .catalogo_equipos import equipo_desde_catalogo
+from .clientes import con_datos_vigentes
 from .cola import encolar_si_ingreso_automatico
 from .contexto import ApplicationContext
 from .documentos import (
@@ -789,6 +790,10 @@ def iniciar_garantia_rma(
                 zona_horaria=contexto.zona_horaria,
                 excepciones=excepciones,
             )
+            # REQ005: con los datos de hoy del cliente, no los de la copia de
+            # la Orden original (al guardar volverian al registro).
+            if orden.cliente is not None:
+                orden.cliente = con_datos_vigentes(contexto, orden.cliente)
     except GarantiaVencidaError as rechazo:
         # DEC-MI-02: el reclamo rechazado queda registrado aparte.
         from .reclamos import registrar_reclamo_rechazado

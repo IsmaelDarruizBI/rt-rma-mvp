@@ -234,9 +234,15 @@ class _Lectura:
                     en_camino_de_compras(contexto),
                 )
         tipos = {tipo.id: tipo.nombre for tipo in tipos_reparacion}
-        # DC31: una Orden CANCELADA no es un pendiente de Inicio ni de
-        # Taller (las abiertas del circuito anterior se resuelven desde la
-        # Orden).
+        # REQ001: una Orden anulada (CANCELADA) sale de las bandejas. Mientras
+        # siga abierta solo queda a la vista de quien devuelve el equipo o el
+        # dinero, o define la custodia (``por_acciones``).
+        self.anuladas = [
+            self._leer(orden, tipos)
+            for orden in self.ordenes
+            if orden.estado_workflow is EstadoWorkflow.CANCELADA
+            and not orden.esta_cerrada
+        ]
         self.leidas = [
             self._leer(orden, tipos)
             for orden in self.ordenes
@@ -385,7 +391,7 @@ class _Lectura:
         que coincide (la principal antes que los avisos).
         """
         items = []
-        for leida in self.leidas:
+        for leida in [*self.leidas, *self.anuladas]:
             for obligacion in _obligaciones(leida):
                 acciones = [
                     a for a in obligacion.acciones if a.codigo in codigos
@@ -717,9 +723,9 @@ def _recepcion(lectura: _Lectura) -> list[Bandeja]:
         ),
         _bandeja(
             "DEVOLUCION_EQUIPO",
-            "Cerrar órdenes sin trabajos vigentes",
-            "Todos sus trabajos se cancelaron: devolver el equipo sin cobro "
-            "y cancelar la Orden.",
+            "Devolver equipos sin reparar y cerrar",
+            "Órdenes anuladas o sin trabajos vigentes: devolver el equipo "
+            "sin cobro. Una anulada se cierra sola al completarlo.",
             tareas,
             lectura.por_acciones("REGISTRAR_DEVOLUCION", "CANCELAR_ORDEN"),
         ),

@@ -92,6 +92,7 @@ def continuar_como_pago(
     antes (evita Ordenes duplicadas). Precarga cliente, equipo y falla de
     la Orden original; la falla puede ajustarse.
     """
+    from .clientes import con_datos_vigentes
     from .ingreso import crear_orden
 
     repositorio = _repositorio(contexto)
@@ -122,7 +123,7 @@ def continuar_como_pago(
                 "identificador_provisional": None,
             }
         )
-        cliente: Cliente = origen.cliente
+        cliente: Cliente = con_datos_vigentes(contexto, origen.cliente)
         orden = crear_orden(
             contexto,
             usuario_id=usuario.id,

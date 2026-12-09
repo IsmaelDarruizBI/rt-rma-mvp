@@ -39,12 +39,17 @@ from decimal import Decimal
 
 from app.domain.models import (
     TIPO_REPARACION_OTROS,
+    CanalComunicacion,
     CausaRecalculo,
+    CondicionReparacionDetail,
     DefinicionAnteriorDetalle,
     EstadoReparacionDetail,
+    EstadoWorkflow,
     OrdenReparacion,
     OrigenPrecio,
+    RegistroAutorizacionCliente,
     ReparacionDetail,
+    ResultadoAutorizacion,
     TipoReparacion,
     Usuario,
 )
@@ -60,12 +65,14 @@ from .autorizacion_cliente import (
     estado_autorizacion,
 )
 from .exceptions import EntidadNoEncontradaError, PrecondicionInvalidaError
+from .pagos import es_cobrable
 from .workflow import registrar_accion_funcional
 
 # Accion funcional del historial: definir o volver a determinar el precio de
 # un trabajo (en PostgreSQL, EV-REP-026 «Detalle redefinido»).
 ACCION_PRECIO_TRABAJO = "ACC-REP-083"
 ACCION_DEFINIR_PRECIO = "DEFINIR_PRECIO_TRABAJO"
+ACCION_MODIFICAR_PRECIO = "MODIFICAR_PRECIO_TRABAJO"
 ACCION_PRECIO_CAMBIO_MODELO = "REDETERMINAR_PRECIO_POR_CAMBIO_DE_MODELO"
 
 # Los origenes cuyo precio depende del modelo del equipo.
@@ -438,6 +445,219 @@ def definir_precio(
     )
 
 
+# --- Modificar el precio (REQ011) --------------------------------------------
+
+
+def precio_modificable(orden: OrdenReparacion) -> bool:
+    """Orden cobrable, abierta, no cancelada y con el equipo sin entregar:
+    antes, durante y despues de la reparacion, con o sin pagos."""
+    return (
+        es_cobrable(orden)
+        and not orden.esta_cerrada
+        and orden.estado_workflow is not EstadoWorkflow.CANCELADA
+        and orden.entrega is None
+    )
+
+
+def detalles_con_precio_modificable(orden: OrdenReparacion) -> list[str]:
+    """Los trabajos cuyo precio se puede modificar ahora. Uno con el precio
+    pendiente se define (DEC-AJ-12); uno que requiere redefinicion toma el
+    precio de su definicion nueva."""
+    if not precio_modificable(orden):
+        return []
+    return [
+        detalle.id
+        for detalle in orden.reparaciones_detail
+        if _por_que_no_modificable(orden, detalle) is None
+    ]
+
+
+def _por_que_no_modificable(
+    orden: OrdenReparacion, detalle: ReparacionDetail
+) -> str | None:
+    if detalle.estado is EstadoReparacionDetail.CANCELADO:
+        return "esta cancelado"
+    if detalle.precio_pendiente:
+        return "tiene el precio pendiente: primero se define"
+    if detalle.condicion is CondicionReparacionDetail.REQUIERE_DEFINICION:
+        return "requiere redefinicion: el precio sera el de la nueva"
+    return None
+
+
+def modificar_precio(
+    orden: OrdenReparacion,
+    *,
+    detalle_id: str,
+    precio: Decimal,
+    motivo: str,
+    usuario: Usuario,
+    fecha: datetime,
+    canal_aceptacion: CanalComunicacion | None = None,
+) -> OrdenReparacion:
+    """REQ011: cambia el precio de un trabajo de la Orden, con motivo.
+
+    Agrega una version ``solo_precio`` (la anterior conserva su precio) y el
+    paso del historial con el precio anterior, el nuevo, el motivo, el
+    usuario y la fecha. Los pagos no cambian: el saldo se recalcula, con
+    deuda o credito a favor. Un ajuste comercial de importe fijo no puede
+    superar el precio nuevo.
+
+    La aceptacion del cliente es otro hecho (BR-REP-029: la autorizacion vale
+    para el precio que acepto). ``canal_aceptacion``: ya acepto el precio
+    nuevo, por ese medio. Sin ella, un trabajo sin empezar vuelve a esperar
+    su decision; uno en curso o terminado sigue, sin aceptacion registrada.
+    """
+    from .descuentos import registrar_recalculos, validar_topes
+
+    validar_alguno_de(usuario, permisos.PRECIO_MODIFICAR)
+    detalle = _detalle(orden, detalle_id)
+    if not precio_modificable(orden):
+        raise PrecondicionInvalidaError(
+            "El precio se modifica en una Orden que se cobra al cliente, "
+            "abierta, no cancelada y con el equipo sin entregar."
+        )
+    impedimento = _por_que_no_modificable(orden, detalle)
+    if impedimento is not None:
+        raise PrecondicionInvalidaError(
+            f"El trabajo {detalle_id} {impedimento}."
+        )
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise PrecondicionInvalidaError(
+            "Modificar el precio exige indicar el motivo."
+        )
+    precio = _precio_valido(precio)
+    autorizacion = estado_autorizacion(orden, detalle)
+    if precio == detalle.precio:
+        if (
+            canal_aceptacion is not None
+            and autorizacion is EstadoAutorizacion.SIN_DECISION
+        ):
+            return _aceptar_precio(
+                orden,
+                detalle,
+                motivo=motivo,
+                usuario=usuario,
+                fecha=fecha,
+                canal=canal_aceptacion,
+            )
+        raise PrecondicionInvalidaError(
+            f"El trabajo {detalle_id} ya tiene ese precio."
+        )
+    if canal_aceptacion is not None and autorizacion not in (
+        EstadoAutorizacion.AUTORIZADO,
+        EstadoAutorizacion.SIN_DECISION,
+    ):
+        raise PrecondicionInvalidaError(
+            f"El trabajo {detalle_id} todavia espera la decision del cliente: "
+            "se registra con «Autorizar o rechazar trabajos»."
+        )
+    anterior = detalle.precio
+    es_otros = detalle.es_otros
+    nueva = registrar_accion_funcional(
+        orden,
+        accion_id=ACCION_PRECIO_TRABAJO,
+        accion=ACCION_MODIFICAR_PRECIO,
+        fecha=fecha,
+        usuario_id=usuario.id,
+        reparacion_detail_id=detalle_id,
+        observacion=f"Precio {anterior} -> {precio}: {motivo}"
+        + (
+            f" (el cliente acepto: {canal_aceptacion.value})"
+            if canal_aceptacion is not None
+            else ""
+        ),
+    )
+    copia = _detalle(nueva, detalle_id)
+    copia.definiciones_anteriores.append(
+        definicion_anterior(copia, fecha=fecha, usuario_id=usuario.id)
+    )
+    copia.precio = precio
+    # «Otros» ya es un precio propio: conserva su origen, sin motivo en la
+    # copia (queda en el historial).
+    copia.origen_precio = (
+        OrigenPrecio.OTROS if es_otros else OrigenPrecio.MANUAL
+    )
+    copia.precio_motivo = None if es_otros else motivo
+    copia.precio_definido_por = usuario.id
+    copia.precio_definido_en = fecha
+    copia.solo_precio = True
+    if canal_aceptacion is not None:
+        copia.autorizaciones.append(
+            RegistroAutorizacionCliente(
+                version_definicion=copia.version_definicion,
+                resultado=ResultadoAutorizacion.AUTORIZADO,
+                usuario_id=usuario.id,
+                fecha=fecha,
+                canal=canal_aceptacion,
+                observaciones=f"Acepta el precio nuevo: {precio}",
+            )
+        )
+    nueva = registrar_recalculos(
+        orden,
+        nueva,
+        causa=CausaRecalculo.REDEFINICION,
+        usuario_id=usuario.id,
+        fecha=fecha,
+    )
+    validar_topes(nueva)
+    if not definicion_cerrada(nueva):
+        # VAL-15: con la carga abierta el precio todavia no se presento al
+        # cliente; un trabajo de Recepcion sigue autorizado.
+        nueva = autorizar_trabajos_de_recepcion(
+            nueva, detalle_ids={detalle_id}, usuario_id=usuario.id, fecha=fecha
+        )
+    return nueva
+
+
+def _aceptar_precio(
+    orden: OrdenReparacion,
+    detalle: ReparacionDetail,
+    *,
+    motivo: str,
+    usuario: Usuario,
+    fecha: datetime,
+    canal: CanalComunicacion,
+) -> OrdenReparacion:
+    """El cliente acepta despues el precio vigente de un trabajo en curso o
+    terminado, que quedo sin su decision. No cambia nada mas."""
+    nueva = registrar_accion_funcional(
+        orden,
+        accion_id=ACCION_PRECIO_TRABAJO,
+        accion="ACEPTACION_PRECIO_TRABAJO",
+        fecha=fecha,
+        usuario_id=usuario.id,
+        reparacion_detail_id=detalle.id,
+        observacion=f"El cliente acepto el precio {detalle.precio} "
+        f"({canal.value}): {motivo}",
+    )
+    copia = _detalle(nueva, detalle.id)
+    copia.autorizaciones.append(
+        RegistroAutorizacionCliente(
+            version_definicion=copia.version_definicion,
+            resultado=ResultadoAutorizacion.AUTORIZADO,
+            usuario_id=usuario.id,
+            fecha=fecha,
+            canal=canal,
+            observaciones=f"Acepta el precio: {detalle.precio}",
+        )
+    )
+    return nueva
+
+
+def _precio_fue_modificado(detalle: ReparacionDetail) -> bool:
+    """El precio vigente lo fijo ``modificar_precio`` (REQ011): reemplazo a
+    otro ya definido. Uno manual por falta de catalogo reemplaza a uno
+    PENDIENTE o nace con el trabajo."""
+    return (
+        detalle.origen_precio is OrigenPrecio.MANUAL
+        and detalle.solo_precio
+        and bool(detalle.definiciones_anteriores)
+        and detalle.definiciones_anteriores[-1].origen_precio
+        is not OrigenPrecio.PENDIENTE
+    )
+
+
 # --- Cambio de modelo (D-12.6) -----------------------------------------------
 
 
@@ -445,6 +665,8 @@ def _depende_del_modelo(detalle: ReparacionDetail) -> bool:
     return (
         detalle.estado is not EstadoReparacionDetail.CANCELADO
         and detalle.origen_precio in ORIGENES_POR_MODELO
+        # REQ011: el precio acordado para esta Orden no se pisa.
+        and not _precio_fue_modificado(detalle)
     )
 
 

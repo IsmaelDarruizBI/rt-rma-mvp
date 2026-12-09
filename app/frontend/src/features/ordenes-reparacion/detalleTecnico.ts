@@ -26,3 +26,19 @@ export const VEN_DETALLE_TECNICO: readonly string[] = [
 export function veDetalleTecnico(actor: ConRoles | null): boolean {
   return puede(actor, PERMISO_DETALLE_TECNICO, VEN_DETALLE_TECNICO);
 }
+
+/**
+ * REQ003: quién ve la sección «Historial» dentro de la Orden: todos menos
+ * Recepción. También es solo presentación; la auditoría no cambia.
+ */
+export const PERMISO_HISTORIAL_ORDEN = "HISTORIAL_ORDEN_CONSULTAR";
+
+export const VEN_HISTORIAL_ORDEN: readonly string[] = [
+  "TECNICO",
+  "COORDINADOR_RMA",
+  "ADMINISTRADOR",
+];
+
+export function veHistorialOrden(actor: ConRoles | null): boolean {
+  return puede(actor, PERMISO_HISTORIAL_ORDEN, VEN_HISTORIAL_ORDEN);
+}

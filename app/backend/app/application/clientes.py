@@ -12,14 +12,17 @@ crear la Orden, y la carga manual siempre sigue disponible.
 
 from dataclasses import dataclass, field
 
+from app.domain.models import Cliente, OrdenReparacion
 from app.integraciones import EstadoFuente, PersonaExterna
 from app.services import (
     ClienteConocido,
+    EntidadNoEncontradaError,
     clientes_con_dni,
     normalizar_dni,
     permisos,
     validar_alguno_de,
 )
+from app.services.clientes import modificar_datos_cliente
 
 from .contexto import ApplicationContext
 
@@ -153,3 +156,74 @@ def buscar_cliente_por_dni(
             else "Más de un resultado: elegí el correcto y revisalo."
         ),
     )
+
+
+def cliente_vigente(contexto: ApplicationContext, orden_id: str) -> Cliente:
+    """REQ005: el cliente de la Orden con sus datos de hoy (la copia de una
+    Orden cerrada conserva los de entonces)."""
+    orden = contexto.ordenes.obtener(orden_id)
+    if orden.cliente is None:
+        raise EntidadNoEncontradaError(
+            f"La Orden {orden.id} es de un Equipo RT: no tiene cliente."
+        )
+    return con_datos_vigentes(contexto, orden.cliente)
+
+
+def con_datos_vigentes(
+    contexto: ApplicationContext, cliente: Cliente
+) -> Cliente:
+    """``cliente`` (la copia de una Orden) con su nombre, telefono y email
+    de hoy. El DNI es el de la copia: no se edita."""
+    vigente = contexto.ordenes.cliente_registrado(cliente.id)
+    if vigente is None:
+        return cliente
+    return cliente.model_copy(
+        update={
+            "nombre_apellido": vigente.nombre_apellido,
+            "telefono": vigente.telefono or cliente.telefono,
+            "email": vigente.email,
+        }
+    )
+
+
+def editar_cliente_de_orden(
+    contexto: ApplicationContext,
+    *,
+    orden_id: str,
+    usuario_id: str,
+    nombre_apellido: str,
+    telefono: str,
+    email: str | None,
+) -> OrdenReparacion:
+    """REQ005: corrige los datos del cliente desde una Orden en cualquier
+    estado. Siempre cambia el registro del cliente; la copia de la Orden,
+    solo si sigue abierta (E1: una cerrada no cambia, y sus documentos
+    tampoco). El cambio queda en el historial de la Orden."""
+    usuario = contexto.catalogos.obtener_usuario(usuario_id)
+    fecha = contexto.ahora()
+    # No usa ``orden_para_modificar``: vale tambien sobre una Orden cerrada.
+    with contexto.transaccion():
+        previa = contexto.ordenes.obtener_para_modificar(orden_id)
+        resultado = modificar_datos_cliente(
+            previa,
+            vigente=None
+            if previa.cliente is None
+            else contexto.ordenes.cliente_registrado(previa.cliente.id),
+            nombre_apellido=nombre_apellido,
+            telefono=telefono,
+            email=email,
+            usuario=usuario,
+            fecha=fecha,
+        )
+        if resultado is None:
+            return previa
+        orden, cliente = resultado
+        contexto.ordenes.actualizar_cliente(
+            cliente,
+            orden_id=orden.id,
+            # La Orden abierta se guarda entera, con su historial.
+            paso=orden.historial[-1] if previa.esta_cerrada else None,
+        )
+        if not previa.esta_cerrada:
+            contexto.ordenes.guardar(orden)
+    return orden

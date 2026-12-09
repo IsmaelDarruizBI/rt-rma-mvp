@@ -9,6 +9,7 @@
 import type {
   CanalComunicacion,
   ClaseAjuste,
+  Cliente,
   ResultadoEvaluacionTecnica,
   ExcepcionPedida,
   DatosRecepcion,
@@ -29,6 +30,7 @@ import type {
   Usuario,
   VistaPreviaDocumento,
 } from "../types/api";
+import type { PedidoModificarPrecio } from "../features/ordenes-reparacion/precioModelo";
 import { get, getArchivo, post, postArchivo, put } from "./client";
 
 // --- Catalogos ---------------------------------------------------------
@@ -181,6 +183,8 @@ export function agregarTrabajoRecepcion(
  * para el modelo (solo con PRECIO_MANUAL). Sin él, el trabajo queda con el
  * precio pendiente de definir.
  */
+export type { PedidoModificarPrecio };
+
 export interface PedidoPrecioManual {
   precio: string;
   precio_motivo: string;
@@ -200,6 +204,19 @@ export function definirPrecio(
   return post<Orden>(`/api/orders/${ordenId}/details/${detalleId}/price`, {
     usuario_id: usuarioId,
     ...(manual ? { precio: manual.precio, motivo: manual.precio_motivo } : {}),
+  });
+}
+
+/** REQ011: modificar el precio de un trabajo hasta la entrega. */
+export function modificarPrecio(
+  ordenId: string,
+  detalleId: string,
+  usuarioId: string,
+  pedido: PedidoModificarPrecio,
+): Promise<Orden> {
+  return post<Orden>(`/api/orders/${ordenId}/details/${detalleId}/price-change`, {
+    usuario_id: usuarioId,
+    ...pedido,
   });
 }
 
@@ -948,19 +965,21 @@ export function cancelarDetalle(
 }
 
 /**
- * Cancela los trabajos pendientes de la Orden (PROC-REP-305 / 306). Lo
- * realizado sigue al cierre; sin trabajo realizado queda CANCELADA.
+ * Anula la Orden (REQ001): cancela lo pendiente; se cierra en el acto o al
+ * devolver el equipo y el dinero.
  */
 export function cancelarOrden(
   ordenId: string,
   usuarioId: string,
   motivo: string,
-  motivoCodigo: string | null = null,
+  motivoCodigo: string | null,
+  solicitadaPor: "CLIENTE" | "INTERNA",
 ): Promise<Orden> {
   return post<Orden>(`/api/orders/${ordenId}/cancel`, {
     usuario_id: usuarioId,
     motivo,
     motivo_codigo: motivoCodigo,
+    solicitada_por: solicitadaPor,
   });
 }
 
@@ -1055,6 +1074,20 @@ export function registrarImeiReal(
     motivo,
     confirmado,
   });
+}
+
+/** REQ005: el cliente de la Orden con sus datos de hoy. */
+export function clienteVigente(ordenId: string): Promise<Cliente> {
+  return get<Cliente>(`/api/orders/${ordenId}/client`);
+}
+
+/** REQ005: corregir los datos del cliente, con la Orden en cualquier estado. */
+export function editarCliente(
+  ordenId: string,
+  usuarioId: string,
+  datos: Pick<Cliente, "nombre_apellido" | "telefono" | "email">,
+): Promise<Orden> {
+  return put<Orden>(`/api/orders/${ordenId}/client`, { usuario_id: usuarioId, ...datos });
 }
 
 /** El equipo quedó físicamente en el local (custodia). */

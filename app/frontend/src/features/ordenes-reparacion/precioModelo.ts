@@ -210,3 +210,49 @@ export function numerosDeModelo(texto: string): string[] {
     .map((x) => x.trim())
     .filter(Boolean);
 }
+
+// --- REQ011: modificar el precio de un trabajo ------------------------------
+
+export interface PedidoModificarPrecio {
+  precio: string;
+  motivo: string;
+  /** Cómo aceptó el cliente el precio nuevo; `null`: todavía no. */
+  canal_aceptacion: string | null;
+}
+
+/**
+ * Si hay que preguntar por la aceptación del cliente: el trabajo estaba
+ * autorizado (o ya se hizo) y la definición se cerró. Con la carga abierta
+ * el precio todavía no se le presentó; si está pendiente de su decisión,
+ * responde sobre el precio nuevo por el camino de siempre.
+ */
+export function preguntaAceptacion(
+  estadoAutorizacion: string | undefined,
+  cargaAbierta: boolean,
+): boolean {
+  return (
+    !cargaAbierta &&
+    (estadoAutorizacion === "AUTORIZADO" || estadoAutorizacion === "SIN_DECISION")
+  );
+}
+
+/** El pedido, o `null` si falta algo. `aceptacion`: "" sin responder, "NO" o el canal. */
+export function pedidoModificarPrecio(
+  precioActual: string,
+  precio: string,
+  motivo: string,
+  pregunta: boolean,
+  aceptacion: string,
+  sinDecision = false,
+): PedidoModificarPrecio | null {
+  // Sin la decisión del cliente, alcanza con registrar que aceptó el actual.
+  const acepta = sinDecision && pregunta && aceptacion !== "" && aceptacion !== "NO";
+  const importe = normalizarImporte(acepta && !precio.trim() ? precioActual : precio);
+  if (importe === null || (Number(importe) === Number(precioActual) && !acepta)) return null;
+  if (!motivo.trim() || (pregunta && aceptacion === "")) return null;
+  return {
+    precio: importe,
+    motivo: motivo.trim(),
+    canal_aceptacion: pregunta && aceptacion !== "NO" ? aceptacion : null,
+  };
+}

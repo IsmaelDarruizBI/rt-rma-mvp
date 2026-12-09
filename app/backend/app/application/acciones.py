@@ -92,6 +92,7 @@ from app.services.pagos import (
     credito_pendiente,
 )
 from app.services.precio_trabajo import (
+    detalles_con_precio_modificable,
     detalles_con_precio_pendiente,
     roles_para_tomar_precio_de_catalogo,
 )
@@ -172,6 +173,7 @@ ACCION_AJUSTAR_GARANTIA = "AJUSTAR_GARANTIA"
 ACCION_REGISTRAR_CHECKIN = "REGISTRAR_CHECKIN"
 # DEC-AJ-12: definir el precio pendiente de un trabajo.
 ACCION_DEFINIR_PRECIO = "DEFINIR_PRECIO"
+ACCION_MODIFICAR_PRECIO = "MODIFICAR_PRECIO"
 
 # Terminales de un Detalle: lo realizado y lo cancelado (BR-REP-012).
 _TERMINALES = (
@@ -371,8 +373,7 @@ def acciones_disponibles(orden: OrdenReparacion) -> list[AccionDisponible]:
     ):
         return []
 
-    # Orden CANCELADA y abierta: solo puede venir del circuito anterior a
-    # DC31 (hoy cancelar cierra en el mismo acto). Lo unico que puede quedar
+    # Orden anulada (CANCELADA) y abierta (REQ001): lo unico que puede quedar
     # del flujo es devolver el equipo (PROC-REP-270). Sin cobro, control ni
     # entrega comercial; un anticipo a devolver es de ``acciones_financieras``.
     if orden.estado_workflow is EstadoWorkflow.CANCELADA:
@@ -838,19 +839,20 @@ def acciones_de_cancelacion(orden: OrdenReparacion) -> list[AccionDisponible]:
 
     - Cancelar un Detalle: cada Detalle PENDIENTE (DEFINIDO); nunca uno
       COMPLETO, CANCELADO o en ejecucion. No cancela la Orden (DC31).
-    - Cancelar la Orden (DC31, explicita y terminal): mientras no haya
-      trabajo COMPLETO. Si hoy no se puede (Ejecucion, toma, reservas,
-      saldo o custodia), se ofrece con ``bloqueo`` y el motivo.
+    - Anular la Orden (DC31, REQ001): con trabajo en ejecucion o terminado
+      se ofrece con ``bloqueo`` y el motivo.
 
-    Ninguna sobre una Orden cerrada, CANCELADA, SIN_REPARACION o con la
-    reparacion lista: ahi ya no queda nada pendiente que cancelar.
+    Ninguna sobre una Orden cerrada o CANCELADA.
     """
-    if (
-        orden.esta_cerrada
-        or orden.estado_workflow is EstadoWorkflow.CANCELADA
-        or lista_para_cierre(orden)
-    ):
+    if orden.esta_cerrada or orden.estado_workflow is EstadoWorkflow.CANCELADA:
         return []
+    if lista_para_cierre(orden):
+        # REQ001: se dice por que no se puede, en vez de no ofrecerla.
+        return [
+            _accion_anular(
+                ["la Orden ya tiene un resultado: sigue el cobro y la entrega"]
+            )
+        ]
 
     pendientes = [
         detalle.id
@@ -866,24 +868,21 @@ def acciones_de_cancelacion(orden: OrdenReparacion) -> list[AccionDisponible]:
         )
         for detalle_id in pendientes
     ]
-    if not any(
-        detalle.estado is EstadoReparacionDetail.COMPLETO
-        for detalle in orden.reparaciones_detail
-    ):
-        motivos = impedimentos_cancelacion(orden)
-        acciones.append(
-            AccionDisponible(
-                codigo=ACCION_CANCELAR_ORDEN,
-                etiqueta="Cancelar la Orden",
-                roles=ROLES_CANCELACION,
-                bloqueo=(
-                    "No se puede cancelar todavia: " + "; ".join(motivos) + "."
-                    if motivos
-                    else None
-                ),
-            )
-        )
+    acciones.append(_accion_anular(impedimentos_cancelacion(orden)))
     return acciones
+
+
+def _accion_anular(motivos: list[str]) -> AccionDisponible:
+    return AccionDisponible(
+        codigo=ACCION_CANCELAR_ORDEN,
+        etiqueta="Anular la Orden",
+        roles=ROLES_CANCELACION,
+        bloqueo=(
+            "No se puede anular todavia: " + "; ".join(motivos) + "."
+            if motivos
+            else None
+        ),
+    )
 
 
 def acciones_de_autorizacion(
@@ -1042,6 +1041,15 @@ def acciones_de_precio(orden: OrdenReparacion) -> list[AccionDisponible]:
             detalle_id=detalle_id,
         )
         for detalle_id in detalles_con_precio_pendiente(orden)
+    ] + [
+        # REQ011: hasta la entrega, con motivo.
+        AccionDisponible(
+            codigo=ACCION_MODIFICAR_PRECIO,
+            etiqueta="Modificar el precio",
+            roles=permisos.PRECIO_MODIFICAR,
+            detalle_id=detalle_id,
+        )
+        for detalle_id in detalles_con_precio_modificable(orden)
     ]
 
 

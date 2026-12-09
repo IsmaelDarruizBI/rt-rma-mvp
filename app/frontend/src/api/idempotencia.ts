@@ -35,6 +35,8 @@ const RUTAS_CON_CLAVE: readonly RegExp[] = [
   /^\/api\/orders\/[^/]+\/refunds$/,
   /^\/api\/orders\/[^/]+\/discount$/,
   /^\/api\/orders\/[^/]+\/photos$/,
+  // REQ011: modificar el precio de un trabajo (MODIFICAR_PRECIO_TRABAJO).
+  /^\/api\/orders\/[^/]+\/details\/[^/]+\/price-change$/,
   // DEC-AJ-14: elegir o sustituir la pieza de un requisito (ELEGIR_PIEZA).
   /^\/api\/orders\/[^/]+\/details\/[^/]+\/pieces$/,
   /^\/api\/inventory\/[^/]+\/(receipts|adjustments)$/,

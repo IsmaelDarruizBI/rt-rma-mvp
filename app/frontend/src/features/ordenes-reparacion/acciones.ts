@@ -25,6 +25,7 @@ export const CODIGOS_ESPECIALES = new Set([
   "LIBERAR_ORDEN",
   "LIBERAR_ORDEN_AJENA",
   "CANCELAR_DETALLE",
+  "MODIFICAR_PRECIO",
   "CANCELAR_ORDEN",
   "DESISTIR_DETALLE",
   "DESISTIR_TODO",
@@ -42,7 +43,7 @@ export const CODIGOS_ESPECIALES = new Set([
  * acciones»). Mismo comando, motivo y restricciones: solo cambia el lugar.
  * «Cancelar la Orden» sigue en «Más acciones».
  */
-export const CODIGOS_DEL_TRABAJO = new Set(["CANCELAR_DETALLE"]);
+export const CODIGOS_DEL_TRABAJO = new Set(["CANCELAR_DETALLE", "MODIFICAR_PRECIO"]);
 
 /** Opción secundaria de una tarea (interrumpir junto a completar). */
 export const CODIGOS_SECUNDARIOS = new Set(["INTERRUMPIR_EJECUCION"]);
