@@ -45,7 +45,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-37 | Pestaña «Precios»: matriz editable de precios por modelo | Precios | **COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA** (02/12/2026). Matriz `5a2f7f3`, orden de la planilla `95d9b60` y navegación `a3ae3d7`. Backend `rt-rma-uat-api-00052-gev`, frontend `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 21 a 23.2). Siguen aparte P-38, P-39 y los 38 registros de P-36 |
 | P-38 | Prueba controlada de guardado real desde la matriz de precios (vista previa, huella, auditoría y vuelta atrás con el editor individual) | Precios | Pendiente, antes de producción; con autorización y un precio acordado |
 | P-39 | Matriz de precios para Multimarca (el alcance ya está parametrizado en `matrizDePrecios.ts`) | Precios | Pendiente: definir el orden, las particularidades y la importación de Multimarca (D-13.2, D-58.3) |
-| P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Implementado en local el 08/12/2026 (rama `feat/p40-conciliacion-ux`, solo frontend), aprobado por el PO con capturas; pendiente su aprobación funcional desde el navegador |
+| P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Publicado en el UAT el 09/12/2026 (UTC), solo frontend; pendiente la aprobación funcional del PO desde el navegador |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
