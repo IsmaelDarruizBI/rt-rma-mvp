@@ -2,9 +2,9 @@
   "notice": "Copia GENERADA de la definicion funcional. No editar a mano: los cambios se hacen en el repositorio de origen y se vuelve a generar la copia (DC02).",
   "generated_by": "rt-rma-app/scripts/export-functional-copy.ts",
   "source_repository": "https://github.com/IsmaelDarruizBI/rt-rma-app.git",
-  "source_commit": "31c32155ab00a93caa76e62eb13df6e35d7857f2",
-  "source_ref": "31c32155ab00a93caa76e62eb13df6e35d7857f2",
-  "generated_at": "2026-12-09T12:22:10.833Z",
+  "source_commit": "956a343d44a42b6382bab46ec081fd83c762ecf2",
+  "source_ref": "956a343d44a42b6382bab46ec081fd83c762ecf2",
+  "generated_at": "2026-12-09T19:10:59.534Z",
   "files": [
     {
       "path": "actors/actors.yaml",
@@ -13,8 +13,8 @@
     },
     {
       "path": "decisions/decision-log-v1.4.yaml",
-      "bytes": 326112,
-      "sha256": "352c5701f1098d2ec40479a95b51fdd1ba006436f20510f82c79fcc75b16ac9a"
+      "bytes": 332728,
+      "sha256": "e6a3add5040c422af0fb6e61144fa6d52feb270284df5ccaaf2654e7d52f78c5"
     },
     {
       "path": "features/repair-management-features-v1.3.yaml",
@@ -53,8 +53,8 @@
     },
     {
       "path": "rules/business-rules-v1.4.yaml",
-      "bytes": 170999,
-      "sha256": "afd9388409df48fcdf7b3d06cb6937cc105eea05c9fe243276bcc5765ceadffc"
+      "bytes": 171798,
+      "sha256": "b4e4145e8c797ade00043c0dfa4ded2761c040b6559b7154928e7683480137da"
     },
     {
       "path": "rules/business-rules.yaml",

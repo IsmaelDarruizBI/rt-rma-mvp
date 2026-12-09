@@ -827,7 +827,11 @@ decisions:
       cuando se admite la correccion (ABI-41). DEC-AJ-06 (23/11/2026): el
       IMEI real de un equipo ingresado sin IMEI se registra hasta la entrega,
       tambien con la custodia confirmada, con motivo y auditoria; para los
-      demas datos ABI-41 sigue abierto.
+      demas datos ABI-41 sigue abierto. DEC-AJ-81 (09/12/2026): marca,
+      modelo, variante, color, IMEI y numero de serie se corrigen con
+      "Editar datos del equipo" hasta la entrega, tambien con la recepcion
+      confirmada; para la falla reportada y los demas datos de la recepcion
+      ABI-41 sigue abierto.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/macro-integral cc46121 (services/custodia.py cambios_del_ingreso: motivo obligatorio y valores anteriores y nuevos en la version; INGRESO_CORREGIR para Recepcion, Coordinacion RMA y Administracion; los comprobantes emitidos no cambian)"
@@ -1022,7 +1026,9 @@ decisions:
       motivos de cancelacion y de interrupcion; el catalogo de medios de
       devolucion no se decidio y sigue en ABI-29. "Otro" exige descripcion;
       se conserva el motivo elegido y su version historica; las cancelaciones
-      anteriores no cambian de significado.
+      anteriores no cambian de significado. DEC-AJ-80 (09/12/2026): se
+      agrega "Cliente confirma y luego cancela" (CANC-CLIENTE), primero y
+      predeterminado al anular la Orden, sin descripcion obligatoria.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/macro-integral ac7a56d (services/operativa.py texto_de_motivo: catalogos separados de cancelacion e interrupcion, Otro exige descripcion y el registro copia el texto)"
@@ -4091,6 +4097,9 @@ decisions:
       la pantalla lo exige), la anulacion queda sin clasificar: no se asume
       interna. (7) Una anulacion pedida por el cliente exige que la Orden
       tenga cliente: la de un Equipo RT solo se anula como interna.
+      DEC-AJ-80 (09/12/2026, REQ001.1): el formulario se abre con el cliente
+      y el motivo "Cliente confirma y luego cancela" ya elegidos, las
+      observaciones son opcionales y no hay casilla de confirmacion.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/uat-ajustes-e1: services/cancelaciones.py (cancelar_orden, impedimentos_cancelacion, anulacion_de), application/acciones.py, bandejas.py, situacion.py y consultas_operativas.py, enums.SolicitanteAnulacion; app/backend/tests/test_uat_entrega1.py y tests/postgres/test_uat_entrega1_postgres.py"
@@ -4182,10 +4191,96 @@ decisions:
       se suman en una sola linea de la orden de compra, tambien si el producto
       ya se habia agregado a mano. Tildar, destildar o volver a tildar una
       solicitud no duplica cantidades. La cantidad definitiva sigue editable.
+      DEC-AJ-82 (09/12/2026, REQ010.1): cada solicitud tiene "Ver solicitud"
+      con su detalle, sin cambiar la seleccion ni las cantidades.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/uat-ajustes-e1: app/frontend src/features/compras/solicitudes.ts (textoStock, alternarSolicitud) y Compras.tsx; app/frontend/tests/uat-entrega1.test.ts"
       gap: "integracion en mvp-v2, migracion 20261209000100 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-80
+    block: AJ
+    title: Anular la Orden en un paso, con el cliente y "Cliente confirma y luego cancela" predeterminados y observaciones opcionales
+    status: CONFIRMADA
+    rules: [BR-REP-014]
+    nodes: [PROC-REP-306, PROC-REP-308]
+    features: [FEAT-REP-009]
+    notes: >
+      Aprobada el 09/12/2026 por el responsable de producto (REQ001.1 del
+      feedback del UAT, P-41). Completa DEC-AJ-75 (1) y DEC-MI-15. (1) El
+      formulario de "Anular la Orden" se abre con "El cliente" como quien la
+      pidio (una decision interna si la Orden no tiene cliente, DEC-AJ-75
+      (7)) y con el motivo nuevo "Cliente confirma y luego cancela"
+      (CANC-CLIENTE, primero en el catalogo de cancelacion y sin descripcion
+      obligatoria). Los demas motivos siguen disponibles y "Otro" sigue
+      exigiendo descripcion. (2) El texto libre es "Observaciones
+      (opcional)": sin observaciones, el historial y el reporte registran el
+      nombre del motivo; con ellas, "motivo: observaciones". (3) Se quita la
+      casilla "Confirmo que la anulacion es definitiva": el boton "Anular la
+      Orden" del dialogo confirma. (4) El resto de DEC-AJ-75 no cambia:
+      impedimentos, usuario y fecha, conservacion de lo registrado y
+      clasificacion en el reporte.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e1-1: migracion 20261209000200_uat_ajustes_entrega_1_1.sql (CANC-CLIENTE), domain/models/operativa.py MOTIVOS_INICIALES; app/frontend AccionesOrden.tsx FormularioCancelarOrden y motivos.ts motivoPredeterminado; app/backend/tests/test_uat_entrega1_1.py, tests/postgres/test_uat_entrega1_1_postgres.py y app/frontend/tests/uat-entrega1-1.test.ts"
+      gap: "integracion en mvp-v2, migracion 20261209000200 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-81
+    block: AJ
+    title: Los datos del equipo se editan desde la Orden hasta la entrega, tambien con la recepcion confirmada, con motivo y auditoria
+    status: CONFIRMADA
+    rules: [BR-REP-046, BR-REP-022, BR-REP-039]
+    nodes: [PROC-REP-030, PROC-REP-032]
+    features: [FEAT-REP-001, FEAT-REP-011]
+    notes: >
+      Aprobada el 09/12/2026 por el responsable de producto (REQ005.1, P-41).
+      Completa DEC-MI-07 y DEC-AJ-06 y resuelve ABI-41 para los datos del
+      equipo. (1) "Editar datos del equipo", en Cliente y equipo, corrige
+      marca, modelo (del catalogo tecnico o a mano), variante, color, IMEI y
+      numero de serie, con el permiso de corregir el ingreso (Recepcion,
+      Coordinacion RMA y Administracion), tambien con la recepcion confirmada
+      y hasta la entrega; no en una Orden entregada, cerrada o anulada. La
+      falla reportada y el identificador interno del Equipo no cambian. (2)
+      Motivo obligatorio. Se guarda una version con cada dato anterior y
+      nuevo, el usuario y la fecha, y un paso en el historial con los
+      cambios; el IMEI no se escribe en el historial. Sin cambios no se
+      registra nada. (3) Un IMEI que ya tiene otro Equipo pide confirmacion
+      y no vincula (DEC-MI-11). (4) Reutiliza los mecanismos existentes: con
+      otro modelo tecnico se vuelve a determinar el precio de los trabajos
+      que esperan la autorizacion del cliente (DEC-AJ-12, D-12.6) y lo
+      autorizado conserva su precio, marcado como de otro modelo; las piezas
+      elegidas que no sirven para el modelo nuevo se anulan o se reemplazan
+      por la unica compatible (DEC-AJ-14), y las reservadas o consumidas no
+      cambian, ni su reserva ni el stock: quedan marcadas como no compatibles
+      y se sustituyen a mano. Antes de guardar, el formulario avisa estas
+      consecuencias, y cada cambio queda en el historial. (5) Los comprobantes
+      emitidos, los pagos y las garantias no cambian (la garantia nace con la
+      entrega). Sin circuitos de autorizacion nuevos.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e1-1: services/custodia.py editar_datos_equipo, application/custodia.py editar_equipo, PUT /api/orders/{id}/equipment, application/acciones.py EDITAR_DATOS_EQUIPO; app/frontend CustodiaOrden.tsx FormularioEditarEquipo y modelosEquipo.ts cambiaElModelo; app/backend/tests/test_uat_entrega1_1.py, test_requisitos_pieza.py (piezas elegidas, reservadas y consumidas) y tests/postgres/test_uat_entrega1_1_postgres.py"
+      gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion"
+    open: [ABI-41]
+
+  - id: DEC-AJ-82
+    block: AJ
+    title: Ver el detalle de una solicitud de compra al armar la orden de compra, sin cambiar la seleccion
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-005]
+    notes: >
+      Aprobada el 09/12/2026 por el responsable de producto (REQ010.1, P-41).
+      Completa DEC-AJ-79. (1) En la orden de compra nueva, cada solicitud
+      tiene "Ver solicitud", que despliega producto, SKU, cantidad
+      solicitada, quien la pidio, fecha, origen, motivo y observaciones,
+      Ordenes vinculadas, stock fisico, reservado, disponible y en camino, y
+      estado. (2) Abrirla o cerrarla no cambia la seleccion ni las
+      cantidades. (3) Quien la pidio se muestra con el codigo de usuario;
+      mostrar el nombre queda pendiente como mejora visual.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e1-1: app/frontend src/features/compras/solicitudes.ts detalleSolicitud y Compras.tsx; app/frontend/tests/uat-entrega1-1.test.ts"
+      gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
@@ -4972,7 +5067,7 @@ open_items:
   - id: ABI-41
     title: Hasta cuando se pueden corregir los datos del ingreso
     impact: POSTERIOR
-    decisions: [DEC-MI-07, DEC-AJ-06]
+    decisions: [DEC-MI-07, DEC-AJ-06, DEC-AJ-81]
     rules: [BR-REP-046]
     nodes: [PROC-REP-030, PROC-REP-032]
     features: [FEAT-REP-001]
@@ -4982,8 +5077,11 @@ open_items:
       no hasta que momento de la Orden se admite (por ejemplo, hasta la
       entrega) ni si cambia segun el dato. Cerrado en parte: DEC-AJ-06
       (23/11/2026) lo decidio para el IMEI, que se registra hasta la entrega,
-      tambien con la custodia confirmada, con motivo y auditoria. Sigue
-      abierto para los demas datos del ingreso.
+      tambien con la custodia confirmada, con motivo y auditoria. DEC-AJ-81
+      (09/12/2026) lo decidio para los datos del equipo (marca, modelo,
+      variante, color, IMEI y numero de serie): hasta la entrega, tambien
+      con la recepcion confirmada. Sigue abierto para la falla reportada y
+      los demas datos de la recepcion.
 
   - id: ABI-42
     title: Que dato del catalogo de Ventas de Gestion RT es el Tipo de Equipo

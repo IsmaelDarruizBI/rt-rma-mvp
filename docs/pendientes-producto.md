@@ -46,7 +46,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-38 | Prueba controlada de guardado real desde la matriz de precios (vista previa, huella, auditoría y vuelta atrás con el editor individual) | Precios | Pendiente, antes de producción; con autorización y un precio acordado |
 | P-39 | Matriz de precios para Multimarca (el alcance ya está parametrizado en `matrizDePrecios.ts`) | Precios | Pendiente: definir el orden, las particularidades y la importación de Multimarca (D-13.2, D-58.3) |
 | P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Publicado en el UAT el 09/12/2026 (UTC), solo frontend; pendiente la aprobación funcional del PO desde el navegador |
-| P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). **Pendiente de la aprobación funcional del PO en el UAT** |
+| P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). Entrega 1.1 (REQ001.1, 005.1 y 010.1): implementada y aprobada el 09/12/2026, en un PR hacia `mvp-v2`, sin publicar. **Pendiente de la aprobación funcional del PO en el UAT** |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -366,6 +366,28 @@ Migración `20261209000100` (aditiva): se aplica antes de publicar el backend.
 - **Vuelta atrás:** con el código anterior, las anuladas con devolución pendiente no aparecen en las bandejas (sección 26.5).
 
 **Falta:** la aprobación funcional del PO en el UAT. La integración (PR #2) y la publicación se hicieron el 09/12/2026. La entrega 2 (REQ002, 004, 006 y 007) no está autorizada; REQ008 y REQ009 esperan información.
+
+### Entrega 1.1 (ajustes de la validación funcional en el UAT)
+
+**Pedida por el PO, implementada y aprobada (09/12/2026)** (DEC-AJ-80 a 82), rama `feat/uat-ajustes-e1-1`:
+
+- **REQ001.1, anular en un paso.** El formulario se abre con «El cliente» y el motivo nuevo «Cliente confirma y luego cancela» (`CANC-CLIENTE`, primero del catálogo) ya elegidos. Las observaciones son opcionales y no hay casilla de confirmación: se abre el diálogo y se aprieta «Anular la Orden». Sin observaciones, el historial y el reporte registran el nombre del motivo. Los demás motivos siguen y «Otro» sigue pidiendo descripción.
+- **REQ005.1, «Editar datos del equipo».** En Cliente y equipo: marca, modelo, variante, color, IMEI y número de serie, hasta la entrega, también con la recepción confirmada. Motivo obligatorio y permiso de corregir el ingreso. La versión guarda cada dato anterior y nuevo, el usuario y la fecha. El IMEI no va al historial, y un IMEI de otro equipo pide confirmación. Si cambia el modelo, el formulario lo avisa antes de guardar y el historial lo registra:
+  - se vuelve a calcular el precio de lo que espera la autorización del cliente, y lo autorizado conserva el suyo con la marca «Precio de otro modelo»;
+  - las piezas elegidas que no sirven se anulan o se reemplazan por la única compatible;
+  - las reservadas o consumidas no cambian (ni la reserva ni el stock), se marcan «No compatible con el modelo actual» y se sustituyen a mano.
+
+  Los comprobantes emitidos, los pagos y las garantías no cambian. ABI-41 queda resuelto para los datos del equipo; para la falla reportada y los demás datos de la recepción sigue abierto.
+- **REQ010.1, «Ver solicitud».** En la orden de compra nueva, cada solicitud despliega producto, SKU, cantidad, quién la pidió, fecha, origen, motivo, Órdenes, stock (físico, reservado, disponible y en camino) y estado, sin cambiar la selección ni las cantidades.
+
+Migración `20261209000200` (aditiva e idempotente, solo agrega `CANC-CLIENTE`): se aplica antes de publicar el backend.
+
+**Pendientes que se mantienen:**
+
+- Mostrar el nombre de quien pidió la solicitud en lugar de su código: mejora visual pendiente.
+- El cargador de datos de validación local no funciona desde DEC-AJ-45 ([`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-25). No se corrige en esta iteración.
+
+**Falta:** la aprobación del PR y la publicación en el UAT, que necesitan autorización ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 27), y después la aprobación funcional del PO en el UAT.
 
 ## Nota técnica: `capacidad` como texto
 

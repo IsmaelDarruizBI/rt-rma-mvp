@@ -520,6 +520,9 @@ rules:
       toma y, si queda algo de eso, la Orden sigue CANCELADA y abierta para
       Recepcion hasta completarlo, y entonces se cierra. Siguen impidiendola
       una Ejecucion activa y un Detalle COMPLETO o una Orden con resultado.
+      DEC-AJ-80 (09/12/2026, REQ001.1): el formulario se abre con el cliente
+      y el motivo "Cliente confirma y luego cancela" ya elegidos; las
+      observaciones son opcionales y no hay casilla de confirmacion.
     status: approved
 
   - id: BR-REP-015
@@ -2251,6 +2254,12 @@ rules:
       pieza, la factibilidad y la reserva al iniciar, y los trabajos del
       Taller esperan la autorizacion de Recepcion. El comprobante no se abre
       solo: queda en Documentos.
+      DEC-AJ-81 (09/12/2026, REQ005.1): marca, modelo, variante, color, IMEI
+      y numero de serie se corrigen desde la Orden hasta la entrega, tambien
+      con la recepcion confirmada, con motivo obligatorio y auditoria. Otro
+      modelo vuelve a determinar el precio de lo que espera la autorizacion
+      del cliente y revisa las piezas elegidas; lo autorizado, lo reservado
+      o consumido y los comprobantes emitidos no cambian.
     status: approved
 
   - id: BR-REP-047
@@ -2454,6 +2463,8 @@ rules:
       DEC-AJ-79 (09/12/2026, REQ010): al revisar una solicitud de compra se
       muestra el stock actual del producto, y las solicitudes del mismo
       producto se acumulan en una sola linea de la orden de compra.
+      DEC-AJ-82 (09/12/2026, REQ010.1): "Ver solicitud" muestra el detalle
+      de cada solicitud sin cambiar la seleccion ni las cantidades.
     status: approved
 
   - id: BR-REP-050

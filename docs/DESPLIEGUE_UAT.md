@@ -3111,3 +3111,83 @@ Lo autorizó el PO el 09/12/2026. Todo el checklist quedó cumplido, salvo la va
 - la migración se queda: es compatible con la versión anterior (26.1 y 26.5).
 
 **Falta:** la validación funcional del PO en el UAT. P-41 sigue pendiente de su aprobación.
+
+## 27. Entrega 1.1 de los ajustes del UAT: REQ001.1, 005.1 y 010.1 (preparada, sin ejecutar)
+
+**Alcance:** P-41, entrega 1.1 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-80 a 82 en `rt-rma-app` `spec/uat-ajustes-e1` `956a343`. Backend, frontend y una migración aditiva e idempotente (`20261209000200`, solo agrega el motivo `CANC-CLIENTE`). No toca inventario, la conciliación ni P-40.
+
+**Punto de partida** (sección 26.7): backend `rt-rma-uat-api-00060-naw` (`099cccf`), frontend `dpl_Hc3Pqti9YDJ5Sushx3yEZNhpGcVc` y 68 migraciones. Se vuelve a verificar en el paso 2.
+
+### 27.1 Compatibilidad
+
+| Combinación | Resultado |
+|---|---|
+| Base con la migración y backend `00060-naw` | Compatible. El motivo nuevo aparece en el catálogo de cancelación y se puede elegir; no pide descripción |
+| Backend nuevo sin la migración | Funciona, sin el motivo predeterminado: el formulario vuelve a pedir el motivo. «Editar datos del equipo» usa la equivalencia existente de `ACC-REP-023`. Igual la migración va primero |
+| Frontend anterior con el backend nuevo | Compatible. No muestra «Editar datos del equipo» (solo ofrece las acciones cuyo formulario conoce, VAL-36) |
+| Frontend nuevo con el backend anterior | Compatible salvo «Editar datos del equipo», que el backend anterior no publica, así que no aparece. La anulación y «Ver solicitud» funcionan. El corte se hace igual coordinado |
+
+### 27.2 Procedimiento
+
+Igual que la sección 26.2. Cada paso remoto necesita su autorización. **No se crean Órdenes, clientes, solicitudes de compra ni pagos de prueba en el UAT.**
+
+0. **Sesiones:** `gcloud auth login`, `vercel login` y la Supabase CLI.
+1. **Integración:** el PR de `feat/uat-ajustes-e1-1` aprobado, con el CI en verde, se integra en `mvp-v2`.
+2. **Preflight de solo lectura:**
+   - 68 migraciones (la última, `20261209000100`), la revisión y el despliegue actuales, y la cantidad de Órdenes;
+   - `select codigo, tipo, nombre, activo, orden from rma.motivo_operativo where tipo = 'CANCELACION' order by orden, codigo;`: `CANC-CLIENTE` no existe todavía.
+3. **Respaldo previo y su ensayo:** `ENSAYO_RESTAURACION_OK`. Anotar `uat/<marca>`.
+4. **Migración:**
+
+   ```bash
+   npx -y supabase@3.1.0 db push --dry-run --remote=pcdnmhzwhzymznojndrn   # SOLO 20261209000200
+   npx -y supabase@3.1.0 db push --remote=pcdnmhzwhzymznojndrn
+   gcloud storage cp supabase/migrations/20261209000200_uat_ajustes_entrega_1_1.sql gs://rt-rma-uat-respaldos/_herramientas/migraciones/
+   ```
+
+   Verificar:
+   - 69 migraciones y las mismas tablas;
+   - `CANC-CLIENTE` activo, sin descripción obligatoria;
+   - `verificar_integridad()` vacío;
+   - `00060-naw` sigue atendiendo.
+5. **Backend nuevo sin tráfico,** desde el commit integrado de `mvp-v2`, con la plantilla de `00060-naw` y `--no-traffic --tag e11`:
+   - **Humo:** `/health` 200; `/docs` 404; sin token, 401 en `/api/orders` y en `PUT /api/orders/<id>/equipment`.
+   - **Con cada rol, solo lectura** (el operador, como en 26.7): en una Orden abierta, Recepción, Coordinación y Administración ven `EDITAR_DATOS_EQUIPO` en `acciones_custodia`, y el Técnico no. `GET /api/catalogs/reasons?tipo=CANCELACION` trae `CANC-CLIENTE` primero.
+6. **Frontend sin dominio:** `vercel deploy --prod --skip-domain` del mismo commit; bundle con la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`.
+7. **Corte coordinado:** `update-traffic --to-revisions <nueva>=100` y `vercel promote <nuevo>`, uno inmediatamente después del otro; después, `--remove-tags e11` y `verificar_escalado_uat.py`.
+8. **Validación en la URL pública** (27.3), sin escribir.
+9. **Respaldo posterior y su ensayo.**
+
+### 27.3 Validaciones después del corte (sin escribir)
+
+| # | Qué | Esperado |
+|---|---|---|
+| 1 | Abrir «Anular la Orden» en una Orden abierta y **cerrarlo sin anular** | «El cliente» y «Cliente confirma y luego cancela» ya elegidos, «Observaciones (opcional)», sin casilla y con el botón habilitado |
+| 2 | Abrir «Editar datos del equipo» y **cerrarlo sin guardar** | El formulario con los datos actuales; al cambiar el modelo aparece el aviso de precios y piezas |
+| 3 | Nueva orden de compra: abrir y cerrar «Ver solicitud» de una solicitud existente, **sin guardar la orden** | Se ve el detalle; la selección y las cantidades no cambian |
+| 4 | Inventario y conciliación | Sin cambios: `CONC-0000` y P-40 se ven igual |
+
+Anular, editar un equipo o emitir una orden de compra con datos reales lo hace el PO en su validación funcional, sobre Órdenes que él elija.
+
+### 27.4 Recuperación
+
+- **Falla antes del corte:** no se mueve el tráfico. La migración queda aplicada y es inocua para `00060-naw`.
+- **Problema después del corte:**
+  - `update-traffic --to-revisions rt-rma-uat-api-00060-naw=100`;
+  - `vercel promote dpl_Hc3Pqti9YDJ5Sushx3yEZNhpGcVc --scope ismaeldarruizbis-projects`;
+  - **la migración no se revierte.**
+- **Datos de la versión nueva con la anterior:** las ediciones de equipo se guardan con las mismas estructuras que la corrección del ingreso (versión de la recepción y evento `ACC-REP-023`), y el paso del historial se vería con su nombre técnico. Las anulaciones con `CANC-CLIENTE` guardan el texto del motivo. Es lo esperado por diseño; la vuelta atrás no se ensayó en local para esta entrega.
+- **Restaurar el respaldo del paso 3** es el último recurso y necesita su propia autorización.
+
+### 27.5 Checklist
+
+- [ ] PR aprobado y CI en verde; integrado en `mvp-v2`.
+- [ ] Preflight: 68 migraciones y `CANC-CLIENTE` inexistente.
+- [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
+- [ ] Migración `20261209000200`: 69 migraciones e integridad sin problemas.
+- [ ] Backend `e11` sin tráfico, con humo y permisos de solo lectura.
+- [ ] Frontend sin dominio, con el bundle verificado.
+- [ ] Corte coordinado y escalado verificado.
+- [ ] Validaciones 1 a 4 de 27.3, sin escribir.
+- [ ] Respaldo posterior con su ensayo.
+- [ ] `ESTADO_PROYECTO.md` y esta sección con el resultado.
