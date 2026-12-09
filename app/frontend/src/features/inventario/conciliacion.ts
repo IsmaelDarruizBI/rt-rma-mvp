@@ -30,13 +30,13 @@ export type VistaRapida =
 
 export const VISTAS_RAPIDAS: readonly [VistaRapida, string][] = [
   ["todos", "Todos"],
-  ["diferencias", "Con diferencias"],
+  ["diferencias", "Con diferencias aplicables"],
   ["positivos", "Ajustes positivos"],
   ["negativos", "Ajustes negativos"],
-  ["ausentes", "Ausentes en el PDF"],
+  ["ausentes", "Ausentes del PDF"],
   ["sin_diferencia", "Sin diferencias"],
-  ["excepciones", "Sin ajustar (excepciones)"],
-  ["excluidas", "Excluidas"],
+  ["excepciones", "Excepciones"],
+  ["excluidas", "Servicios excluidos"],
 ];
 
 const tieneProducto = (linea: LineaConciliacion) => linea.producto_id !== null;
@@ -54,7 +54,8 @@ export function enVista(linea: LineaConciliacion, vista: VistaRapida): boolean {
     case "negativos":
       return linea.estado === "AJUSTE_NEGATIVO";
     case "ausentes":
-      return tieneProducto(linea) && !linea.presente_en_archivo;
+      // Un SKU repetido no tiene una fila propia, pero no está ausente.
+      return tieneProducto(linea) && !linea.presente_en_archivo && linea.contada !== null;
     case "sin_diferencia":
       return linea.estado === "SIN_DIFERENCIA";
     case "excepciones":
@@ -93,11 +94,12 @@ function normalizar(texto: string): string {
     .trim();
 }
 
-export function filtrarLineas(
-  lineas: readonly LineaConciliacion[],
+/** También busca en las filas del PDF que la pantalla juntó (P-40). */
+export function filtrarLineas<L extends LineaConciliacion & { filasPdf?: LineaConciliacion[] }>(
+  lineas: readonly L[],
   vista: VistaRapida,
   filtro: FiltroLineas = {},
-): LineaConciliacion[] {
+): L[] {
   const texto = normalizar(filtro.texto ?? "");
   return lineas.filter((linea) => {
     if (!enVista(linea, vista)) return false;
@@ -111,6 +113,7 @@ export function filtrarLineas(
       linea.sku_archivo,
       linea.nombre_archivo,
       linea.exclusion_sku,
+      ...(linea.filasPdf ?? []).flatMap((f) => [f.sku_archivo, f.nombre_archivo]),
     ].some((valor) => valor && normalizar(valor).includes(texto));
   });
 }
@@ -148,6 +151,7 @@ export type ColumnaOrden =
   | "diferencia"
   | "diferencia_absoluta"
   | "porcentaje"
+  | "ajuste"
   | "final"
   | "estado";
 
@@ -201,18 +205,23 @@ function valorDe(
       const d = numero(linea.diferencia);
       return d ? Number.POSITIVE_INFINITY : null;
     }
+    case "ajuste":
+      return linea.estado === "AJUSTE_POSITIVO" || linea.estado === "AJUSTE_NEGATIVO"
+        ? numero(linea.diferencia)
+        : null;
     case "final":
-      return numero(linea.fisico_despues);
+      // Lo que no se ajusta queda con su stock actual.
+      return numero(linea.estado === "EXCEPCION" ? linea.fisico_antes : linea.fisico_despues);
     case "estado":
       return linea.estado;
   }
 }
 
 /** Ordena sin cambiar la lista original; los vacíos siempre al final. */
-export function ordenarLineas(
-  lineas: readonly LineaConciliacion[],
+export function ordenarLineas<L extends LineaConciliacion>(
+  lineas: readonly L[],
   orden: Orden,
-): LineaConciliacion[] {
+): L[] {
   const signo = orden.ascendente ? 1 : -1;
   return [...lineas].sort((a, b) => {
     const va = valorDe(a, orden.columna);
@@ -235,6 +244,7 @@ export function cambiarOrden(actual: Orden, columna: ColumnaOrden): Orden {
   // Las magnitudes se miran primero de mayor a menor.
   const numericas: ColumnaOrden[] = [
     "diferencia",
+    "ajuste",
     "diferencia_absoluta",
     "porcentaje",
   ];
@@ -264,7 +274,7 @@ export const TEXTO_MARCA: Record<Marca, string> = {
   CERO_POR_AUSENCIA: "0 por ausencia",
   EXCLUIDA: "SKU excluido",
   EXCEPCION: "Sin ajustar",
-  CREADO_DESPUES: "Alta posterior al corte",
+  CREADO_DESPUES: "Alta posterior al recuento",
   INACTIVO: "Inactivo",
   LOTE: "Por lote o serie",
 };
@@ -272,11 +282,11 @@ export const TEXTO_MARCA: Record<Marca, string> = {
 export const AYUDA_MARCA: Record<Marca, string> = {
   CERO_INFORMADO: "El PDF dice 0 para este producto.",
   CERO_POR_AUSENCIA:
-    "El producto no figura en el PDF: cuenta 0 al corte (DEC-AJ-62).",
+    "El producto no figura en el PDF: cuenta 0.",
   EXCLUIDA: "SKU de un servicio del registro de exclusiones: no se concilia.",
-  EXCEPCION: "Tiene una excepción: no se ajusta y se resuelve después (DEC-AJ-74).",
+  EXCEPCION: "Tiene una excepción: no se ajusta y se resuelve después.",
   CREADO_DESPUES:
-    "El producto se dio de alta después del corte: su stock al corte es 0.",
+    "El producto se dio de alta después del recuento: su stock en ese momento era 0.",
   INACTIVO: "El producto está inactivo.",
   LOTE: "Producto controlado por lote o serie.",
 };
@@ -324,20 +334,10 @@ export function separarExcepciones<T extends { bloqueante: boolean }>(
   };
 }
 
-/** «2 producto(s) y 15 fila(s) del PDF», o null si no quedó nada sin ajustar. */
-export function textoSinAjustar(i: {
-  productos_en_excepcion?: number;
-  filas_pendientes?: number;
-}): string | null {
-  const partes = [
-    i.productos_en_excepcion ? `${i.productos_en_excepcion} producto(s)` : null,
-    i.filas_pendientes ? `${i.filas_pendientes} fila(s) del PDF` : null,
-  ].filter((p): p is string => p !== null);
-  return partes.length ? partes.join(" y ") : null;
-}
-
 export interface DescripcionExcepcion {
   titulo: string;
+  /** Qué significa, una vez para todos los casos del mismo motivo. */
+  explicacion?: string;
   /** Dónde se resuelve, si es en otra pantalla. */
   resolver?: { texto: string; hash: string };
   /** Se puede excluir el SKU como servicio (desde esta pantalla). */
@@ -353,37 +353,79 @@ const PRODUCTOS = { texto: "Ir a Configuración › Productos", hash: "#/configu
 export function describirExcepcion(codigo: string): DescripcionExcepcion {
   switch (codigo) {
     case "SKU_DESCONOCIDO":
-      return { titulo: "SKU desconocido", resolver: PRODUCTOS, excluible: true };
+      return {
+        titulo: "SKU sin producto en RMA",
+        explicacion:
+          "Figuran en el PDF, pero no son un producto ni un servicio excluido. No generan movimientos.",
+        resolver: PRODUCTOS,
+        excluible: true,
+      };
     case "SKU_DUPLICADO":
-      return { titulo: "SKU repetido en el PDF" };
+      return {
+        titulo: "SKU repetido en el PDF",
+        explicacion:
+          "Aparecen en más de una fila del PDF: no se sabe qué cantidad les corresponde.",
+      };
     case "SKU_AMBIGUO":
-      return { titulo: "SKU ambiguo", resolver: PRODUCTOS };
+      return {
+        titulo: "SKU de más de un producto",
+        explicacion:
+          "El SKU del PDF coincide con más de un producto de RMA: no se sabe a cuál corresponde.",
+        resolver: PRODUCTOS,
+      };
     case "EXCLUSION_CON_PRODUCTO":
-      return { titulo: "SKU excluido que es un producto" };
+      return {
+        titulo: "Excluido como servicio, pero es un producto",
+        explicacion:
+          "El SKU está en la lista de servicios excluidos y también es un producto de RMA.",
+      };
     case "FISICO_FINAL_NEGATIVO":
-      return { titulo: "Stock final negativo", fecha: true };
+      return {
+        titulo: "Stock final negativo",
+        explicacion:
+          "Lo contado, con los movimientos posteriores al recuento, daría un stock menor que cero.",
+        fecha: true,
+      };
     case "FISICO_FINAL_BAJO_RESERVADO":
-      return { titulo: "Stock final por debajo de lo reservado", reservas: true };
+      return {
+        titulo: "Stock final por debajo de lo reservado",
+        explicacion:
+          "Quedaría menos stock que el reservado para las Órdenes.",
+        reservas: true,
+      };
     case "PRODUCTO_INACTIVO_CON_DIFERENCIA":
-      return { titulo: "Producto inactivo con diferencia", resolver: PRODUCTOS };
+      return {
+        titulo: "Producto inactivo con diferencia",
+        explicacion:
+          "El producto está inactivo y el recuento cambiaría su stock.",
+        resolver: PRODUCTOS,
+      };
     case "REQUIERE_DETALLE_DE_LOTE":
       return {
         titulo: "Producto por lote o serie con diferencia",
+        explicacion:
+          "El PDF no informa lotes ni series: no se sabe cuáles ajustar.",
         resolver: { texto: "Ir a Inventario", hash: "#/inventario" },
       };
     case "AUSENTE_SIN_EVIDENCIA":
       return {
         titulo: "Ausente que podría ser otro SKU del PDF",
+        explicacion:
+          "No figuran en el PDF, pero podrían ser uno de sus SKU sin producto o repetidos. No se llevan a cero.",
         resolver: { texto: "Ir a Inventario", hash: "#/inventario" },
       };
     case "AJUSTE_MANUAL_POSTERIOR":
       return {
         titulo: "Ajustado a mano después del recuento",
+        explicacion:
+          "Ya se ajustaron a mano después del recuento: aplicar la diferencia podría corregirla dos veces.",
         resolver: { texto: "Ir a Inventario", hash: "#/inventario" },
       };
     case "ALTA_POSTERIOR_CON_STOCK":
       return {
         titulo: "Dado de alta y con stock después del recuento",
+        explicacion:
+          "Se contaron antes de existir en RMA y después recibieron stock: aplicarlo podría duplicarlo.",
         resolver: { texto: "Ir a Inventario", hash: "#/inventario" },
       };
     case "ARCHIVO_YA_APLICADO":
@@ -498,7 +540,7 @@ export function interpretarError(
       };
     case "PLAN_NO_APLICABLE":
       return {
-        titulo: "El plan tiene excepciones bloqueantes. No se aplicó nada.",
+        titulo: "Hay algo que impide aplicar la conciliación. No se aplicó nada.",
         accion: "recalcular",
       };
     case "ARCHIVO_YA_APLICADO":

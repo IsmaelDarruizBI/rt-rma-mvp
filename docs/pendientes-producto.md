@@ -45,7 +45,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-37 | Pestaña «Precios»: matriz editable de precios por modelo | Precios | **COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA** (02/12/2026). Matriz `5a2f7f3`, orden de la planilla `95d9b60` y navegación `a3ae3d7`. Backend `rt-rma-uat-api-00052-gev`, frontend `dpl_CgUypXbSPuMCpZtMGeZVGGwvWwJU` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 21 a 23.2). Siguen aparte P-38, P-39 y los 38 registros de P-36 |
 | P-38 | Prueba controlada de guardado real desde la matriz de precios (vista previa, huella, auditoría y vuelta atrás con el editor individual) | Precios | Pendiente, antes de producción; con autorización y un precio acordado |
 | P-39 | Matriz de precios para Multimarca (el alcance ya está parametrizado en `matrizDePrecios.ts`) | Precios | Pendiente: definir el orden, las particularidades y la importación de Multimarca (D-13.2, D-58.3) |
-| P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Registrado el 08/12/2026, sin implementar: se evalúa después de `CONC-0000`, con la vista previa de un PDF nuevo |
+| P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Implementado en local el 08/12/2026 (rama `feat/p40-conciliacion-ux`, solo frontend), aprobado por el PO con capturas; pendiente su aprobación funcional desde el navegador |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -330,7 +330,11 @@ Hallazgos del PO en la validación funcional en el UAT (DEC-AJ-74):
 
 **Causa de P-40.6.** Las dos cifras cuentan cosas distintas: la tarjeta «Sin ajustar» cuenta productos y SKU (239 + 34 = 273), y el panel «Quedan sin ajustar», motivos. `paños` pasó a tener dos con el ajuste de prueba (alta posterior y ajuste manual posterior): 274. Reproducido con el motor y los datos del UAT en solo lectura. No afecta al cálculo.
 
-**Decidido:** no se rediseña todavía. Se evalúa con la vista previa de un PDF nuevo: la de los hallazgos tenía casi todo en excepción porque faltaba `CONC-0000` (registrada el mismo día; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 25.8) y no era representativa. El rediseño no cambia el motor ni los saldos.
+**Implementado (08/12/2026), solo presentación:** resumen de cuatro tarjetas, indicadores en un desplegable, excepciones agrupadas por motivo, tabla Simple o Detallada y un solo conteo de pendientes, por producto o SKU. Sin cambios en el motor, las fórmulas ni la API. «Ausentes del PDF» ya no incluye los SKU repetidos. `CONC-0000` no muestra las cuatro tarjetas, porque no ajustó nada.
+
+**Mejora menor pendiente:** el impedimento «Fecha anterior a la última conciliación» muestra las fechas en formato técnico (`2026-11-29T10:00:00-03:00`). El texto es del backend.
+
+**Decidido al registrarlo:** no se rediseñaba todavía. Se evaluaba con la vista previa de un PDF nuevo: la de los hallazgos tenía casi todo en excepción porque faltaba `CONC-0000` (registrada el mismo día; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 25.8) y no era representativa. El rediseño no cambia el motor ni los saldos.
 
 ## Nota técnica: `capacidad` como texto
 

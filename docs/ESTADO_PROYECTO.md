@@ -232,7 +232,9 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
 
 - **Inicialización del inventario cerrada por el PO: `CONC-0000` registrada en el UAT** (08/12/2026, 23:23:54 UTC), con las 19 exclusiones, 239 ingresos vinculados y los 15 SKU pendientes; sin cambios de saldos ni movimientos ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 25.8).
 
-**Siguiente:** evaluar la interfaz (P-40) con la vista previa de un PDF nuevo, sin aplicar. La primera conciliación ordinaria necesita la autorización del PO.
+**P-40 (08/12/2026):** interfaz de la conciliación simplificada, solo frontend ([`pendientes-producto.md`](pendientes-producto.md)). Aprobada por el PO con capturas.
+
+**Siguiente:** aprobación funcional de P-40 por el PO, desde el navegador. La primera conciliación ordinaria necesita la autorización del PO.
 
 ### P-37 (02/12/2026): COMPLETADO EN UAT — VALIDACIÓN FUNCIONAL APROBADA
 

@@ -35,7 +35,6 @@ import {
   porcentajeTexto,
   requiereMotivo,
   separarExcepciones,
-  textoSinAjustar,
 } from "../src/features/inventario/conciliacion.ts";
 
 function linea(datos: Partial<LineaConciliacion>): LineaConciliacion {
@@ -235,16 +234,6 @@ describe("excepciones", () => {
     assert.deepEqual(marcasDe(ausente), ["EXCEPCION"]);
     assert.deepEqual(filtrarLineas([ausente], "excepciones").length, 1);
     assert.deepEqual(filtrarLineas([ausente], "negativos").length, 0);
-  });
-
-  test("DEC-AJ-74: qué quedó sin ajustar", () => {
-    assert.equal(textoSinAjustar({ productos_en_excepcion: 0, filas_pendientes: 0 }), null);
-    assert.equal(textoSinAjustar({}), null);
-    assert.equal(textoSinAjustar({ productos_en_excepcion: 0, filas_pendientes: 15 }), "15 fila(s) del PDF");
-    assert.equal(
-      textoSinAjustar({ productos_en_excepcion: 2, filas_pendientes: 15 }),
-      "2 producto(s) y 15 fila(s) del PDF",
-    );
   });
 });
 

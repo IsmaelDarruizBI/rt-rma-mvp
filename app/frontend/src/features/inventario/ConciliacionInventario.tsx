@@ -15,10 +15,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 
 import * as api from "../../api/conciliaciones";
 import type {
-  Ausencias,
   ConciliacionAplicada,
   DetalleConciliacion,
-  ExcepcionPlan,
   ExclusionInventario,
   Indicadores,
   LineaConciliacion,
@@ -28,46 +26,43 @@ import type {
   VistaPrevia,
 } from "../../api/conciliaciones";
 import { ApiError } from "../../api/client";
-import { obtenerInsumo } from "../../api/inventario";
 import { Boton, Campo, Etiqueta, MensajeError, Panel, colores, estiloInput } from "../../components/ui";
 import { puede } from "../../lib/roles";
-import type { ReservaVigente, Usuario } from "../../types/api";
+import type { Usuario } from "../../types/api";
 import type { VistaConciliacion } from "../ordenes-reparacion/rutas";
 import {
-  AYUDA_MARCA,
   type ErrorInterpretado,
-  type FiltroLineas,
-  type Marca,
-  type Orden,
-  ORDEN_INICIAL,
-  TEXTO_ESTADO,
-  TEXTO_MARCA,
-  VISTAS_RAPIDAS,
-  type VistaRapida,
   aCampoFecha,
-  cambiarOrden,
   cantidadTexto,
-  conteosPorVista,
   corteElegido,
-  describirExcepcion,
   diferenciaTexto,
   esCargaInicial,
   exactitudMostrable,
   fechaDelPdf,
   fechaNegocio,
-  filtrarLineas,
   interpretarError,
-  jerarquia,
-  marcasDe,
   negativosPorAusencia,
-  separarExcepciones,
-  textoSinAjustar,
-  opcionesDeFiltro,
-  ordenarLineas,
   porcentajeTexto,
   requiereMotivo,
+  separarExcepciones,
   unidadesConSigno,
 } from "./conciliacion";
+import { PendientesPorMotivo } from "./ExcepcionesConciliacion";
+import {
+  type Pendientes,
+  type ProductosEnCero,
+  consolidarLineas,
+  contarPendientes,
+  estadoGeneral,
+  excepcionesSinLinea,
+  plural,
+  productosEnCero,
+  textoBotonAplicar,
+  textoEnCero,
+  textoIdentidades,
+} from "./presentacionConciliacion";
+import { AvisoEnCero, AvisoPendientes, EstadoConciliacion, IndicadoresAnaliticos, TarjetasResumen } from "./ResumenConciliacion";
+import { TablaLineas } from "./TablaConciliacion";
 import {
   type EnvioAplicar,
   type EstadoFlujo,
@@ -321,6 +316,7 @@ function NuevaConciliacion({
       <ResultadoConciliacion
         resultado={resultado}
         aplicada={aplicada}
+        pendientes={vista ? contarPendientes(consolidarLineas(vista.lineas)) : null}
         onVer={() => onVerConciliacion(resultado.codigo)}
         onOtra={reiniciar}
       />
@@ -338,7 +334,7 @@ function NuevaConciliacion({
         <p style={{ ...suave, marginBottom: "0.75rem" }}>
           Subí el PDF del recuento físico («Lista de Precios» del sistema de
           gestión). Se concilia todo el inventario: un producto que no figura en
-          el PDF cuenta 0 al corte. La vista previa no modifica nada.
+          el PDF cuenta 0. La vista previa no modifica nada.
         </p>
         <Campo etiqueta="PDF del recuento (hasta 5 MB)">
           <input
@@ -561,6 +557,10 @@ function VistaPreviaConciliacion({
   onVerConciliacion: (codigo: string) => void;
 }) {
   const { desactualizada, calculando } = flujo;
+  // P-40: una sola cuenta de lo pendiente para toda la pantalla.
+  const lineas = useMemo(() => consolidarLineas(vista.lineas), [vista]);
+  const pendientes = useMemo(() => contarPendientes(lineas), [lineas]);
+  const enCero = useMemo(() => productosEnCero(lineas), [lineas]);
   if (vista.conciliacion_aplicada) {
     return (
       <Panel titulo="Vista previa">
@@ -576,7 +576,6 @@ function VistaPreviaConciliacion({
     );
   }
   const indicadores = vista.indicadores as Indicadores;
-  const ausencias = vista.ausencias as Ausencias;
   return (
     <>
       {desactualizada && (
@@ -588,24 +587,32 @@ function VistaPreviaConciliacion({
           </Boton>
         </div>
       )}
-      <Panel titulo={`Vista previa · corte ${fechaNegocio(vista.corte)}`}>
-        {vista.corte_motivo && <p style={{ ...suave, marginBottom: "0.5rem" }}>Motivo de la fecha: {vista.corte_motivo}</p>}
-        <TarjetasIndicadores indicadores={indicadores} />
-        <BloqueAusencias ausencias={ausencias} />
-      </Panel>
-      {vista.excepciones.length > 0 && (
-        <Excepciones
-          excepciones={vista.excepciones}
-          lineas={vista.lineas}
-          usuarioId={usuarioId}
-          onExclusion={onDesactualizar}
+      <Panel titulo={`Resultado del recuento del ${fechaNegocio(vista.corte)}`}>
+        <EstadoConciliacion
+          estado={estadoGeneral(
+            vista.aplicable,
+            pendientes.identidades + excepcionesSinLinea(lineas, vista.excepciones).length,
+          )}
+          impedimentos={separarExcepciones(vista.excepciones).bloqueantes}
         />
-      )}
-      <Panel titulo="Detalle por producto">
-        <TablaLineas lineas={vista.lineas} />
+        {vista.corte_motivo && <p style={{ ...suave, marginBottom: "0.5rem" }}>Motivo de la fecha: {vista.corte_motivo}</p>}
+        <TarjetasResumen indicadores={indicadores} />
+        <AvisoPendientes pendientes={pendientes} texto="en excepción: no se ajustan." />
+        <AvisoEnCero enCero={enCero} />
+        <IndicadoresAnaliticos indicadores={indicadores} />
+      </Panel>
+      <PendientesPorMotivo
+        lineas={lineas}
+        excepciones={vista.excepciones}
+        acciones={{ usuarioId, onExclusion: onDesactualizar }}
+      />
+      <Panel titulo="Productos">
+        <TablaLineas lineas={lineas} />
       </Panel>
       <ConfirmarAplicacion
         vista={vista}
+        pendientes={pendientes}
+        enCero={enCero}
         flujo={flujo}
         onAplicar={onAplicar}
         onRecalcular={onRecalcular}
@@ -615,602 +622,20 @@ function VistaPreviaConciliacion({
   );
 }
 
-function Indicador({ titulo, valor, detalle, tono }: { titulo: string; valor: string; detalle?: string; tono?: string }) {
-  return (
-    <div style={{ border: `1px solid ${colores.borde}`, borderRadius: 8, padding: "0.55rem 0.7rem", background: "#fff" }}>
-      <div style={{ fontSize: "0.72rem", color: colores.suave }}>{titulo}</div>
-      <div style={{ fontSize: "1.25rem", fontWeight: 700, color: tono ?? colores.texto }}>{valor}</div>
-      {detalle && <div style={{ fontSize: "0.72rem", color: colores.suave }}>{detalle}</div>}
-    </div>
-  );
-}
-
-function TarjetasIndicadores({
-  indicadores,
-  cargaInicial = false,
-  historico = false,
-}: {
-  indicadores: Indicadores;
-  /** CONC-0000: la coincidencia es por construcción; sin porcentajes. */
-  cargaInicial?: boolean;
-  /** Ya aplicada: los textos van en pasado. */
-  historico?: boolean;
-}) {
-  const sinAjustar = textoSinAjustar(indicadores);
-  const pct = (valor: string | null) => (cargaInicial ? undefined : valor);
-  const relevantes = indicadores.productos_relevantes;
-  return (
-    <>
-      <div
-        style={{
-          display: "grid",
-          gap: "0.5rem",
-          gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))",
-        }}
-      >
-        <Indicador titulo="Productos conciliados" valor={String(indicadores.productos_conciliados)} detalle={`${relevantes} con existencias o contados`} />
-        <Indicador
-          titulo="Sin diferencias"
-          valor={String(indicadores.productos_sin_diferencias)}
-          detalle={pct(indicadores.exactitud_por_producto) ? `${porcentajeTexto(indicadores.exactitud_por_producto)} de ${relevantes} relevantes` : undefined}
-          tono={cargaInicial ? undefined : colores.ok}
-        />
-        <Indicador
-          titulo="Con diferencias"
-          valor={String(indicadores.productos_con_diferencias)}
-          detalle={pct(indicadores.porcentaje_con_diferencias) ? `${porcentajeTexto(indicadores.porcentaje_con_diferencias)} de ${relevantes} relevantes` : undefined}
-          tono={!cargaInicial && indicadores.productos_con_diferencias ? colores.alerta : colores.texto}
-        />
-        <Indicador
-          titulo={cargaInicial ? "Exactitud" : "Exactitud por producto"}
-          valor={cargaInicial ? "No aplica" : porcentajeTexto(indicadores.exactitud_por_producto)}
-          detalle={
-            cargaInicial
-              ? "La carga inicial no mide exactitud"
-              : `De lo conciliado. En unidades: ${porcentajeTexto(indicadores.exactitud_en_unidades)}`
-          }
-        />
-        {!cargaInicial && indicadores.cobertura_por_producto !== undefined && (
-          <Indicador
-            titulo="Cobertura"
-            valor={porcentajeTexto(indicadores.cobertura_por_producto)}
-            detalle={`De los productos con existencias o contados, y los SKU sin producto. Unidades: ${porcentajeTexto(indicadores.cobertura_en_unidades)}`}
-            tono={sinAjustar ? colores.alerta : colores.ok}
-          />
-        )}
-        <Indicador
-          titulo="Ajustes positivos"
-          valor={String(indicadores.productos_con_ajuste_positivo)}
-          detalle={`${unidadesConSigno(indicadores.unidades_ajuste_positivo, "+")} unidades ${historico ? "incorporadas" : "a incorporar"}`}
-        />
-        <Indicador
-          titulo="Ajustes negativos"
-          valor={String(indicadores.productos_con_ajuste_negativo)}
-          detalle={`${unidadesConSigno(indicadores.unidades_ajuste_negativo, "−")} unidades ${historico ? "descontadas" : "a descontar"}`}
-        />
-        <Indicador titulo="Diferencia neta" valor={diferenciaTexto(indicadores.diferencia_neta)} detalle={`Absoluta: ${cantidadTexto(indicadores.diferencia_absoluta)} unidades`} />
-        <Indicador titulo="Excluidas (servicios)" valor={String(indicadores.filas_excluidas)} detalle={`${cantidadTexto(indicadores.unidades_excluidas)} unidades no conciliadas`} />
-        <Indicador
-          titulo={cargaInicial ? "No incorporadas" : "Sin ajustar (excepciones)"}
-          valor={String((indicadores.productos_en_excepcion ?? 0) + (indicadores.filas_pendientes ?? 0))}
-          tono={sinAjustar ? colores.alerta : colores.ok}
-          detalle={
-            sinAjustar
-              ? `${sinAjustar}; ${cantidadTexto(indicadores.unidades_pendientes)} unidades en esas filas`
-              : "Ninguna"
-          }
-        />
-      </div>
-      {!cargaInicial && sinAjustar && (
-        <p style={{ margin: "0.6rem 0 0", fontSize: "0.85rem", color: colores.alerta }}>
-          La exactitud es solo de lo conciliado: {sinAjustar} {historico ? "quedaron" : "quedan"} afuera. Contando
-          como incorrecto lo que quedó afuera, la exactitud es {porcentajeTexto(indicadores.exactitud_minima)}.
-        </p>
-      )}
-      <p style={{ ...suave, marginTop: "0.5rem" }}>
-        Valorización económica: todavía no disponible (no hay costos confiables; ABI-58).
-        {cargaInicial
-          ? " La carga inicial coincide con el recuento por construcción: no mide la exactitud de la operación."
-          : ` La exactitud se mide sobre los ${relevantes} productos con existencias o contados: los que no tienen stock ni recuento (${indicadores.productos_sin_existencias}) no la inflan.`}
-      </p>
-    </>
-  );
-}
-
-function BloqueAusencias({ ausencias }: { ausencias: Ausencias }) {
-  return (
-    <div
-      style={{
-        marginTop: "0.75rem",
-        padding: "0.6rem 0.8rem",
-        borderRadius: 8,
-        border: `1px solid ${ausencias.productos_ausentes ? colores.alerta : colores.borde}`,
-        background: ausencias.productos_ausentes ? "#fff8e6" : colores.fondo,
-        fontSize: "0.85rem",
-      }}
-    >
-      <strong>Quedarán en cero</strong>
-      <ul style={{ margin: "0.35rem 0 0", paddingLeft: "1.1rem" }}>
-        <li>
-          {ausencias.productos_ausentes} producto(s) no figuran en el PDF y cuentan 0;{" "}
-          {ausencias.ausentes_con_ajuste_negativo} reciben un ajuste negativo por la ausencia
-          ({unidadesConSigno(ausencias.unidades_por_ausencia, "−")} unidades).
-        </li>
-        <li>{ausencias.productos_que_quedan_en_cero} producto(s) quedan con stock físico 0 por la conciliación.</li>
-        <li>
-          Ceros: {ausencias.ceros_explicitos} informados en el PDF y {ausencias.ceros_por_ausencia} por ausencia.
-        </li>
-        {(ausencias.ausentes_en_excepcion ?? 0) > 0 && (
-          <li>
-            Además, {ausencias.ausentes_en_excepcion} producto(s) que no figuran en el PDF <strong>no</strong> se
-            llevan a cero: quedan en excepción.
-          </li>
-        )}
-      </ul>
-    </div>
-  );
-}
-
-// --- Excepciones -------------------------------------------------------------------
-
-function Excepciones({
-  excepciones,
-  lineas,
-  usuarioId,
-  onExclusion,
-}: {
-  excepciones: ExcepcionPlan[];
-  lineas: LineaConciliacion[];
-  usuarioId: string;
-  onExclusion: () => void;
-}) {
-  const nombres = useMemo(() => {
-    const mapa = new Map<string, string>();
-    for (const l of lineas) if (l.producto_id && l.producto_nombre) mapa.set(l.producto_id, l.producto_nombre);
-    return mapa;
-  }, [lineas]);
-  const { bloqueantes, localizadas } = separarExcepciones(excepciones);
-  const lista = (items: ExcepcionPlan[]) => (
-    <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.5rem" }}>
-      {items.map((excepcion, i) => (
-        <ItemExcepcion
-          key={`${excepcion.codigo}-${excepcion.fila ?? ""}-${excepcion.producto ?? ""}-${i}`}
-          excepcion={excepcion}
-          nombre={excepcion.producto ? nombres.get(excepcion.producto) : undefined}
-          usuarioId={usuarioId}
-          onExclusion={onExclusion}
-        />
-      ))}
-    </ul>
-  );
-  return (
-    <>
-      {bloqueantes.length > 0 && (
-        <Panel titulo={`Impiden aplicar (${bloqueantes.length})`}>
-          <p style={{ ...suave, marginBottom: "0.5rem" }}>
-            Afectan a toda la conciliación: mientras haya alguna no se puede aplicar. Resolvelas y recalculá la
-            vista previa.
-          </p>
-          {lista(bloqueantes)}
-        </Panel>
-      )}
-      {localizadas.length > 0 && (
-        <Panel titulo={`Quedan sin ajustar (${localizadas.length})`}>
-          <p style={{ ...suave, marginBottom: "0.5rem" }}>
-            No impiden aplicar: lo que nombran no se ajusta, queda registrado en el historial y se resuelve después.
-            También podés resolverlas ahora y recalcular la vista previa.
-          </p>
-          <details open={localizadas.length <= 5}>
-            <summary style={{ cursor: "pointer", fontSize: "0.85rem", marginBottom: "0.4rem" }}>Ver el detalle</summary>
-            {lista(localizadas)}
-          </details>
-        </Panel>
-      )}
-    </>
-  );
-}
-
-function ItemExcepcion({
-  excepcion,
-  nombre,
-  usuarioId,
-  onExclusion,
-}: {
-  excepcion: ExcepcionPlan;
-  nombre?: string;
-  usuarioId: string;
-  onExclusion: () => void;
-}) {
-  const descripcion = describirExcepcion(excepcion.codigo);
-  const [reservas, setReservas] = useState<ReservaVigente[] | null>(null);
-  const [excluyendo, setExcluyendo] = useState(false);
-  const [motivo, setMotivo] = useState("");
-  const [estado, setEstado] = useState<string | null>(null);
-  const [ocupado, setOcupado] = useState(false);
-  const color = excepcion.bloqueante ? colores.error : colores.alerta;
-  return (
-    <li style={{ border: `1px solid ${color}`, borderRadius: 8, padding: "0.5rem 0.7rem", background: excepcion.bloqueante ? "#fff5f5" : "#fff8e6", fontSize: "0.85rem" }}>
-      <div style={{ display: "flex", gap: "0.5rem", alignItems: "baseline", flexWrap: "wrap" }}>
-        <Etiqueta color={color}>{descripcion.titulo}</Etiqueta>
-        {excepcion.sku && <code>{excepcion.sku}</code>}
-        {excepcion.fila && <span style={{ color: colores.suave }}>fila {excepcion.fila} del PDF</span>}
-        {excepcion.producto && (
-          <span style={{ color: colores.suave }}>
-            {excepcion.producto}
-            {nombre ? ` · ${nombre}` : ""}
-          </span>
-        )}
-      </div>
-      <p style={{ margin: "0.3rem 0 0" }}>{excepcion.mensaje}</p>
-      <p style={{ margin: "0.2rem 0 0", color: colores.suave }}>{excepcion.sugerencia}</p>
-      <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.4rem", flexWrap: "wrap" }}>
-        {descripcion.resolver && (
-          <a href={descripcion.resolver.hash} className="rt-btn">
-            {descripcion.resolver.texto}
-          </a>
-        )}
-        {descripcion.fecha && (
-          <Boton
-            variante="secundario"
-            onClick={() => {
-              const campo = document.getElementById("fecha-efectiva-conciliacion");
-              campo?.scrollIntoView({ block: "center" });
-              campo?.focus();
-            }}
-          >
-            Revisar la fecha del recuento
-          </Boton>
-        )}
-        {descripcion.reservas && excepcion.producto && reservas === null && (
-          <Boton
-            variante="secundario"
-            disabled={ocupado}
-            onClick={async () => {
-              setOcupado(true);
-              try {
-                const detalle = await obtenerInsumo(excepcion.producto as string);
-                setReservas(detalle.reservas);
-              } catch (fallo) {
-                setEstado(mensajeDe(fallo));
-              } finally {
-                setOcupado(false);
-              }
-            }}
-          >
-            Ver las reservas
-          </Boton>
-        )}
-        {descripcion.excluible && excepcion.sku && !excluyendo && (
-          <Boton variante="secundario" onClick={() => setExcluyendo(true)}>
-            Es un servicio: excluir el SKU…
-          </Boton>
-        )}
-      </div>
-      {reservas !== null && (
-        <div style={{ marginTop: "0.4rem" }}>
-          {reservas.length === 0 ? (
-            <p style={suave}>No tiene reservas vigentes ahora: recalculá la vista previa.</p>
-          ) : (
-            <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
-              {reservas.map((r) => (
-                <li key={r.movimiento_id}>
-                  <a href={`#/ordenes/${encodeURIComponent(r.orden_id)}`}>{r.orden_id}</a> · {r.detalle_id} ·{" "}
-                  {cantidadTexto(r.cantidad)} reservada(s)
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      {excluyendo && excepcion.sku && (
-        <div style={{ marginTop: "0.5rem", maxWidth: 480 }}>
-          <p style={{ ...suave, marginBottom: "0.3rem" }}>
-            Solo para servicios: el SKU queda en el registro de exclusiones
-            (auditado) y no se concilia. Un producto se da de alta en Productos.
-          </p>
-          <Campo etiqueta={`Motivo de la exclusión de ${excepcion.sku}`}>
-            <input value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} style={estiloInput} />
-          </Campo>
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <Boton
-              disabled={ocupado || !motivo.trim()}
-              onClick={async () => {
-                setOcupado(true);
-                try {
-                  await api.crearExclusion(usuarioId, excepcion.sku as string, motivo.trim());
-                  setEstado(`${excepcion.sku} quedó excluido. Recalculá la vista previa.`);
-                  setExcluyendo(false);
-                  onExclusion();
-                } catch (fallo) {
-                  setEstado(mensajeDe(fallo));
-                } finally {
-                  setOcupado(false);
-                }
-              }}
-            >
-              Excluir el SKU
-            </Boton>
-            <Boton variante="secundario" onClick={() => setExcluyendo(false)}>
-              Cancelar
-            </Boton>
-          </div>
-        </div>
-      )}
-      {estado && <p role="status" style={{ margin: "0.4rem 0 0", color: colores.texto }}>{estado}</p>}
-    </li>
-  );
-}
-
-// --- Tabla de detalle ---------------------------------------------------------------
-
-const COLUMNAS: readonly { id: Orden["columna"]; texto: string; derecha?: boolean; ayuda?: string }[] = [
-  { id: "sku", texto: "SKU" },
-  { id: "nombre", texto: "Producto" },
-  { id: "categoria", texto: "Clase › categoría" },
-  { id: "teorico", texto: "Teórico al corte", derecha: true, ayuda: "Stock del sistema al corte: físico actual − movimientos posteriores" },
-  { id: "contada", texto: "Contado", derecha: true },
-  { id: "posteriores", texto: "Posteriores", derecha: true, ayuda: "Efecto de los movimientos registrados después del corte (se respetan)" },
-  { id: "fisico", texto: "Físico actual", derecha: true },
-  { id: "reservado", texto: "Reservado", derecha: true },
-  { id: "diferencia", texto: "Diferencia", derecha: true },
-  { id: "porcentaje", texto: "Dif. %", derecha: true, ayuda: "Diferencia sobre el teórico; «—» sin stock teórico" },
-  { id: "final", texto: "Físico final", derecha: true, ayuda: "Contado + posteriores" },
-  { id: "estado", texto: "Estado" },
-];
-
-const COLOR_MARCA: Record<Marca, string> = {
-  CERO_INFORMADO: "#1d4ed8",
-  CERO_POR_AUSENCIA: colores.alerta,
-  EXCLUIDA: colores.suave,
-  EXCEPCION: colores.alerta,
-  CREADO_DESPUES: "#7c3aed",
-  INACTIVO: colores.suave,
-  LOTE: colores.suave,
-};
-
-const POR_PAGINA = 100;
-
-export function TablaLineas({ lineas }: { lineas: LineaConciliacion[] }) {
-  const [vistaRapida, setVistaRapida] = useState<VistaRapida>("todos");
-  const [filtro, setFiltro] = useState<FiltroLineas>({});
-  const [orden, setOrden] = useState<Orden>(ORDEN_INICIAL);
-  const [abierta, setAbierta] = useState<number | null>(null);
-  const [limite, setLimite] = useState(POR_PAGINA);
-  const conteos = useMemo(() => conteosPorVista(lineas), [lineas]);
-  const opciones = useMemo(() => opcionesDeFiltro(lineas), [lineas]);
-  const visibles = useMemo(
-    () => ordenarLineas(filtrarLineas(lineas, vistaRapida, filtro), orden),
-    [lineas, vistaRapida, filtro, orden],
-  );
-  useEffect(() => setLimite(POR_PAGINA), [vistaRapida, filtro, orden]);
-  const selector = (clave: keyof FiltroLineas, etiqueta: string, valores: string[]) => (
-    <label style={{ fontSize: "0.75rem", color: colores.suave }}>
-      {etiqueta}
-      <select
-        value={filtro[clave] ?? ""}
-        onChange={(e) => setFiltro({ ...filtro, [clave]: e.target.value || undefined })}
-        style={{ ...estiloInput, width: "auto", display: "block" }}
-      >
-        <option value="">Todas</option>
-        {valores.map((v) => (
-          <option key={v} value={v}>
-            {v}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-  return (
-    <div>
-      <div role="group" aria-label="Vistas rápidas" style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginBottom: "0.6rem" }}>
-        {VISTAS_RAPIDAS.map(([valor, texto]) => (
-          <button
-            key={valor}
-            type="button"
-            aria-pressed={vistaRapida === valor}
-            onClick={() => setVistaRapida(valor)}
-            style={{
-              padding: "0.3rem 0.65rem",
-              borderRadius: 999,
-              border: `1px solid ${colores.borde}`,
-              background: vistaRapida === valor ? colores.acento : "transparent",
-              color: vistaRapida === valor ? "#fff" : colores.texto,
-              cursor: "pointer",
-              fontSize: "0.8rem",
-            }}
-          >
-            {texto} ({conteos[valor]})
-          </button>
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "flex-end", marginBottom: "0.6rem" }}>
-        <label style={{ flex: "1 1 220px", fontSize: "0.75rem", color: colores.suave }}>
-          Buscar SKU o nombre
-          <input
-            value={filtro.texto ?? ""}
-            onChange={(e) => setFiltro({ ...filtro, texto: e.target.value })}
-            placeholder="Ej.: BAT, pantalla"
-            style={estiloInput}
-          />
-        </label>
-        {selector("clase", "Clase", opciones.clases)}
-        {selector("categoria", "Categoría", opciones.categorias)}
-        {selector("marca", "Marca", opciones.marcas)}
-      </div>
-      <Leyenda />
-      <p style={{ ...suave, margin: "0.4rem 0" }}>
-        {visibles.length} de {lineas.length} línea(s). Tocá una fila para ver el detalle.
-      </p>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", minWidth: 1000, borderCollapse: "collapse", fontSize: "0.8rem" }}>
-          <thead>
-            <tr style={{ textAlign: "left", color: colores.suave }}>
-              {COLUMNAS.map((c) => (
-                <th
-                  key={c.id}
-                  style={c.derecha ? derecha : celda}
-                  title={c.ayuda}
-                  aria-sort={orden.columna === c.id ? (orden.ascendente ? "ascending" : "descending") : undefined}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setOrden(cambiarOrden(orden, c.id))}
-                    style={{ border: 0, background: "transparent", padding: 0, color: "inherit", font: "inherit", cursor: "pointer", fontWeight: 600 }}
-                  >
-                    {c.texto}
-                    {orden.columna === c.id ? (orden.ascendente ? " ▲" : " ▼") : ""}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {visibles.slice(0, limite).map((linea) => (
-              <FilaLinea
-                key={linea.numero}
-                linea={linea}
-                abierta={abierta === linea.numero}
-                onAbrir={() => setAbierta(abierta === linea.numero ? null : linea.numero)}
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {visibles.length > limite && (
-        <div style={{ marginTop: "0.5rem" }}>
-          <Boton variante="secundario" onClick={() => setLimite(limite + POR_PAGINA)}>
-            Mostrar {Math.min(POR_PAGINA, visibles.length - limite)} más
-          </Boton>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Leyenda() {
-  const marcas: Marca[] = ["CERO_INFORMADO", "CERO_POR_AUSENCIA", "EXCLUIDA", "EXCEPCION", "CREADO_DESPUES"];
-  return (
-    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", fontSize: "0.75rem", color: colores.suave, alignItems: "center" }}>
-      Referencias:
-      {marcas.map((m) => (
-        <span key={m} title={AYUDA_MARCA[m]}>
-          <Etiqueta color={COLOR_MARCA[m]}>{TEXTO_MARCA[m]}</Etiqueta>
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function FilaLinea({ linea, abierta, onAbrir }: { linea: LineaConciliacion; abierta: boolean; onAbrir: () => void }) {
-  const marcas = marcasDe(linea);
-  const excluida = linea.estado === "EXCLUIDA";
-  const d = Number(linea.diferencia ?? 0);
-  const colorDiferencia = d > 0 ? colores.ok : d < 0 ? colores.error : colores.texto;
-  return (
-    <>
-      <tr
-        onClick={onAbrir}
-        style={{
-          borderTop: `1px solid ${colores.borde}`,
-          cursor: "pointer",
-          background: marcas.includes("EXCEPCION") ? "#fff8e6" : excluida ? colores.fondo : undefined,
-          color: excluida ? colores.suave : undefined,
-        }}
-      >
-        <td style={{ ...celda, fontFamily: "ui-monospace, monospace", whiteSpace: "nowrap" }}>
-          <button
-            type="button"
-            aria-expanded={abierta}
-            aria-label={`Detalle de ${linea.producto_codigo ?? linea.sku_archivo ?? "la línea"}`}
-            onClick={(evento) => {
-              evento.stopPropagation();
-              onAbrir();
-            }}
-            style={{ border: 0, background: "transparent", padding: 0, font: "inherit", color: "inherit", cursor: "pointer" }}
-          >
-            {abierta ? "▾" : "▸"} {linea.producto_codigo ?? linea.sku_archivo ?? "—"}
-          </button>
-        </td>
-        <td style={celda}>
-          {linea.producto_nombre ?? linea.nombre_archivo ?? "—"}
-          {marcas.length > 0 && (
-            <div style={{ display: "flex", gap: "0.25rem", flexWrap: "wrap", marginTop: "0.15rem" }}>
-              {marcas.map((m) => (
-                <span key={m} title={AYUDA_MARCA[m]}>
-                  <Etiqueta color={COLOR_MARCA[m]}>{TEXTO_MARCA[m]}</Etiqueta>
-                </span>
-              ))}
-            </div>
-          )}
-        </td>
-        <td style={{ ...celda, fontSize: "0.78rem" }}>{linea.producto_id === null ? "—" : jerarquia(linea) ?? "Sin clasificar"}</td>
-        <td style={derecha}>{cantidadTexto(linea.teorico_al_corte)}</td>
-        <td style={{ ...derecha, fontWeight: 600 }}>
-          {cantidadTexto(linea.contada)}
-        </td>
-        <td style={derecha}>{linea.movimientos_posteriores === null ? "—" : diferenciaTexto(linea.movimientos_posteriores)}</td>
-        <td style={derecha}>{cantidadTexto(linea.fisico_antes)}</td>
-        <td style={derecha}>{cantidadTexto(linea.reservado)}</td>
-        <td
-          style={{ ...derecha, fontWeight: 700, color: linea.estado === "EXCEPCION" ? colores.suave : colorDiferencia }}
-          title={linea.estado === "EXCEPCION" ? "Informativa: no se aplica" : undefined}
-        >{excluida ? "—" : diferenciaTexto(linea.diferencia)}</td>
-        <td style={{ ...derecha, color: colorDiferencia }} title={linea.diferencia_porcentual === null && d ? "Sin stock teórico" : undefined}>
-          {excluida ? "—" : porcentajeTexto(linea.diferencia_porcentual)}
-        </td>
-        <td style={{ ...derecha, fontWeight: 600 }}>
-          {linea.estado === "EXCEPCION" ? <span style={{ ...suave, fontWeight: 400 }}>Sin ajuste</span> : cantidadTexto(linea.fisico_despues)}
-        </td>
-        <td style={celda}>{TEXTO_ESTADO[linea.estado]}</td>
-      </tr>
-      {abierta && (
-        <tr>
-          <td colSpan={COLUMNAS.length} style={{ padding: "0.4rem 0.6rem 0.7rem", background: colores.fondo, fontSize: "0.8rem" }}>
-            <DetalleLinea linea={linea} />
-          </td>
-        </tr>
-      )}
-    </>
-  );
-}
-
-function DetalleLinea({ linea }: { linea: LineaConciliacion }) {
-  const filas: [string, string | null][] = [
-    ["Producto", linea.producto_id ? `${linea.producto_id} · ${linea.producto_codigo ?? ""}` : null],
-    ["Clasificación", jerarquia(linea)],
-    ["Marca fabricante", linea.marca_fabricante],
-    ["En el PDF", linea.presente_en_archivo ? `fila ${linea.fila_archivo}: «${linea.sku_archivo}» ${linea.nombre_archivo ?? ""} (${linea.categoria_archivo ?? "—"})` : linea.estado === "EXCEPCION" ? (linea.cero_por_ausencia ? "No figura; no se lleva a cero" : "Sin una fila que lo identifique") : "No figura: cuenta 0 al corte"],
-    ["Disponible antes", cantidadTexto(linea.disponible_antes)],
-    ["Control", linea.control === "SIN_LOTE" || !linea.control ? null : linea.control],
-    ["Activo", linea.activo === null ? null : linea.activo ? "Sí" : "No"],
-    ["Exclusión", linea.exclusion_sku ? `${linea.exclusion_sku}: ${linea.exclusion_motivo ?? ""}` : null],
-    ["Por qué no se ajusta", (linea.excepciones ?? []).map((c, i) => `${describirExcepcion(c).titulo}: ${linea.motivos?.[i] ?? ""}`).join(" ") || null],
-    ["Movimientos", (linea.movimientos ?? linea.movimientos_vinculados ?? []).join(", ") || null],
-  ];
-  return (
-    <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.15rem 0.8rem" }}>
-      {filas
-        .filter((f): f is [string, string] => f[1] !== null && f[1] !== "")
-        .map(([t, v]) => (
-          <div key={t} style={{ display: "contents" }}>
-            <dt style={{ color: colores.suave }}>{t}</dt>
-            <dd style={{ margin: 0 }}>{v}</dd>
-          </div>
-        ))}
-    </dl>
-  );
-}
-
 // --- Confirmación y aplicación ---------------------------------------------------------
 
 function ConfirmarAplicacion({
   vista,
+  pendientes,
+  enCero,
   flujo,
   onAplicar,
   onRecalcular,
   onVerConciliacion,
 }: {
   vista: VistaPrevia;
+  pendientes: Pendientes;
+  enCero: ProductosEnCero;
   flujo: EstadoFlujo;
   onAplicar: (envio: EnvioAplicar, completo: boolean) => Promise<void>;
   onRecalcular: () => void;
@@ -1226,7 +651,8 @@ function ConfirmarAplicacion({
   const enviando = useRef(false);
   const indicadores = vista.indicadores as Indicadores;
   const ausentes = negativosPorAusencia(vista.lineas);
-  const sinAjustar = textoSinAjustar(indicadores);
+  const ajustes = indicadores.productos_con_diferencias;
+  const identidades = textoIdentidades(pendientes);
   useEffect(() => {
     setCompleto(false);
     setConfirmo(false);
@@ -1254,18 +680,34 @@ function ConfirmarAplicacion({
         </p>
       ) : (
         <>
-          <p style={{ margin: "0 0 0.4rem", fontSize: "0.9rem" }}>
-            Se aplicarán todos los ajustes válidos, en una sola operación: {indicadores.productos_con_ajuste_positivo} ajuste(s)
-            positivo(s) ({unidadesConSigno(indicadores.unidades_ajuste_positivo, "+")}) y{" "}
-            {indicadores.productos_con_ajuste_negativo} negativo(s) ({unidadesConSigno(indicadores.unidades_ajuste_negativo, "−")}).
-            Las reservas no cambian. No se pueden elegir ajustes sueltos.
-          </p>
-          {sinAjustar && (
-            <p role="status" style={{ margin: "0 0 0.5rem", fontSize: "0.9rem", color: colores.alerta }}>
-              <strong>{sinAjustar} quedan sin ajustar</strong>, por excepciones. Se registran en el historial para
-              resolverlas después; su stock no cambia.
-            </p>
-          )}
+          <ul style={{ margin: "0 0 0.6rem", paddingLeft: "1.1rem", fontSize: "0.9rem" }}>
+            {ajustes === 0 ? (
+              <li>
+                <strong>Ningún producto recibe ajustes:</strong> solo se registra la conciliación.
+              </li>
+            ) : (
+              <>
+                <li>
+                  <strong>{plural(ajustes, "producto recibe un ajuste", "productos reciben ajustes")}</strong>, en una sola
+                  operación. No se pueden elegir ajustes sueltos.
+                </li>
+                <li>
+                  {unidadesConSigno(indicadores.unidades_ajuste_positivo, "+")} unidades a incorporar y{" "}
+                  {unidadesConSigno(indicadores.unidades_ajuste_negativo, "−")} a descontar. Las reservas no cambian.
+                </li>
+              </>
+            )}
+            {identidades && (
+              <li style={{ color: colores.alerta }}>
+                <strong>{identidades}</strong> en excepción: no se ajustan y quedan en el historial para resolverlos después.
+              </li>
+            )}
+            {enCero.total > 0 && (
+              <li style={{ color: colores.alerta }}>
+                <strong>{plural(enCero.total, "producto queda", "productos quedan")} en cero</strong>: {textoEnCero(enCero)}.
+              </li>
+            )}
+          </ul>
           {ausentes.length > 0 && (
             <details open style={{ marginBottom: "0.5rem", fontSize: "0.85rem" }}>
               <summary style={{ color: colores.alerta, fontWeight: 600 }}>
@@ -1274,8 +716,8 @@ function ConfirmarAplicacion({
               <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.1rem", maxHeight: 200, overflowY: "auto" }}>
                 {ausentes.map((l) => (
                   <li key={l.numero}>
-                    <code>{l.producto_codigo}</code> {l.producto_nombre}: {cantidadTexto(l.teorico_al_corte)} → 0 al corte
-                    ({diferenciaTexto(l.diferencia)})
+                    <code>{l.producto_codigo}</code> {l.producto_nombre}: {diferenciaTexto(l.diferencia)}, queda en{" "}
+                    {cantidadTexto(l.fisico_despues)}
                   </li>
                 ))}
               </ul>
@@ -1293,7 +735,7 @@ function ConfirmarAplicacion({
             <span>Revisé el impacto y confirmo aplicar la conciliación. No se puede deshacer.</span>
           </label>
           <Boton disabled={!listo} onClick={() => void enviar(false)}>
-            {aplicando ? "Aplicando…" : "Aplicar la conciliación"}
+            {aplicando ? "Aplicando…" : textoBotonAplicar(ajustes)}
           </Boton>
           {aplicando && (
             <p role="status" style={{ ...suave, marginTop: "0.4rem" }}>
@@ -1323,11 +765,14 @@ function ConfirmarAplicacion({
 function ResultadoConciliacion({
   resultado,
   aplicada,
+  pendientes,
   onVer,
   onOtra,
 }: {
   resultado: ConciliacionAplicada;
   aplicada: ResumenConciliacion | null;
+  /** Lo que quedó sin ajustar, según el plan aplicado. */
+  pendientes: Pendientes | null;
   onVer: () => void;
   onOtra: () => void;
 }) {
@@ -1335,14 +780,10 @@ function ResultadoConciliacion({
   return (
     <Panel titulo={`Conciliación ${resultado.codigo} aplicada`}>
       <p role="status" style={{ margin: "0 0 0.6rem", color: colores.ok, fontSize: "0.95rem" }}>
-        Se registraron {resultado.movimientos} ajuste(s) de stock en una sola operación.
+        {resultado.movimientos === 0
+          ? "Se registró la conciliación, sin ajustes de stock."
+          : `${plural(resultado.movimientos, "ajuste de stock registrado", "ajustes de stock registrados")} en una sola operación.`}
       </p>
-      {textoSinAjustar(i) && (
-        <p style={{ margin: "0 0 0.6rem", color: colores.alerta, fontSize: "0.9rem" }}>
-          {textoSinAjustar(i)} quedaron sin ajustar: están en el detalle histórico, en «Sin ajustar (excepciones)», con
-          su motivo.
-        </p>
-      )}
       <dl style={{ margin: "0 0 0.75rem", fontSize: "0.85rem", display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.2rem 0.8rem" }}>
         <dt style={{ color: colores.suave }}>Código</dt>
         <dd style={{ margin: 0 }}>{resultado.codigo}</dd>
@@ -1352,17 +793,16 @@ function ResultadoConciliacion({
         <dd style={{ margin: 0 }}>{aplicada ? fechaNegocio(aplicada.aplicada_en) : "—"}</dd>
         <dt style={{ color: colores.suave }}>Responsable</dt>
         <dd style={{ margin: 0 }}>{aplicada ? aplicada.usuario_nombre : "—"}</dd>
-        <dt style={{ color: colores.suave }}>Productos ajustados</dt>
-        <dd style={{ margin: 0 }}>{i.productos_con_diferencias}</dd>
-        <dt style={{ color: colores.suave }}>Unidades</dt>
-        <dd style={{ margin: 0 }}>
-          {unidadesConSigno(i.unidades_ajuste_positivo, "+")} incorporadas · {unidadesConSigno(i.unidades_ajuste_negativo, "−")} descontadas
-        </dd>
       </dl>
-      <p style={{ ...suave, marginBottom: "0.5rem" }}>
-        Indicadores de exactitud del recuento, medidos antes de ajustar (no se recalculan con el stock corregido):
-      </p>
-      <TarjetasIndicadores indicadores={i} historico />
+      <TarjetasResumen indicadores={i} historico />
+      {pendientes && (
+        <AvisoPendientes
+          pendientes={pendientes}
+          texto="en excepción: no se ajustaron. Están en el detalle histórico, con su motivo."
+          conEnlace={false}
+        />
+      )}
+      <IndicadoresAnaliticos indicadores={i} />
       <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem", flexWrap: "wrap" }}>
         <Boton onClick={onVer}>Ver el detalle histórico y los movimientos</Boton>
         <Boton variante="secundario" onClick={onOtra}>
@@ -1410,7 +850,7 @@ function HistorialConciliaciones({ usuarioId, onAbrir }: { usuarioId: string; on
                 <th style={celda}>Aplicada</th>
                 <th style={celda}>Usuario</th>
                 <th style={derecha}>Productos conciliados</th>
-                <th style={derecha}>Con diferencias</th>
+                <th style={derecha}>Productos ajustados</th>
                 <th style={derecha}>Exactitud</th>
                 <th style={derecha}>Ajustes (unidades)</th>
               </tr>
@@ -1461,6 +901,7 @@ function DetalleHistorico({ usuarioId, codigo, onVolver }: { usuarioId: string; 
   const [movimientos, setMovimientos] = useState<MovimientoConciliacion[] | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [descargando, setDescargando] = useState(false);
+  const lineas = useMemo(() => consolidarLineas(detalle?.detalle ?? []), [detalle]);
   if (error) {
     return (
       <Panel titulo={codigo}>
@@ -1543,23 +984,28 @@ function DetalleHistorico({ usuarioId, codigo, onVolver }: { usuarioId: string; 
           </Boton>
         </div>
         {aviso && <MensajeError mensaje={aviso} />}
-        <TarjetasIndicadores indicadores={detalle.indicadores} cargaInicial={inicial} historico />
-        {inicial && textoSinAjustar(detalle.indicadores) && (
-          <p style={{ margin: "0.6rem 0 0", fontSize: "0.85rem", color: colores.alerta }}>
-            {textoSinAjustar(detalle.indicadores)} no se incorporaron a la carga inicial (
-            {cantidadTexto(detalle.indicadores.unidades_pendientes)} unidades): no tenían un producto. Están en el
-            detalle, en «Sin ajustar (excepciones)».
+        {!inicial && <TarjetasResumen indicadores={detalle.indicadores} historico />}
+        {inicial && (
+          <p style={{ margin: 0, fontSize: "0.9rem" }}>
+            <strong>{plural(detalle.indicadores.productos_conciliados, "producto", "productos")}</strong> registrados, sin ajustes
+            de stock.
           </p>
         )}
-        {detalle.indicadores.ausencias && !inicial && <BloqueAusencias ausencias={detalle.indicadores.ausencias} />}
+        <AvisoPendientes
+          pendientes={contarPendientes(lineas)}
+          texto={inicial ? "sin incorporar a la carga inicial." : "en excepción: no se ajustaron."}
+        />
+        {!inicial && <AvisoEnCero enCero={productosEnCero(lineas)} historico />}
+        <IndicadoresAnaliticos indicadores={detalle.indicadores} cargaInicial={inicial} />
       </Panel>
       {movimientos && (
         <Panel titulo={`Movimientos (${movimientos.length})`}>
           <TablaMovimientos movimientos={movimientos} lineas={detalle.detalle} />
         </Panel>
       )}
-      <Panel titulo="Snapshot por producto (valores al momento de la conciliación)">
-        <TablaLineas lineas={detalle.detalle} />
+      <PendientesPorMotivo lineas={lineas} />
+      <Panel titulo="Productos (valores al momento de la conciliación)">
+        <TablaLineas lineas={lineas} historico vistaInicial={inicial ? "todos" : "diferencias"} />
       </Panel>
     </>
   );
