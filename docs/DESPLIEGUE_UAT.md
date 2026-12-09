@@ -2964,3 +2964,124 @@ Desde el navegador, con cada escritura autorizada. Los ajustes sobre datos reale
 - **Control:** la vista previa del mismo PDF da `ARCHIVO_YA_APLICADO`.
 
 **Falta:** la etapa D. La primera conciliación ordinaria necesita otra autorización (25.4, pasos 6 a 13).
+
+## 26. Entrega 1 de los ajustes del UAT: REQ001, 003, 005, 010 y 011 (preparado el 09/12/2026, sin ejecutar)
+
+**Alcance:** P-41 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-75 a 79 en `rt-rma-app` `spec/uat-ajustes-e1` `31c3215`. Backend, frontend y una migración aditiva. No toca inventario, la conciliación ni P-40.
+
+**Punto de partida** (08 y 09/12/2026, sección 25.8 y [`ESTADO_PROYECTO.md`](ESTADO_PROYECTO.md)): backend `rt-rma-uat-api-00057-jiy` (`4b016a0`), frontend `dpl_9gVosAxJgzUTQY6mYfUpmwiHSnLx` (P-40) y 67 migraciones. Se vuelve a verificar en el paso 2.
+
+### 26.1 Compatibilidad
+
+| Combinación | Resultado |
+|---|---|
+| Base con la migración y backend `00057-jiy` | Compatible. La migración solo agrega una fila de equivalencia (`ACC-REP-087`), que el backend anterior no usa |
+| Backend anterior leyendo datos escritos por el nuevo | Compatible, con una limitación: las Órdenes anuladas con devolución pendiente **no aparecen en las bandejas** del código anterior. Se encuentran en el listado y se completan por el circuito heredado (26.5) |
+| Backend nuevo sin la migración | **Falla al editar los datos del cliente:** el evento `ACC-REP-087` no tiene equivalencia y la transacción se revierte, sin pérdida de datos. Por eso la migración va primero |
+| Frontend anterior con el backend nuevo | Compatible. Anula sin indicar quién la pidió, y esas anulaciones quedan **sin clasificar** en el reporte (DEC-AJ-75). No muestra las funciones nuevas |
+| Frontend nuevo con el backend anterior | **Incompatible:** faltan `/client`, `/price-change` y los campos del reporte. Por eso el corte es coordinado |
+
+### 26.2 Procedimiento
+
+Cada paso remoto necesita su autorización. Las credenciales quedan solo en la sesión del operador.
+
+0. **Sesiones:** `gcloud auth login`, `vercel login` y la Supabase CLI.
+1. **Integración** (después de aprobar el PR y con el CI en verde):
+   - `feat/uat-ajustes-e1` se integra en `mvp-v2`;
+   - `spec/uat-ajustes-e1` se publica en `rt-rma-app`.
+2. **Preflight de solo lectura:**
+   - [`precheck_entrega1.sql`](../supabase/scripts/validacion_uat/precheck_entrega1.sql) en el SQL Editor, o con `db query --read-only`.
+   - **Bloque 1 (caso residual B2):** si devuelve filas, se regulariza la recepción de esas Órdenes antes de anularlas, o se decide con el PO.
+   - **Bloque 3:** sin filas.
+   - Verificar además: 67 migraciones, la revisión y el despliegue de frontend actuales, y la cantidad de Órdenes.
+3. **Respaldo previo y su ensayo** (como en 14.2, paso 4): `ENSAYO_RESTAURACION_OK`. Anotar `uat/<marca>`: es el punto de recuperación.
+4. **Migración:**
+
+   ```bash
+   npx -y supabase@3.1.0 db push --dry-run --remote=pcdnmhzwhzymznojndrn   # SOLO 20261209000100
+   npx -y supabase@3.1.0 db push --remote=pcdnmhzwhzymznojndrn
+   gcloud storage cp supabase/migrations/20261209000100_uat_ajustes_entrega_1.sql gs://rt-rma-uat-respaldos/_herramientas/migraciones/
+   ```
+
+   Verificar:
+   - 68 migraciones y las mismas tablas;
+   - el bloque 3 del precheck, ahora con una fila;
+   - `verificar_integridad()` vacío;
+   - `00057-jiy` sigue atendiendo.
+5. **Backend nuevo sin tráfico,** desde el commit integrado de `mvp-v2`, como en 14.2, paso 6:
+   - `--no-traffic --tag e1`, con la plantilla de `00057-jiy`;
+   - **Humo:** `/health` 200; sin token, 401 en `/api/orders`, `/api/orders/<id>/client` y `/api/reports/operational`; `/docs` 404.
+   - **Con cada rol,** sin escribir: `GET /api/orders/<id>/client` con Recepción da 200; con Técnico, 403. El reporte operativo trae `cancelaciones` con `ordenes_sin_clasificar`.
+6. **Frontend sin dominio:**
+   - `vercel deploy --prod --skip-domain` del mismo commit;
+   - verificar en el bundle la ref de São Paulo, la URL pública de la API y que solo aparezca `sb_publishable_`;
+   - se prueba contra la etiqueta `e1` solo si hay una forma de apuntarlo sin cambiar el dominio. Si no, la prueba visual va en el paso 8.
+7. **Corte coordinado,** en una ventana sin uso:
+   - `update-traffic --to-revisions <nueva>=100` y `vercel promote <nuevo>`, uno inmediatamente después del otro;
+   - después, `--remove-tags e1` y `verificar_escalado_uat.py`.
+8. **Validación en la URL pública** (26.3), con cada escritura autorizada y sobre Órdenes de prueba acordadas.
+9. **Respaldo posterior y su ensayo.**
+
+### 26.3 Validaciones después del corte
+
+| # | Qué | Esperado |
+|---|---|---|
+| 1 | Anular una Orden de prueba con el equipo en el local | Sale del Taller; aparece en «Órdenes pendientes de devolución»; se cierra al devolver |
+| 2 | Reporte operativo | La anulación figura con quién la pidió, el motivo, el usuario y la fecha |
+| 3 | Editar el cliente de una Orden abierta | El registro del cliente cambia y el DNI no se puede editar. Los documentos emitidos no cambian |
+| 4 | Modificar el precio de un trabajo de prueba | Queda en el historial con el precio anterior, el nuevo y el motivo; el saldo se recalcula; el pago no cambia |
+| 5 | Compras: tildar, destildar y volver a tildar una solicitud | La cantidad no se duplica y la línea muestra el stock actual |
+| 6 | Recepción | No ve la sección Historial de la Orden; el Técnico sí |
+| 7 | Inventario y conciliación | Sin cambios: el historial de `CONC-0000` y P-40 se ven igual |
+
+### 26.4 Recuperación
+
+- **Falla antes del corte:** no se mueve el tráfico. La migración queda aplicada y es inocua para `00057-jiy`.
+- **Problema después del corte:**
+  - `update-traffic --to-revisions rt-rma-uat-api-00057-jiy=100`;
+  - `vercel promote dpl_9gVosAxJgzUTQY6mYfUpmwiHSnLx --scope ismaeldarruizbis-projects`;
+  - **la migración no se revierte.**
+- **Datos que deja la versión nueva al volver a la anterior** (ensayo local, 26.5):
+  - las anulaciones con devolución pendiente se terminan por el circuito de las Órdenes heredadas: devolver el equipo y el dinero;
+  - **no aparecen en las bandejas:** antes de volver atrás, se listan las Órdenes `CANCELADA` abiertas;
+  - los datos del cliente y los precios modificados se conservan;
+  - las acciones nuevas del historial se ven con su nombre técnico.
+- **Restaurar el respaldo del paso 3** es el último recurso y pierde lo registrado después. Necesita su propia autorización.
+
+### 26.5 Ensayo local de la vuelta atrás (09/12/2026)
+
+**Base:** PostgreSQL local con las 68 migraciones.
+
+**Con el código nuevo** se crearon cinco Órdenes:
+- una anulada a pedido del cliente, con el equipo en el local y $1000 cobrados;
+- una anulada sin indicar quién la pidió;
+- una con el cliente editado;
+- una con el precio modificado y aceptado, en reparación lista;
+- una con el precio modificado durante la ejecución, sin decisión del cliente.
+
+**Con el código de `00057-jiy` (`4b016a0`)** sobre esa misma base:
+- **Lectura:** las cinco se leen (200), con los datos nuevos: nombre corregido, precio 95000 y `SIN_DECISION`.
+- **Reporte y bandejas:** el reporte responde 200. Las bandejas responden 200, pero **la anulada abierta no figura en ninguna**.
+- **Anulada:** se le registró la devolución del equipo (200) y el reintegro (200), y quedó cerrada.
+- **Precio modificado:** se notificó, se cobraron los $95000 y se entregó.
+
+**De vuelta al código nuevo:**
+- las cinco se leen;
+- la anulada figura cerrada, con todo su historial;
+- el reporte cuenta una anulación pedida por el cliente y una sin clasificar.
+
+**Límite:** es el código anterior en local, no la imagen desplegada, y con datos ficticios.
+
+### 26.6 Checklist
+
+- [ ] PR aprobado y CI en verde.
+- [ ] `spec/uat-ajustes-e1` publicada.
+- [ ] Precheck: bloque 1 revisado (B2).
+- [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
+- [ ] Migración `20261209000100`: 68 migraciones e integridad sin problemas.
+- [ ] Backend `e1` sin tráfico, con humo y permisos.
+- [ ] Frontend sin dominio, con el bundle verificado.
+- [ ] Corte coordinado y escalado verificado.
+- [ ] Validaciones 1 a 7 de 26.3.
+- [ ] Respaldo posterior con su ensayo.
+- [ ] `ESTADO_PROYECTO.md` y esta sección con el resultado.

@@ -513,6 +513,13 @@ rules:
       abiertas por la regla anterior completan el circuito anterior de
       custodia, devolucion y saldo (PROC-REP-271/270/267/268) y despues quedan
       cerradas.
+      DEC-AJ-75 (09/12/2026, REQ001): anular la Orden es una sola accion con
+      motivo y quien la pidio (el cliente o interna; sin el dato queda sin
+      clasificar). Ya no exige antes la custodia resuelta, el equipo devuelto
+      ni el saldo a favor devuelto: cancela los Detalles pendientes, cierra la
+      toma y, si queda algo de eso, la Orden sigue CANCELADA y abierta para
+      Recepcion hasta completarlo, y entonces se cierra. Siguen impidiendola
+      una Ejecucion activa y un Detalle COMPLETO o una Orden con resultado.
     status: approved
 
   - id: BR-REP-015
@@ -884,6 +891,11 @@ rules:
       no pisa sin confirmacion lo que Recepcion ya cargo y todo queda
       editable. Con varios resultados Recepcion elige; sin resultados o con
       error se sigue a mano.
+      DEC-AJ-77 (09/12/2026, REQ005): nombre y apellido, telefono y email del
+      cliente se corrigen desde cualquier Orden, en cualquier estado, con el
+      permiso de corregir el ingreso; el DNI no. El registro del cliente se
+      actualiza; las Ordenes cerradas y los documentos emitidos no cambian.
+      Reutilizar el cliente al crear una Orden no borra su email ni su DNI.
     status: approved
 
   - id: BR-REP-021
@@ -1092,6 +1104,8 @@ rules:
       vigentes (PROC-REP-307) y se cancela con la accion explicita, terminal,
       de PROC-REP-306, con las precondiciones de BR-REP-014 (custodia
       resuelta, equipo devuelto si ingreso y sin saldo).
+      DEC-AJ-75 (09/12/2026): la accion de PROC-REP-306 tampoco exige antes
+      la custodia resuelta ni el equipo devuelto (BR-REP-014).
     status: approved
 
   - id: BR-REP-028
@@ -1161,6 +1175,10 @@ rules:
       operativa de la aceptacion del cliente. Reemplaza, para los Detalles de
       Recepcion, la autorizacion inicial del comprobante de ingreso; las
       decisiones ya registradas no cambian.
+      DEC-AJ-78 (09/12/2026, REQ011): al modificar el precio de un trabajo,
+      la aceptacion del precio anterior no vale para el nuevo. Sin empezar,
+      el Detalle vuelve a PENDIENTE_AUTORIZACION; en curso o terminado sigue,
+      con la aceptacion sin decision hasta que Recepcion la registre.
     status: approved
 
   - id: BR-REP-029
@@ -1262,6 +1280,8 @@ rules:
       explicita "Cancelar Orden" (BR-REP-014, PROC-REP-308/306). Donde este
       texto dice que con todos los Detalles CANCELADO la Orden queda CANCELADA,
       rige esta revision.
+      DEC-AJ-75 (09/12/2026): la cancelacion explicita de la Orden ya no
+      espera la devolucion del equipo ni del dinero (BR-REP-014).
     status: approved
 
   - id: BR-REP-031
@@ -1457,6 +1477,9 @@ rules:
       registran nombre, apellido y telefono, obligatorios, sin pedir vinculo,
       DNI ni otra identificacion ni una autorizacion formal. Que retire otra
       persona no modifica ni anula la garantia.
+      DEC-AJ-75 (09/12/2026): la custodia y la devolucion del equipo ya no
+      son precondiciones de anular la Orden; se completan despues, con la
+      Orden CANCELADA y abierta hasta resolverlas.
     status: approved
 
   - id: BR-REP-034
@@ -1914,6 +1937,11 @@ rules:
       implementacion). DEC-AJ-11 a 13: el stock minimo de los insumos, el alta
       de modelos de equipo y los precios por modelo y su importacion se
       administran desde Configuracion, con permisos y auditoria.
+      DEC-AJ-76: el historial general de la Orden se muestra con el permiso de
+      presentacion "Consultar el historial de la Orden", predeterminado para
+      todos los roles salvo Recepcion. DEC-AJ-78: "Modificar el precio de un
+      trabajo", predeterminado para Recepcion, Coordinacion RMA y
+      Administracion.
     status: approved
 
   - id: BR-REP-040
@@ -2423,6 +2451,9 @@ rules:
       fisica contada, con confirmacion siempre; la diferencia se calcula con
       el producto bloqueado y, si el stock cambio desde que el usuario lo
       vio, no se ajusta y se pide una nueva confirmacion.
+      DEC-AJ-79 (09/12/2026, REQ010): al revisar una solicitud de compra se
+      muestra el stock actual del producto, y las solicitudes del mismo
+      producto se acumulan en una sola linea de la orden de compra.
     status: approved
 
   - id: BR-REP-050

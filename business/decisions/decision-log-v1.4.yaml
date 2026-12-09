@@ -577,6 +577,10 @@ decisions:
       reservas ni saldo, custodia resuelta, equipo devuelto si ingreso y ningun
       Detalle COMPLETO. Las Ordenes CANCELADA y abiertas por la regla anterior
       terminan el circuito anterior sin migrar datos.
+      DEC-AJ-75 (09/12/2026): la anulacion ya no exige antes la custodia
+      resuelta, el equipo devuelto ni el saldo a favor devuelto; si queda
+      algo de eso, la Orden queda CANCELADA y abierta hasta completarlo.
+      Siguen impidiendola una Ejecucion activa y un Detalle COMPLETO.
     implementation:
       status: IMPLEMENTADO
       evidence: rt-rma-mvp feat/postgresql-esquema (services/cancelaciones.py, services/ordenes.py evaluar_situacion_orden, application/situacion.py SIN_TRABAJOS_VIGENTES, application/acciones.py y bandejas.py; migracion 20261110000100_dc31_cancelacion.sql)
@@ -1785,6 +1789,9 @@ decisions:
       ninguna otra consulta, que siguen con sus permisos; el permiso de
       antecedentes que usa la identificacion del equipo al ingresar no
       cambia.
+      DEC-AJ-76 (09/12/2026): Recepcion ya no ve el historial general de
+      eventos, con el permiso de presentacion "Consultar el historial de la
+      Orden"; el resto de (3) no cambia.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 8980e52, local (services/permisos.py DETALLE_TECNICO_CONSULTAR en Consultas, predeterminado Tecnico, Coordinacion RMA y Administracion, sin migracion; app/frontend PanelOrdenes.tsx, DetalleOrden.tsx y detalleTecnico.ts; ningun endpoint lo exige, tests/test_matriz_permisos.py SOLO_PRESENTACION)"
@@ -4052,6 +4059,133 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/conciliacion-inventario: migracion 20261207000100_conciliacion_excepciones.sql, app/services/conciliacion_inventario.py; app/backend/tests/test_conciliacion_parcial.py, tests/postgres/test_conciliacion_parcial_postgres.py y app/frontend/tests/conciliacion-inventario.test.ts"
       gap: "migracion y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-75
+    block: AJ
+    title: Anular la Orden es una sola accion con motivo y quien la pidio; lo pendiente de devolver no impide anularla
+    status: CONFIRMADA
+    rules: [BR-REP-014, BR-REP-027, BR-REP-030, BR-REP-033]
+    nodes: [PROC-REP-306, PROC-REP-308, PROC-REP-270, PROC-REP-268]
+    features: [FEAT-REP-009]
+    notes: >
+      Aprobada el 09/12/2026 por el responsable de producto (REQ001 del
+      feedback del UAT, entrega 1). Modifica DC31 en las precondiciones de la
+      cancelacion de la Orden. (1) "Anular la Orden" es una sola accion con
+      motivo obligatorio y quien la pidio: el cliente o una decision interna.
+      Registra usuario y fecha. (2) Cancela los Detalles pendientes, cierra la
+      toma abierta y retira la Orden de las bandejas del Taller. Las reservas
+      solo existen con una Ejecucion activa, que la impide. (3) Ya no exige
+      antes el equipo devuelto, la custodia resuelta ni el saldo a favor
+      devuelto: si queda algo de eso, la Orden queda CANCELADA y abierta,
+      visible para Recepcion en "Ordenes pendientes de devolucion", y se
+      cierra sola (PROC-REP-268, EVT-REP-999) al completarlo, en cualquier
+      orden. Sin nada pendiente se cierra en el mismo acto. (4) Siguen
+      impidiendola una Ejecucion activa y un Detalle COMPLETO o una Orden con
+      resultado (lista para cierre): esos casos mantienen los mecanismos
+      existentes en esta iteracion, y la accion se muestra bloqueada con el
+      motivo. (5) No se borran consumos, movimientos, pagos, documentos ni
+      historial. (6) El reporte operativo cuenta las anulaciones pedidas por
+      el cliente, las internas y las sin clasificar, y los trabajos que el
+      cliente rechazo o de los que desistio. Si no se informa quien la pidio
+      (la API lo admite opcional por compatibilidad durante el despliegue;
+      la pantalla lo exige), la anulacion queda sin clasificar: no se asume
+      interna. (7) Una anulacion pedida por el cliente exige que la Orden
+      tenga cliente: la de un Equipo RT solo se anula como interna.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e1: services/cancelaciones.py (cancelar_orden, impedimentos_cancelacion, anulacion_de), application/acciones.py, bandejas.py, situacion.py y consultas_operativas.py, enums.SolicitanteAnulacion; app/backend/tests/test_uat_entrega1.py y tests/postgres/test_uat_entrega1_postgres.py"
+      gap: "integracion en mvp-v2, migracion 20261209000100 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-76
+    block: AJ
+    title: Recepcion no ve el Historial de la Orden, con un permiso de consulta de presentacion
+    status: CONFIRMADA
+    rules: [BR-REP-039]
+    features: [FEAT-REP-011]
+    notes: >
+      Aprobada el 09/12/2026 por el responsable de producto (REQ003). Modifica
+      DEC-AJ-01 (3) en lo que decia del historial general de eventos. Nuevo
+      permiso de consulta "Consultar el historial de la Orden", predeterminado
+      para todos los roles salvo Recepcion. Es presentacion: no cambia la
+      auditoria, lo que devuelven las consultas ni la navegacion de los
+      Tecnicos. Recepcion sigue viendo, en la situacion de la Orden, el motivo
+      de una anulacion.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e1: services/permisos.py HISTORIAL_ORDEN_CONSULTAR; app/frontend detalleTecnico.ts veHistorialOrden y PanelOrdenes.tsx; tests/test_matriz_permisos.py"
+      gap: "integracion en mvp-v2, migracion 20261209000100 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-77
+    block: AJ
+    title: Nombre, telefono y email del cliente se corrigen desde cualquier Orden; el DNI no
+    status: CONFIRMADA
+    rules: [BR-REP-020, BR-REP-039]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 09/12/2026 por el responsable de producto (REQ005). (1) Con
+      el permiso de corregir el ingreso, nombre y apellido, telefono y email se
+      editan desde el contexto de cualquier Orden, en cualquier estado. El DNI
+      no se edita. (2) El cambio actualiza el registro del cliente y queda en
+      el historial de la Orden (ACC-REP-087). (3) Una Orden abierta toma los
+      datos nuevos; una cerrada y los documentos ya emitidos conservan los que
+      tenian. Las otras Ordenes abiertas del cliente conservan su copia hasta
+      que se editen; la pantalla avisa la diferencia, y los envios por
+      WhatsApp y las comunicaciones usan el telefono vigente del cliente. (4)
+      Reutilizar un cliente existente al crear una Orden no borra su email ni
+      su DNI. (5) Se quitan los datos precargados de prueba del alta.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e1: services/clientes.py modificar_datos_cliente, application/clientes.py editar_cliente_de_orden, GET y PUT /api/orders/{id}/client, storage/postgres/ordenes.py; migracion 20261209000100_uat_ajustes_entrega_1.sql (ACC-REP-087); app/frontend EditarCliente.tsx y datosCliente.ts"
+      gap: "integracion en mvp-v2, migracion 20261209000100 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-78
+    block: AJ
+    title: Recepcion modifica el precio de un trabajo hasta la entrega, con la aceptacion del cliente separada
+    status: CONFIRMADA
+    rules: [BR-REP-028, BR-REP-016, BR-REP-039]
+    features: [FEAT-REP-007]
+    notes: >
+      Aprobada el 09/12/2026 por el responsable de producto (REQ011). (1) Nuevo
+      permiso "Modificar el precio de un trabajo", predeterminado para
+      Recepcion, Coordinacion RMA y Administracion, sin una autorizacion
+      administrativa adicional. Se modifica durante toda la vida operativa,
+      tambien con el trabajo en ejecucion o terminado, hasta la entrega; no en
+      una Orden cerrada, entregada o anulada. (2) Registra el precio anterior,
+      el nuevo, el motivo, el usuario y la fecha. (3) La aceptacion del cliente
+      es distinta de la autorizacion: la de un precio anterior no vale para el
+      importe nuevo. Si el trabajo no empezo, vuelve a esperar la autorizacion
+      del cliente; si esta en curso o terminado, sigue y la aceptacion queda
+      sin decision hasta que Recepcion la registre, con su canal, sin cambiar
+      el precio. (4) Los pagos no se tocan: el saldo se recalcula; si el
+      precio baja por debajo de lo cobrado, el dinero a favor se devuelve por
+      el circuito existente; no se entrega con saldo. Los documentos emitidos
+      no cambian. (5) Restricciones: un precio pendiente se sigue definiendo
+      con el precio manual (DEC-AJ-12); los trabajos no cobrables no admiten
+      cambios; un descuento de importe fijo no puede superar el precio nuevo;
+      un precio modificado no se reemplaza al cambiar despues el modelo.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e1: services/precio_trabajo.py modificar_precio, services/descuentos.py validar_topes, POST /api/orders/{id}/details/{detalle}/price-change idempotente; app/frontend PrecioTrabajo.tsx y precioModelo.ts"
+      gap: "integracion en mvp-v2, migracion 20261209000100 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-79
+    block: AJ
+    title: Las solicitudes de compra muestran el stock actual y se acumulan por producto en la orden de compra
+    status: CONFIRMADA
+    rules: [BR-REP-049]
+    features: [FEAT-REP-005]
+    notes: >
+      Aprobada el 09/12/2026 por el responsable de producto (REQ010). (1) Al
+      revisar una solicitud se muestra el stock actual del producto: fisico,
+      reservado, disponible y en camino. El stock al momento de la solicitud
+      no se guarda en esta iteracion. (2) Las solicitudes del mismo producto
+      se suman en una sola linea de la orden de compra, tambien si el producto
+      ya se habia agregado a mano. Tildar, destildar o volver a tildar una
+      solicitud no duplica cantidades. La cantidad definitiva sigue editable.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e1: app/frontend src/features/compras/solicitudes.ts (textoStock, alternarSolicitud) y Compras.tsx; app/frontend/tests/uat-entrega1.test.ts"
+      gap: "integracion en mvp-v2, migracion 20261209000100 y despliegue en el UAT segun la autorizacion"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01

@@ -46,6 +46,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-38 | Prueba controlada de guardado real desde la matriz de precios (vista previa, huella, auditoría y vuelta atrás con el editor individual) | Precios | Pendiente, antes de producción; con autorización y un precio acordado |
 | P-39 | Matriz de precios para Multimarca (el alcance ya está parametrizado en `matrizDePrecios.ts`) | Precios | Pendiente: definir el orden, las particularidades y la importación de Multimarca (D-13.2, D-58.3) |
 | P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Publicado en el UAT el 09/12/2026 (UTC), solo frontend; pendiente la aprobación funcional del PO desde el navegador |
+| P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Aprobado por el PO (09/12/2026). DEC-AJ-75 a 79 en `rt-rma-app`; PR hacia `mvp-v2`; publicación en el UAT preparada ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26), sin ejecutar |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -335,6 +336,36 @@ Hallazgos del PO en la validación funcional en el UAT (DEC-AJ-74):
 **Mejora menor pendiente:** el impedimento «Fecha anterior a la última conciliación» muestra las fechas en formato técnico (`2026-11-29T10:00:00-03:00`). El texto es del backend.
 
 **Decidido al registrarlo:** no se rediseñaba todavía. Se evaluaba con la vista previa de un PDF nuevo: la de los hallazgos tenía casi todo en excepción porque faltaba `CONC-0000` (registrada el mismo día; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 25.8) y no era representativa. El rediseño no cambia el motor ni los saldos.
+
+## P-41. Ajustes del UAT, entrega 1
+
+**Decidido por el PO (08/12/2026), implementado y aprobado (09/12/2026)** (DEC-AJ-75 a 79):
+
+- **REQ001, anular la Orden.** Una acción con motivo y quién la pidió (cliente o interna). Reemplaza las condiciones previas de DC31: solo la impiden el trabajo en ejecución o terminado. Con el equipo en el local, la custodia sin definir o dinero a favor, la Orden queda CANCELADA y abierta, fuera del Taller y a la vista de Recepción, y se cierra al completarlo. Las anulaciones figuran en el reporte operativo.
+- **REQ003.** Recepción no ve la sección Historial de la Orden (es de presentación: la API no cambia). Reemplaza en esto a DEC-AJ-01.
+- **REQ005.** Nombre, teléfono y email del cliente se editan desde una Orden en cualquier estado (no el DNI). Cambia el registro; la copia de una Orden cerrada y los documentos emitidos no. Otras Órdenes abiertas del cliente conservan su copia. Reutilizar un cliente no borra su email.
+- **REQ010.** Compras muestra el stock actual de cada solicitud y acumula las cantidades del mismo insumo. No guarda el stock al momento de solicitar.
+- **REQ011.** Recepción, Coordinación y Administración modifican el precio de un trabajo hasta la entrega, con motivo. La aceptación del cliente se registra aparte.
+
+Migración `20261209000100` (aditiva): se aplica antes de publicar el backend.
+
+**Precisiones de la aprobación (09/12/2026):**
+
+- **Anulaciones:** sin el dato de quién la pidió, la anulación queda **sin clasificar** y no se asume interna. La API acepta que falte durante el despliegue; la pantalla lo exige.
+- **Compras:** también se acumula sobre una línea cargada a mano. Tildar, destildar o volver a tildar no duplica cantidades. La cantidad final sigue editable.
+- **Precio:**
+  - la aceptación del precio anterior no vale para el nuevo;
+  - Recepción registra la aceptación después;
+  - los pagos no cambian y el saldo se recalcula;
+  - el dinero a favor se devuelve por el circuito de siempre.
+
+**Casos residuales de QA, que se mantienen documentados:**
+
+- **B2:** una Orden anterior al registro de recepción, si se anula, queda sin una tarea visible. Antes de publicar se busca con el bloque 1 de [`precheck_entrega1.sql`](../supabase/scripts/validacion_uat/precheck_entrega1.sql), en solo lectura.
+- **B4:** en el modo de demostración (JSON), editar el cliente de una Orden cerrada da un error genérico. No afecta PostgreSQL.
+- **Vuelta atrás:** con el código anterior, las anuladas con devolución pendiente no aparecen en las bandejas (sección 26.5).
+
+**Falta:** la integración, con el PR aprobado, y la publicación en el UAT, con su autorización. La entrega 2 (REQ002, 004, 006 y 007) no está autorizada; REQ008 y REQ009 esperan información.
 
 ## Nota técnica: `capacidad` como texto
 
