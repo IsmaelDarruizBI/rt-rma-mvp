@@ -31,8 +31,10 @@ def _cancelar(cliente, orden_id, **cuerpo):
 
 def test_motivos_de_catalogo_y_texto_libre(cliente):
     motivos = f.ok(cliente.get("/api/catalogs/reasons?tipo=CANCELACION"))
+    # P-41 (REQ001.1): «Cliente confirma y luego cancela» va primero.
     assert [(m["codigo"], m["requiere_descripcion"]) for m in motivos] == [
-        ("CANC-OTRO", True)
+        ("CANC-CLIENTE", False),
+        ("CANC-OTRO", True),
     ]
     orden_id = f.definida(cliente, f.BATERIA, f.PANTALLA)
 

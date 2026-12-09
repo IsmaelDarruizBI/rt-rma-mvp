@@ -84,6 +84,7 @@ export const CODIGO_CANCELAR_ORDEN = "CANCELAR_ORDEN";
 export const CODIGOS_DE_SECCION = new Set([
   "REGISTRAR_PAGO", // Cobros
   "REGISTRAR_IMEI_REAL", // Cliente y equipo
+  "EDITAR_DATOS_EQUIPO", // Cliente y equipo (P-41, REQ005.1)
   "EMITIR_COMPROBANTE_RECEPCION", // Documentos (Comprobantes)
   // VAL-14: «+ Descuento» en Cobros (descuento o cortesía).
   "APLICAR_DESCUENTO",
@@ -152,6 +153,7 @@ export const FORMULARIOS_DE_CUSTODIA = new Set([
   "CONFIRMAR_RECEPCION",
   "REGISTRAR_EQUIPO_NO_RECIBIDO",
   "REGISTRAR_IMEI_REAL",
+  "EDITAR_DATOS_EQUIPO",
   "AGREGAR_OBSERVACION_RECEPCION",
   "EMITIR_COMPROBANTE_RECEPCION",
 ]);

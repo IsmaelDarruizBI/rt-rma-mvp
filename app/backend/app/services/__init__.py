@@ -81,6 +81,7 @@ from .custodia import (
     confirmar_recepcion_fisica,
     custodia_por_definir,
     custodia_resuelta,
+    editar_datos_equipo,
     equipo_bajo_custodia,
     estado_custodia,
     evidencias_de_equipo,
@@ -460,6 +461,7 @@ __all__ = [
     "registrar_imei_real",
     "exigir_imei_coherente",
     "imei_real_registrable",
+    "editar_datos_equipo",
     "registrar_equipo_no_recibido",
     "tipo_de_entrega",
     # Cancelacion y devolucion (PROC-REP-300/305/306/270)

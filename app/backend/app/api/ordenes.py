@@ -106,6 +106,7 @@ from app.application.clientes import (
     cliente_vigente,
     editar_cliente_de_orden,
 )
+from app.application.custodia import editar_equipo
 from app.application.evaluacion import (
     PedidoAdicional,
     agregar_trabajo_adicional,
@@ -181,6 +182,7 @@ from .schemas import (
     DocumentosOrdenOut,
     DocumentosOut,
     EditarClienteIn,
+    EditarEquipoIn,
     ElegirPiezaIn,
     EmitirComprobanteAutorizacionIn,
     EmitirDocumentoIn,
@@ -1489,6 +1491,26 @@ def put_cliente(
         nombre_apellido=cuerpo.nombre_apellido,
         telefono=cuerpo.telefono,
         email=cuerpo.email,
+    )
+    return _salida(orden, contexto)
+
+
+@router.put("/{orden_id}/equipment")
+def put_equipo(
+    orden_id: str, cuerpo: EditarEquipoIn, contexto: ContextoDep
+) -> OrdenOut:
+    """REQ005.1: «Editar datos del equipo», hasta la entrega, con motivo.
+
+    Si el IMEI nuevo coincide con otro Equipo responde 409
+    ``CONFIRMACION_REQUERIDA`` (DEC-MI-11). Los comprobantes emitidos no
+    cambian."""
+    orden = editar_equipo(
+        contexto,
+        orden_id=orden_id,
+        usuario_id=cuerpo.usuario_id,
+        equipo=cuerpo.equipo.a_dominio(),
+        motivo=cuerpo.motivo,
+        confirmado=cuerpo.confirmado,
     )
     return _salida(orden, contexto)
 

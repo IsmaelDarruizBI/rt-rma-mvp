@@ -160,6 +160,7 @@ ACCION_EQUIPO_NO_RECIBIDO = "REGISTRAR_EQUIPO_NO_RECIBIDO"
 ACCION_AGREGAR_OBSERVACION_RECEPCION = "AGREGAR_OBSERVACION_RECEPCION"
 # DEC-AJ-06 (BF-05): el IMEI real de un equipo que ingreso sin el.
 ACCION_REGISTRAR_IMEI_REAL = "REGISTRAR_IMEI_REAL"
+ACCION_EDITAR_DATOS_EQUIPO = "EDITAR_DATOS_EQUIPO"
 ACCION_EMITIR_COMPROBANTE_RECEPCION = "EMITIR_COMPROBANTE_RECEPCION"
 ACCION_EMITIR_COMPROBANTE_AUTORIZACION = "EMITIR_COMPROBANTE_AUTORIZACION"
 # MVP v2 (iteracion 1 del UAT).
@@ -1208,6 +1209,14 @@ def acciones_de_custodia(orden: OrdenReparacion) -> list[AccionDisponible]:
             AccionDisponible(
                 codigo=ACCION_REGISTRAR_IMEI_REAL,
                 etiqueta="Registrar o corregir el IMEI real",
+                roles=permisos.INGRESO_CORREGIR,
+            )
+        )
+        # REQ005.1: marca, modelo, IMEI y serie, hasta la entrega.
+        acciones.append(
+            AccionDisponible(
+                codigo=ACCION_EDITAR_DATOS_EQUIPO,
+                etiqueta="Editar datos del equipo",
                 roles=permisos.INGRESO_CORREGIR,
             )
         )

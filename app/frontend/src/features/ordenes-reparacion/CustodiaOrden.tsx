@@ -35,7 +35,7 @@ import { descripcionQuienRetira } from "./entrega";
 import { CUSTODIA, descripcionCheckin, etiqueta } from "./etiquetas";
 import { Confirmacion, Seccion, habilitada } from "./PagosOrden";
 import { BotonDeAccion, UbicacionAccion } from "./presentacion";
-import { datosDelEquipo, equipoElegidoDe } from "./modelosEquipo";
+import { cambiaElModelo, datosDelEquipo, equipoElegidoDe } from "./modelosEquipo";
 import { SelectorEquipo, useModelosEquipo } from "./SelectorEquipo";
 import {
   estadoFisicoRegistrado,
@@ -76,6 +76,12 @@ interface Props {
    * registrarlo aunque coincida con otro Equipo (no se vinculan).
    */
   onRegistrarImei: (imei: string, motivo: string, confirmado: boolean) => void;
+  /** P-41 (REQ005.1): editar los datos del equipo hasta la entrega. */
+  onEditarEquipo: (
+    equipo: DatosEquipo,
+    motivo: string,
+    confirmado: boolean,
+  ) => void;
 }
 
 /**
@@ -167,6 +173,7 @@ export function CustodiaOrden(props: Props) {
   const noRecibido = buscar("REGISTRAR_EQUIPO_NO_RECIBIDO");
   const observar = buscar("AGREGAR_OBSERVACION_RECEPCION");
   const registrarImei = buscar("REGISTRAR_IMEI_REAL");
+  const editarEquipo = buscar("EDITAR_DATOS_EQUIPO");
   // VAL-30: «Registrar Check-in» vive junto al Equipo (la misma ventana que
   // la barra de acciones). Con la reparación lista el backend lo publica en
   // las acciones del proceso; antes, en las del equipo.
@@ -271,6 +278,8 @@ export function CustodiaOrden(props: Props) {
         etiqueta={equipo.imei ? "Corregir el IMEI real" : "Registrar el IMEI real"}
       />
       <Fila etiqueta="N.º de serie" valor={equipo.numero_serie ?? "—"} />
+      {/* P-41 (REQ005.1): marca, modelo, IMEI y serie, hasta la entrega. */}
+      <BotonDeAccion accion={editarEquipo} etiqueta="Editar datos del equipo" />
       {/* DEC-UX-03: con el texto único se muestra una vez; en lo
           registrado antes, falla, estado físico y observaciones por separado. */}
       {observacionesParaMostrar(orden).map((dato) => (
@@ -417,6 +426,13 @@ export function CustodiaOrden(props: Props) {
       {registrar && <FormularioDatosIngreso {...props} accion={registrar} />}
       {registrarImei && (
         <FormularioImeiReal {...props} accion={registrarImei} />
+      )}
+      {editarEquipo && (
+        <FormularioEditarEquipo
+          key={`${orden.id}-${orden.historial.length}`}
+          {...props}
+          accion={editarEquipo}
+        />
       )}
       {observar && <FormularioNota {...props} accion={observar} />}
     </div>
@@ -841,6 +857,154 @@ function FormularioImeiReal({
         }
       >
         Registrar el IMEI real
+      </Boton>
+    </Seccion>
+  );
+}
+
+/**
+ * P-41 (REQ005.1): «Editar datos del equipo» registrados al ingreso (marca,
+ * modelo, variante, color, IMEI y número de serie), también con la
+ * recepción confirmada y hasta la entrega. Motivo obligatorio; el historial
+ * guarda cada dato con su valor anterior y el nuevo, quién y cuándo. Otro
+ * modelo vuelve a calcular el precio de lo que todavía espera la
+ * autorización y anula las piezas elegidas que no sirven; lo autorizado,
+ * lo reservado o consumido y los comprobantes emitidos no cambian.
+ */
+function FormularioEditarEquipo({
+  orden,
+  actor,
+  ocupado,
+  onEditarEquipo,
+  accion,
+}: Props & { accion: Accion }) {
+  const { equipo } = orden;
+  const catalogo = useModelosEquipo();
+  const [elegido, setElegido] = useState(() => equipoElegidoDe(equipo));
+  const [imei, setImei] = useState(equipo.imei ?? "");
+  const [serie, setSerie] = useState(equipo.numero_serie ?? "");
+  const [motivo, setMotivo] = useState("");
+  const [aunqueCoincida, setAunqueCoincida] = useState(false);
+  const deshabilitado = !habilitada(accion, actor) || ocupado;
+  const datosEquipo = datosDelEquipo(catalogo.modelos.length > 0, elegido);
+  const imeiCambia = imei.trim() !== (equipo.imei ?? "");
+  return (
+    <Seccion titulo="Editar datos del equipo" accion={accion} actor={actor}>
+      <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
+        Corrige los datos registrados al ingreso, hasta la entrega. Los
+        comprobantes ya emitidos no cambian.
+      </p>
+      <SelectorEquipo
+        modelos={catalogo.modelos}
+        cargando={catalogo.cargando}
+        error={catalogo.error}
+        valor={elegido}
+        onCambiar={setElegido}
+        deshabilitado={deshabilitado}
+      />
+      <div
+        style={{
+          display: "grid",
+          columnGap: "0.6rem",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
+        }}
+      >
+        <Campo etiqueta="IMEI (si tiene)">
+          <input
+            value={imei}
+            disabled={deshabilitado}
+            inputMode="numeric"
+            autoComplete="off"
+            onChange={(evento) => setImei(evento.target.value)}
+            style={estiloInput}
+          />
+        </Campo>
+        <Campo etiqueta="N.º de serie (si tiene)">
+          <input
+            value={serie}
+            disabled={deshabilitado}
+            autoComplete="off"
+            onChange={(evento) => setSerie(evento.target.value)}
+            style={estiloInput}
+          />
+        </Campo>
+      </div>
+      {cambiaElModelo(equipo, datosEquipo) && (
+        <div
+          role="status"
+          style={{
+            margin: "0 0 0.6rem",
+            padding: "0.5rem 0.7rem",
+            borderRadius: 6,
+            border: `1px solid ${colores.alerta}`,
+            background: "#fff8e6",
+            fontSize: "0.8rem",
+          }}
+        >
+          <strong>Cambia el modelo.</strong> Al guardar:
+          <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.1rem" }}>
+            <li>
+              Los trabajos que esperan la autorización del cliente toman el
+              precio del modelo nuevo (o quedan con el precio pendiente). Los
+              autorizados conservan su precio y se marcan «Precio de otro
+              modelo».
+            </li>
+            <li>
+              Las piezas elegidas que no sirven para el modelo nuevo se anulan o
+              se reemplazan por la única compatible. Las reservadas o consumidas
+              no cambian: se marcan «No compatible con el modelo actual» y se
+              sustituyen a mano.
+            </li>
+            <li>Cada cambio queda en el historial de la Orden.</li>
+          </ul>
+        </div>
+      )}
+      <Campo etiqueta="Motivo (obligatorio)">
+        <input
+          value={motivo}
+          disabled={deshabilitado}
+          onChange={(evento) => setMotivo(evento.target.value)}
+          style={estiloInput}
+        />
+      </Campo>
+      {imeiCambia && imei.trim() !== "" && (
+        <label
+          style={{
+            display: "flex",
+            gap: "0.4rem",
+            alignItems: "center",
+            margin: "0 0 0.6rem",
+            fontSize: "0.85rem",
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={aunqueCoincida}
+            disabled={deshabilitado}
+            onChange={(evento) => setAunqueCoincida(evento.target.checked)}
+          />
+          Si ese IMEI ya está en otro equipo, registrarlo igual en este (no se
+          vinculan; si es el mismo equipo, corregí la vinculación)
+        </label>
+      )}
+      <Boton
+        variante="secundario"
+        disabled={deshabilitado || !datosEquipo || !motivo.trim()}
+        onClick={() =>
+          datosEquipo &&
+          onEditarEquipo(
+            {
+              ...datosEquipo,
+              falla_reportada: equipo.falla_reportada,
+              imei: imei.trim() || null,
+              numero_serie: serie.trim() || null,
+            },
+            motivo.trim(),
+            aunqueCoincida,
+          )
+        }
+      >
+        Guardar los datos del equipo
       </Boton>
     </Seccion>
   );

@@ -8,6 +8,8 @@
     agregar_observacion_recepcion  observacion complementaria
     registrar_imei_real            el IMEI real de un equipo que ingreso sin
                                    el, hasta la entrega (DEC-AJ-06)
+    editar_equipo                  marca, modelo, IMEI y serie, hasta la
+                                   entrega (REQ005.1)
 
 Acciones transversales (``ACC-REP-023/024/025/027``): no mueven
 ``current_process`` por si mismas. Las reglas viven en
@@ -22,6 +24,7 @@ from app.services import (
     agregar_nota_recepcion,
     cerrar_cancelada_si_corresponde,
     confirmar_recepcion_fisica,
+    editar_datos_equipo,
     exigir_fuera_del_ingreso_inicial,
     registrar_datos_recepcion,
     registrar_equipo_no_recibido,
@@ -219,5 +222,71 @@ def registrar_imei_real(
             coincidencias=coincidencias,
             confirmado=confirmado,
         )
+        contexto.ordenes.guardar(orden)
+    return orden
+
+
+def editar_equipo(
+    contexto: ApplicationContext,
+    *,
+    orden_id: str,
+    usuario_id: str,
+    equipo: Equipo,
+    motivo: str,
+    confirmado: bool = False,
+) -> OrdenReparacion:
+    """REQ005.1: «Editar datos del equipo» desde la Orden, hasta la entrega.
+
+    Reutiliza lo de la correccion del ingreso: el modelo del catalogo
+    tecnico (``equipo_desde_catalogo``), el aviso de IMEI repetido
+    (DEC-MI-11, como ``registrar_imei_real``), el precio de los trabajos
+    que todavia esperan la autorizacion del cliente (DEC-AJ-12, D-12.6) y
+    las piezas elegidas que no sirven para el modelo nuevo (DEC-AJ-14).
+    Lo autorizado, las piezas reservadas o consumidas y los comprobantes
+    emitidos no cambian.
+    """
+    usuario = contexto.catalogos.obtener_usuario(usuario_id)
+    fecha = contexto.ahora()
+
+    with orden_para_modificar(contexto, orden_id) as orden:
+        equipo = equipo_desde_catalogo(contexto, equipo, actual=orden.equipo)
+        imei = equipo.imei
+        coincidencias = []
+        if normalizar(imei) and normalizar(imei) != normalizar(
+            orden.equipo.imei
+        ):
+            _, encontrados = candidatos(
+                contexto.ordenes.listar_por_identificacion_equipo(
+                    imei=imei, numero_serie=None
+                ),
+                imei=imei,
+                numero_serie=None,
+            )
+            coincidencias = [
+                candidato.equipo_id
+                for candidato in encontrados
+                if candidato.equipo_id != orden.equipo.id
+            ]
+        modelo_anterior = orden.equipo.modelo_tecnico_id
+        orden = editar_datos_equipo(
+            orden,
+            usuario=usuario,
+            fecha=fecha,
+            equipo=equipo,
+            motivo=motivo,
+            coincidencias=coincidencias,
+            confirmado=confirmado,
+        )
+        orden = redeterminar_precios(
+            contexto,
+            orden,
+            modelo_anterior=modelo_anterior,
+            usuario=usuario,
+            fecha=fecha,
+        )
+        if orden.equipo.modelo_tecnico_id != modelo_anterior:
+            orden = conciliar(
+                contexto, orden, usuario_id=usuario.id, fecha=fecha
+            )
         contexto.ordenes.guardar(orden)
     return orden

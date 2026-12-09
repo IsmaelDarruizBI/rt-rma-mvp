@@ -40,10 +40,26 @@ export function etiquetaDelTexto(
   motivos: readonly MotivoOperativo[],
   elegido: MotivoElegido,
   etiquetaLibre: string,
+  etiquetaOpcional = "Detalle (opcional)",
 ): string {
   if (elegido.codigo === null) return etiquetaLibre;
   const motivo = motivos.find((m) => m.codigo === elegido.codigo);
   return motivo?.requiere_descripcion
     ? "Descripción (obligatoria)"
-    : "Detalle (opcional)";
+    : etiquetaOpcional;
+}
+
+/**
+ * P-41 (REQ001.1): el motivo que la anulación propone por defecto, «Cliente
+ * confirma y luego cancela». Si el catálogo no lo tiene vigente (o todavía
+ * no cargó), no se propone ninguno.
+ */
+export const MOTIVO_ANULACION_PREDETERMINADO = "CANC-CLIENTE";
+
+export function motivoPredeterminado(
+  motivos: readonly MotivoOperativo[],
+  codigo: string,
+): MotivoElegido {
+  const motivo = motivos.find((m) => m.codigo === codigo && m.activo);
+  return motivo ? { codigo: motivo.codigo, texto: "" } : SIN_MOTIVO;
 }

@@ -172,3 +172,25 @@ export function datosDelEquipo(
   }
   return null;
 }
+
+/**
+ * P-41 (REQ005.1): si lo elegido cambia el modelo del equipo (otro modelo
+ * técnico, otro producto de Ventas, o marca, modelo o variante a mano).
+ * Sirve para avisar antes de guardar que puede cambiar el precio de los
+ * trabajos y las piezas elegidas.
+ */
+export function cambiaElModelo(equipo: Equipo, datos: DatosDelEquipo | null): boolean {
+  if (!datos) return false;
+  if ("modelo_tecnico_id" in datos) {
+    return datos.modelo_tecnico_id !== (equipo.modelo_tecnico_id ?? null);
+  }
+  if ("tipo_producto_id" in datos) {
+    return datos.tipo_producto_id !== (equipo.tipo_producto_id ?? null);
+  }
+  return (
+    Boolean(equipo.modelo_tecnico_id) ||
+    normalizar(datos.marca) !== normalizar(equipo.marca) ||
+    normalizar(datos.modelo) !== normalizar(equipo.modelo) ||
+    normalizar(datos.variante ?? "") !== normalizar(equipo.variante ?? "")
+  );
+}

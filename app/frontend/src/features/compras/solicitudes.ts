@@ -110,3 +110,63 @@ export function sinSolicitudesDe(
     (id) => solicitudes.find((s) => s.id === id)?.insumo_id !== insumoId,
   );
 }
+
+const ESTADO_SOLICITUD: Record<SolicitudCompra["estado"], string> = {
+  PENDIENTE: "Pendiente",
+  EN_ORDEN: "En orden de compra",
+  DESCARTADA: "Descartada",
+};
+
+const ORIGEN_SOLICITUD: Record<SolicitudCompra["origen"], string> = {
+  MANUAL: "Manual",
+  FALTANTE: "Por faltante",
+  STOCK_MINIMO: "Por stock mínimo",
+};
+
+/**
+ * P-41 (REQ010.1): lo que muestra «Ver solicitud» al armar la orden de
+ * compra. Solo lee: abrirlo o cerrarlo no cambia lo tildado ni las
+ * cantidades. Sin el insumo en la lista, el stock dice que no hay datos.
+ */
+export function detalleSolicitud(
+  solicitud: SolicitudCompra,
+  insumos: Pick<
+    SituacionInsumo,
+    "id" | "codigo" | "stock_fisico" | "reservado" | "disponible" | "en_camino"
+  >[],
+  nombreInsumo: (id: string) => string,
+  fecha: (iso: string) => string,
+): { etiqueta: string; valor: string }[] {
+  const insumo = insumos.find((i) => i.id === solicitud.insumo_id);
+  const filas = [
+    { etiqueta: "Producto", valor: nombreInsumo(solicitud.insumo_id) },
+    { etiqueta: "SKU", valor: insumo?.codigo || solicitud.insumo_id },
+    { etiqueta: "Cantidad solicitada", valor: String(solicitud.cantidad) },
+    { etiqueta: "Solicitada por", valor: solicitud.usuario_id },
+    { etiqueta: "Fecha", valor: fecha(solicitud.fecha) },
+    { etiqueta: "Origen", valor: ORIGEN_SOLICITUD[solicitud.origen] ?? solicitud.origen },
+    { etiqueta: "Motivo y observaciones", valor: solicitud.motivo || "—" },
+  ];
+  if (solicitud.ordenes.length > 0) {
+    filas.push({ etiqueta: "Órdenes", valor: solicitud.ordenes.join(", ") });
+  }
+  filas.push(
+    insumo
+      ? { etiqueta: "Stock físico", valor: insumo.stock_fisico }
+      : { etiqueta: "Stock", valor: "sin datos" },
+  );
+  if (insumo) {
+    filas.push(
+      { etiqueta: "Reservado", valor: insumo.reservado },
+      { etiqueta: "Disponible", valor: insumo.disponible },
+      { etiqueta: "En camino", valor: insumo.en_camino ?? "sin datos" },
+    );
+  }
+  filas.push({
+    etiqueta: "Estado",
+    valor:
+      (ESTADO_SOLICITUD[solicitud.estado] ?? solicitud.estado) +
+      (solicitud.orden_compra_id ? ` (${solicitud.orden_compra_id})` : ""),
+  });
+  return filas;
+}

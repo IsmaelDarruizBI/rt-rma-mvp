@@ -1333,6 +1333,17 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                       ),
                     )
                   }
+                  onEditarEquipo={(equipo, motivo, confirmado) =>
+                    void ejecutarComando(() =>
+                      api.editarEquipo(
+                        idOrden,
+                        idActor,
+                        equipo,
+                        motivo,
+                        confirmado,
+                      ),
+                    )
+                  }
                 />
                 <ChecklistRecepcion
                   orden={orden}

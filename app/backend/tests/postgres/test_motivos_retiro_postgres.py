@@ -78,7 +78,12 @@ def test_motivos_y_parametros_administrados_con_auditoria(cliente, base):
         )
     )
     motivos = f.ok(cliente.get("/api/catalogs/reasons?tipo=CANCELACION"))
-    assert [m["codigo"] for m in motivos] == ["CANC-OTRO", "CANC-PRECIO"]
+    # P-41 (REQ001.1): «Cliente confirma y luego cancela» va primero.
+    assert [m["codigo"] for m in motivos] == [
+        "CANC-CLIENTE",
+        "CANC-OTRO",
+        "CANC-PRECIO",
+    ]
 
     orden_id = f.definida(cliente, f.BATERIA, f.PANTALLA)
     f.ok(

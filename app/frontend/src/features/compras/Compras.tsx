@@ -12,7 +12,7 @@
  * - El último costo es la referencia; cada recepción conserva su costo.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import * as api from "../../api/compras";
 import type {
@@ -41,7 +41,12 @@ import {
   PESTANA_INICIAL_COMPRAS,
   type PestanaCompras,
 } from "./pestanas";
-import { alternarSolicitud, sinSolicitudesDe, textoStock } from "./solicitudes";
+import {
+  alternarSolicitud,
+  detalleSolicitud,
+  sinSolicitudesDe,
+  textoStock,
+} from "./solicitudes";
 import type { SituacionInsumo, Usuario } from "../../types/api";
 import {
   NOMBRE_ORIGEN,
@@ -520,6 +525,8 @@ function NuevaOrden({
   const [items, setItems] = useState<api.ItemOrdenCompra[]>([]);
   const [incluidas, setIncluidas] = useState<string[]>([]);
   const [observaciones, setObservaciones] = useState("");
+  // P-41 (REQ010.1): la solicitud abierta con «Ver solicitud» (solo lectura).
+  const [viendo, setViendo] = useState<string | null>(null);
   const [ultimos, setUltimos] = useState<Record<string, string>>({});
   useEffect(() => {
     api
@@ -561,28 +568,61 @@ function NuevaOrden({
         <fieldset style={{ border: `1px solid ${colores.borde}`, borderRadius: 6, fontSize: "0.85rem" }}>
           <legend>Incluir solicitudes pendientes</legend>
           {solicitudes.map((s) => (
-            <label key={s.id} style={{ display: "flex", gap: "0.4rem" }}>
-              <input
-                type="checkbox"
-                checked={incluidas.includes(s.id)}
-                onChange={(e) => {
-                  const nuevo = alternarSolicitud(
-                    { lineas: items, incluidas },
-                    s,
-                    e.target.checked,
-                    ultimos[s.insumo_id] ?? "0",
-                  );
-                  setItems(nuevo.lineas);
-                  setIncluidas(nuevo.incluidas);
-                }}
-              />
-              <span>
-                {s.id} · {nombreInsumo(s.insumo_id)} · {s.cantidad}
-                <span style={{ display: "block", color: colores.suave }}>
-                  {textoStock(s.insumo_id, insumos)}
-                </span>
-              </span>
-            </label>
+            <div key={s.id} style={{ marginBottom: "0.3rem" }}>
+              <div style={{ display: "flex", gap: "0.4rem", alignItems: "flex-start" }}>
+                <label style={{ display: "flex", gap: "0.4rem", flex: 1 }}>
+                  <input
+                    type="checkbox"
+                    checked={incluidas.includes(s.id)}
+                    onChange={(e) => {
+                      const nuevo = alternarSolicitud(
+                        { lineas: items, incluidas },
+                        s,
+                        e.target.checked,
+                        ultimos[s.insumo_id] ?? "0",
+                      );
+                      setItems(nuevo.lineas);
+                      setIncluidas(nuevo.incluidas);
+                    }}
+                  />
+                  <span>
+                    {s.id} · {nombreInsumo(s.insumo_id)} · {s.cantidad}
+                    <span style={{ display: "block", color: colores.suave }}>
+                      {textoStock(s.insumo_id, insumos)}
+                    </span>
+                  </span>
+                </label>
+                {/* P-41 (REQ010.1): fuera de la etiqueta, para no tildar. */}
+                <button
+                  type="button"
+                  className="rt-btn"
+                  aria-expanded={viendo === s.id}
+                  onClick={() => setViendo((actual) => (actual === s.id ? null : s.id))}
+                >
+                  {viendo === s.id ? "Ocultar" : "Ver solicitud"}
+                </button>
+              </div>
+              {viendo === s.id && (
+                <dl
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "max-content 1fr",
+                    gap: "0.15rem 0.8rem",
+                    margin: "0.3rem 0 0.2rem 1.6rem",
+                    padding: "0.4rem 0.6rem",
+                    border: `1px solid ${colores.borde}`,
+                    borderRadius: 6,
+                  }}
+                >
+                  {detalleSolicitud(s, insumos, nombreInsumo, fechaCorta).map((fila) => (
+                    <Fragment key={fila.etiqueta}>
+                      <dt style={{ color: colores.suave }}>{fila.etiqueta}</dt>
+                      <dd style={{ margin: 0, overflowWrap: "anywhere" }}>{fila.valor}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              )}
+            </div>
           ))}
         </fieldset>
       )}

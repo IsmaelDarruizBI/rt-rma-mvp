@@ -1076,6 +1076,27 @@ export function registrarImeiReal(
   });
 }
 
+/**
+ * P-41 (REQ005.1): editar marca, modelo, variante, color, IMEI y número de
+ * serie del equipo, hasta la entrega, con motivo. Si el IMEI coincide con
+ * otro Equipo responde 409 `CONFIRMACION_REQUERIDA`: con `confirmado` se
+ * registra igual, sin vincularlos. Los comprobantes emitidos no cambian.
+ */
+export function editarEquipo(
+  ordenId: string,
+  usuarioId: string,
+  equipo: DatosEquipo,
+  motivo: string,
+  confirmado = false,
+): Promise<Orden> {
+  return put<Orden>(`/api/orders/${ordenId}/equipment`, {
+    usuario_id: usuarioId,
+    equipo,
+    motivo,
+    confirmado,
+  });
+}
+
 /** REQ005: el cliente de la Orden con sus datos de hoy. */
 export function clienteVigente(ordenId: string): Promise<Cliente> {
   return get<Cliente>(`/api/orders/${ordenId}/client`);

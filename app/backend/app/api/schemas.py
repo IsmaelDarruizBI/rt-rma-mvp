@@ -1212,6 +1212,18 @@ class RegistrarImeiRealIn(BaseModel):
     confirmado: bool = False
 
 
+class EditarEquipoIn(BaseModel):
+    """``PUT .../equipment`` (REQ005.1): marca, modelo, variante, color,
+    IMEI y numero de serie del equipo, hasta la entrega. La falla declarada
+    y los identificadores internos no cambian. ``confirmado``: registrar un
+    IMEI que ya tiene otro Equipo (DEC-MI-11), sin vincularlos."""
+
+    usuario_id: str = Field(min_length=1)
+    equipo: EquipoCorreccionIn
+    motivo: str = Field(min_length=1, max_length=500)
+    confirmado: bool = False
+
+
 class EditarClienteIn(BaseModel):
     """``PUT .../client`` (REQ005): nombre, telefono y email. El DNI no."""
 

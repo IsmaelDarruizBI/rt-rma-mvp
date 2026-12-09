@@ -836,6 +836,89 @@ def test_cambio_de_modelo_no_toca_una_pieza_reservada(cliente, directorio):
     )
 
 
+def _editar_modelo(cliente, orden_id, modelo):
+    """P-41 (REQ005.1): «Editar datos del equipo», tambien con la recepcion
+    confirmada y hasta la entrega."""
+    return f.ok(
+        cliente.put(
+            f"/api/orders/{orden_id}/equipment",
+            json={
+                "usuario_id": f.RECEPCION,
+                "equipo": {"modelo_tecnico_id": modelo},
+                "motivo": "Era otro modelo.",
+            },
+        )
+    )
+
+
+def test_editar_el_equipo_revisa_la_pieza_elegida(cliente):
+    orden_id = _en_cola(cliente)
+    f.ok(_elegir(cliente, orden_id, BATERIA_A))
+
+    orden = _editar_modelo(cliente, orden_id, IPHONE_11)
+
+    piezas = f.detalle(orden, "DET-001")["piezas"]
+    assert [(p["causa"], p["insumo_id"]) for p in piezas] == [
+        ("ELECCION", BATERIA_A),
+        ("CAMBIO_MODELO", BATERIA_11),
+    ]
+    # Queda informado en el historial, despues de la edicion.
+    acciones = [p["accion"] for p in orden["historial"]]
+    assert acciones[-2:] == ["EDITAR_DATOS_EQUIPO", "REVISAR_PIEZA"]
+
+
+def test_editar_el_equipo_no_toca_una_pieza_reservada(cliente, directorio):
+    orden_id, ejecucion = _reservada(cliente, directorio)
+    movimientos = len(_movimientos(directorio, orden_id))
+
+    orden = _editar_modelo(cliente, orden_id, IPHONE_11)
+
+    assert orden["equipo"]["modelo_tecnico_id"] == IPHONE_11
+    detalle = f.detalle(orden, "DET-001")
+    assert detalle["estado"] == "EN_PROGRESO"
+    assert _ejecucion_activa(orden) == ejecucion
+    # La reserva y el stock no cambian; la pantalla la marca incompatible.
+    assert len(_movimientos(directorio, orden_id)) == movimientos
+    assert _reservado(directorio)[BATERIA_A] == Decimal("1")
+    requisito = _requisitos(orden)[REQ_BATERIA]
+    assert (
+        requisito["insumo_id"],
+        requisito["reservada"],
+        requisito["compatible_con_modelo"],
+    ) == (BATERIA_A, True, False)
+    assert [p["causa"] for p in detalle["piezas"]] == ["ELECCION"]
+
+
+def test_editar_el_equipo_no_toca_una_pieza_consumida(cliente, directorio):
+    orden_id, ejecucion = _reservada(cliente, directorio)
+    f.ok(
+        cliente.post(
+            f"/api/orders/{orden_id}/executions/{ejecucion}/interrupt",
+            json={
+                "usuario_id": f.TECNICO,
+                "motivo": "Falta una herramienta.",
+                "insumos_utilizados": [
+                    {"insumo_id": BATERIA_A, "cantidad": "1"}
+                ],
+            },
+        )
+    )
+    movimientos = len(_movimientos(directorio, orden_id))
+
+    orden = _editar_modelo(cliente, orden_id, IPHONE_11)
+
+    detalle = f.detalle(orden, "DET-001")
+    assert detalle["estado"] == "DEFINIDO"
+    assert len(_movimientos(directorio, orden_id)) == movimientos
+    requisito = _requisitos(orden)[REQ_BATERIA]
+    assert (
+        requisito["insumo_id"],
+        requisito["consumida"],
+        requisito["compatible_con_modelo"],
+    ) == (BATERIA_A, True, False)
+    assert [p["causa"] for p in detalle["piezas"]] == ["ELECCION"]
+
+
 def test_redefinir_a_otro_tipo_anula_las_piezas_del_anterior(
     cliente, directorio
 ):

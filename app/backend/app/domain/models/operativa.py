@@ -35,7 +35,15 @@ PREFIJO_MOTIVO = {
     TipoMotivo.INTERRUPCION: "INT",
 }
 
+# P-41 (REQ001.1): el motivo que la anulacion propone por defecto.
+MOTIVO_CANCELACION_PREDETERMINADO = "CANC-CLIENTE"
+
 MOTIVOS_INICIALES = (
+    MotivoOperativo(
+        codigo=MOTIVO_CANCELACION_PREDETERMINADO,
+        tipo=TipoMotivo.CANCELACION,
+        nombre="Cliente confirma y luego cancela",
+    ),
     MotivoOperativo(
         codigo="CANC-OTRO",
         tipo=TipoMotivo.CANCELACION,

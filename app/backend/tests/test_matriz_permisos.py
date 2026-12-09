@@ -213,6 +213,7 @@ MATRIZ = {
     # REQ005: datos del cliente, con la Orden en cualquier estado.
     ("GET", "/api/orders/{orden_id}/client"): API("INGRESO_CORREGIR"),
     ("PUT", "/api/orders/{orden_id}/client"): SERVICIO("INGRESO_CORREGIR"),
+    ("PUT", "/api/orders/{orden_id}/equipment"): SERVICIO("INGRESO_CORREGIR"),
     ("POST", "/api/orders/{orden_id}/reception/not-received"): SERVICIO(
         "CUSTODIA"
     ),

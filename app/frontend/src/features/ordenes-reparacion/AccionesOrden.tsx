@@ -57,7 +57,13 @@ import {
 } from "./cancelacion";
 import { CampoMotivo, useMotivos } from "./CampoMotivo";
 import { SelectorLote, useSaldosLotes } from "../inventario/lotes";
-import { type MotivoElegido, motivoCompleto, SIN_MOTIVO } from "./motivos";
+import {
+  MOTIVO_ANULACION_PREDETERMINADO,
+  type MotivoElegido,
+  motivoCompleto,
+  motivoPredeterminado,
+  SIN_MOTIVO,
+} from "./motivos";
 import {
   nombreDeAccion,
   descripcionCheckin,
@@ -996,7 +1002,9 @@ function FormularioMotivo({
 /**
  * Anular la Orden (DC31, REQ001): definitiva. Muestra qué impide anularla
  * todavía (y no deja confirmar), los trabajos que se cancelan y pide el
- * motivo y una confirmación explícita.
+ * motivo. P-41 (REQ001.1): propone «El cliente» y el motivo «Cliente
+ * confirma y luego cancela», con observaciones opcionales y sin casilla de
+ * confirmación: abrir la ventana y apretar «Anular la Orden» alcanza.
  */
 function FormularioCancelarOrden({
   orden,
@@ -1013,16 +1021,17 @@ function FormularioCancelarOrden({
     solicitadaPor: SolicitanteAnulacion,
   ) => void;
 }) {
-  const [elegido, setElegido] = useState<MotivoElegido>(SIN_MOTIVO);
   const catalogo = useMotivos("CANCELACION");
-  const [confirmada, setConfirmada] = useState(false);
-  const idConfirmacion = useId();
+  // Mientras no se toque, el motivo propuesto (cuando el catálogo cargue).
+  const [elegidoAMano, setElegido] = useState<MotivoElegido | null>(null);
+  const elegido =
+    elegidoAMano ?? motivoPredeterminado(catalogo, MOTIVO_ANULACION_PREDETERMINADO);
   const motivos = motivosDeBloqueo(bloqueo);
   const trabajos = trabajosACancelar(orden);
   const bloqueada = motivos.length > 0;
   // Un Equipo RT no tiene cliente: siempre es una decisión interna.
-  const [solicitante, setSolicitante] = useState<SolicitanteAnulacion | "">(
-    orden.cliente ? "" : "INTERNA",
+  const [solicitante, setSolicitante] = useState<SolicitanteAnulacion>(
+    orden.cliente ? "CLIENTE" : "INTERNA",
   );
 
   return (
@@ -1061,16 +1070,15 @@ function FormularioCancelarOrden({
         {avisoCancelacionOrden(orden)}
       </p>
       {orden.cliente && (
-        <Campo etiqueta="¿Quién pidió la anulación? (obligatorio)">
+        <Campo etiqueta="¿Quién pidió la anulación?">
           <select
             value={solicitante}
             onChange={(evento) =>
-              setSolicitante(evento.target.value as SolicitanteAnulacion | "")
+              setSolicitante(evento.target.value as SolicitanteAnulacion)
             }
             disabled={deshabilitado || bloqueada}
             style={estiloInput}
           >
-            <option value="">Elegir…</option>
             <option value="CLIENTE">{SOLICITANTE.CLIENTE}</option>
             <option value="INTERNA">{SOLICITANTE.INTERNA}</option>
           </select>
@@ -1081,36 +1089,14 @@ function FormularioCancelarOrden({
         valor={elegido}
         onCambio={setElegido}
         etiqueta="Motivo de la anulación (obligatorio)"
+        etiquetaOpcional="Observaciones (opcional)"
         deshabilitado={deshabilitado || bloqueada}
       />
-      <label
-        htmlFor={idConfirmacion}
-        style={{
-          display: "flex",
-          gap: "0.4rem",
-          margin: "0 0 0.6rem",
-          fontSize: "0.85rem",
-        }}
-      >
-        <input
-          id={idConfirmacion}
-          type="checkbox"
-          checked={confirmada}
-          onChange={(evento) => setConfirmada(evento.target.checked)}
-          disabled={deshabilitado || bloqueada}
-        />
-        Confirmo que la anulación es definitiva.
-      </label>
       <Boton
         disabled={
-          deshabilitado ||
-          bloqueada ||
-          !confirmada ||
-          solicitante === "" ||
-          !motivoCompleto(catalogo, elegido)
+          deshabilitado || bloqueada || !motivoCompleto(catalogo, elegido)
         }
         onClick={() =>
-          solicitante !== "" &&
           onConfirmar(elegido.texto.trim(), elegido.codigo, solicitante)
         }
       >

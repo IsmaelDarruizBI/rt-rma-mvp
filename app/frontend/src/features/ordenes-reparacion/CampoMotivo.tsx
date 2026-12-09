@@ -42,6 +42,7 @@ export function CampoMotivo({
   valor,
   onCambio,
   etiqueta,
+  etiquetaOpcional,
   deshabilitado,
 }: {
   motivos: MotivoOperativo[];
@@ -49,6 +50,8 @@ export function CampoMotivo({
   onCambio: (valor: MotivoElegido) => void;
   /** Etiqueta del texto libre (sin motivo de catálogo). */
   etiqueta: string;
+  /** Etiqueta del texto opcional (por defecto «Detalle (opcional)»). */
+  etiquetaOpcional?: string;
   deshabilitado: boolean;
 }) {
   const vigentes = motivosVigentes(motivos);
@@ -76,7 +79,7 @@ export function CampoMotivo({
           </select>
         </Campo>
       )}
-      <Campo etiqueta={etiquetaDelTexto(motivos, valor, etiqueta)}>
+      <Campo etiqueta={etiquetaDelTexto(motivos, valor, etiqueta, etiquetaOpcional)}>
         <input
           value={valor.texto}
           onChange={(evento) =>

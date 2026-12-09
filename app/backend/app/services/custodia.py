@@ -680,6 +680,119 @@ def registrar_imei_real(
     )
 
 
+ACCION_EDITAR_DATOS_EQUIPO = "EDITAR_DATOS_EQUIPO"
+
+
+def editar_datos_equipo(
+    orden: OrdenReparacion,
+    *,
+    usuario: Usuario,
+    fecha: datetime,
+    equipo: Equipo,
+    motivo: str,
+    coincidencias: list[str] | None = None,
+    confirmado: bool = False,
+) -> OrdenReparacion:
+    """REQ005.1: corrige marca, modelo, variante, color, IMEI y numero de
+    serie del equipo desde la Orden, tambien con la recepcion confirmada y
+    hasta la entrega (como el IMEI real, DEC-AJ-06).
+
+    Reutiliza la auditoria de las correcciones del ingreso (DEC-MI-07):
+    permiso ``INGRESO_CORREGIR``, motivo obligatorio, una version con el
+    equipo anterior y cada dato con su valor anterior y el nuevo, y el paso
+    en el historial. No cambian el identificador interno ni el provisional,
+    la falla declarada, los datos de la recepcion ni los comprobantes
+    emitidos. ``coincidencias``: los otros Equipos con el IMEI nuevo
+    (DEC-MI-11); no se vinculan solos. Sin cambios, no registra nada.
+    """
+    validar_alguno_de(usuario, permisos.INGRESO_CORREGIR)
+    recepcion = orden.recepcion
+    if recepcion is None:
+        raise PrecondicionInvalidaError(
+            "Registra primero los datos del ingreso: la Orden es anterior al "
+            "registro de recepcion."
+        )
+    if not imei_real_registrable(orden):
+        raise PrecondicionInvalidaError(
+            "Los datos del equipo se editan hasta la entrega: el equipo ya "
+            "salio del local o la Orden esta cerrada."
+        )
+    nuevo = equipo.model_copy(
+        update={
+            "id": orden.equipo.id,
+            "identificador_provisional": (
+                orden.equipo.identificador_provisional
+            ),
+            "falla_reportada": orden.equipo.falla_reportada,
+            "imei": _texto(equipo.imei),
+            "numero_serie": _texto(equipo.numero_serie),
+        }
+    )
+    for campo in ("marca", "modelo"):
+        if not (getattr(nuevo, campo) or "").strip():
+            raise PrecondicionInvalidaError(
+                f"El equipo no puede quedar sin {campo}."
+            )
+    exigir_imei_real_valido(nuevo.imei)
+    cambios = cambios_del_ingreso(
+        orden.equipo, recepcion.datos, nuevo, recepcion.datos
+    )
+    if not cambios:
+        return orden
+    motivo = _texto(motivo)
+    if motivo is None:
+        raise PrecondicionInvalidaError(
+            "Editar los datos del equipo exige un motivo."
+        )
+    imei_cambia = any(c.campo == "equipo.imei" for c in cambios)
+    if imei_cambia and coincidencias and not confirmado:
+        raise ConfirmacionRequeridaError(
+            "Ese IMEI ya esta registrado en "
+            + ("el Equipo " if len(coincidencias) == 1 else "los Equipos ")
+            + ", ".join(coincidencias)
+            + ". No se vinculan solos (DEC-MI-11): confirma para registrarlo "
+            "en este equipo o, si es el mismo equipo, corregi la vinculacion."
+        )
+
+    nueva_orden = orden.model_copy(deep=True)
+    nueva_orden.recepcion.versiones_anteriores.append(
+        VersionRecepcion(
+            equipo=orden.equipo.model_copy(deep=True),
+            datos=recepcion.datos.model_copy(deep=True),
+            registrado_por=recepcion.registrado_por,
+            registrado_en=recepcion.registrado_en,
+            reemplazado_por=usuario.id,
+            reemplazado_en=fecha,
+            motivo=motivo,
+            cambios=cambios,
+        )
+    )
+    nueva_orden.equipo = nuevo
+    # El IMEI no va en el historial (P1-18): sus valores quedan en la
+    # version; los demas datos, con el anterior y el nuevo.
+    detalle = "; ".join(
+        "IMEI corregido"
+        if c.campo == "equipo.imei"
+        else f"{c.campo}: {c.anterior or '(vacio)'} -> {c.nuevo or '(vacio)'}"
+        for c in cambios
+    )
+    observacion = (
+        f"Datos del equipo editados. Motivo: {motivo.rstrip('.')}. {detalle}"
+    )
+    if imei_cambia and coincidencias:
+        observacion += (
+            ". Coincide con " + ", ".join(coincidencias) + " (sin vincular)"
+        )
+    return registrar_accion_funcional(
+        nueva_orden,
+        accion_id=ACCION_DATOS_RECEPCION,
+        accion=ACCION_EDITAR_DATOS_EQUIPO,
+        fecha=fecha,
+        usuario_id=usuario.id,
+        observacion=observacion,
+    )
+
+
 def imei_real_registrable(orden: OrdenReparacion) -> bool:
     """La accion «Registrar o corregir el IMEI real» corresponde: el equipo
     todavia no salio del local (DEC-AJ-06). VAL-01: tambien con un IMEI ya
