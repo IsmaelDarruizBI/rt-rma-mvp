@@ -263,7 +263,7 @@ export function textoEnCero(c: ProductosEnCero): string {
     c.ausentes.length ? plural(c.ausentes.length, "que no figura en el PDF", "que no figuran en el PDF") : null,
     c.consumidos.length ? `${c.consumidos.length} por consumos posteriores al recuento` : null,
   ].filter((t): t is string => t !== null);
-  return partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes.at(-1)}` : (partes[0] ?? "");
+  return partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}` : (partes[0] ?? "");
 }
 
 // --- Resumen y confirmación --------------------------------------------------------------
