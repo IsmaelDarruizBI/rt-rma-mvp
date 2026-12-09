@@ -2965,7 +2965,7 @@ Desde el navegador, con cada escritura autorizada. Los ajustes sobre datos reale
 
 **Falta:** la etapa D. La primera conciliación ordinaria necesita otra autorización (25.4, pasos 6 a 13).
 
-## 26. Entrega 1 de los ajustes del UAT: REQ001, 003, 005, 010 y 011 (preparado el 09/12/2026, sin ejecutar)
+## 26. Entrega 1 de los ajustes del UAT: REQ001, 003, 005, 010 y 011 (publicada el 09/12/2026)
 
 **Alcance:** P-41 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-75 a 79 en `rt-rma-app` `spec/uat-ajustes-e1` `31c3215`. Backend, frontend y una migración aditiva. No toca inventario, la conciliación ni P-40.
 
@@ -3009,16 +3009,16 @@ Cada paso remoto necesita su autorización. Las credenciales quedan solo en la s
    - `verificar_integridad()` vacío;
    - `00057-jiy` sigue atendiendo.
 5. **Backend nuevo sin tráfico,** desde el commit integrado de `mvp-v2`, como en 14.2, paso 6:
-   - `--no-traffic --tag e1`, con la plantilla de `00057-jiy`;
+   - `--no-traffic --tag ent1` (Cloud Run exige etiquetas de 3 caracteres o más), con la plantilla de `00057-jiy`;
    - **Humo:** `/health` 200; sin token, 401 en `/api/orders`, `/api/orders/<id>/client` y `/api/reports/operational`; `/docs` 404.
    - **Con cada rol,** sin escribir: `GET /api/orders/<id>/client` con Recepción da 200; con Técnico, 403. El reporte operativo trae `cancelaciones` con `ordenes_sin_clasificar`.
 6. **Frontend sin dominio:**
    - `vercel deploy --prod --skip-domain` del mismo commit;
    - verificar en el bundle la ref de São Paulo, la URL pública de la API y que solo aparezca `sb_publishable_`;
-   - se prueba contra la etiqueta `e1` solo si hay una forma de apuntarlo sin cambiar el dominio. Si no, la prueba visual va en el paso 8.
+   - se prueba contra la etiqueta `ent1` solo si hay una forma de apuntarlo sin cambiar el dominio. Si no, la prueba visual va en el paso 8.
 7. **Corte coordinado,** en una ventana sin uso:
    - `update-traffic --to-revisions <nueva>=100` y `vercel promote <nuevo>`, uno inmediatamente después del otro;
-   - después, `--remove-tags e1` y `verificar_escalado_uat.py`.
+   - después, `--remove-tags ent1` y `verificar_escalado_uat.py`.
 8. **Validación en la URL pública** (26.3), con cada escritura autorizada y sobre Órdenes de prueba acordadas.
 9. **Respaldo posterior y su ensayo.**
 
@@ -3085,3 +3085,29 @@ Cada paso remoto necesita su autorización. Las credenciales quedan solo en la s
 - [ ] Validaciones 1 a 7 de 26.3.
 - [ ] Respaldo posterior con su ensayo.
 - [ ] `ESTADO_PROYECTO.md` y esta sección con el resultado.
+
+### 26.7 Resultado (09/12/2026): publicada
+
+Lo autorizó el PO el 09/12/2026. Todo el checklist quedó cumplido, salvo la validación funcional del PO.
+
+| Paso | Resultado |
+|---|---|
+| Integración | PR #2, por avance rápido: `mvp-v2` `cbc7497..099cccf`. Los cinco workflows en verde sobre `mvp-v2` |
+| Precheck (solo lectura) | Bloques 1 y 2: 0 filas, ninguna Orden puede quedar sin seguimiento. Bloque 3: sin filas |
+| Diagnóstico | 67 migraciones (la última, `20261207000100`), 90 tablas, 53 Órdenes (8 abiertas y 0 anuladas abiertas), 49 clientes, 303 movimientos. `verificar_integridad()`: 0. Backend `00057-jiy` con el 100 %; frontend `dpl_9gVosAxJgzUTQY6mYfUpmwiHSnLx` |
+| Respaldo previo | `uat/20261209T143245Z`, con `ENSAYO_RESTAURACION_OK`. El primer intento de ensayo no arrancó porque Git Bash convirtió la ruta del argumento; desde PowerShell anduvo bien |
+| Migración | `20261209000100` aplicada y copiada a `_herramientas/migraciones/`. 68 migraciones y 90 tablas; la equivalencia de `ACC-REP-087`, presente. Huellas md5 de `orden`, `cliente`, `movimiento_inventario` y `evento_negocio` **idénticas** antes y después. `verificar_integridad()`: 0 |
+| Backend sin tráfico | `rt-rma-uat-api-00060-naw` (`099cccf`), etiqueta `ent1`. Misma configuración que `00057-jiy`: variables, recursos, cuenta de servicio y concurrencia |
+| Humo | `/health` 200; `/docs` 404; sin token, 401 en Órdenes, `/client`, `/price-change`, el reporte, administración y compras |
+| Permisos con las cuatro cuentas (los corrió el operador, solo lectura) | Todo OK: Recepción sin Historial y con precio; Técnico con Historial, sin precio y con 403 en `/client`; Coordinación y Administración con todo. El reporte trae `ordenes_sin_clasificar`: 2 anulaciones anteriores a REQ001 |
+| Frontend sin dominio | `dpl_Hc3Pqti9YDJ5Sushx3yEZNhpGcVc`. Bundle con la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`; `sb_secret_` aparece solo en el control que rechaza claves secretas. Incluye las pantallas nuevas |
+| Corte | `update-traffic` a `00060-naw`=100 y `vercel promote` enseguida; después, la etiqueta quitada. `verificar_escalado_uat.py`: OK |
+| Verificación publicada | La API pública responde como en el humo; el frontend público sirve el bundle nuevo (`index-DsClPw1h.js`); sin errores en los registros de `00060-naw` |
+| Respaldo posterior | `uat/20261209T153818Z`, con `ENSAYO_RESTAURACION_OK` |
+
+**Vuelta atrás:**
+- `update-traffic --to-revisions rt-rma-uat-api-00057-jiy=100`;
+- `vercel promote dpl_9gVosAxJgzUTQY6mYfUpmwiHSnLx --scope ismaeldarruizbis-projects`;
+- la migración se queda: es compatible con la versión anterior (26.1 y 26.5).
+
+**Falta:** la validación funcional del PO en el UAT. P-41 sigue pendiente de su aprobación.

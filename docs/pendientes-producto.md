@@ -46,7 +46,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-38 | Prueba controlada de guardado real desde la matriz de precios (vista previa, huella, auditoría y vuelta atrás con el editor individual) | Precios | Pendiente, antes de producción; con autorización y un precio acordado |
 | P-39 | Matriz de precios para Multimarca (el alcance ya está parametrizado en `matrizDePrecios.ts`) | Precios | Pendiente: definir el orden, las particularidades y la importación de Multimarca (D-13.2, D-58.3) |
 | P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Publicado en el UAT el 09/12/2026 (UTC), solo frontend; pendiente la aprobación funcional del PO desde el navegador |
-| P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Aprobado por el PO (09/12/2026). DEC-AJ-75 a 79 en `rt-rma-app`; PR hacia `mvp-v2`; publicación en el UAT preparada ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26), sin ejecutar |
+| P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). **Pendiente de la aprobación funcional del PO en el UAT** |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -365,7 +365,7 @@ Migración `20261209000100` (aditiva): se aplica antes de publicar el backend.
 - **B4:** en el modo de demostración (JSON), editar el cliente de una Orden cerrada da un error genérico. No afecta PostgreSQL.
 - **Vuelta atrás:** con el código anterior, las anuladas con devolución pendiente no aparecen en las bandejas (sección 26.5).
 
-**Falta:** la integración, con el PR aprobado, y la publicación en el UAT, con su autorización. La entrega 2 (REQ002, 004, 006 y 007) no está autorizada; REQ008 y REQ009 esperan información.
+**Falta:** la aprobación funcional del PO en el UAT. La integración (PR #2) y la publicación se hicieron el 09/12/2026. La entrega 2 (REQ002, 004, 006 y 007) no está autorizada; REQ008 y REQ009 esperan información.
 
 ## Nota técnica: `capacidad` como texto
 
