@@ -47,7 +47,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-39 | Matriz de precios para Multimarca (el alcance ya está parametrizado en `matrizDePrecios.ts`) | Precios | Pendiente: definir el orden, las particularidades y la importación de Multimarca (D-13.2, D-58.3) |
 | P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Publicado en el UAT el 09/12/2026 (UTC), solo frontend; pendiente la aprobación funcional del PO desde el navegador |
 | P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). Entrega 1.1 (REQ001.1, 005.1 y 010.1): integrada (PR #3) y publicada en el UAT el 09/12/2026 (sección 27.6). **Pendiente de la aprobación funcional del PO en el UAT** |
-| P-42 | Ajustes del UAT, entrega 2: REQ007 (alta en una pantalla), REQ004 (Orden de Recepción), REQ002 (PIN) y REQ006 (repuestos fuera de la configuración); D6 solo analizado | Órdenes, Documentos y Taller | Aprobado por el PO el 10/12/2026 (D6 sigue pendiente). PR de `feat/uat-ajustes-e2` hacia `mvp-v2`, **sin integrar ni publicar** |
+| P-42 | Ajustes del UAT, entrega 2: REQ007 (alta en una pantalla), REQ004 (Orden de Recepción), REQ002 (PIN) y REQ006 (repuestos fuera de la configuración); D6 solo analizado | Órdenes, Documentos y Taller | Aprobado por el PO el 10/12/2026 (D6 sigue pendiente). Publicado en el UAT el 10/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 28.7). **Pendiente la aprobación funcional del PO** |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -392,7 +392,7 @@ Migración `20261209000200` (aditiva e idempotente, solo agrega `CANC-CLIENTE`):
 
 ## P-42. Ajustes del UAT, entrega 2
 
-**Aprobado por el PO el 10/12/2026** (DEC-AJ-83 a 86 y las modificaciones de decisiones y reglas existentes). PR de `feat/uat-ajustes-e2` hacia `mvp-v2`, sin integrar ni publicar:
+**Aprobado por el PO el 10/12/2026** (DEC-AJ-83 a 86 y las modificaciones de decisiones y reglas existentes; DEC-AJ-85 modificada el mismo día). Integrado en `mvp-v2` (`be714f5`) y publicado en el UAT el 10/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 28.7). **Pendiente la aprobación funcional del PO** (recorrido en 28.8):
 
 - **REQ007 (D5), «Nueva Orden» en una pantalla.** Cliente, equipo, PIN, una o más reparaciones (precio y garantía de la configuración, editables con motivo), check-in, observaciones, seña y resumen económico. Crea la Orden e imprime la Orden de Recepción en un paso. Sin reparaciones, la Orden queda para el diagnóstico técnico. Una reparación sin precio para el modelo solo la carga Coordinación o Administración (`PRECIO_MANUAL`): Recepción la quita para crear la Orden.
 - **REQ004 (D7), Orden de Recepción.** Documento principal, con firmas del cliente y del local, sin PIN ni tiempo estimado. Nuevas versiones sin pisar las anteriores. El comprobante de autorización ya no se emite; los emitidos se conservan y no figuran en Documentos.

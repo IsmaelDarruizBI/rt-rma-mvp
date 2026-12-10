@@ -3219,7 +3219,7 @@ Lo autorizó el PO el 09/12/2026. Todo el checklist quedó cumplido, salvo las v
 
 **Falta:** las validaciones de 27.3 desde el navegador y la validación funcional del PO en el UAT. P-41 sigue pendiente de su aprobación.
 
-## 28. Entrega 2 de los ajustes del UAT: REQ007, 004, 002 y 006 (aprobada por el PO el 10/12/2026, sin publicar)
+## 28. Entrega 2 de los ajustes del UAT: REQ007, 004, 002 y 006 (publicada el 10/12/2026)
 
 **Alcance:** P-42, entrega 2 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-83 a 86 en `rt-rma-app` `spec/uat-ajustes-e2`. Rama `feat/uat-ajustes-e2`, desde `mvp-v2` `07c674d`. Backend, frontend, una migración aditiva (`20261210000100`) y un secreto nuevo (`RMA_PIN_CLAVE`). D6 (REQ006) queda pendiente de definición; no incluye REQ008 ni REQ009. No toca la conciliación ni P-40.
 
@@ -3328,14 +3328,55 @@ Código nuevo → anterior (`07c674d`) → nuevo, contra PostgreSQL local con to
 
 ### 28.6 Checklist
 
-- [ ] PR aprobado y CI en verde; integrado en `mvp-v2`.
-- [ ] Preflight: 69 migraciones, 90 tablas, `precheck_entrega2.sql` sin la tabla del PIN y sin `RMA_PIN_CLAVE` en el servicio.
-- [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
-- [ ] Secreto `rma-uat-pin-clave` creado, versión 1, acceso solo para `rt-rma-uat-api@…`; la clave no se imprimió ni se guardó.
-- [ ] Migración `20261210000100`: 70 migraciones, 91 tablas, huellas idénticas e integridad sin problemas.
-- [ ] Backend `ent2` sin tráfico, con `RMA_PIN_CLAVE=rma-uat-pin-clave:1`, humo y permisos de solo lectura por rol.
-- [ ] Frontend sin dominio, con el bundle verificado y sin la clave.
-- [ ] Corte coordinado sin usuarios operando y escalado verificado.
-- [ ] Validación en la URL pública, sin escribir.
-- [ ] Respaldo posterior con su ensayo.
-- [ ] `ESTADO_PROYECTO.md` y esta sección con el resultado.
+- [x] PR aprobado y CI en verde; integrado en `mvp-v2`.
+- [x] Preflight: 69 migraciones, 90 tablas, `precheck_entrega2.sql` sin la tabla del PIN y sin `RMA_PIN_CLAVE` en el servicio.
+- [x] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
+- [x] Secreto `rma-uat-pin-clave` creado, versión 1, acceso solo para `rt-rma-uat-api@…`; la clave no se imprimió ni se guardó.
+- [x] Migración `20261210000100`: 70 migraciones, 91 tablas, huellas idénticas e integridad sin problemas.
+- [x] Backend `ent2` sin tráfico, con `RMA_PIN_CLAVE=rma-uat-pin-clave:1`, humo y permisos de solo lectura por rol.
+- [x] Frontend sin dominio, con el bundle verificado y sin la clave.
+- [x] Corte coordinado sin usuarios operando y escalado verificado.
+- [x] Validación en la URL pública, sin escribir.
+- [x] Respaldo posterior con su ensayo.
+- [x] `ESTADO_PROYECTO.md` y esta sección con el resultado.
+
+### 28.7 Resultado (10/12/2026): publicada
+
+Lo autorizó el PO el 10/12/2026. El checklist de 28.6 quedó cumplido.
+
+| Paso | Resultado |
+|---|---|
+| rt-rma-app | `spec/uat-ajustes-e2` publicada: `e311040` (DEC-AJ-83 a 86) y `7fd1580` (DEC-AJ-85 modificada: Administración también gestiona el PIN) |
+| Integración | PR #4 por avance rápido (`mvp-v2` `07c674d..01ef33f`) y PR #5 (`01ef33f..be714f5`, DEC-AJ-85 modificada). CI en verde sobre `mvp-v2` en los dos casos (`postgres` corrió sobre `01ef33f`; el PR #5 no toca sus rutas) |
+| Ensayo de compatibilidad | Local, con datos ficticios (28.4) |
+| Secreto | `rma-uat-pin-clave` creado antes de la ventana. Versión 1 habilitada; solo `rt-rma-uat-api@…` como lector del secreto. La clave se generó y se subió por tubería: no se imprimió ni quedó en disco. A nivel del proyecto, los dueños también pueden leer secretos ([`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P1-20) |
+| Ventana | Hubo actividad hasta las 21:07:22 UTC: Recepción entregó `OR-000071`. Con la confirmación del PO, sin pedidos desde las 21:07:30 hasta el corte |
+| Preflight (solo lectura) | 69 migraciones, 90 tablas, 67 Órdenes, sin la tabla del PIN, sin trabajos en ejecución y `verificar_integridad()` vacío. `verificar_integridad()` se corre con la sesión administrativa en una transacción de solo lectura revertida (`--yes`, como en 24.7); `precheck_entrega2.sql` se corre por bloques, porque `--read-only` no admite `BEGIN` |
+| Respaldo previo | `uat/20261210T211617Z`, con `ENSAYO_RESTAURACION_OK` (69 migraciones, 90 tablas, integridad sin problemas) |
+| Migración | Simulación: solo `20261210000100`; aplicada y copiada a `_herramientas/migraciones/` (70 archivos; el contenido coincide con el commit salvo los finales de línea). 70 migraciones y 91 tablas; `rma.orden_pin_desbloqueo` vacía; las dos equivalencias de `ACC-REP-084`; integridad vacía |
+| Conservación de datos | Huellas md5 de `orden`, `cliente`, `movimiento_inventario` y `evento_negocio` idénticas antes y después. La de `detalle_pieza` cambia porque la migración le agrega dos columnas: calculada sobre las columnas originales, es idéntica, y ninguna fila tiene valor en las nuevas |
+| Backend sin tráfico | Primero `00066-mak` (`01ef33f`, etiqueta `ent2`; `e2` es muy corta para Cloud Run). La validación de permisos mostró que Administración gestionaba el PIN solo porque la cuenta del UAT tiene los cuatro roles; el PO aprobó que Administración lo gestione (DEC-AJ-85 modificada). `00066-mak` quedó descartada, sin tráfico ni etiqueta. **Definitiva: `rt-rma-uat-api-00067-keg` (`be714f5`)**, etiqueta `ent2b`; misma configuración que `00063-luk` más `RMA_PIN_CLAVE=rma-uat-pin-clave:1` |
+| Humo | `/health` 200; `/docs` y `/openapi.json` 404; sin token o con uno inválido, 401 en Órdenes, en las cuatro rutas del PIN (el `PUT` y el `DELETE` también), el reporte y `/api/me`. Sin errores ni rastros de la clave en los registros |
+| Permisos con las cuatro cuentas (los corrió el operador, solo lectura) | Todo OK en `OR-000086`, una Orden abierta con el equipo en el local: los cuatro roles con `PIN_DESBLOQUEO_VER` y `PIN_DESBLOQUEO_GESTIONAR`, `GET /unlock-pin` 200 con `registrado: false` (la clave se cargó bien) y `puede_gestionar: true`, y ningún campo del PIN en la Orden ni en sus documentos. No se cargó ningún PIN |
+| Frontend sin dominio | `dpl_GXApHu43TnrREVR7yqoFGqSZRvho` (de `01ef33f`, descartado) y **`dpl_9cwtNKfeKF6GPrRqiXVbnSd6j9oW` (`be714f5`, definitivo)**. Bundle con la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`; `sb_secret_` y `service_role` aparecen solo en la guarda que rechaza claves secretas; sin `PIN_CLAVE` |
+| Corte | Huellas iguales a las del preflight. `update-traffic` a `00067-keg`=100 (21:55:47 UTC) y `vercel promote` 6 segundos después; la etiqueta quitada. `verificar_escalado_uat.py`: OK |
+| Verificación publicada | La API pública responde como en el humo; el frontend público sirve el bundle nuevo (`index-CchdctUK.js`). Los usuarios volvieron a operar a las 21:57 sin errores: 43 respuestas 200 en el primer minuto |
+| Respaldo posterior | `uat/20261210T215740Z`, con `ENSAYO_RESTAURACION_OK` (70 migraciones, 91 tablas, integridad sin problemas) |
+
+**Vuelta atrás** (28.3):
+- `update-traffic --to-revisions rt-rma-uat-api-00063-luk=100`;
+- `vercel promote dpl_6qERHJ499XagyK33jeqcPk8NBbeT --scope ismaeldarruizbis-projects`;
+- la migración y el secreto se quedan;
+- al volver a la versión nueva, con un respaldo previo y una autorización específica, `pin_tras_vuelta_atras.sql`.
+
+**Falta:** la validación funcional del PO en el UAT (28.8). P-42 sigue pendiente de su aprobación.
+
+### 28.8 Recorrido para la validación del PO (desde el navegador)
+
+Son operaciones reales: las hace el PO sobre Órdenes que él elige. No se crean datos de prueba.
+
+1. **Nueva Orden en una pantalla.** Cliente, equipo y PIN. Agregar una reparación: el precio y la garantía vienen de la configuración y, si se cambian, piden motivo. Con check-in, la garantía de «Otros» es de 90 días; sin check-in, de 30. Una seña mayor que el total se rechaza. Revisar el resumen y crear: se abre la Orden de Recepción.
+2. **Orden de Recepción.** Es el documento principal: tiene las firmas «Recibió por el local» y «Conformidad del cliente», y no muestra el PIN ni el tiempo estimado. En Documentos ya no aparece «Comprobante de autorización».
+3. **PIN** (Cliente y equipo → PIN de desbloqueo). Aparece oculto; «Ver» lo muestra. Modificarlo y eliminarlo con cada rol (Recepción, Técnico, Coordinación y Administración). El historial dice quién y cuándo, sin el valor.
+4. **Repuestos durante la ejecución** (Taller, en un trabajo iniciado). Primero aparecen los repuestos configurados; después se busca en todo el catálogo. Uno incompatible con el modelo pide confirmar el aviso y un motivo. Al quitarlo antes de consumirlo, la reserva se libera. No pide una nueva autorización del cliente.
+5. **Salida del equipo.** Al entregar o devolver una Orden con PIN, el PIN desaparece.
