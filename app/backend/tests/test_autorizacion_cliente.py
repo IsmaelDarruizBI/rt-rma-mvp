@@ -141,6 +141,7 @@ def _redefinido(cliente, orden_id) -> dict:
 # --- 1. Autorizar todo -------------------------------------------------------
 
 
+@pytest.mark.usefixtures("comprobante_autorizacion_historico")
 def test_1_autorizar_todo_pasa_a_factibilidad_y_habilita(cliente):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA)
     orden = _orden(cliente, orden_id)
@@ -294,6 +295,7 @@ def test_3_rechazar_todo_cancela_los_trabajos_y_no_la_orden(cliente):
 # --- 4. Pendiente sin respuesta ----------------------------------------------
 
 
+@pytest.mark.usefixtures("comprobante_autorizacion_historico")
 def test_4_sin_respuesta_no_registra_nada_ni_bloquea_a_los_demas(
     cliente, tmp_path
 ):
@@ -360,6 +362,7 @@ def test_5_un_detalle_pendiente_no_se_inicia(cliente, tmp_path):
 # --- 7. Rechazo y cancelacion individual -------------------------------------
 
 
+@pytest.mark.usefixtures("comprobante_autorizacion_historico")
 def test_7_rechazo_individual_distinto_de_la_cancelacion_interna(cliente):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA, BATERIA)
     ok(decidir(cliente, orden_id, {"DET-001": "AUTORIZADO"}))

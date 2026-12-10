@@ -248,7 +248,9 @@ def test_ux06_comprobante_con_dni_identificador_y_firma(cliente):
     assert "(356789012345678) Tj" in pdf
     # VAL-01: el interno ya no se imprime como identificador del equipo.
     assert f"({orden['equipo']['id']}) Tj" not in pdf
-    assert "(Conformidad del cliente con la recepción del equipo) Tj" in pdf
+    # Entrega 2 (D7, DEC-AJ-84): la Orden de Recepción firma en dos recuadros.
+    assert "(Conformidad del cliente) Tj" in pdf
+    assert "(Recibió por el local) Tj" in pdf
     for etiqueta in ("Firma", "Aclaración"):
         assert f"({etiqueta}) Tj" in pdf
 

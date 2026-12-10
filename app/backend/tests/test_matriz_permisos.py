@@ -173,6 +173,34 @@ MATRIZ = {
         "GET",
         "/api/orders/{orden_id}/details/{detalle_id}/pieces/options",
     ): API("ORDENES_CONSULTAR"),
+    # DEC-AJ-86: repuestos fuera de la parametrizacion (el caso de uso
+    # valida PIEZA_ELEGIR segun el estado del trabajo) y el catalogo para
+    # buscarlos, una lectura de la Orden.
+    (
+        "GET",
+        "/api/orders/{orden_id}/details/{detalle_id}/pieces/catalog",
+    ): API("ORDENES_CONSULTAR"),
+    (
+        "POST",
+        "/api/orders/{orden_id}/details/{detalle_id}/pieces/additional",
+    ): SERVICIO("PIEZA_ELEGIR"),
+    (
+        "POST",
+        "/api/orders/{orden_id}/details/{detalle_id}/pieces/additional/"
+        "{adicional}/remove",
+    ): SERVICIO("PIEZA_ELEGIR"),
+    # DEC-AJ-85: el PIN de desbloqueo (la custodia del equipo la valida el
+    # caso de uso).
+    ("GET", "/api/orders/{orden_id}/unlock-pin"): API("PIN_DESBLOQUEO_VER"),
+    ("GET", "/api/orders/{orden_id}/unlock-pin/value"): API(
+        "PIN_DESBLOQUEO_VER"
+    ),
+    ("PUT", "/api/orders/{orden_id}/unlock-pin"): API(
+        "PIN_DESBLOQUEO_GESTIONAR"
+    ),
+    ("DELETE", "/api/orders/{orden_id}/unlock-pin"): API(
+        "PIN_DESBLOQUEO_GESTIONAR"
+    ),
     ("POST", "/api/orders/{orden_id}/details/{detalle_id}/price"): SERVICIO(
         "DETALLE_DEFINIR_RECEPCION",
         "DETALLE_DEFINIR_TECNICO",

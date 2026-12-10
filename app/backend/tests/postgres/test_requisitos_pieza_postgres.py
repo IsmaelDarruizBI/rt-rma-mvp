@@ -290,7 +290,13 @@ def test_la_migracion_es_aditiva_y_con_sus_privilegios(base):
           join rma.tipo_evento t on t.id = e.tipo_evento_id
          where e.referencia_id = 'ACC-REP-084' order by e.accion nulls first
         """,
-    ) == [(None, "EV-REP-010"), ("SUSTITUIR_PIEZA_RESERVADA", "EV-REP-024")]
+    ) == [
+        (None, "EV-REP-010"),
+        # DEC-AJ-86 (migracion 20261210000100): agregar y quitar un repuesto.
+        ("AGREGAR_PIEZA_RESERVADA", "EV-REP-024"),
+        ("QUITAR_PIEZA_RESERVADA", "EV-REP-024"),
+        ("SUSTITUIR_PIEZA_RESERVADA", "EV-REP-024"),
+    ]
 
 
 # --- Insumos necesarios ------------------------------------------------------

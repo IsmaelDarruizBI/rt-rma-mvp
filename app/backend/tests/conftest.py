@@ -33,3 +33,13 @@ def diagnostico_anterior_a_la_evaluacion(request, monkeypatch):
         return detalle
 
     monkeypatch.setattr(reparaciones, "_detalle_con_snapshot", sin_origen)
+
+
+@pytest.fixture
+def comprobante_autorizacion_historico(monkeypatch):
+    """DEC-AJ-84: el comprobante de autorizacion ya no se emite. Las
+    pruebas de sus reglas (que siguen vigentes para los emitidos) lo
+    vuelven a habilitar para armar esos documentos."""
+    from app.application import documentos
+
+    monkeypatch.setattr(documentos, "EMISION_COMPROBANTE_AUTORIZACION", True)

@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.application import documentos as documentos_app
 from app.core.config import Settings
 from app.domain.models import DatosEmpresa, OrdenReparacion, TipoEntrega
 from app.main import create_app
@@ -241,7 +242,18 @@ def _garantia(cliente, origen: str) -> str:
 
 
 def _flujos_de_salida(cliente: TestClient) -> None:
-    """Recepcion, documentos, fotos, check-in, entrega y devolucion (A4)."""
+    """Recepcion, documentos, fotos, check-in, entrega y devolucion (A4).
+
+    DEC-AJ-84: con comprobantes de autorizacion como los emitidos antes (la
+    base los sigue guardando y leyendo)."""
+    with pytest.MonkeyPatch.context() as parche:
+        parche.setattr(
+            documentos_app, "EMISION_COMPROBANTE_AUTORIZACION", True
+        )
+        _flujos_de_salida_historicos(cliente)
+
+
+def _flujos_de_salida_historicos(cliente: TestClient) -> None:
     # Recepcion corregida, notas y fotos antes de definir los trabajos.
     orden = f.crear(cliente)
     _corregir_recepcion(cliente, orden, "Con rayones.")
@@ -511,6 +523,11 @@ def armar_corpus(directorio: Path) -> list[OrdenReparacion]:
 
     with pytest.MonkeyPatch.context() as parche:
         parche.setattr(JsonOrdenReparacionRepository, "guardar", grabar)
+        # DEC-AJ-84: el corpus conserva comprobantes de autorizacion como
+        # los emitidos antes (la base los sigue guardando y leyendo).
+        parche.setattr(
+            documentos_app, "EMISION_COMPROBANTE_AUTORIZACION", True
+        )
         configuracion = Settings(
             data_dir=directorio, fotos_dir=directorio / "fotos"
         )

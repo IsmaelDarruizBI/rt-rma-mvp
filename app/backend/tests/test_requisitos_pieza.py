@@ -367,9 +367,15 @@ def test_las_opciones_son_las_compatibles_con_su_disponible(cliente):
     )
     assert opciones["modelo_equipo_id"] == IPHONE_8
     assert opciones["compatibilidad_no_verificada"] is False
-    assert [(o["id"], o["disponible"]) for o in opciones["opciones"]] == [
-        (BATERIA_A, "2"),
-        (BATERIA_B, "2"),
+    # DEC-AJ-86: primero las compatibles; despues la de la categoria que
+    # no figura como compatible, marcada (se elige con motivo).
+    assert [
+        (o["id"], o["disponible"], o["fuera_de_compatibilidad"])
+        for o in opciones["opciones"]
+    ] == [
+        (BATERIA_A, "2", False),
+        (BATERIA_B, "2", False),
+        (BATERIA_11, "1", True),
     ]
 
 
@@ -501,14 +507,30 @@ def test_tecnico_coordinacion_y_administracion_eligen(cliente, usuario):
     assert _requisitos(orden)[REQ_BATERIA]["insumo_id"] == BATERIA_B
 
 
-def test_solo_se_elige_una_pieza_compatible_de_la_categoria(cliente):
+def test_una_pieza_no_compatible_de_la_categoria_exige_motivo(cliente):
+    """DEC-AJ-86: se elige con advertencia y motivo; de otra categoria se
+    agrega al trabajo (no reemplaza al requisito)."""
     orden_id = _orden(cliente)
-    assert "compatible con el modelo" in f.conflicto(
-        _elegir(cliente, orden_id, BATERIA_11)
+    respuesta = _elegir(cliente, orden_id, BATERIA_11)
+    assert respuesta.status_code == 409
+    assert (
+        respuesta.json()["error"]["codigo"] == "MOTIVO_FUERA_DE_COMPATIBILIDAD"
     )
-    # Un insumo de otra categoria tampoco.
-    f.conflicto(_elegir(cliente, orden_id, FLEX))
+    assert "agregalo" in f.conflicto(_elegir(cliente, orden_id, FLEX))
     assert _elegir(cliente, orden_id, "INS-999").status_code == 404
+    orden = f.ok(
+        _elegir(
+            cliente, orden_id, BATERIA_11, motivo="Es la que hay en stock."
+        )
+    )
+    (eleccion,) = f.detalle(orden, "DET-001")["piezas"]
+    assert eleccion["fuera_de_compatibilidad"] is True
+    assert eleccion["motivo"] == "Es la que hay en stock."
+    requisito = _requisitos(orden)[REQ_BATERIA]
+    assert requisito["insumo_id"] == BATERIA_11
+    assert requisito["fuera_de_compatibilidad"] is True
+    # Elegida para este modelo, no bloquea el inicio.
+    assert requisito["compatible_con_modelo"] is True
 
 
 def test_sustituir_antes_de_reservar_exige_motivo(cliente, directorio):

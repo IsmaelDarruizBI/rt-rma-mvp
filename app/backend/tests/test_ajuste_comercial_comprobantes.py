@@ -18,6 +18,8 @@ from tests.fixtures import api_salidas as f
 from tests.fixtures.ingreso_inicial import del_tipo, ingresada
 from tests.test_ajuste_comercial_dec_aj_10 import _ajustar
 
+pytestmark = pytest.mark.usefixtures("comprobante_autorizacion_historico")
+
 ARGENTINA = timezone.utc
 
 

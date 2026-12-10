@@ -230,7 +230,8 @@ def test_el_pdf_del_comprobante_de_ingreso(cliente, tmp_path):
     assert respuesta.headers["content-type"] == "application/pdf"
     assert respuesta.content.startswith(b"%PDF-")
     pdf = respuesta.content
-    assert "COMPROBANTE DE INGRESO".encode("cp1252") in pdf
+    # DEC-AJ-84: los emitidos desde la Entrega 2, como Orden de Recepcion.
+    assert "ORDEN DE RECEPCIÓN".encode("cp1252") in pdf
     assert ESTADO_FISICO.encode("cp1252") in pdf
     assert OBSERVACIONES.encode("cp1252") in pdf
     assert b"Cambio de bateria" in pdf

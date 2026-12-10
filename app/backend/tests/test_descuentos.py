@@ -199,6 +199,7 @@ def test_figura_en_el_comprobante_de_ingreso(cliente):
     assert contenido["trabajos"][0]["precio"] == "80000"
 
 
+@pytest.mark.usefixtures("comprobante_autorizacion_historico")
 def test_un_cambio_posterior_pide_otro_comprobante_de_autorizacion(cliente):
     orden_id = ingresada(cliente)
 
@@ -273,6 +274,7 @@ def test_se_ofrece_a_recepcion_en_una_orden_cobrable(cliente):
     }
 
 
+@pytest.mark.usefixtures("comprobante_autorizacion_historico")
 def test_cuentas_documentos_e_historia_consistentes(cliente):
     """Precio original intacto, descuento aparte, cuentas coherentes en la
     Orden y en finanzas, pagos sin tocar y la historia de cada cambio."""

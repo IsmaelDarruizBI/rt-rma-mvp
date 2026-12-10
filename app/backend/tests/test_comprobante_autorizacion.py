@@ -10,6 +10,8 @@ modifica la Orden.
 
 from decimal import Decimal
 
+import pytest
+
 from tests.fixtures.api_salidas import (
     ADMINISTRADOR,
     BATERIA,
@@ -31,6 +33,8 @@ from tests.fixtures.api_salidas import (
 from tests.test_api_hp_rep_002 import _crear_orden_rt
 from tests.test_desistimiento_cliente import desistir
 from tests.test_inventario_operativo import _cliente
+
+pytestmark = pytest.mark.usefixtures("comprobante_autorizacion_historico")
 
 ACCION = "EMITIR_COMPROBANTE_AUTORIZACION"
 
@@ -306,8 +310,11 @@ def test_pdf_solo_del_comprobante_de_autorizacion(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _autorizada(cliente)
 
+        # DEC-AJ-84: el de recepcion, emitido como Orden de Recepcion, ahora
+        # tambien se descarga (antes solo se imprimia).
         respuesta = _pdf(cliente, orden_id, f"{orden_id}-REC-01")
-        assert "no se descarga como PDF" in conflicto(respuesta)
+        assert respuesta.status_code == 200, respuesta.text
+        assert "ORDEN DE RECEPCIÓN".encode("cp1252") in respuesta.content
         assert _pdf(cliente, orden_id, f"{orden_id}-AUT-09").status_code == (
             404
         )

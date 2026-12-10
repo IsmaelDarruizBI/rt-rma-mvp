@@ -193,6 +193,18 @@ def test_la_consulta_de_ordenes_es_un_permiso_configurable(api):
     negada = cliente.get("/api/orders", headers=recepcion)
     assert negada.status_code == 403, negada.text
     assert cliente.get("/api/orders", headers=admin).status_code == 200
+    # DEC-AJ-85: el PIN es parte de la Orden; sin acceso a las Ordenes no
+    # se ve, aunque el rol conserve PIN_DESBLOQUEO_VER.
+    for ruta in ("unlock-pin", "unlock-pin/value"):
+        pin = cliente.get(
+            f"/api/orders/OR-000001/{ruta}",
+            params={"usuario_id": f.RECEPCION},
+            headers=recepcion,
+        )
+        # Lo rechaza el caso de uso (409), como los demas permisos que se
+        # validan fuera de la ruta; nunca devuelve el estado ni el valor.
+        assert pin.status_code in (403, 409), pin.text
+        assert '"pin"' not in pin.text and "registrado" not in pin.text
     # El inventario es otro permiso: no cambio.
     assert cliente.get("/api/inventory", headers=recepcion).status_code == 200
 
