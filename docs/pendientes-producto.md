@@ -46,7 +46,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-38 | Prueba controlada de guardado real desde la matriz de precios (vista previa, huella, auditoría y vuelta atrás con el editor individual) | Precios | Pendiente, antes de producción; con autorización y un precio acordado |
 | P-39 | Matriz de precios para Multimarca (el alcance ya está parametrizado en `matrizDePrecios.ts`) | Precios | Pendiente: definir el orden, las particularidades y la importación de Multimarca (D-13.2, D-58.3) |
 | P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Publicado en el UAT el 09/12/2026 (UTC), solo frontend; pendiente la aprobación funcional del PO desde el navegador |
-| P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). Entrega 1.1 (REQ001.1, 005.1 y 010.1): implementada y aprobada el 09/12/2026, en un PR hacia `mvp-v2`, sin publicar. **Pendiente de la aprobación funcional del PO en el UAT** |
+| P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). Entrega 1.1 (REQ001.1, 005.1 y 010.1): integrada (PR #3) y publicada en el UAT el 09/12/2026 (sección 27.6). **Pendiente de la aprobación funcional del PO en el UAT** |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -387,7 +387,7 @@ Migración `20261209000200` (aditiva e idempotente, solo agrega `CANC-CLIENTE`):
 - Mostrar el nombre de quien pidió la solicitud en lugar de su código: mejora visual pendiente.
 - El cargador de datos de validación local no funciona desde DEC-AJ-45 ([`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-25). No se corrige en esta iteración.
 
-**Falta:** la aprobación del PR y la publicación en el UAT, que necesitan autorización ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 27), y después la aprobación funcional del PO en el UAT.
+**Falta:** la aprobación funcional del PO en el UAT. La integración (PR #3) y la publicación se hicieron el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 27.6).
 
 ## Nota técnica: `capacidad` como texto
 

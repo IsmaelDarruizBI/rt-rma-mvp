@@ -3112,7 +3112,7 @@ Lo autorizó el PO el 09/12/2026. Todo el checklist quedó cumplido, salvo la va
 
 **Falta:** la validación funcional del PO en el UAT. P-41 sigue pendiente de su aprobación.
 
-## 27. Entrega 1.1 de los ajustes del UAT: REQ001.1, 005.1 y 010.1 (preparada, sin ejecutar)
+## 27. Entrega 1.1 de los ajustes del UAT: REQ001.1, 005.1 y 010.1 (publicada el 09/12/2026)
 
 **Alcance:** P-41, entrega 1.1 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-80 a 82 en `rt-rma-app` `spec/uat-ajustes-e1` `956a343`. Backend, frontend y una migración aditiva e idempotente (`20261209000200`, solo agrega el motivo `CANC-CLIENTE`). No toca inventario, la conciliación ni P-40.
 
@@ -3176,7 +3176,7 @@ Anular, editar un equipo o emitir una orden de compra con datos reales lo hace e
   - `update-traffic --to-revisions rt-rma-uat-api-00060-naw=100`;
   - `vercel promote dpl_Hc3Pqti9YDJ5Sushx3yEZNhpGcVc --scope ismaeldarruizbis-projects`;
   - **la migración no se revierte.**
-- **Datos de la versión nueva con la anterior:** las ediciones de equipo se guardan con las mismas estructuras que la corrección del ingreso (versión de la recepción y evento `ACC-REP-023`), y el paso del historial se vería con su nombre técnico. Las anulaciones con `CANC-CLIENTE` guardan el texto del motivo. Es lo esperado por diseño; la vuelta atrás no se ensayó en local para esta entrega.
+- **Datos de la versión nueva con la anterior:** las ediciones de equipo se guardan con las mismas estructuras que la corrección del ingreso (versión de la recepción y evento `ACC-REP-023`), y el paso del historial se vería con su nombre técnico. Las anulaciones con `CANC-CLIENTE` guardan el texto del motivo. Es lo esperado por diseño, y se ensayó en local (27.6).
 - **Restaurar el respaldo del paso 3** es el último recurso y necesita su propia autorización.
 
 ### 27.5 Checklist
@@ -3191,3 +3191,30 @@ Anular, editar un equipo o emitir una orden de compra con datos reales lo hace e
 - [ ] Validaciones 1 a 4 de 27.3, sin escribir.
 - [ ] Respaldo posterior con su ensayo.
 - [ ] `ESTADO_PROYECTO.md` y esta sección con el resultado.
+
+### 27.6 Resultado (09/12/2026): publicada
+
+Lo autorizó el PO el 09/12/2026. Todo el checklist quedó cumplido, salvo las validaciones de 27.3, que se hacen desde el navegador sin escribir, y la validación funcional del PO.
+
+| Paso | Resultado |
+|---|---|
+| Ensayo de vuelta atrás (local, datos ficticios) | Código nuevo → anterior (`099cccf`) → nuevo, contra PostgreSQL con la migración. Con el anterior: las Órdenes editadas se leen con sus datos y versiones, una editada se entrega, y `CANC-CLIENTE` se lista y se usa. Con el nuevo otra vez: una Orden entregada ya no ofrece la edición (409) y el reporte clasifica las anulaciones. `verificar_integridad()` vacío en cada fase |
+| rt-rma-app | `spec/uat-ajustes-e1` publicada (`31c3215..956a343`) |
+| Integración | PR #3, por avance rápido: `mvp-v2` `2a3821f..8489afe`. Los cinco workflows en verde sobre `mvp-v2` |
+| Preflight (solo lectura) | 68 migraciones (la última, `20261209000100`), 90 tablas, `CANC-CLIENTE` inexistente, `verificar_integridad()`: 0. `00060-naw` con el 100 %; frontend `dpl_Hc3Pqti9YDJ5Sushx3yEZNhpGcVc` |
+| Respaldo previo | `uat/20261209T214339Z`, con `ENSAYO_RESTAURACION_OK` |
+| Migración | El primer `db push` falló con un 502 de la API de Supabase antes de conectarse: no aplicó nada (seguían 68). El segundo aplicó `20261209000200`, copiada a `_herramientas/migraciones/`. 69 migraciones y 90 tablas; `CANC-CLIENTE` activo, primero y sin descripción obligatoria. Huellas md5 de `orden`, `cliente`, `movimiento_inventario` y `evento_negocio` **idénticas** antes y después. `verificar_integridad()`: 0 |
+| Backend sin tráfico | `rt-rma-uat-api-00063-luk` (`8489afe`), etiqueta `e11`. Misma configuración que `00060-naw` |
+| Humo | `/health` 200; `/docs` 404; sin token o con un token inválido, 401 en Órdenes, motivos, el reporte, administración y `PUT /equipment` |
+| Permisos con las cuatro cuentas (los corrió el operador, solo lectura) | Todo OK: Recepción, Coordinación y Administración con permiso de corregir el ingreso, y el Técnico sin él; `CANC-CLIENTE` primero para todos; `EDITAR_DATOS_EQUIPO` publicado en una Orden abierta |
+| Frontend sin dominio | `dpl_6qERHJ499XagyK33jeqcPk8NBbeT`. Bundle con la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`; `sb_secret_` aparece solo en el control que rechaza claves secretas. Incluye las pantallas nuevas |
+| Corte | Sin pedidos a `00060-naw` en la hora previa ni eventos de negocio en dos horas. `update-traffic` a `00063-luk`=100 y `vercel promote` 23 segundos después; la etiqueta quitada. `verificar_escalado_uat.py`: OK |
+| Verificación publicada | La API pública responde como en el humo (401 también en `/api/reports/operational`); el frontend público sirve el bundle nuevo (`index-MewFG3Rk.js`); sin errores en los registros |
+| Respaldo posterior | `uat/20261210T000933Z`, con `ENSAYO_RESTAURACION_OK` (69 migraciones, 90 tablas, integridad sin problemas) |
+
+**Vuelta atrás:**
+- `update-traffic --to-revisions rt-rma-uat-api-00060-naw=100`;
+- `vercel promote dpl_Hc3Pqti9YDJ5Sushx3yEZNhpGcVc --scope ismaeldarruizbis-projects`;
+- la migración se queda: es compatible con la versión anterior (27.1 y el ensayo de arriba).
+
+**Falta:** las validaciones de 27.3 desde el navegador y la validación funcional del PO en el UAT. P-41 sigue pendiente de su aprobación.
