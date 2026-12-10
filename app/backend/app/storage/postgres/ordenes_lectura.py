@@ -401,6 +401,7 @@ _PIEZAS = consulta(
     "ordenes.piezas",
     """
     SELECT p.detalle_id, p.codigo, p.requisito_id::text AS requisito,
+           p.adicional, p.fuera_de_compatibilidad,
            t.codigo AS tipo, c.codigo AS categoria, p.cantidad,
            i.clave AS insumo, p.causa, p.compatibilidad_no_verificada,
            m.codigo AS modelo, p.motivo, u.codigo AS usuario, p.elegida_en,
@@ -408,7 +409,7 @@ _PIEZAS = consulta(
     FROM rma.detalle_pieza p
     JOIN rma.detalle d ON d.id = p.detalle_id
     JOIN rma.tipo_reparacion t ON t.id = p.tipo_reparacion_id
-    JOIN rma.categoria_insumo c ON c.id = p.categoria_id
+    LEFT JOIN rma.categoria_insumo c ON c.id = p.categoria_id
     JOIN rma.usuario u ON u.id = p.elegida_por
     LEFT JOIN rma.insumo i ON i.id = p.insumo_id
     LEFT JOIN rma.modelo_equipo m ON m.id = p.modelo_equipo_id
@@ -1396,6 +1397,8 @@ def _detalles(
                     EleccionPieza(
                         id=pieza.codigo,
                         requisito_id=pieza.requisito,
+                        adicional=pieza.adicional,
+                        fuera_de_compatibilidad=pieza.fuera_de_compatibilidad,
                         tipo_reparacion_id=pieza.tipo,
                         categoria_id=pieza.categoria,
                         cantidad=decimal_sin_ceros(pieza.cantidad),

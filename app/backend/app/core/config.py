@@ -196,6 +196,12 @@ class Settings(BaseSettings):
     # logs: ``SecretStr``). Sin ella, la app arranca igual y esas funciones
     # responden 503 CUENTAS_NO_DISPONIBLES.
     auth_supabase_secret_key: SecretStr | None = None
+    # REQ002 (DEC-AJ-85): clave AES-256 (32 bytes en base64) con que el
+    # backend cifra el PIN de desbloqueo de los equipos. Secret Manager;
+    # nunca en el repositorio, el frontend ni los logs. Sin ella (y con
+    # sesion real), el PIN responde 503 PIN_NO_DISPONIBLE; en modo ``demo``
+    # se usa una clave fija de demostracion local.
+    pin_clave: SecretStr | None = None
     # Entorno declarado: habilita (o no) la contrasena temporal fija de UAT.
     entorno: Literal["desarrollo", "uat", "produccion"] = "desarrollo"
     # VAL-37: solo con ``entorno=uat`` la contrasena temporal del alta y del

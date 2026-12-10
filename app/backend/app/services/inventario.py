@@ -38,6 +38,9 @@ PREFIJO_SIN_RESPALDO = "Utilizado sin respaldo de stock"
 # antes de consumir) lleva esta observacion. No es PROC-REP-210: no cuenta
 # para ``inventario_aplicado``.
 PREFIJO_SUSTITUCION = "Sustitucion de pieza"
+# DEC-AJ-86: la reserva y la liberacion de un repuesto agregado o quitado
+# con la Ejecucion en curso. Su liberacion tampoco es PROC-REP-210.
+PREFIJO_ADICIONAL = "Repuesto agregado"
 
 # Movimientos que cierran (total o parcialmente) una reserva previa.
 _CIERRAN_RESERVA = (
@@ -66,15 +69,22 @@ def piezas_vigentes(detalle: ReparacionDetail) -> dict[str, EleccionPieza]:
     pieza (``insumo_id`` vacio) el requisito no tiene pieza. Solo cuentan
     las elecciones del Tipo vigente del Detalle: las de una definicion
     anterior (redefinido a otro Tipo) no se reservan.
+
+    DEC-AJ-86: los repuestos adicionales (sin requisito) son del Detalle,
+    no de su Tipo: cuentan mientras no se quiten, con la clave
+    ``ADICIONAL:<clave>``.
     """
     ultimas: dict[str, EleccionPieza] = {}
     for eleccion in detalle.piezas:
-        ultimas[eleccion.requisito_id] = eleccion
+        ultimas[eleccion.clave] = eleccion
     return {
-        requisito_id: eleccion
-        for requisito_id, eleccion in ultimas.items()
+        clave: eleccion
+        for clave, eleccion in ultimas.items()
         if eleccion.insumo_id is not None
-        and eleccion.tipo_reparacion_id == detalle.tipo_reparacion_id
+        and (
+            eleccion.es_adicional
+            or eleccion.tipo_reparacion_id == detalle.tipo_reparacion_id
+        )
     }
 
 
@@ -372,7 +382,9 @@ def es_liberacion_por_sustitucion(movimiento: MovimientoInsumo) -> bool:
     return (
         movimiento.tipo is TipoMovimientoInsumo.LIBERACION_RESERVA
         and movimiento.usuario_id is not None
-        and (movimiento.observacion or "").startswith(PREFIJO_SUSTITUCION)
+        and (movimiento.observacion or "").startswith(
+            (PREFIJO_SUSTITUCION, PREFIJO_ADICIONAL)
+        )
     )
 
 

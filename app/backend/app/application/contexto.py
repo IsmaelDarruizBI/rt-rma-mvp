@@ -57,10 +57,12 @@ from app.repositories.operativa import (
     ConsentimientosRepository,
     FirmasRepository,
 )
+from app.repositories.pines import PinesRepository
 from app.repositories.productos_rt import ProductosRtRepository
 from app.repositories.reclamos import ReclamosRepository
 from app.repositories.usuarios import UsuariosRepository
 from app.services.contrasenas import PoliticaTemporal
+from app.services.pin_desbloqueo import CifradorPin
 from app.services.productos_rt import ReglasProductosRt
 from app.storage import (
     AlmacenFotos,
@@ -75,6 +77,7 @@ from app.storage.json.consentimientos import JsonConsentimientosRepository
 from app.storage.json.firmas import JsonFirmasRepository
 from app.storage.json.lotes import JsonLotesRepository
 from app.storage.json.operativa import JsonConfiguracionOperativa
+from app.storage.json.pines import JsonPinesRepository
 from app.storage.json.reclamos import JsonReclamosRepository
 from app.storage.postgres import (
     ConfiguracionPersistenciaError,
@@ -159,6 +162,10 @@ class ApplicationContext:
     # solo en PostgreSQL; ``cuentas``, la API de administracion de Supabase
     # Auth (solo con sesion real y la clave secreta configurada).
     usuarios: UsuariosRepository | None = None
+    # REQ002 (DEC-AJ-85): el PIN de desbloqueo cifrado y su cifrador. Sin
+    # alguno de los dos, el PIN no esta disponible.
+    pines: PinesRepository | None = None
+    cifrador_pin: CifradorPin | None = None
     cuentas: ProveedorCuentas | None = None
     acceso_real: bool = False
     politica_temporal: PoliticaTemporal = PoliticaTemporal()
@@ -193,6 +200,16 @@ def _almacen_de_fotos(settings: Settings) -> AlmacenFotos | None:
         return AlmacenFotosGcs(settings.fotos_bucket)
     if settings.fotos_dir:
         return AlmacenFotosDirectorio(settings.fotos_dir)
+    return None
+
+
+def cifrador_pin(settings: Settings) -> CifradorPin | None:
+    """REQ002: con ``RMA_PIN_CLAVE``, esa clave; sin ella, solo en modo
+    ``demo`` (desarrollo y pruebas) la clave de demostracion local."""
+    if settings.pin_clave is not None:
+        return CifradorPin.desde_base64(settings.pin_clave.get_secret_value())
+    if settings.auth_modo == "demo":
+        return CifradorPin.de_demostracion()
     return None
 
 
@@ -254,6 +271,7 @@ def _contexto_postgres(settings: Settings) -> ApplicationContext:
         PostgresConfiguracionOperativa,
     )
     from app.storage.postgres.ordenes import PostgresOrdenReparacionRepository
+    from app.storage.postgres.pines import PostgresPinesRepository
     from app.storage.postgres.productos_rt import (
         PostgresProductosRtRepository,
     )
@@ -325,6 +343,8 @@ def _contexto_postgres(settings: Settings) -> ApplicationContext:
             hours=settings.productos_rt_antiguedad_aviso_h
         ),
         usuarios=PostgresUsuariosRepository(unidad),
+        pines=PostgresPinesRepository(unidad),
+        cifrador_pin=cifrador_pin(settings),
         **_acceso(settings),
         cerrar=lambda: cerrar_pool(pool),
     )
@@ -377,5 +397,7 @@ def construir_contexto(settings: Settings) -> ApplicationContext:
         ),
         firmas=JsonFirmasRepository(settings.data_dir / "firmas"),
         lotes=JsonLotesRepository(settings.data_dir / "lotes"),
+        pines=JsonPinesRepository(settings.data_dir / "pines"),
+        cifrador_pin=cifrador_pin(settings),
         **_acceso(settings),
     )

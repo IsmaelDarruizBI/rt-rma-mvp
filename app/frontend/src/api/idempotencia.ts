@@ -39,6 +39,9 @@ const RUTAS_CON_CLAVE: readonly RegExp[] = [
   /^\/api\/orders\/[^/]+\/details\/[^/]+\/price-change$/,
   // DEC-AJ-14: elegir o sustituir la pieza de un requisito (ELEGIR_PIEZA).
   /^\/api\/orders\/[^/]+\/details\/[^/]+\/pieces$/,
+  // DEC-AJ-86: agregar o quitar un repuesto fuera de la configuración.
+  /^\/api\/orders\/[^/]+\/details\/[^/]+\/pieces\/additional$/,
+  /^\/api\/orders\/[^/]+\/details\/[^/]+\/pieces\/additional\/[^/]+\/remove$/,
   /^\/api\/inventory\/[^/]+\/(receipts|adjustments)$/,
   /^\/api\/catalogs\/equipment\/sync$/,
   // DEC-AJ-13: aplicar una importación de precios (la vista previa no).

@@ -35,6 +35,7 @@ from .catalogo_equipos import equipo_desde_catalogo
 from .contexto import ApplicationContext
 from .modificacion import orden_para_modificar
 from .piezas import conciliar
+from .pin_desbloqueo import retirar_pin
 from .precio_trabajo import redeterminar_precios
 
 
@@ -150,6 +151,10 @@ def registrar_no_recepcion(
     with orden_para_modificar(contexto, orden_id) as orden:
         orden = registrar_equipo_no_recibido(
             orden, usuario=usuario, fecha=fecha, motivo=motivo
+        )
+        # DEC-AJ-85: sin equipo en el local no queda PIN que custodiar.
+        orden = retirar_pin(
+            contexto, orden, usuario_id=usuario.id, fecha=fecha
         )
         orden = cerrar_cancelada_si_corresponde(orden, fecha=fecha)
         contexto.ordenes.guardar(orden)

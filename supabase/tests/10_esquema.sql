@@ -27,12 +27,14 @@ declare
     -- (y la fila única de su cerrojo).
     'inventario_exclusion', 'conciliacion_inventario',
     'conciliacion_inventario_linea', 'conciliacion_inventario_movimiento',
-    'conciliacion_inventario_cerrojo'
+    'conciliacion_inventario_cerrojo',
+    -- DEC-AJ-85: PIN de desbloqueo cifrado.
+    'orden_pin_desbloqueo'
   ];
   v_faltan text[];
   v_sobran text[];
 begin
-  perform rma_pruebas.debe_ser(cardinality(v_esperadas), 90, 'el diseño lógico tiene 90 entidades');
+  perform rma_pruebas.debe_ser(cardinality(v_esperadas), 91, 'el diseño lógico tiene 91 entidades');
   select array_agg(t) into v_faltan from unnest(v_esperadas) t
    where not exists (select 1 from information_schema.tables
                       where table_schema = 'rma' and table_name = t and table_type = 'BASE TABLE');

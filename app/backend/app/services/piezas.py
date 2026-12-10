@@ -70,6 +70,7 @@ from .exceptions import (
 )
 from .identificadores import nuevo_id
 from .inventario import (
+    PREFIJO_ADICIONAL,
     PREFIJO_SUSTITUCION,
     cantidad_pendiente,
     cantidad_reservable,
@@ -95,6 +96,13 @@ ACCION_ELEGIR_AUTOMATICA = "ELEGIR_PIEZA_AUTOMATICA"
 ACCION_SUSTITUIR = "SUSTITUIR_PIEZA"
 ACCION_SUSTITUIR_RESERVADA = "SUSTITUIR_PIEZA_RESERVADA"
 ACCION_REVISAR = "REVISAR_PIEZA"
+# DEC-AJ-86: repuestos agregados fuera de la parametrizacion del Tipo. Con
+# la Ejecucion en curso, la reserva o la liberacion van en la misma
+# operacion (EV-REP-024).
+ACCION_AGREGAR = "AGREGAR_PIEZA"
+ACCION_AGREGAR_RESERVADA = "AGREGAR_PIEZA_RESERVADA"
+ACCION_QUITAR = "QUITAR_PIEZA"
+ACCION_QUITAR_RESERVADA = "QUITAR_PIEZA_RESERVADA"
 
 # Prefijo de los faltantes de un requisito sin pieza elegida y sin ninguna
 # pieza elegible con disponible suficiente.
@@ -110,6 +118,12 @@ class PiezaSinElegirError(PrecondicionInvalidaError):
     """No se inicia una Ejecucion con requisitos sin pieza elegida."""
 
     codigo = "PIEZA_SIN_ELEGIR"
+
+
+class MotivoFueraDeCompatibilidadError(PrecondicionInvalidaError):
+    """DEC-AJ-86: una pieza que no figura como compatible exige motivo."""
+
+    codigo = "MOTIVO_FUERA_DE_COMPATIBILIDAD"
 
 
 @dataclass(frozen=True)
@@ -192,7 +206,7 @@ def ultima_eleccion(
         (
             e
             for e in reversed(detalle.piezas)
-            if e.requisito_id == requisito_id
+            if e.clave == requisito_id
         ),
         None,
     )
@@ -253,6 +267,13 @@ def eleccion_consistente(
     if insumo is None or insumo.clase is not ClaseProducto.REPUESTO:
         return False
     if compatible(insumo, modelo_equipo_id, marca):
+        return True
+    # DEC-AJ-86: elegida fuera de la compatibilidad, con motivo, para este
+    # mismo modelo (si el modelo cambia, se vuelve a revisar).
+    if (
+        eleccion.fuera_de_compatibilidad
+        and eleccion.modelo_equipo_id == modelo_equipo_id
+    ):
         return True
     return modelo_equipo_id is None and eleccion.compatibilidad_no_verificada
 
@@ -394,11 +415,24 @@ def exigir_piezas_elegidas(
     modelo = modelo_de(orden)
     for eleccion in piezas_vigentes(detalle).values():
         insumo = por_id.get(eleccion.insumo_id or "")
+        # DEC-AJ-86: un repuesto agregado no se sustituye: se quita.
+        accion = "quitala" if eleccion.es_adicional else "sustituila"
         if insumo is None or not insumo.activo:
             raise PiezaSinElegirError(
                 f"La pieza elegida {eleccion.insumo_id} del Detalle "
-                f"{detalle.id} no esta vigente: sustituila antes de iniciar."
+                f"{detalle.id} no esta vigente: {accion} antes de iniciar."
             )
+        if eleccion.es_adicional:
+            # DEC-AJ-86: un repuesto agregado no depende del modelo, pero
+            # sigue siendo un Repuesto (DEC-AJ-53): si el Producto dejo de
+            # serlo, no se reserva.
+            if insumo.clase is not ClaseProducto.REPUESTO:
+                raise PiezaSinElegirError(
+                    f"La pieza agregada {insumo.codigo} del Detalle "
+                    f"{detalle.id} ya no es un Repuesto: quitala antes de "
+                    "iniciar."
+                )
+            continue
         if not eleccion_consistente(eleccion, insumo, modelo, marca_de(orden)):
             raise PiezaSinElegirError(
                 f"La pieza elegida {insumo.codigo} del Detalle {detalle.id} "
@@ -494,19 +528,27 @@ def elegir_pieza(
         requisitos.categorias,
         marca_de(orden),
     )
+    motivo = (motivo or "").strip() or None
+    fuera_de_compatibilidad = False
     if insumo not in elegibles:
         nombre = requisitos.nombre_categoria(requisito.categoria_id)
-        if modelo is None:
+        if insumo.clase is not ClaseProducto.REPUESTO or not en_categoria(
+            insumo,
+            requisito.categoria_id,
+            categorias_por_id(requisitos.categorias),
+        ):
             raise PrecondicionInvalidaError(
-                f"{insumo.codigo} no se puede elegir para {nombre}: el "
-                "equipo no tiene modelo tecnico y hay piezas universales "
-                "de la categoria (o no es de la categoria)."
+                f"{insumo.codigo} no es un repuesto de {nombre}: para usar "
+                "otro repuesto, agregalo al trabajo."
             )
-        raise PrecondicionInvalidaError(
-            f"{insumo.codigo} no es una pieza de {nombre} compatible con el "
-            f"modelo {modelo} del equipo."
-        )
-    motivo = (motivo or "").strip() or None
+        # DEC-AJ-86: una pieza de la categoria que no figura como compatible
+        # se elige igual, con advertencia y motivo.
+        if motivo is None:
+            raise MotivoFueraDeCompatibilidadError(
+                f"{insumo.codigo} no figura como compatible con el modelo "
+                f"{modelo or 'del equipo'}: elegirla exige un motivo."
+            )
+        fuera_de_compatibilidad = True
     if anterior is not None and motivo is None:
         raise PrecondicionInvalidaError(
             "Sustituir la pieza elegida exige indicar el motivo."
@@ -545,7 +587,10 @@ def elegir_pieza(
             if anterior
             else CausaEleccionPieza.ELECCION
         ),
-        compatibilidad_no_verificada=sin_verificar,
+        compatibilidad_no_verificada=(
+            sin_verificar and not fuera_de_compatibilidad
+        ),
+        fuera_de_compatibilidad=fuera_de_compatibilidad,
         modelo_equipo_id=modelo,
         motivo=motivo,
         usuario_id=usuario.id,
@@ -564,7 +609,13 @@ def elegir_pieza(
         f"{eleccion.cantidad}: "
         + (f"{texto_anterior} -> " if texto_anterior else "")
         + _texto_pieza(insumo, insumo.id)
-        + (" (compatibilidad no verificada)" if sin_verificar else "")
+        + (
+            " (no figura como compatible con el modelo)"
+            if fuera_de_compatibilidad
+            else " (compatibilidad no verificada)"
+            if sin_verificar
+            else ""
+        )
         + (f". Motivo: {motivo}" if motivo else "")
     )
 
@@ -702,6 +753,254 @@ def _sustituir_reservada(
     return nueva
 
 
+# --- Repuestos adicionales (DEC-AJ-86) --------------------------------------
+
+
+def _ejecucion_en_curso(orden: OrdenReparacion, detalle_id: str):
+    return next(
+        (
+            e
+            for e in orden.ejecuciones
+            if e.reparacion_detail_id == detalle_id
+            and e.estado is EstadoEjecucion.EN_PROGRESO
+        ),
+        None,
+    )
+
+
+def adicionales_vigentes(detalle: ReparacionDetail) -> list[EleccionPieza]:
+    """Los repuestos agregados al trabajo que no se quitaron, en orden."""
+    return [e for e in piezas_vigentes(detalle).values() if e.es_adicional]
+
+
+def agregar_pieza_adicional(
+    orden: OrdenReparacion,
+    *,
+    detalle_id: str,
+    insumo_id: str,
+    cantidad: Decimal,
+    usuario: Usuario,
+    insumos: Sequence[Insumo],
+    fecha: datetime,
+    motivo: str | None = None,
+    reservas_externas: Mapping[str, Decimal] | None = None,
+) -> OrdenReparacion:
+    """DEC-AJ-86 (REQ006): agrega al trabajo un repuesto del catalogo fuera
+    de la parametrizacion de su Tipo (``PIEZA_ELEGIR``).
+
+    - Cualquier Repuesto activo, este o no asociado al Tipo; uno que no
+      figura como compatible con el modelo del equipo exige motivo y queda
+      marcado.
+    - Detalle DEFINIDO: queda elegido y se reserva al iniciar, junto con
+      los demas (sin stock, los mecanismos de falta de recursos de
+      siempre).
+    - Detalle EN_PROGRESO: se reserva en la misma operacion, trazado a la
+      Ejecucion en curso; sin disponible se rechaza (nada cambia), salvo
+      override vigente, que reserva lo disponible.
+    - No pide una autorizacion nueva del cliente ni cambia el precio ni la
+      parametrizacion del Tipo.
+    """
+    validar_alguno_de(usuario, permisos.PIEZA_ELEGIR)
+    detalle = buscar_detalle(orden, detalle_id)
+    _exigir_detalle_abierto(orden, detalle)
+    por_id = {insumo.id: insumo for insumo in insumos}
+    insumo = por_id.get(insumo_id)
+    if insumo is None:
+        raise EntidadNoEncontradaError(f"Insumo inexistente: {insumo_id}")
+    if not insumo.activo:
+        raise PrecondicionInvalidaError(
+            f"El insumo {insumo.codigo} esta dado de baja: no se agrega."
+        )
+    if insumo.clase is not ClaseProducto.REPUESTO:
+        raise PrecondicionInvalidaError(
+            f"{insumo.codigo} no es un Repuesto: solo los Repuestos se "
+            "agregan a un trabajo (DEC-AJ-54)."
+        )
+    if cantidad <= CERO:
+        raise PrecondicionInvalidaError("La cantidad tiene que ser mayor a 0.")
+    vigentes = piezas_vigentes(detalle).values()
+    if any(e.insumo_id == insumo.id for e in vigentes):
+        raise PrecondicionInvalidaError(
+            f"{insumo.codigo} ya esta entre las piezas del trabajo."
+        )
+    motivo = (motivo or "").strip() or None
+    modelo = modelo_de(orden)
+    fuera = not compatible(insumo, modelo, marca_de(orden))
+    if fuera and motivo is None:
+        raise MotivoFueraDeCompatibilidadError(
+            f"{insumo.codigo} no figura como compatible con el modelo "
+            f"{modelo or 'del equipo'}: agregarlo exige un motivo."
+        )
+    codigo = nuevo_id("PZA")
+    eleccion = EleccionPieza(
+        id=codigo,
+        adicional=codigo,
+        tipo_reparacion_id=detalle.tipo_reparacion_id,
+        categoria_id=insumo.categoria_id,
+        cantidad=cantidad,
+        insumo_id=insumo.id,
+        causa=CausaEleccionPieza.ADICIONAL,
+        fuera_de_compatibilidad=fuera,
+        modelo_equipo_id=modelo,
+        motivo=motivo,
+        usuario_id=usuario.id,
+        fecha=fecha,
+    )
+    descripcion = (
+        f"Repuesto agregado x {cantidad}: {_texto_pieza(insumo, insumo.id)}"
+        + (" (no figura como compatible con el modelo)" if fuera else "")
+        + (f". Motivo: {motivo}" if motivo else "")
+    )
+    if detalle.estado is not EstadoReparacionDetail.EN_PROGRESO:
+        nueva = registrar_accion_funcional(
+            orden,
+            accion_id=ACCION_PIEZA,
+            accion=ACCION_AGREGAR,
+            fecha=fecha,
+            usuario_id=usuario.id,
+            reparacion_detail_id=detalle_id,
+            observacion=descripcion,
+        )
+        buscar_detalle(nueva, detalle_id).piezas.append(eleccion)
+        return nueva
+
+    ejecucion = _ejecucion_en_curso(orden, detalle_id)
+    if ejecucion is None:
+        raise PrecondicionInvalidaError(
+            f"El Detalle {detalle_id} no tiene una Ejecucion en curso."
+        )
+    ajenas = reservas_externas or {}
+    disponible = stock_disponible(
+        insumo, orden.movimientos_insumo, ajenas.get(insumo.id, CERO)
+    )
+    if tiene_override_factibilidad(orden, detalle_id):
+        a_reservar = cantidad_reservable(cantidad, disponible)
+    else:
+        if disponible < cantidad:
+            raise RecursoNoDisponibleError(
+                f"{insumo.codigo} tiene disponible {disponible} y se "
+                f"necesitan {cantidad}: no se agrego (pedilo por Compras)."
+            )
+        a_reservar = cantidad
+    nota = (
+        f". Reserva parcial por override: {a_reservar} de {cantidad}"
+        if a_reservar < cantidad
+        else ""
+    )
+    nueva = registrar_accion_funcional(
+        orden,
+        accion_id=ACCION_PIEZA,
+        accion=ACCION_AGREGAR_RESERVADA,
+        fecha=fecha,
+        usuario_id=usuario.id,
+        reparacion_detail_id=detalle_id,
+        ejecucion_id=ejecucion.id,
+        observacion=descripcion + nota,
+    )
+    if a_reservar > CERO:
+        nueva.movimientos_insumo.append(
+            MovimientoInsumo(
+                id=nuevo_id("MOV"),
+                tipo=TipoMovimientoInsumo.RESERVA,
+                insumo_id=insumo.id,
+                reparacion_detail_id=detalle_id,
+                ejecucion_id=ejecucion.id,
+                cantidad=a_reservar,
+                usuario_id=usuario.id,
+                fecha=fecha,
+                observacion=f"{PREFIJO_ADICIONAL}: {descripcion}",
+            )
+        )
+    buscar_detalle(nueva, detalle_id).piezas.append(eleccion)
+    return nueva
+
+
+def quitar_pieza_adicional(
+    orden: OrdenReparacion,
+    *,
+    detalle_id: str,
+    adicional: str,
+    usuario: Usuario,
+    insumos: Sequence[Insumo],
+    fecha: datetime,
+) -> OrdenReparacion:
+    """DEC-AJ-86: quita un repuesto agregado al trabajo (``PIEZA_ELEGIR``).
+
+    Si estaba reservado y no se consumio, libera lo pendiente en la misma
+    operacion. Uno ya consumido (o desperdiciado) no se quita: el consumo y
+    los movimientos historicos no cambian.
+    """
+    validar_alguno_de(usuario, permisos.PIEZA_ELEGIR)
+    detalle = buscar_detalle(orden, detalle_id)
+    _exigir_detalle_abierto(orden, detalle)
+    vigente = piezas_vigentes(detalle).get(f"ADICIONAL:{adicional}")
+    if vigente is None:
+        raise EntidadNoEncontradaError(
+            f"El Detalle {detalle_id} no tiene el repuesto agregado "
+            f"{adicional}."
+        )
+    insumo_id = vigente.insumo_id or ""
+    insumo = next((i for i in insumos if i.id == insumo_id), None)
+    if pieza_consumida(orden, detalle_id, insumo_id):
+        raise PrecondicionInvalidaError(
+            f"{_texto_pieza(insumo, insumo_id)} ya se consumio en el "
+            "trabajo: no se quita."
+        )
+    descripcion = (
+        f"Repuesto agregado quitado: {_texto_pieza(insumo, insumo_id)}"
+    )
+    retiro = vigente.model_copy(
+        update={
+            "id": nuevo_id("PZA"),
+            "insumo_id": None,
+            "causa": CausaEleccionPieza.QUITADA,
+            "fuera_de_compatibilidad": False,
+            "motivo": None,
+            "usuario_id": usuario.id,
+            "fecha": fecha,
+            "reemplaza_a": ultima_eleccion(detalle, vigente.clave).id,
+        }
+    )
+    ejecucion = _ejecucion_en_curso(orden, detalle_id)
+    pendientes = reservas_pendientes_de(orden, detalle_id, insumo_id)
+    movimientos: list[MovimientoInsumo] = []
+    if detalle.estado is EstadoReparacionDetail.EN_PROGRESO and pendientes:
+        por_liberar = vigente.cantidad
+        for reserva in reversed(pendientes):
+            if por_liberar <= CERO:
+                break
+            pendiente = cantidad_pendiente(reserva, orden.movimientos_insumo)
+            liberada = min(pendiente, por_liberar)
+            movimientos.append(
+                MovimientoInsumo(
+                    id=nuevo_id("MOV"),
+                    tipo=TipoMovimientoInsumo.LIBERACION_RESERVA,
+                    insumo_id=insumo_id,
+                    reparacion_detail_id=detalle_id,
+                    ejecucion_id=ejecucion.id if ejecucion else None,
+                    cantidad=liberada,
+                    movimiento_origen_id=reserva.id,
+                    usuario_id=usuario.id,
+                    fecha=fecha,
+                    observacion=f"{PREFIJO_ADICIONAL}: {descripcion}",
+                )
+            )
+            por_liberar -= liberada
+    nueva = registrar_accion_funcional(
+        orden,
+        accion_id=ACCION_PIEZA,
+        accion=ACCION_QUITAR_RESERVADA if movimientos else ACCION_QUITAR,
+        fecha=fecha,
+        usuario_id=usuario.id,
+        reparacion_detail_id=detalle_id,
+        ejecucion_id=ejecucion.id if movimientos and ejecucion else None,
+        observacion=descripcion,
+    )
+    nueva.movimientos_insumo.extend(movimientos)
+    buscar_detalle(nueva, detalle_id).piezas.append(retiro)
+    return nueva
+
+
 # --- Eleccion automatica y revision por cambios -----------------------------
 
 
@@ -787,7 +1086,11 @@ def _conciliar_detalle(
     # 1. Revision de las elecciones vigentes de cada requisito.
     ultimas: dict[str, EleccionPieza] = {}
     for eleccion in detalle.piezas:
-        ultimas[eleccion.requisito_id] = eleccion
+        # DEC-AJ-86: los repuestos adicionales los decide una persona; la
+        # revision automatica no los toca.
+        if eleccion.es_adicional:
+            continue
+        ultimas[eleccion.clave] = eleccion
     reemplazadas: dict[str, EleccionPieza] = {}
     # DEC-AJ-53: las que dejaron de ser Repuesto (cambio de Clase).
     reclasificadas: set[str] = set()

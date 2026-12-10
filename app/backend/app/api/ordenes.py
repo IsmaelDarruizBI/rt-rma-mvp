@@ -98,6 +98,11 @@ from app.application import (
     vista_previa_documento,
 )
 from app.application.acciones import ACCION_INICIAR_GARANTIA_RMA
+from app.application.alta_recepcion import (
+    CheckinDelAlta,
+    SenaDelAlta,
+    ingresar_orden,
+)
 from app.application.checklist import (
     confirmar_faltantes,
     registrar_checklist_de_orden,
@@ -119,9 +124,12 @@ from app.application.operativa import (
     registrar_seguimiento,
 )
 from app.application.piezas import (
+    agregar_pieza_adicional,
+    buscar_repuestos,
     elegir_pieza,
     opciones_de_pieza,
     piezas_por_detalle,
+    quitar_pieza_adicional,
 )
 from app.application.precio_trabajo import (
     definir_precio_trabajo,
@@ -156,6 +164,7 @@ from app.services.permisos import INGRESO_CORREGIR, ORDENES_CONSULTAR
 from .dependencias import ContextoDep
 from .idempotencia import ClaveDep, con_clave, id_de_foto, idempotente
 from .schemas import (
+    AgregarPiezaIn,
     AgregarTrabajoAdicionalIn,
     AjustarGarantiaIn,
     AnularPagoIn,
@@ -211,6 +220,7 @@ from .schemas import (
     OverrideRecursosIn,
     PagoIn,
     PendienteAutorizacionOut,
+    QuitarPiezaIn,
     RecepcionOut,
     RechazarControlIn,
     RecibirEquipoAltaIn,
@@ -220,6 +230,7 @@ from .schemas import (
     RegistrarDevolucionIn,
     RegistrarImeiRealIn,
     RegistrarRecepcionIn,
+    RepuestoCatalogoOut,
     RequiereRedefinicionIn,
     RevertirAjusteIn,
     RevisionDetalleIn,
@@ -572,8 +583,37 @@ def post_crear_orden(
     """Ingreso de un equipo de cliente externo (ACT-RECEP).
 
     Compone PROC-REP-010 -> 030 -> 040. La Orden nace en REQUERIMIENTO,
-    sin Detalles.
+    sin Detalles. REQ007 (DEC-AJ-83), ``ingreso_completo``: el alta en una
+    sola pantalla, con reparaciones, check-in, sena y la Orden de Recepcion.
     """
+    if cuerpo.ingreso_completo:
+        orden = ingresar_orden(
+            contexto,
+            usuario_id=cuerpo.usuario_id,
+            cliente=cuerpo.cliente.a_dominio(),
+            cliente_reutilizado=cuerpo.cliente.reutilizado,
+            equipo=cuerpo.equipo.a_dominio(),
+            datos_recepcion=(
+                cuerpo.recepcion.a_dominio() if cuerpo.recepcion else None
+            ),
+            trabajos=[t.a_aplicacion() for t in cuerpo.trabajos],
+            checkin=(
+                CheckinDelAlta(**cuerpo.checkin.model_dump())
+                if cuerpo.checkin
+                else None
+            ),
+            sena=(
+                SenaDelAlta(**cuerpo.sena.model_dump())
+                if cuerpo.sena
+                else None
+            ),
+        )
+        return _salida(orden, contexto)
+    if cuerpo.trabajos or cuerpo.checkin or cuerpo.sena:
+        raise PrecondicionInvalidaError(
+            "Las reparaciones, el check-in y la sena del alta van con "
+            "«ingreso_completo»."
+        )
     orden = crear_orden(
         contexto,
         usuario_id=cuerpo.usuario_id,
@@ -1221,6 +1261,73 @@ def get_opciones_de_pieza(
             requisito_id=requisito_id,
         )
     )
+
+
+@router.get(
+    "/{orden_id}/details/{detalle_id}/pieces/catalog",
+    dependencies=_consulta,
+)
+def get_repuestos_del_catalogo(
+    orden_id: str,
+    detalle_id: str,
+    contexto: ContextoDep,
+    texto: str = "",
+) -> list[RepuestoCatalogoOut]:
+    """DEC-AJ-86: los repuestos del catalogo para agregar al trabajo:
+    primero los parametrizados del Tipo, despues los compatibles con el
+    modelo y al final el resto, con su disponible."""
+    return [
+        RepuestoCatalogoOut.desde_aplicacion(fila)
+        for fila in buscar_repuestos(
+            contexto, orden_id=orden_id, detalle_id=detalle_id, texto=texto
+        )
+    ]
+
+
+@router.post("/{orden_id}/details/{detalle_id}/pieces/additional")
+@idempotente("AGREGAR_PIEZA")
+def post_agregar_pieza(
+    orden_id: str,
+    detalle_id: str,
+    cuerpo: AgregarPiezaIn,
+    contexto: ContextoDep,
+) -> OrdenOut:
+    """DEC-AJ-86: agrega un repuesto fuera de la parametrizacion del Tipo,
+    tambien con el trabajo iniciado (se reserva en la misma operacion). No
+    pide una autorizacion nueva del cliente ni cambia el precio."""
+    orden = agregar_pieza_adicional(
+        contexto,
+        orden_id=orden_id,
+        detalle_id=detalle_id,
+        insumo_id=cuerpo.insumo_id,
+        cantidad=cuerpo.cantidad,
+        usuario_id=cuerpo.usuario_id,
+        motivo=cuerpo.motivo,
+    )
+    return _salida(orden, contexto)
+
+
+@router.post(
+    "/{orden_id}/details/{detalle_id}/pieces/additional/{adicional}/remove"
+)
+@idempotente("QUITAR_PIEZA")
+def post_quitar_pieza(
+    orden_id: str,
+    detalle_id: str,
+    adicional: str,
+    cuerpo: QuitarPiezaIn,
+    contexto: ContextoDep,
+) -> OrdenOut:
+    """DEC-AJ-86: quita un repuesto agregado; libera su reserva pendiente.
+    Uno ya consumido no se quita."""
+    orden = quitar_pieza_adicional(
+        contexto,
+        orden_id=orden_id,
+        detalle_id=detalle_id,
+        adicional=adicional,
+        usuario_id=cuerpo.usuario_id,
+    )
+    return _salida(orden, contexto)
 
 
 @router.post("/{orden_id}/control/approve")

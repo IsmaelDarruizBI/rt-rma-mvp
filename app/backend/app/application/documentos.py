@@ -37,6 +37,7 @@ from app.services import (
     PrecondicionInvalidaError,
     contenido_comprobante_autorizacion,
     contenido_comprobante_entrega,
+    contenido_comprobante_ingreso,
     contenido_comprobante_recepcion,
     contenido_de,
     documento_emitido,
@@ -202,17 +203,31 @@ def emitir_comprobante_recepcion(
     fecha = contexto.ahora()
 
     with orden_para_modificar(contexto, orden_id) as orden:
+        datos = contexto_documentos(contexto, orden)
+        # DEC-AJ-84: la Orden de Recepcion de un ingreso con trabajos es el
+        # comprobante de ingreso; su version nueva es la de ese documento.
+        con_ingreso = ultimo_documento(
+            orden, TipoDocumento.COMPROBANTE_INGRESO
+        )
         orden, _ = emitir_comprobante_recepcion_servicio(
             orden,
             usuario=usuario,
-            contenido=contenido_comprobante_recepcion(
-                orden, contexto_documentos(contexto, orden)
+            contenido=(
+                contenido_comprobante_ingreso(orden, datos)
+                if con_ingreso
+                else contenido_comprobante_recepcion(orden, datos)
             ),
             fecha=fecha,
             motivo=motivo,
         )
         contexto.ordenes.guardar(orden)
     return orden
+
+
+# DEC-AJ-84 (REQ004): la Orden de Recepcion reemplaza al comprobante de
+# autorizacion; ya no se emiten nuevos. Los emitidos se conservan y sus
+# reglas siguen vigentes (las pruebas de esos documentos lo habilitan).
+EMISION_COMPROBANTE_AUTORIZACION = False
 
 
 def emitir_comprobante_autorizacion(
@@ -226,8 +241,13 @@ def emitir_comprobante_autorizacion(
     Solo cuando lo pide (el boton): el proceso nunca lo emite. Si lo
     autorizado no cambio desde la ultima version, no se crea otra; si
     cambio, la version nueva lleva el motivo calculado y la anterior se
-    conserva.
+    conserva. DEC-AJ-84: deshabilitado (``EMISION_COMPROBANTE_AUTORIZACION``).
     """
+    if not EMISION_COMPROBANTE_AUTORIZACION:
+        raise PrecondicionInvalidaError(
+            "El comprobante de autorizacion ya no se emite: los trabajos, "
+            "sus precios y garantias figuran en la Orden de Recepcion."
+        )
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
 

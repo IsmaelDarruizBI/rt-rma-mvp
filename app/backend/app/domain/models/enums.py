@@ -254,6 +254,10 @@ class CausaEleccionPieza(str, Enum):
     # DEC-AJ-53: el producto dejo de ser Repuesto; la eleccion se anula
     # antes de empezar el trabajo (si ya esta reservada, no se reclasifica).
     RECLASIFICACION = "RECLASIFICACION"
+    # DEC-AJ-86: un repuesto agregado al trabajo fuera de la parametrizacion
+    # del Tipo, y su retiro (con la reserva pendiente liberada).
+    ADICIONAL = "ADICIONAL"
+    QUITADA = "QUITADA"
 
 
 class ResultadoEvaluacionTecnica(str, Enum):

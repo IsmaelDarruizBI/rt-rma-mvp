@@ -80,6 +80,13 @@ import { pieDeComprobante, renglonesDeEmpresa } from "./empresaEnComprobante";
 import { llevaTerminos, terminosParaImprimir } from "./terminosCondiciones";
 import { textoPrecioDelDetalle } from "./precioModelo";
 import { autorizacionEnComprobante } from "./trabajoRecepcion";
+import {
+  TITULO_ORDEN_RECEPCION,
+  documentosOperativos,
+  esOrdenDeRecepcion,
+  textoDiasGarantia,
+  tienePdf,
+} from "./ordenRecepcion";
 
 const NOMBRE_TIPO: Record<TipoDocumento, string> = {
   COMPROBANTE_RECEPCION: "Comprobante de recepción",
@@ -100,11 +107,6 @@ const PARA_QUE: Partial<Record<TipoDocumento, string>> = {
     "Recepción del equipo y trabajos autorizados con su precio. No es un comprobante de pago.",
 };
 
-/** Los que llevan trabajos y precios: se descargan como PDF y se comparten. */
-const CON_PDF = new Set<TipoDocumento>([
-  "COMPROBANTE_AUTORIZACION",
-  "COMPROBANTE_INGRESO",
-]);
 
 /** Canales por los que el cliente puede autorizar al ingresar. */
 const CANALES: CanalComunicacion[] = [
@@ -117,6 +119,8 @@ const CANALES: CanalComunicacion[] = [
 
 /** Título del documento: una devolución sin reparación no es una entrega. */
 function tituloDe(contenido: ContenidoDocumento): string {
+  // DEC-AJ-84: la recepción y el ingreso emitidos desde la Entrega 2.
+  if (esOrdenDeRecepcion(contenido)) return TITULO_ORDEN_RECEPCION;
   if (contenido.tipo === "COMPROBANTE_ENTREGA") {
     return tituloComprobanteEntrega(contenido);
   }
@@ -147,7 +151,7 @@ function ultimoComprobanteAutorizacion(
 function ultimoConPdf(
   emitidos: DocumentoEmitido[],
 ): DocumentoEmitido | undefined {
-  const conPdf = emitidos.filter((documento) => CON_PDF.has(documento.tipo));
+  const conPdf = emitidos.filter(tienePdf);
   return conPdf[conPdf.length - 1];
 }
 
@@ -282,7 +286,9 @@ export function DocumentosOrden({
   const ingreso = orden.acciones_disponibles.find(
     (accion) => accion.codigo === "GENERAR_COMPROBANTE_INGRESO",
   );
-  const emitidos = documentos?.emitidos ?? [];
+  // DEC-AJ-84: el comprobante de autorización ya no figura acá (los
+  // emitidos se conservan en la Orden).
+  const emitidos = documentosOperativos(documentos?.emitidos ?? []);
   const marcas = documentos?.marcas ?? orden.documentos;
   // El comprobante de ingreso incluye la recepción: la marca del proceso
   // (PROC-REP-060) no es un documento aparte sin copia.
@@ -342,10 +348,18 @@ export function DocumentosOrden({
                 ) : (
                   <Etiqueta color={colores.suave}>REEMPLAZADO</Etiqueta>
                 )}
-                {PARA_QUE[documento.tipo] && (
+                {esOrdenDeRecepcion(documento.contenido) ? (
                   <span style={{ display: "block", color: colores.suave }}>
-                    {PARA_QUE[documento.tipo]}
+                    Recepción del equipo, reparaciones con precio y garantía,
+                    seña y saldo. Se firma al recibir el equipo. No es un
+                    comprobante de pago.
                   </span>
+                ) : (
+                  PARA_QUE[documento.tipo] && (
+                    <span style={{ display: "block", color: colores.suave }}>
+                      {PARA_QUE[documento.tipo]}
+                    </span>
+                  )
                 )}
                 {documento.motivo && (
                   <span style={{ display: "block", color: colores.suave }}>
@@ -358,16 +372,17 @@ export function DocumentosOrden({
                   variante="secundario"
                   onClick={() => setVisible({ clase: "emitido", documento })}
                 >
-                  {CON_PDF.has(documento.tipo) ? "Ver" : "Ver / imprimir"}
+                  Ver / imprimir
                 </Boton>
-                {CON_PDF.has(documento.tipo) && (
+                {tienePdf(documento) && (
                   <AccionesPdf documento={documento} telefono={telefono} />
                 )}
                 {/* UX-07: la firma es opcional y nunca bloquea; queda a mano
                     junto al comprobante de ingreso. */}
                 {onFirmar &&
                   documento.vigente &&
-                  documento.tipo === "COMPROBANTE_INGRESO" && (
+                  (documento.tipo === "COMPROBANTE_INGRESO" ||
+                    esOrdenDeRecepcion(documento.contenido)) && (
                     <Boton
                       variante="secundario"
                       onClick={() => onFirmar(documento.id)}
@@ -432,7 +447,7 @@ export function DocumentosOrden({
       {/* VAL-05: otra versión del comprobante, desde su sección. */}
       <BotonDeAccion
         accion={emitir}
-        etiqueta="Emitir otra versión del comprobante"
+        etiqueta="Emitir otra versión de la Orden de Recepción"
       />
       {emitir && (
         <FormularioReemision
@@ -776,11 +791,11 @@ function FormularioReemision({
   const [motivo, setMotivo] = useState("");
   const deshabilitado = !habilitada(accion, actor) || ocupado;
   return (
-    <Seccion titulo="Nueva versión del comprobante de recepción" accion={accion} actor={actor}>
+    <Seccion titulo="Nueva versión de la Orden de Recepción" accion={accion} actor={actor}>
       <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
         Emite una versión con los datos vigentes (por ejemplo, tras corregir
-        el ingreso o confirmar la recepción). La anterior se conserva. Si
-        nada cambió, no se crea otra.
+        el ingreso, cambiar un precio o cobrar otra seña). La anterior se
+        conserva. Si nada cambió, no se crea otra.
       </p>
       <Campo etiqueta="Motivo de la nueva versión">
         <input
@@ -883,7 +898,7 @@ function VisorDocumento({
           marginBottom: "0.75rem",
         }}
       >
-        {visible.clase === "emitido" && CON_PDF.has(visible.documento.tipo) ? (
+        {visible.clase === "emitido" && tienePdf(visible.documento) ? (
           <AccionesPdf documento={visible.documento} telefono={telefono} imprimirPrimero />
         ) : (
           <Boton onClick={() => window.print()}>Imprimir / guardar PDF</Boton>
@@ -1308,6 +1323,22 @@ function CuerpoRecepcion({ contenido }: { contenido: ContenidoRecepcion }) {
             : ""
         }`}
       />
+      {esOrdenDeRecepcion(contenido) && (
+        <>
+          {contenido.checkin !== null && contenido.checkin !== undefined && (
+            <Dato
+              etiqueta="Check-in"
+              valor={contenido.checkin ? "Realizado" : "No realizado"}
+            />
+          )}
+          <Titulo>Reparaciones</Titulo>
+          <p style={{ margin: "0.2rem 0", fontSize: "9.5pt" }}>
+            Sin reparaciones definidas al ingresar: se informarán con el
+            diagnóstico técnico.
+          </p>
+          {contenido.pagado && <Dato etiqueta="Seña" valor={importe(contenido.pagado)} />}
+        </>
+      )}
       <p
         style={{
           margin: "1rem 0 0",
@@ -1318,7 +1349,14 @@ function CuerpoRecepcion({ contenido }: { contenido: ContenidoRecepcion }) {
       >
         {contenido.leyenda}
       </p>
-      <Firmas izquierda="Recibió por la empresa" derecha="Cliente (firma y aclaración)" />
+      {esOrdenDeRecepcion(contenido) ? (
+        <Firmas
+          izquierda="Recibió por el local (firma y aclaración)"
+          derecha="Conformidad del cliente (firma, aclaración y DNI)"
+        />
+      ) : (
+        <Firmas izquierda="Recibió por la empresa" derecha="Cliente (firma y aclaración)" />
+      )}
     </>
   );
 }
@@ -1417,6 +1455,9 @@ function TablaAutorizados({
  * cliente lo recibió.
  */
 function CuerpoIngreso({ contenido }: { contenido: ContenidoIngreso }) {
+  // DEC-AJ-84: la Orden de Recepción (reparaciones con garantía, seña,
+  // saldo y firmas); los emitidos antes, como siempre.
+  const orden = esOrdenDeRecepcion(contenido);
   return (
     <>
       <Titulo>Recepción del equipo</Titulo>
@@ -1442,19 +1483,41 @@ function CuerpoIngreso({ contenido }: { contenido: ContenidoIngreso }) {
           contenido.confirmada_por ? ` · ${contenido.confirmada_por.nombre}` : ""
         }`}
       />
-      <Titulo>Trabajos autorizados por el cliente</Titulo>
-      <TablaAutorizados contenido={contenido} />
+      {orden ? (
+        <>
+          <Titulo>Reparaciones</Titulo>
+          <Tabla
+            columnas={["Reparación", "Garantía", "Precio"]}
+            filas={contenido.trabajos.map((trabajo) => [
+              trabajo.nombre,
+              textoDiasGarantia(trabajo.garantia_dias),
+              importe(trabajo.precio_final ?? trabajo.precio),
+            ])}
+          />
+        </>
+      ) : (
+        <>
+          <Titulo>Trabajos autorizados por el cliente</Titulo>
+          <TablaAutorizados contenido={contenido} />
+        </>
+      )}
       <Totales
         subtotal={contenido.subtotal}
         descuento={contenido.descuento}
         total={contenido.total}
-        etiquetaTotal="Total autorizado"
+        etiquetaTotal={orden ? "Total" : "Total autorizado"}
         ajustes={
           conAjustesPorTrabajo(contenido)
             ? lineasDeAjustes(contenido, contenido.trabajos)
             : null
         }
       />
+      {orden && contenido.pagado && (
+        <Dato etiqueta="Seña" valor={`− ${importe(contenido.pagado)}`} />
+      )}
+      {orden && contenido.saldo !== null && contenido.saldo !== undefined && (
+        <Dato etiqueta="Saldo" valor={<strong>{importe(contenido.saldo)}</strong>} />
+      )}
       <p
         style={{
           margin: "1rem 0 0",
@@ -1465,6 +1528,12 @@ function CuerpoIngreso({ contenido }: { contenido: ContenidoIngreso }) {
       >
         <strong>No es un comprobante de pago.</strong> {contenido.leyenda}
       </p>
+      {orden && (
+        <Firmas
+          izquierda="Recibió por el local (firma y aclaración)"
+          derecha="Conformidad del cliente (firma, aclaración y DNI)"
+        />
+      )}
     </>
   );
 }

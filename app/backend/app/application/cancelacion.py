@@ -29,6 +29,7 @@ from .contexto import ApplicationContext
 from .documentos import emitir_documentos_de_salida
 from .modificacion import orden_para_modificar
 from .operativa import resolver_motivo
+from .pin_desbloqueo import retirar_pin
 
 
 def cancelar_detalle(
@@ -124,6 +125,10 @@ def registrar_devolucion(
             fecha=fecha,
         )
         orden = emitir_documentos_de_salida(
+            contexto, orden, usuario_id=usuario.id, fecha=fecha
+        )
+        # REQ002: el PIN de desbloqueo se borra al devolver el equipo.
+        orden = retirar_pin(
             contexto, orden, usuario_id=usuario.id, fecha=fecha
         )
         contexto.ordenes.guardar(orden)

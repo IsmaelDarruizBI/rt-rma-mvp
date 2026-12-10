@@ -858,16 +858,16 @@ _INSERTAR_PIEZA = consulta(
     "ordenes.insertar_pieza",
     """
     INSERT INTO rma.detalle_pieza
-        (codigo, detalle_id, posicion, requisito_id, tipo_reparacion_id,
-         categoria_id, cantidad, insumo_id, causa,
-         compatibilidad_no_verificada, modelo_equipo_id, motivo,
-         elegida_por, elegida_en, reemplaza_a)
+        (codigo, detalle_id, posicion, requisito_id, adicional,
+         tipo_reparacion_id, categoria_id, cantidad, insumo_id, causa,
+         compatibilidad_no_verificada, fuera_de_compatibilidad,
+         modelo_equipo_id, motivo, elegida_por, elegida_en, reemplaza_a)
     VALUES (%(codigo)s, %(detalle)s, %(posicion)s, %(requisito)s::uuid,
-            %(tipo)s,
+            %(adicional)s, %(tipo)s,
             (SELECT id FROM rma.categoria_insumo
               WHERE codigo = %(categoria)s),
             %(cantidad)s, %(insumo)s, %(causa)s, %(no_verificada)s,
-            %(modelo)s, %(motivo)s, %(usuario)s, %(fecha)s,
+            %(fuera)s, %(modelo)s, %(motivo)s, %(usuario)s, %(fecha)s,
             (SELECT id FROM rma.detalle_pieza WHERE codigo = %(reemplaza)s))
     """,
     modo=ESCRITURA,
@@ -2932,6 +2932,8 @@ class _Guardado:
                     "detalle": self._detalles[detalle.id],
                     "posicion": posicion,
                     "requisito": eleccion.requisito_id,
+                    "adicional": eleccion.adicional,
+                    "fuera": eleccion.fuera_de_compatibilidad,
                     "tipo": self._id(
                         "tipo_reparacion", eleccion.tipo_reparacion_id
                     ),

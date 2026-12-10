@@ -115,6 +115,22 @@ export interface DatosNuevaOrden {
   /** DEC-AJ-12: precio manual con motivo del trabajo inicial (PRECIO_MANUAL). */
   trabajo_inicial_precio?: string | null;
   trabajo_inicial_motivo?: string | null;
+  /**
+   * REQ007 (DEC-AJ-83): el alta en una sola pantalla. Con
+   * `ingreso_completo`, la Orden sale con sus reparaciones, el check-in, la
+   * seña y la Orden de Recepción emitida. Nunca lleva el PIN.
+   */
+  ingreso_completo?: boolean;
+  trabajos?: {
+    tipo_reparacion_id: string;
+    descripcion?: string;
+    precio?: string;
+    precio_motivo?: string;
+    garantia_dias?: number;
+    garantia_motivo?: string;
+  }[];
+  checkin?: { realizado: boolean; observaciones?: string | null } | null;
+  sena?: { monto: string; metodo: string; referencia: string | null } | null;
 }
 
 /** PROC-REP-010 -> 030 -> 040 (Recepción). */

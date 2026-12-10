@@ -46,7 +46,12 @@ from app.application import (
     situacion_autorizacion,
     situacion_financiera,
 )
-from app.application.piezas import OpcionesDePieza, PiezaDelRequisito
+from app.application.alta_recepcion import TrabajoDelAlta
+from app.application.piezas import (
+    OpcionesDePieza,
+    PiezaDelRequisito,
+    RepuestoDelCatalogo,
+)
 from app.domain.garantia import GARANTIA_MAXIMA_DIAS
 from app.domain.models import (
     AjusteGarantia,
@@ -152,6 +157,10 @@ class TipoReparacionOut(BaseModel):
     precio: Decimal
     puntaje: int
     garantia_dias: int
+    # DEC-AJ-83: la garantia sugerida segun el check-in, para que el alta
+    # en una pantalla muestre la misma que aplica el backend.
+    garantia_con_checkin: int = 90
+    garantia_sin_checkin: int = 30
     activo: bool
     # DEC-AJ-12: con precio por modelo, ``precio`` no se usa: rige
     # ``precios_modelo`` (codigo del modelo -> precio). Sin precio para el
@@ -425,6 +434,40 @@ class DatosRecepcionIn(BaseModel):
         )
 
 
+class TrabajoAltaIn(BaseModel):
+    """Una reparacion del alta en una sola pantalla (REQ007, DEC-AJ-83).
+
+    Sin ``precio`` ni ``garantia_dias``, los de la configuracion. Uno
+    distinto exige su motivo. «Otros» (``TR-OTROS``) lleva descripcion y
+    precio."""
+
+    tipo_reparacion_id: str = Field(min_length=1)
+    descripcion: str | None = None
+    observaciones: str | None = None
+    precio: Decimal | None = Field(default=None, ge=0, decimal_places=2)
+    precio_motivo: str | None = None
+    garantia_dias: int | None = Field(default=None, ge=0, le=730)
+    garantia_motivo: str | None = None
+
+    def a_aplicacion(self) -> TrabajoDelAlta:
+        return TrabajoDelAlta(**self.model_dump())
+
+
+class CheckinAltaIn(BaseModel):
+    """El check-in hecho en el mostrador al recibir el equipo."""
+
+    realizado: bool
+    observaciones: str | None = None
+
+
+class SenaAltaIn(BaseModel):
+    """La sena cobrada al recibir el equipo (un Pago como cualquier otro)."""
+
+    monto: Decimal = Field(gt=0, decimal_places=2)
+    metodo: str = Field(min_length=1)
+    referencia: str | None = None
+
+
 class CrearOrdenIn(BaseModel):
     """``POST /api/orders`` (ACT-RECEP).
 
@@ -445,6 +488,14 @@ class CrearOrdenIn(BaseModel):
         default=None, ge=0, decimal_places=2
     )
     trabajo_inicial_motivo: str | None = None
+    # REQ007 (DEC-AJ-83): el alta en una sola pantalla. Con
+    # ``ingreso_completo``, la Orden se crea con sus reparaciones, el
+    # check-in y la sena, y sale con la Orden de Recepcion emitida (sin
+    # reparaciones, queda para el diagnostico). Sin el, como antes.
+    ingreso_completo: bool = False
+    trabajos: list[TrabajoAltaIn] = Field(default_factory=list)
+    checkin: CheckinAltaIn | None = None
+    sena: SenaAltaIn | None = None
 
 
 class CrearOrdenRtIn(BaseModel):
@@ -540,6 +591,54 @@ class OpcionPiezaOut(BaseModel):
     modelos_compatibles: list[str] = Field(default_factory=list)
     compatibilidad_no_verificada: bool = False
     elegida: bool = False
+    # DEC-AJ-86: no figura como compatible con el modelo; se elige con
+    # motivo.
+    fuera_de_compatibilidad: bool = False
+
+
+class AgregarPiezaIn(BaseModel):
+    """``POST /api/orders/{id}/details/{detalle_id}/pieces/additional``
+    (DEC-AJ-86): agrega un repuesto del catalogo fuera de la
+    parametrizacion del Tipo (permiso PIEZA_ELEGIR). Uno que no figura como
+    compatible con el modelo exige ``motivo``. Con la Ejecucion en curso, se
+    reserva en la misma operacion."""
+
+    usuario_id: str = Field(min_length=1)
+    insumo_id: str = Field(min_length=1)
+    cantidad: Decimal = Field(default=Decimal("1"), gt=0, decimal_places=3)
+    motivo: str | None = Field(default=None, max_length=500)
+
+
+class QuitarPiezaIn(BaseModel):
+    """``POST .../pieces/additional/{adicional}/remove`` (DEC-AJ-86)."""
+
+    usuario_id: str = Field(min_length=1)
+
+
+class RepuestoCatalogoOut(BaseModel):
+    """DEC-AJ-86: un repuesto del catalogo para agregar a un trabajo."""
+
+    id: str
+    codigo: str
+    nombre: str
+    disponible: Decimal
+    categoria_id: str | None = None
+    parametrizado: bool
+    compatible_con_modelo: bool
+
+    @classmethod
+    def desde_aplicacion(
+        cls, fila: RepuestoDelCatalogo
+    ) -> "RepuestoCatalogoOut":
+        return cls(
+            id=fila.insumo.id,
+            codigo=fila.insumo.codigo,
+            nombre=fila.insumo.nombre,
+            disponible=fila.disponible,
+            categoria_id=fila.insumo.categoria_id,
+            parametrizado=fila.parametrizado,
+            compatible_con_modelo=fila.compatible_con_modelo,
+        )
 
 
 class OpcionesPiezaOut(BaseModel):
@@ -583,6 +682,7 @@ class OpcionesPiezaOut(BaseModel):
                         o.compatibilidad_no_verificada
                     ),
                     elegida=o.elegida,
+                    fuera_de_compatibilidad=o.fuera_de_compatibilidad,
                 )
                 for o in opciones.opciones
             ],
@@ -1469,11 +1569,15 @@ class RequisitoInsumoOut(BaseModel):
     """
 
     requisito_id: str
-    categoria_id: str
+    categoria_id: str | None
     categoria_nombre: str
     cantidad: Decimal
     estado: str
     requisito_vigente: bool = True
+    # DEC-AJ-86: repuesto agregado fuera de la parametrizacion (su clave) y
+    # pieza elegida fuera de la compatibilidad del modelo.
+    adicional: str | None = None
+    fuera_de_compatibilidad: bool = False
     insumo_id: str | None = None
     insumo_codigo: str | None = None
     insumo_nombre: str | None = None

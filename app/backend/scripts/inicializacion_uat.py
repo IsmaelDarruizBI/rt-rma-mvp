@@ -103,6 +103,8 @@ TABLAS_DEPENDIENTES = frozenset({
     # no se aplica nada.
     "conciliacion_inventario", "conciliacion_inventario_linea",
     "conciliacion_inventario_movimiento",
+    # DEC-AJ-85 (revisado el 10/12/2026): el PIN cifrado de cada Orden.
+    "orden_pin_desbloqueo",
 })
 # En algunas (acciones, eventos, movimientos de stock, auditoria tecnica,
 # comunicaciones) hay filas que no son de ninguna Orden: se conservan. La

@@ -48,7 +48,9 @@ declare
     -- y antes que el snapshot, que las referencia.
     'inventario_exclusion',
     'conciliacion_inventario', 'conciliacion_inventario_linea',
-    'conciliacion_inventario_movimiento'
+    'conciliacion_inventario_movimiento',
+    -- PIN de desbloqueo cifrado (DEC-AJ-85): después de orden y usuario.
+    'orden_pin_desbloqueo'
   ];
   v_tabla text;
   v_columnas text;

@@ -99,7 +99,9 @@ declare
     -- exclusión sin la auditoría de su autorización (cambio_configuracion,
     -- operativa). Se vacían y se restauran junto con ella; después de un
     -- reinicio se vuelven a cargar desde la pantalla, auditadas.
-    'inventario_exclusion'
+    'inventario_exclusion',
+    -- PIN de desbloqueo cifrado de cada Orden (DEC-AJ-85): operativo.
+    'orden_pin_desbloqueo'
   ];
   c_maestras constant text[] := array[
     'empresa', 'equivalencia_historial', 'insumo', 'medio_pago',

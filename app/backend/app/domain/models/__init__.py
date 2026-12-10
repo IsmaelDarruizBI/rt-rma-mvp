@@ -54,6 +54,7 @@ from .descuentos import (
     importe_de_descuento,
 )
 from .documentos import (
+    FORMATO_ORDEN_RECEPCION,
     PLANTILLA_INSTITUCIONAL,
     AjusteEnDocumento,
     CoberturaGarantia,
@@ -306,6 +307,7 @@ __all__ = [
     "DevolucionDineroEnDocumento",
     "Documento",
     "DocumentoEmitido",
+    "FORMATO_ORDEN_RECEPCION",
     "PLANTILLA_INSTITUCIONAL",
     "DocumentosOrden",
     "PagoEnDocumento",

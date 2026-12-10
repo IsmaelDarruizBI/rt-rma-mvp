@@ -31,6 +31,7 @@ import {
 } from "react";
 
 import * as api from "../../api/ordenes";
+import * as apiEntrega2 from "../../api/entrega2";
 import { ApiError } from "../../api/client";
 import { Boton, Panel, colores, importe } from "../../components/ui";
 import type {
@@ -41,9 +42,11 @@ import type {
   OrdenResumen,
   Prioridad,
   RolUsuario,
+  TipoDocumento,
   TipoReparacion,
   Usuario,
 } from "../../types/api";
+import { guardarPinDeLaOrden } from "../../api/entrega2";
 import {
   AccionesOrden,
   CancelacionesOrden,
@@ -140,7 +143,12 @@ import {
 } from "../../auth/CambioContrasena";
 import { puede, rolesDe } from "../../lib/roles";
 import { veDetalleTecnico as puedeVerDetalleTecnico, veHistorialOrden } from "./detalleTecnico";
-import { mensajeConAyudaPieza, puedeElegirPieza, type PedidoPieza } from "./piezas";
+import {
+  mensajeConAyudaPieza,
+  puedeElegirPieza,
+  type PedidoPieza,
+  type PedidoRepuesto,
+} from "./piezas";
 
 type Informativa =
   | "cliente"
@@ -225,6 +233,11 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
     ReadonlyMap<string, AccionRegistrada>
   >(new Map());
   const [abierta, setAbierta] = useState<string | null>(null);
+  // REQ004: abrir la Orden de Recepción recién emitida en el alta.
+  const [abrirDocumento, setAbrirDocumento] = useState<{
+    tipo: TipoDocumento;
+    pedido: number;
+  } | null>(null);
   // UX-07: documento elegido con «Registrar firma» (el pedido lo distingue
   // si se vuelve a pedir el mismo).
   const [firmaSugerida, setFirmaSugerida] = useState<{
@@ -451,16 +464,25 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
    * (que queda abierta); con un 409 se recarga la Orden igual que en los
    * demás comandos.
    */
-  const elegirPieza = async (detalleId: string, pedido: PedidoPieza) => {
-    try {
-      const actualizada = await api.elegirPieza(
+  const elegirPieza = (detalleId: string, pedido: PedidoPieza) =>
+    comandoDePieza(() =>
+      api.elegirPieza(
         idOrden,
         detalleId,
         idActor,
         pedido.requisito_id,
         pedido.insumo_id,
         pedido.motivo,
-      );
+      ),
+    );
+  // DEC-AJ-86: agregar o quitar un repuesto fuera de la configuración.
+  const agregarRepuesto = (detalleId: string, pedido: PedidoRepuesto) =>
+    comandoDePieza(() => apiEntrega2.agregarRepuesto(idOrden, detalleId, idActor, pedido));
+  const quitarRepuesto = (detalleId: string, adicional: string) =>
+    comandoDePieza(() => apiEntrega2.quitarRepuesto(idOrden, detalleId, idActor, adicional));
+  const comandoDePieza = async (comando: () => Promise<Orden>) => {
+    try {
+      const actualizada = await comando();
       ordenEnPantalla.current = actualizada;
       setOrden(actualizada);
     } catch (fallo) {
@@ -734,7 +756,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
    * en la Orden ya creada y se genera desde ahí. VAL-02: queda el detalle
    * de la Orden; el comprobante se ve e imprime desde «Documentos».
    */
-  const crearYGenerar = async (datos: api.DatosNuevaOrden) => {
+  const crearYGenerar = async (datos: api.DatosNuevaOrden, pin: string | null) => {
     let creada: Orden | null = null;
     const creo = await ejecutarComando(async () => {
       creada = await api.crearOrden(datos);
@@ -742,13 +764,33 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
     });
     const orden = creada as Orden | null;
     if (!creo || orden === null) return;
-    // VAL-20/21 (DEC-AJ-29 y 30): sin trabajos y sin revisión técnica; se
-    // recibe el equipo con su comprobante de recepción y la Orden queda
-    // «Requiere agregar trabajos». VAL-02: se abre su detalle; el
-    // comprobante no se abre solo y queda en «Documentos».
-    await ejecutarComando(() =>
-      api.recibirEquipoEnElAlta(orden.id, datos.usuario_id),
-    );
+    if (!datos.ingreso_completo) {
+      // VAL-20/21 (DEC-AJ-29 y 30): el alta anterior, sin trabajos.
+      await ejecutarComando(() =>
+        api.recibirEquipoEnElAlta(orden.id, datos.usuario_id),
+      );
+      return;
+    }
+    // REQ002 (DEC-AJ-85): el PIN se guarda aparte, ya creada la Orden (no
+    // viaja en el alta, que es idempotente). Si falla, la Orden ya existe.
+    if (pin) {
+      try {
+        await guardarPinDeLaOrden(orden.id, datos.usuario_id, pin);
+      } catch (fallo) {
+        setError({
+          mensaje:
+            "La Orden se creó; el PIN no se guardó. Cargalo desde «Cliente y equipo».",
+          tecnico: fallo instanceof ApiError ? fallo.message : String(fallo),
+          clave: null,
+        });
+      }
+    }
+    // REQ004 (DEC-AJ-84): la Orden de Recepción se muestra enseguida, lista
+    // para imprimir.
+    setAbrirDocumento({
+      tipo: orden.reparaciones_detail.length > 0 ? "COMPROBANTE_INGRESO" : "COMPROBANTE_RECEPCION",
+      pedido: Date.now(),
+    });
   };
 
   const abiertaPara = (seccion: Informativa) =>
@@ -1129,7 +1171,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                   tipos={tipos}
                   // DEC-UX-04: una sola operación con el trabajo inicial; si
                   // falla no se crea nada y el formulario conserva lo cargado.
-                  onCrearClienteExterno={(datos) => void crearYGenerar(datos)}
+                  onCrearClienteExterno={(datos, pin) => void crearYGenerar(datos, pin)}
                   onCancelar={() => navegar({ pantalla: "ordenes" })}
                 />
               </div>
@@ -1242,6 +1284,8 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                   informacionTecnica={veDetalleTecnico}
                   puedeElegirPieza={puedeElegirPieza(actor)}
                   onElegirPieza={elegirPieza}
+                  onAgregarRepuesto={agregarRepuesto}
+                  onQuitarRepuesto={quitarRepuesto}
                   accionesPorTrabajo={Object.fromEntries(
                     Object.entries(barraOrden.porTrabajo).map(([detalle, items]) => [
                       detalle,
@@ -1530,6 +1574,7 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
               >
                 <DocumentosOrden
                   orden={orden}
+                  abrir={abrirDocumento}
                   actor={actor}
                   usuarios={usuarios}
                   ocupado={ocupado}

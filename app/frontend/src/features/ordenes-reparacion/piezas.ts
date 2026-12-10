@@ -84,6 +84,12 @@ export function marcasDeRequisito(requisito: RequisitoInsumoDetalle): MarcaRequi
   if (requisito.causa === "AUTOMATICA") {
     marcas.push({ texto: "Elegida automáticamente", tono: "suave" });
   }
+  if (esAdicional(requisito)) {
+    marcas.push({ texto: "Agregado fuera de la configuración", tono: "acento" });
+  }
+  if (requisito.fuera_de_compatibilidad) {
+    marcas.push({ texto: "Incompatible con este modelo", tono: "alerta" });
+  }
   if (requisito.compatibilidad_no_verificada) {
     marcas.push({ texto: "Compatibilidad no verificada", tono: "alerta" });
   }
@@ -92,7 +98,7 @@ export function marcasDeRequisito(requisito: RequisitoInsumoDetalle): MarcaRequi
   }
   if (requisito.reservada) marcas.push({ texto: "Reservada", tono: "acento" });
   if (requisito.consumida) marcas.push({ texto: "Consumida", tono: "ok" });
-  if (!requisito.requisito_vigente) {
+  if (!requisito.requisito_vigente && !esAdicional(requisito)) {
     marcas.push({ texto: "El tipo ya no lo pide", tono: "suave" });
   }
   return marcas;
@@ -130,18 +136,27 @@ export function accionDePieza(
   puedeElegir: boolean,
 ): AccionPieza | null {
   if (!puedeElegir || requisito.consumida) return null;
+  // DEC-AJ-86: un repuesto agregado no se sustituye: se quita y se agrega otro.
+  if (esAdicional(requisito)) return null;
   if (estadoDetalle !== "DEFINIDO" && estadoDetalle !== "EN_PROGRESO") return null;
   if (requisito.estado === "ELEGIDA") return "SUSTITUIR";
   if (estadoDetalle === "DEFINIDO" && requisito.requisito_vigente) return "ELEGIR";
   return null;
 }
 
-/** Sustituir y elegir una pieza sin compatibilidad verificada piden motivo. */
+/**
+ * Sustituir, elegir una pieza sin compatibilidad verificada y (DEC-AJ-86)
+ * una incompatible con el modelo piden motivo.
+ */
 export function exigeMotivo(
   requisito: Pick<RequisitoInsumoDetalle, "estado">,
-  opcion?: Pick<OpcionPieza, "compatibilidad_no_verificada"> | null,
+  opcion?: Pick<OpcionPieza, "compatibilidad_no_verificada" | "fuera_de_compatibilidad"> | null,
 ): boolean {
-  return requisito.estado === "ELEGIDA" || Boolean(opcion?.compatibilidad_no_verificada);
+  return (
+    requisito.estado === "ELEGIDA" ||
+    Boolean(opcion?.compatibilidad_no_verificada) ||
+    Boolean(opcion?.fuera_de_compatibilidad)
+  );
 }
 
 /** ¿El disponible alcanza para la cantidad del requisito? */
@@ -192,7 +207,9 @@ export function pedidoDePieza(
       error:
         requisito.estado === "ELEGIDA"
           ? "Sustituir la pieza exige el motivo."
-          : "La compatibilidad de esta pieza con el equipo no está verificada: indicá el motivo.",
+          : opcion.fuera_de_compatibilidad
+            ? "Esta pieza es incompatible con el modelo del equipo: indicá el motivo."
+            : "La compatibilidad de esta pieza con el equipo no está verificada: indicá el motivo.",
     };
   }
   return {
@@ -210,4 +227,107 @@ export const AYUDA_PIEZA_SIN_ELEGIR =
 /** El mensaje del error con la indicación de dónde se elige la pieza. */
 export function mensajeConAyudaPieza(codigo: string, mensaje: string): string {
   return codigo === CODIGO_PIEZA_SIN_ELEGIR ? `${mensaje} ${AYUDA_PIEZA_SIN_ELEGIR}` : mensaje;
+}
+
+// --- DEC-AJ-86: repuestos fuera de la configuración --------------------------
+
+/** Un repuesto agregado al trabajo, fuera de los requisitos del Tipo. */
+export function esAdicional(requisito: Pick<RequisitoInsumoDetalle, "adicional">): boolean {
+  return Boolean(requisito.adicional);
+}
+
+/** Las compatibles primero; las incompatibles con el modelo, al final. */
+export function ordenarOpciones<T extends Pick<OpcionPieza, "fuera_de_compatibilidad">>(
+  opciones: readonly T[],
+): T[] {
+  return [
+    ...opciones.filter((opcion) => !opcion.fuera_de_compatibilidad),
+    ...opciones.filter((opcion) => opcion.fuera_de_compatibilidad),
+  ];
+}
+
+/** El sufijo de una opción: «Incompatible con este modelo». */
+export const TEXTO_INCOMPATIBLE = "Incompatible con este modelo";
+
+/**
+ * Se agregan o quitan repuestos con el trabajo sin cerrar: antes de
+ * iniciarlo o en curso (con PIEZA_ELEGIR).
+ */
+export function puedeAgregarRepuesto(estadoDetalle: EstadoDetalle, puedeElegir: boolean): boolean {
+  return puedeElegir && (estadoDetalle === "DEFINIDO" || estadoDetalle === "EN_PROGRESO");
+}
+
+/** Un repuesto agregado se quita mientras no se consumió. */
+export function puedeQuitarRepuesto(
+  estadoDetalle: EstadoDetalle,
+  requisito: Pick<RequisitoInsumoDetalle, "adicional" | "consumida">,
+  puedeElegir: boolean,
+): boolean {
+  return (
+    esAdicional(requisito) &&
+    !requisito.consumida &&
+    puedeAgregarRepuesto(estadoDetalle, puedeElegir)
+  );
+}
+
+export interface RepuestoBuscado {
+  id: string;
+  disponible: string;
+  parametrizado: boolean;
+  compatible_con_modelo: boolean;
+}
+
+/** Cómo se presenta un repuesto del catálogo en la búsqueda. */
+export function compatibilidadDeRepuesto(repuesto: RepuestoBuscado): MarcaRequisito {
+  // DEC-AJ-86: la advertencia y el motivo dependen de la compatibilidad con
+  // el modelo, aunque el repuesto sea de una categoría del trabajo.
+  if (!repuesto.compatible_con_modelo) return { texto: TEXTO_INCOMPATIBLE, tono: "alerta" };
+  if (repuesto.parametrizado) return { texto: "Configurado para el trabajo", tono: "ok" };
+  return { texto: "Compatible con el modelo", tono: "suave" };
+}
+
+/** Los configurados primero, después los compatibles y al final el resto. */
+export function ordenarRepuestos<T extends RepuestoBuscado>(repuestos: readonly T[]): T[] {
+  const rango = (r: RepuestoBuscado) => (r.parametrizado ? 0 : r.compatible_con_modelo ? 1 : 2);
+  return [...repuestos].sort((a, b) => rango(a) - rango(b));
+}
+
+export interface PedidoRepuesto {
+  insumo_id: string;
+  cantidad: string;
+  motivo: string | null;
+}
+
+/**
+ * Lo que se envía al agregar un repuesto, o por qué todavía no se puede.
+ * Uno que no figura como compatible con el modelo exige el motivo.
+ */
+export function pedidoDeRepuesto(
+  repuesto: RepuestoBuscado | null,
+  cantidad: string,
+  motivo: string,
+  yaAgregados: readonly string[] = [],
+): { pedido: PedidoRepuesto | null; error: string | null } {
+  if (!repuesto) return { pedido: null, error: null };
+  if (yaAgregados.includes(repuesto.id)) {
+    return { pedido: null, error: "Ese repuesto ya está agregado al trabajo." };
+  }
+  const numero = Number(cantidad.replace(",", "."));
+  if (!Number.isFinite(numero) || numero <= 0) {
+    return { pedido: null, error: "La cantidad tiene que ser mayor que cero." };
+  }
+  const limpio = motivo.trim();
+  if (limpio.length > MOTIVO_PIEZA_MAXIMO) {
+    return { pedido: null, error: `El motivo admite hasta ${MOTIVO_PIEZA_MAXIMO} caracteres.` };
+  }
+  if (!limpio && !repuesto.compatible_con_modelo) {
+    return {
+      pedido: null,
+      error: "Este repuesto es incompatible con el modelo del equipo: indicá el motivo.",
+    };
+  }
+  return {
+    pedido: { insumo_id: repuesto.id, cantidad: String(numero), motivo: limpio || null },
+    error: null,
+  };
 }

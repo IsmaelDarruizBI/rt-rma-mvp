@@ -428,6 +428,9 @@ interface ContenidoBase {
   detalles_reclamados: TrabajoEnDocumento[];
   /** VAL-40: la plantilla con que se emitió (sin ella: la cabecera anterior). */
   plantilla?: string | null;
+  /** DEC-AJ-84: «orden-recepcion-1» en la Orden de Recepción (recepción e
+   * ingreso emitidos desde la Entrega 2); sin él, el formato anterior. */
+  formato?: string | null;
 }
 
 export interface ContenidoRecepcion extends ContenidoBase {
@@ -449,6 +452,10 @@ export interface ContenidoRecepcion extends ContenidoBase {
   confirmada_por: UsuarioEnDocumento | null;
   confirmada_en: string | null;
   leyenda: string;
+  /** DEC-AJ-84 (ausentes en los documentos anteriores). */
+  checkin?: boolean | null;
+  pagado?: string | null;
+  saldo?: string | null;
 }
 
 export interface ContenidoEntrega extends ContenidoBase, ConAjustesPorTrabajo {
@@ -550,6 +557,8 @@ export interface TrabajoAutorizadoEnDocumento extends TrabajoEnDocumento {
   canal: CanalComunicacion | null;
   agregado_por_recepcion?: boolean;
   registrado_por: UsuarioEnDocumento | null;
+  /** DEC-AJ-84: la garantía del trabajo (ausente en los anteriores). */
+  garantia_dias?: number | null;
 }
 
 /**
@@ -599,6 +608,9 @@ export interface ContenidoIngreso extends ContenidoBase, ConAjustesPorTrabajo {
   descuento: DescuentoEnDocumento | null;
   total: string;
   leyenda: string;
+  /** DEC-AJ-84: la seña y el saldo (ausentes en los anteriores). */
+  pagado?: string | null;
+  saldo?: string | null;
 }
 
 export type ContenidoDocumento =
@@ -961,7 +973,10 @@ export type CausaEleccionPieza =
   | "ELECCION"
   | "SUSTITUCION"
   | "CAMBIO_MODELO"
-  | "REDEFINICION";
+  | "REDEFINICION"
+  // DEC-AJ-86: repuesto agregado fuera de la configuración y su retiro.
+  | "ADICIONAL"
+  | "QUITADA";
 
 /**
  * DEC-AJ-14 (D-14.4): un requisito del Tipo del Detalle (una categoría o
@@ -969,7 +984,8 @@ export type CausaEleccionPieza =
  */
 export interface RequisitoInsumoDetalle {
   requisito_id: string;
-  categoria_id: string;
+  /** DEC-AJ-86: `null` en un repuesto agregado sin categoría. */
+  categoria_id: string | null;
   categoria_nombre: string;
   cantidad: string;
   estado: "ELEGIDA" | "PENDIENTE";
@@ -988,6 +1004,13 @@ export interface RequisitoInsumoDetalle {
   motivo: string | null;
   elegida_por: string | null;
   elegida_en: string | null;
+  /**
+   * DEC-AJ-86: repuesto agregado fuera de la configuración del Tipo (su
+   * clave, para quitarlo); `null` en un requisito del Tipo.
+   */
+  adicional?: string | null;
+  /** DEC-AJ-86: elegida aunque no figura como compatible (con motivo). */
+  fuera_de_compatibilidad?: boolean;
 }
 
 /** DEC-AJ-14: una elección del historial de piezas del Detalle (append-only). */
@@ -1023,6 +1046,11 @@ export interface OpcionPieza {
   compatibilidad_no_verificada: boolean;
   /** Es la pieza elegida ahora. */
   elegida: boolean;
+  /**
+   * DEC-AJ-86: de la categoría, pero no figura como compatible con el
+   * modelo: se ofrece al final y exige motivo.
+   */
+  fuera_de_compatibilidad?: boolean;
 }
 
 /** DEC-AJ-14: las piezas elegibles para un requisito del trabajo. */

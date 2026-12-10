@@ -24,12 +24,14 @@ from app.core.marca import (
 )
 from app.core.pdf import ALTO_A4, ANCHO_A4, Pdf, ancho_texto, cortar
 from app.domain.models import (
+    FORMATO_ORDEN_RECEPCION,
     PLANTILLA_INSTITUCIONAL,
     AjusteEnDocumento,
     CanalComunicacion,
     ClaseAjuste,
     ContenidoComprobanteAutorizacion,
     ContenidoComprobanteIngreso,
+    ContenidoComprobanteRecepcion,
     DescuentoEnDocumento,
     DocumentoEmitido,
 )
@@ -59,6 +61,27 @@ TITULO_DOCUMENTO = {
     ContenidoComprobanteAutorizacion: "COMPROBANTE DE AUTORIZACIÓN",
     ContenidoComprobanteIngreso: "COMPROBANTE DE INGRESO",
 }
+TITULO_ORDEN_RECEPCION = "ORDEN DE RECEPCIÓN"
+
+
+def es_orden_de_recepcion(contenido) -> bool:
+    """DEC-AJ-84: emitido como Orden de Recepcion (recepcion o ingreso)."""
+    return getattr(contenido, "formato", None) == FORMATO_ORDEN_RECEPCION
+
+
+def titulo_de(contenido) -> str:
+    if es_orden_de_recepcion(contenido):
+        return TITULO_ORDEN_RECEPCION
+    return TITULO_DOCUMENTO[type(contenido)]
+
+
+def tiene_pdf(contenido) -> bool:
+    """El ingreso y la autorizacion; la recepcion, como Orden de
+    Recepcion (DEC-AJ-84)."""
+    return isinstance(contenido, tuple(TITULO_DOCUMENTO)) or (
+        isinstance(contenido, ContenidoComprobanteRecepcion)
+        and es_orden_de_recepcion(contenido)
+    )
 
 
 def importe(valor: Decimal) -> str:
@@ -155,7 +178,7 @@ def _encabezado(hoja: _Hoja, documento: DocumentoEmitido, zona: tzinfo):
     pdf.texto(
         DERECHA,
         arriba - 14,
-        TITULO_DOCUMENTO[type(contenido)],
+        titulo_de(contenido),
         tamano=12,
         negrita=True,
         derecha=True,
@@ -284,7 +307,7 @@ def _cabecera_institucional(
     texto_x = caja_x + 14
     ancho_texto_caja = ANCHO_CAJA - 24
     titulo = _lineas(
-        TITULO_DOCUMENTO[type(contenido)], ancho_texto_caja, 9, negrita=True
+        titulo_de(contenido), ancho_texto_caja, 9, negrita=True
     )
     filas: list[tuple[str, float, bool, float]] = [
         (linea, 9, True, 11) for linea in titulo
@@ -543,7 +566,9 @@ def _dato(hoja: _Hoja, etiqueta: str, valor: str) -> None:
 
 
 def _recepcion(
-    hoja: _Hoja, contenido: ContenidoComprobanteIngreso, zona: tzinfo
+    hoja: _Hoja,
+    contenido: ContenidoComprobanteIngreso | ContenidoComprobanteRecepcion,
+    zona: tzinfo,
 ) -> None:
     """Como se recibio el equipo. Solo lo visible: nunca notas internas."""
     hoja.titulo("Recepción del equipo")
@@ -588,20 +613,14 @@ def _recepcion(
         )
 
 
-def _encabezado_tabla(hoja: _Hoja) -> None:
+def _encabezado_tabla(hoja: _Hoja, medio: str = "Autorización del cliente"):
     pdf = hoja.pdf
     hoja.bajar(18)
     pdf.rectangulo(
         MARGEN, hoja.y - 5, ANCHO_UTIL, 18, relleno=0.93, borde=None
     )
     pdf.texto(COL_TRABAJO, hoja.y, "Trabajo", tamano=8.5, negrita=True)
-    pdf.texto(
-        COL_AUTORIZACION,
-        hoja.y,
-        "Autorización del cliente",
-        tamano=8.5,
-        negrita=True,
-    )
+    pdf.texto(COL_AUTORIZACION, hoja.y, medio, tamano=8.5, negrita=True)
     pdf.texto(
         COL_PRECIO, hoja.y, "Precio", tamano=8.5, negrita=True, derecha=True
     )
@@ -656,7 +675,14 @@ def _totales(
                 False,
             )
         )
-    filas.append(("Total autorizado", importe(total), True))
+    orden_recepcion = es_orden_de_recepcion(contenido)
+    rotulo_total = "Total" if orden_recepcion else "Total autorizado"
+    filas.append((rotulo_total, importe(total), True))
+    # DEC-AJ-84: lo cobrado como sena y lo que queda por pagar.
+    if orden_recepcion and getattr(contenido, "pagado", None):
+        filas.append(("Seña", "- " + importe(contenido.pagado), False))
+    if orden_recepcion and getattr(contenido, "saldo", None) is not None:
+        filas.append(("Saldo", importe(contenido.saldo), True))
     hoja.asegurar(8 + 16 * len(filas) + (13 if descuento else 0))
     for etiqueta, valor, negrita in filas:
         hoja.bajar(18 if negrita else 15)
@@ -690,15 +716,40 @@ def _como_se_autorizo(trabajo) -> str:
     return NOMBRE_CANAL.get(canal, canal.value)
 
 
+def _garantia(trabajo) -> str:
+    dias = getattr(trabajo, "garantia_dias", None)
+    if dias is None:
+        return "—"
+    if dias == 0:
+        return "Sin garantía"
+    return f"{dias} día{'s' if dias != 1 else ''}"
+
+
+def _encabezado_reparaciones(hoja: _Hoja) -> None:
+    _encabezado_tabla(hoja, "Garantía")
+
+
 def _trabajos(hoja: _Hoja, contenido, zona: tzinfo) -> None:
-    hoja.titulo("Trabajos autorizados por el cliente")
-    _encabezado_tabla(hoja)
-    hoja.encabezado_tabla = _encabezado_tabla
+    # DEC-AJ-84: en la Orden de Recepcion, las reparaciones con su garantia
+    # (la autorizacion es la firma del cliente en esta misma hoja).
+    orden_recepcion = es_orden_de_recepcion(contenido)
+    encabezado = (
+        _encabezado_reparaciones if orden_recepcion else _encabezado_tabla
+    )
+    hoja.titulo(
+        "Reparaciones"
+        if orden_recepcion
+        else "Trabajos autorizados por el cliente"
+    )
+    encabezado(hoja)
+    hoja.encabezado_tabla = encabezado
     pdf = hoja.pdf
     for numero, trabajo in enumerate(contenido.trabajos, start=1):
         nombre = cortar(f"{numero}. {trabajo.nombre}", ANCHO_TRABAJO, 9.5)
         autorizacion = cortar(
-            f"{fecha_hora(trabajo.autorizado_en, zona)} · "
+            _garantia(trabajo)
+            if orden_recepcion
+            else f"{fecha_hora(trabajo.autorizado_en, zona)} · "
             f"{_como_se_autorizo(trabajo)}",
             ANCHO_AUTORIZACION,
             9,
@@ -844,6 +895,48 @@ def _firma(hoja: _Hoja) -> None:
     hoja.bajar(alto)
 
 
+def _firmas_orden_recepcion(hoja: _Hoja) -> None:
+    """DEC-AJ-84: la conformidad del cliente (que autoriza las reparaciones
+    y sus precios) y la de quien recibe el equipo en el local."""
+    pdf = hoja.pdf
+    alto = 78
+    hoja.asegurar(alto + 16)
+    hoja.bajar(16)
+    ancho_caja = (ANCHO_UTIL - 12) / 2
+    for indice, (titulo, etiquetas) in enumerate(
+        (
+            ("Conformidad del cliente", ("Firma", "Aclaración", "DNI")),
+            ("Recibió por el local", ("Firma", "Aclaración")),
+        )
+    ):
+        x0 = MARGEN + indice * (ancho_caja + 12)
+        pdf.rectangulo(
+            x0, hoja.y - alto, ancho_caja, alto, relleno=None, borde=0.6
+        )
+        pdf.texto(x0 + 10, hoja.y - 16, titulo, tamano=9.5, negrita=True)
+        base = hoja.y - alto + 22
+        ancho = (ancho_caja - 20 - 8 * (len(etiquetas) - 1)) / len(etiquetas)
+        for posicion, etiqueta in enumerate(etiquetas):
+            x = x0 + 10 + posicion * (ancho + 8)
+            pdf.linea(x, base, x + ancho, base, gris=0.4)
+            pdf.texto(x, base - 12, etiqueta, tamano=8.5, gris=0.35)
+    hoja.bajar(alto)
+
+
+def _sin_reparaciones(hoja: _Hoja, contenido) -> None:
+    """Orden de Recepcion sin reparaciones definidas (diagnostico
+    posterior): se dice, y la sena si se cobro."""
+    hoja.titulo("Reparaciones")
+    hoja.bajar(4)
+    hoja.parrafo(
+        "Sin reparaciones definidas al ingresar: se informarán con el "
+        "diagnóstico técnico.",
+        tamano=9,
+    )
+    if contenido.pagado:
+        _dato(hoja, "Seña", importe(contenido.pagado))
+
+
 def _pies(pdf: Pdf, documento: DocumentoEmitido) -> None:
     contenido = documento.contenido
     total = pdf.cantidad_paginas
@@ -876,7 +969,7 @@ def pdf_comprobante_autorizacion(
     Comparten el armado; el de ingreso suma la recepcion del equipo.
     """
     contenido = documento.contenido
-    nombre = TITULO_DOCUMENTO[type(contenido)].capitalize()
+    nombre = titulo_de(contenido).capitalize()
     pdf = Pdf(
         titulo=f"{nombre} {documento.id} — Orden {contenido.orden_id}",
         fecha=documento.fecha_emision,
@@ -891,12 +984,19 @@ def pdf_comprobante_autorizacion(
         # Lo emitido antes: la cabecera de siempre (mismos bytes).
         _encabezado(hoja, documento, zona_horaria)
         _cliente_y_equipo(hoja, contenido, zona_horaria)
-    if isinstance(contenido, ContenidoComprobanteIngreso):
+    if isinstance(
+        contenido, ContenidoComprobanteIngreso | ContenidoComprobanteRecepcion
+    ):
         _recepcion(hoja, contenido, zona_horaria)
-    _trabajos(hoja, contenido, zona_horaria)
+    if isinstance(contenido, ContenidoComprobanteRecepcion):
+        _sin_reparaciones(hoja, contenido)
+    else:
+        _trabajos(hoja, contenido, zona_horaria)
     _version(hoja, documento)
     _leyenda(hoja, contenido)
-    if isinstance(contenido, ContenidoComprobanteIngreso):
+    if es_orden_de_recepcion(contenido):
+        _firmas_orden_recepcion(hoja)
+    elif isinstance(contenido, ContenidoComprobanteIngreso):
         _firma(hoja)
     _pie_de_empresa(hoja, contenido)
     _pies(pdf, documento)
@@ -911,7 +1011,7 @@ def pdf_de_documento(
     Se descargan como PDF el comprobante de ingreso y el de autorizacion;
     los demas se imprimen (o guardan como PDF) desde el navegador.
     """
-    if not isinstance(documento.contenido, tuple(TITULO_DOCUMENTO)):
+    if not tiene_pdf(documento.contenido):
         raise PrecondicionInvalidaError(
             f"{documento.id} no se descarga como PDF: se imprime desde la "
             "pantalla de la Orden."

@@ -30,6 +30,7 @@ from decimal import Decimal
 
 from app.domain.garantia import vencimiento_garantia
 from app.domain.models import (
+    FORMATO_ORDEN_RECEPCION,
     PLANTILLA_INSTITUCIONAL,
     AjusteEnDocumento,
     CoberturaGarantia,
@@ -128,6 +129,12 @@ LEYENDA_INGRESO = (
     "Constancia de recepción del equipo en las condiciones indicadas y de "
     "la autorización de los trabajos detallados con su precio. No es un "
     "comprobante de pago ni una factura, y no requiere firma."
+)
+# DEC-AJ-84: la Orden de Recepcion lleva las firmas del cliente y del local.
+LEYENDA_ORDEN_RECEPCION = (
+    "Constancia de recepción del equipo en las condiciones indicadas y de "
+    "la autorización de los trabajos detallados con su precio. No es un "
+    "comprobante de pago ni una factura."
 )
 LEYENDA_AUTORIZACION = (
     "Este comprobante detalla los trabajos que el cliente autorizó y su "
@@ -409,7 +416,18 @@ def contenido_comprobante_recepcion(
             if orden.orden_origen_id
             else LEYENDA_RECEPCION
         ),
+        # DEC-AJ-84: sin trabajos todavia no hay total; solo la sena.
+        checkin=checkin_de(orden),
+        pagado=_pagado(orden),
     )
+
+
+def _pagado(orden: OrdenReparacion) -> Decimal | None:
+    """DEC-AJ-84: lo cobrado (la sena), neto de devoluciones; ``None`` si
+    no se cobro nada."""
+    resumen = orden.resumen_pago
+    pagado = resumen.pagado - resumen.devuelto
+    return pagado if pagado > 0 else None
 
 
 def _datos_del_ingreso(datos) -> dict:
@@ -786,6 +804,7 @@ def _trabajos_autorizados(
                 decision.origen is OrigenAutorizacion.TRABAJO_DE_RECEPCION
             ),
             registrado_por=_usuario(contexto, decision.usuario_id),
+            garantia_dias=detalle.garantia_dias,
         )
         for detalle, decision in _autorizados(orden)
     ]
@@ -829,8 +848,8 @@ def contenido_comprobante_ingreso(
     La recepcion (estado fisico, accesorios, observaciones del equipo,
     notas visibles y la confirmacion fisica) y los trabajos autorizados con
     su precio, el descuento y el total. Las notas internas nunca figuran.
-    El check-in no: se registra antes de la entrega y figura en el
-    comprobante final (UAT-009).
+    DEC-AJ-84 (Orden de Recepcion): tambien el check-in registrado en el
+    ingreso, la garantia de cada trabajo, la sena y el saldo.
     """
     recepcion = orden.recepcion
     datos = recepcion.datos if recepcion else None
@@ -841,6 +860,8 @@ def contenido_comprobante_ingreso(
     descuento = _descuento_en_documento(orden, precios)
     por_trabajo, ajuste_orden = _ajustes_en_documento(orden, precios)
     trabajos = [_con_ajuste(t, por_trabajo) for t in trabajos]
+    total = subtotal - (descuento.importe if descuento else 0)
+    pagado = _pagado(orden)
     return ContenidoComprobanteIngreso(
         **_datos_comunes(orden, contexto),
         estado_fisico=datos.estado_fisico if datos else None,
@@ -864,8 +885,11 @@ def contenido_comprobante_ingreso(
         trabajos=trabajos,
         subtotal=subtotal,
         descuento=descuento,
-        total=subtotal - (descuento.importe if descuento else 0),
-        leyenda=LEYENDA_INGRESO,
+        total=total,
+        leyenda=LEYENDA_ORDEN_RECEPCION,
+        checkin=checkin_de(orden),
+        pagado=pagado,
+        saldo=total - (pagado or 0),
     )
 
 
@@ -1180,15 +1204,52 @@ def documento_emitido(
     )
 
 
+# DEC-AJ-84: los que se emiten como Orden de Recepcion.
+_TIPOS_ORDEN_RECEPCION = (
+    TipoDocumento.COMPROBANTE_RECEPCION,
+    TipoDocumento.COMPROBANTE_INGRESO,
+)
+
+
 def mismo_contenido(
     anterior: ContenidoDocumento, nuevo: ContenidoDocumento
 ) -> bool:
-    """El mismo contenido, sin contar la plantilla (VAL-40): un documento
-    emitido antes, sin ella, no pasa a ser distinto por eso. Un reintento
-    no duplica y no aparece una version nueva que antes no habia."""
-    return anterior.model_copy(update={"plantilla": None}) == nuevo.model_copy(
-        update={"plantilla": None}
+    """El mismo contenido, sin contar la plantilla (VAL-40) ni el formato
+    (DEC-AJ-84): un documento emitido antes, sin ellos, no pasa a ser
+    distinto por eso. Un reintento no duplica y no aparece una version
+    nueva que antes no habia. Tampoco cuenta lo que la Orden de Recepcion
+    agrego o cambio (check-in, sena, saldo, garantia por trabajo, leyenda)
+    si el anterior se emitio sin ese formato: no lo guardaba."""
+    anterior_sin_formato = (
+        anterior.tipo in _TIPOS_ORDEN_RECEPCION and anterior.formato is None
     )
+    return _comparable(anterior, anterior_sin_formato) == _comparable(
+        nuevo, anterior_sin_formato
+    )
+
+
+def _comparable(
+    contenido: ContenidoDocumento, sin_agregados: bool
+) -> ContenidoDocumento:
+    """El contenido sin las marcas de presentacion y, si ``sin_agregados``,
+    sin lo que agrego la Orden de Recepcion (DEC-AJ-84)."""
+    cambios: dict = {"plantilla": None, "formato": None}
+    if sin_agregados:
+        cambios.update(checkin=None, pagado=None, saldo=None)
+        if contenido.tipo is TipoDocumento.COMPROBANTE_INGRESO:
+            cambios["leyenda"] = None
+            cambios["trabajos"] = [
+                trabajo.model_copy(update={"garantia_dias": None})
+                for trabajo in contenido.trabajos
+            ]
+    return contenido.model_copy(update=cambios)
+
+
+def _marcas_de_emision(contenido: ContenidoDocumento) -> dict:
+    marcas: dict = {"plantilla": PLANTILLA_INSTITUCIONAL}
+    if contenido.tipo in _TIPOS_ORDEN_RECEPCION:
+        marcas["formato"] = FORMATO_ORDEN_RECEPCION
+    return marcas
 
 
 def registrar_documento(
@@ -1228,8 +1289,9 @@ def registrar_documento(
         motivo=motivo,
         reemplaza_a=ultimo.id if ultimo else None,
         # VAL-40: lo que se emite desde ahora, con la cabecera institucional.
+        # DEC-AJ-84: la recepcion y el ingreso, como Orden de Recepcion.
         contenido=contenido.model_copy(
-            deep=True, update={"plantilla": PLANTILLA_INSTITUCIONAL}
+            deep=True, update=_marcas_de_emision(contenido)
         ),
     )
     nueva_orden = orden.model_copy(deep=True)
@@ -1242,11 +1304,15 @@ def emitir_comprobante_recepcion(
     orden: OrdenReparacion,
     *,
     usuario: Usuario,
-    contenido: ContenidoComprobanteRecepcion,
+    contenido: ContenidoComprobanteRecepcion | ContenidoComprobanteIngreso,
     fecha: datetime,
     motivo: str | None = None,
 ) -> tuple[OrdenReparacion, DocumentoEmitido]:
     """Emision a pedido del comprobante de recepcion (Recepcion).
+
+    DEC-AJ-84: con un comprobante de ingreso ya emitido, la Orden de
+    Recepcion es ese documento; la version nueva es la suya (``contenido``
+    de ingreso, con los trabajos vigentes).
 
     La primera emision la hace el proceso en PROC-REP-060; antes de ese
     nodo solo hay vista previa. Despues se puede emitir una version nueva
@@ -1264,6 +1330,14 @@ def emitir_comprobante_recepcion(
             "El comprobante de recepcion se emite al finalizar la definicion "
             "o al enviar la Orden a revision (PROC-REP-060); mientras tanto "
             "solo hay vista previa."
+        )
+    if (
+        isinstance(contenido, ContenidoComprobanteIngreso)
+        and not contenido.trabajos
+    ):
+        raise PrecondicionInvalidaError(
+            "La Orden de Recepcion no tiene trabajos autorizados vigentes: "
+            "no se emite una version nueva."
         )
 
     nueva_orden, documento, creado = registrar_documento(

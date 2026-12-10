@@ -92,50 +92,62 @@ def generar_comprobante_ingreso(
     ):
         if ultimo_documento(orden, TipoDocumento.COMPROBANTE_INGRESO):
             return orden
-        _exigir_ingreso_inicial(orden, usuario)
-
-        if not orden.recepcion.confirmada:
-            orden = confirmar_recepcion_fisica(
-                orden, usuario=usuario, fecha=fecha
-            )
-        exigir_definicion_finalizable(orden, usuario=usuario)
-        if not any(
-            paso.process_id == "PROC-REP-050" for paso in orden.historial
-        ):
-            orden = generar_comprobante_recepcion(orden, fecha=fecha)
-        orden = _validar_y_habilitar(contexto, orden, fecha=fecha)
-
-        decisiones = [
-            DecisionDetalle(
-                detalle_id=detalle.id,
-                version_definicion=detalle.version_definicion,
-                resultado=ResultadoAutorizacion.AUTORIZADO,
-            )
-            for detalle in orden.reparaciones_detail
-            if detalle.id in detalles_pendientes_de_autorizacion(orden)
-        ]
-        # VAL-15 (DEC-AJ-23): los trabajos que cargo Recepcion ya quedaron
-        # autorizados al agregarlos; solo quedan los de una Orden anterior.
-        if decisiones:
-            orden = aplicar_decision_cliente(
-                contexto,
-                orden,
-                usuario=usuario,
-                canal=canal,
-                decisiones=decisiones,
-                observaciones=OBSERVACION_AUTORIZACION_INICIAL,
-                fecha=fecha,
-            )
-        orden, _, _ = emitir_comprobante_ingreso(
-            orden,
-            usuario=usuario,
-            contenido=contenido_comprobante_ingreso(
-                orden, contexto_documentos(contexto, orden)
-            ),
-            fecha=fecha,
-        )
-        orden = encolar_si_ingreso_automatico(
-            orden, fecha=fecha, usuario_id=usuario.id
+        orden = completar_ingreso_inicial(
+            contexto, orden, usuario=usuario, fecha=fecha, canal=canal
         )
         contexto.ordenes.guardar(orden)
+    return orden
+
+
+def completar_ingreso_inicial(
+    contexto: ApplicationContext,
+    orden: OrdenReparacion,
+    *,
+    usuario,
+    fecha,
+    canal: CanalComunicacion = CanalComunicacion.PRESENCIAL,
+) -> OrdenReparacion:
+    """Lo que hace «Generar el comprobante de ingreso», en memoria y dentro
+    de la transaccion del comando (tambien del alta completa, DEC-AJ-83)."""
+    _exigir_ingreso_inicial(orden, usuario)
+
+    if not orden.recepcion.confirmada:
+        orden = confirmar_recepcion_fisica(orden, usuario=usuario, fecha=fecha)
+    exigir_definicion_finalizable(orden, usuario=usuario)
+    if not any(paso.process_id == "PROC-REP-050" for paso in orden.historial):
+        orden = generar_comprobante_recepcion(orden, fecha=fecha)
+    orden = _validar_y_habilitar(contexto, orden, fecha=fecha)
+
+    decisiones = [
+        DecisionDetalle(
+            detalle_id=detalle.id,
+            version_definicion=detalle.version_definicion,
+            resultado=ResultadoAutorizacion.AUTORIZADO,
+        )
+        for detalle in orden.reparaciones_detail
+        if detalle.id in detalles_pendientes_de_autorizacion(orden)
+    ]
+    # VAL-15 (DEC-AJ-23): los trabajos que cargo Recepcion ya quedaron
+    # autorizados al agregarlos; solo quedan los de una Orden anterior.
+    if decisiones:
+        orden = aplicar_decision_cliente(
+            contexto,
+            orden,
+            usuario=usuario,
+            canal=canal,
+            decisiones=decisiones,
+            observaciones=OBSERVACION_AUTORIZACION_INICIAL,
+            fecha=fecha,
+        )
+    orden, _, _ = emitir_comprobante_ingreso(
+        orden,
+        usuario=usuario,
+        contenido=contenido_comprobante_ingreso(
+            orden, contexto_documentos(contexto, orden)
+        ),
+        fecha=fecha,
+    )
+    orden = encolar_si_ingreso_automatico(
+        orden, fecha=fecha, usuario_id=usuario.id
+    )
     return orden

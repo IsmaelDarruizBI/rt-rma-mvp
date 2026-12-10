@@ -175,6 +175,22 @@ INGRESO_CORREGIR = _definir(
     (RECEP, COORD, ADMIN),
     INGRESO,
 )
+# REQ002 (DEC-AJ-85): el PIN de desbloqueo. Verlo no es gestionarlo:
+# Administracion solo lo ve.
+PIN_DESBLOQUEO_VER = _definir(
+    "PIN_DESBLOQUEO_VER",
+    "Ver el PIN de desbloqueo del equipo",
+    TODOS,
+    INGRESO,
+    consulta=True,
+)
+PIN_DESBLOQUEO_GESTIONAR = _definir(
+    "PIN_DESBLOQUEO_GESTIONAR",
+    "Cargar, modificar o eliminar el PIN de desbloqueo del equipo",
+    (RECEP, TECH, COORD),
+    INGRESO,
+    requiere=("PIN_DESBLOQUEO_VER",),
+)
 RECLAMO_CONTINUAR = _definir(
     "RECLAMO_CONTINUAR",
     "Continuar un reclamo de garantía rechazado como reparación paga",

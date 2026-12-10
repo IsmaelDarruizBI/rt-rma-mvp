@@ -21,7 +21,7 @@ import { EtapasNegocio } from "./ProximoPaso";
 import { CombinacionDelTrabajo, MarcaPrecio } from "./PrecioTrabajo";
 import { tipoDelTrabajo } from "./combinacionTrabajo";
 import { RequisitosTrabajo } from "./PiezasTrabajo";
-import { type PedidoPieza, previstosConcretos } from "./piezas";
+import { type PedidoPieza, type PedidoRepuesto, previstosConcretos } from "./piezas";
 import { textoPrecioDelDetalle } from "./precioModelo";
 import { textoDeLaDecision } from "./trabajoRecepcion";
 import {
@@ -330,6 +330,8 @@ export function TrabajosOrden({
   informacionTecnica = true,
   puedeElegirPieza = false,
   onElegirPieza,
+  onAgregarRepuesto,
+  onQuitarRepuesto,
 }: {
   orden: Orden;
   usuarios: Usuario[];
@@ -342,6 +344,9 @@ export function TrabajosOrden({
   puedeElegirPieza?: boolean;
   /** DEC-AJ-14: «Elegir pieza» / «Sustituir»; sin él solo se muestran. */
   onElegirPieza?: (detalleId: string, pedido: PedidoPieza) => Promise<void>;
+  /** DEC-AJ-86: repuestos fuera de la configuración; sin ellos no se ofrecen. */
+  onAgregarRepuesto?: (detalleId: string, pedido: PedidoRepuesto) => Promise<void>;
+  onQuitarRepuesto?: (detalleId: string, adicional: string) => Promise<void>;
 }) {
   if (orden.reparaciones_detail.length === 0) {
     // PROC-REP-069: la conclusión y su motivo quedan en el historial.
@@ -375,6 +380,8 @@ export function TrabajosOrden({
           informacionTecnica={informacionTecnica}
           puedeElegirPieza={puedeElegirPieza}
           onElegirPieza={onElegirPieza}
+          onAgregarRepuesto={onAgregarRepuesto}
+          onQuitarRepuesto={onQuitarRepuesto}
         />
       ))}
     </ul>
@@ -391,6 +398,8 @@ function Trabajo({
   informacionTecnica,
   puedeElegirPieza,
   onElegirPieza,
+  onAgregarRepuesto,
+  onQuitarRepuesto,
 }: {
   orden: Orden;
   detalle: Detalle;
@@ -401,6 +410,8 @@ function Trabajo({
   informacionTecnica: boolean;
   puedeElegirPieza: boolean;
   onElegirPieza?: (detalleId: string, pedido: PedidoPieza) => Promise<void>;
+  onAgregarRepuesto?: (detalleId: string, pedido: PedidoRepuesto) => Promise<void>;
+  onQuitarRepuesto?: (detalleId: string, adicional: string) => Promise<void>;
 }) {
   const cancelado = detalle.estado === "CANCELADO";
   // DEC-AJ-14: las piezas elegidas se muestran con su requisito.
@@ -567,6 +578,8 @@ function Trabajo({
           ocupado={ocupado}
           nombreUsuario={(usuarioId) => nombreDeUsuario(usuarios, usuarioId)}
           onElegir={onElegirPieza}
+          onAgregarRepuesto={onAgregarRepuesto}
+          onQuitarRepuesto={onQuitarRepuesto}
         />
       )}
       {ejecuciones.map((ejecucion) => (

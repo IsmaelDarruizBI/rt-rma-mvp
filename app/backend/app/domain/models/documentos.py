@@ -171,6 +171,12 @@ class CoberturaGarantia(BaseModel):
 # con la cabecera anterior, asi que los documentos historicos no cambian.
 PLANTILLA_INSTITUCIONAL = "institucional-1"
 
+# REQ004 (DEC-AJ-84): los comprobantes de recepcion y de ingreso emitidos
+# desde ahora se presentan como «Orden de Recepcion» (check-in, garantia por
+# trabajo, sena, saldo y firmas). Como la plantilla, solo marca como se
+# dibuja: un documento anterior (``None``) se sigue viendo igual.
+FORMATO_ORDEN_RECEPCION = "orden-recepcion-1"
+
 
 class _ContenidoBase(BaseModel):
     """Datos comunes a todos los documentos."""
@@ -188,6 +194,9 @@ class _ContenidoBase(BaseModel):
     # VAL-40: la plantilla con que se emitio (``None``: la anterior). La
     # pone la emision; no cuenta para saber si el contenido cambio.
     plantilla: str | None = None
+    # DEC-AJ-84: «Orden de Recepcion» (``None``: el formato anterior). Como
+    # la plantilla, no cuenta para saber si el contenido cambio.
+    formato: str | None = None
 
 
 class ContenidoComprobanteRecepcion(_ContenidoBase):
@@ -218,6 +227,12 @@ class ContenidoComprobanteRecepcion(_ContenidoBase):
     confirmada_por: UsuarioEnDocumento | None = None
     confirmada_en: datetime | None = None
     leyenda: str
+    # DEC-AJ-84 (Orden de Recepcion): el check-in registrado en el ingreso
+    # (``None`` sin registrar) y lo cobrado como sena. Vacios en los
+    # emitidos antes.
+    checkin: bool | None = None
+    pagado: Decimal | None = None
+    saldo: Decimal | None = None
 
 
 class ContenidoComprobanteEntrega(_ContenidoBase):
@@ -324,6 +339,9 @@ class TrabajoAutorizadoEnDocumento(TrabajoEnDocumento):
     canal: CanalComunicacion | None = None
     agregado_por_recepcion: bool = False
     registrado_por: UsuarioEnDocumento | None = None
+    # DEC-AJ-84: la garantia del trabajo en la Orden de Recepcion (dias).
+    # ``None`` en los documentos anteriores.
+    garantia_dias: int | None = None
 
 
 class ContenidoComprobanteAutorizacion(_ContenidoBase):
@@ -400,6 +418,10 @@ class ContenidoComprobanteIngreso(_ContenidoBase):
     ajustes_por_trabajo: bool = False
     total: Decimal
     leyenda: str
+    # DEC-AJ-84 (Orden de Recepcion): lo cobrado como sena y el saldo.
+    # Vacios en los emitidos antes.
+    pagado: Decimal | None = None
+    saldo: Decimal | None = None
 
 
 ContenidoDocumento = Annotated[

@@ -180,21 +180,40 @@ class EleccionPieza(BaseModel):
     se eligio. ``compatibilidad_no_verificada``: el equipo no tenia modelo
     tecnico y no habia piezas universales, asi que se eligio otra pieza de
     la categoria con motivo (punto 2 de la resolucion de 11.1).
+
+    DEC-AJ-86 (REQ006): ``adicional`` es la clave de un repuesto agregado al
+    trabajo fuera de la parametrizacion del Tipo (sin ``requisito_id``):
+    nace con causa ``ADICIONAL`` y se quita con ``QUITADA``. Su cadena de
+    reemplazos es la de su clave. ``fuera_de_compatibilidad``: la pieza no
+    figura como compatible con el modelo del equipo y se eligio igual, con
+    motivo.
     """
 
     id: str
-    requisito_id: str
+    requisito_id: str | None = None
+    adicional: str | None = None
     tipo_reparacion_id: str
-    categoria_id: str
+    # Vacia solo en un adicional cuyo repuesto no tiene categoria.
+    categoria_id: str | None
     cantidad: Decimal = Field(gt=0)
     insumo_id: str | None = None
     causa: CausaEleccionPieza
     compatibilidad_no_verificada: bool = False
+    fuera_de_compatibilidad: bool = False
     modelo_equipo_id: str | None = None
     motivo: str | None = None
     usuario_id: str
     fecha: datetime
     reemplaza_a: str | None = None
+
+    @property
+    def clave(self) -> str:
+        """El requisito o la clave del adicional: su cadena de reemplazos."""
+        return self.requisito_id or f"ADICIONAL:{self.adicional}"
+
+    @property
+    def es_adicional(self) -> bool:
+        return self.adicional is not None
 
 
 class ReparacionDetail(BaseModel):

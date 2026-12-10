@@ -31,6 +31,7 @@ import { nombreEquipo } from "./catalogoEquipos";
 import { textoModelo } from "./combinacionTrabajo";
 import { nombreDeUsuario } from "./DetalleOrden";
 import { EditarCliente } from "./EditarCliente";
+import { PinDesbloqueo } from "./PinDesbloqueo";
 import { descripcionQuienRetira } from "./entrega";
 import { CUSTODIA, descripcionCheckin, etiqueta } from "./etiquetas";
 import { Confirmacion, Seccion, habilitada } from "./PagosOrden";
@@ -237,14 +238,13 @@ export function CustodiaOrden(props: Props) {
           {etiqueta(CUSTODIA, custodia.estado)}
         </Etiqueta>{" "}
         {confirmaConElIngreso
-          ? "Se confirma al generar el comprobante: el de ingreso y " +
-            "autorización o, sin trabajos, el de recepción al enviar a " +
-            "revisión técnica."
+          ? "Se confirma al generar la Orden de Recepción."
           : descripcionCustodia(orden, usuarios)}
       </p>
       <PendientesDeCierre orden={orden} />
       <p style={{ margin: "0 0 0.75rem", fontSize: "0.8rem", color: colores.suave }}>
-        {conIngreso ? "Comprobante de ingreso y autorización" : "Comprobante de recepción"}:{" "}
+        {/* DEC-AJ-84: los dos comprobantes de ingreso son la Orden de Recepción. */}
+        Orden de Recepción:{" "}
         <strong>
           {conIngreso || custodia.comprobante_recepcion_emitido
             ? "emitido"
@@ -280,6 +280,9 @@ export function CustodiaOrden(props: Props) {
       <Fila etiqueta="N.º de serie" valor={equipo.numero_serie ?? "—"} />
       {/* P-41 (REQ005.1): marca, modelo, IMEI y serie, hasta la entrega. */}
       <BotonDeAccion accion={editarEquipo} etiqueta="Editar datos del equipo" />
+      {/* REQ002 (DEC-AJ-85): el PIN, con su propia sub-sección (no se
+          edita con los demás datos del equipo). */}
+      <PinDesbloqueo orden={orden} actor={props.actor} usuarios={usuarios} />
       {/* DEC-UX-03: con el texto único se muestra una vez; en lo
           registrado antes, falla, estado físico y observaciones por separado. */}
       {observacionesParaMostrar(orden).map((dato) => (

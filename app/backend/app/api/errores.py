@@ -70,6 +70,7 @@ from app.services import (
     RecursoNoDisponibleError,
 )
 from app.services.exceptions import DemasiadosIntentosError
+from app.services.pin_desbloqueo import PinNoDisponibleError
 from app.storage import AlmacenFotosError
 from app.storage.documentos import DocumentoNoDisponibleError
 
@@ -166,6 +167,15 @@ def registrar_manejadores_de_error(application: FastAPI) -> None:
     async def _cuentas_error(_: Request, error: CuentasError) -> JSONResponse:
         return _respuesta(
             "CUENTAS_ERROR", str(error), status.HTTP_502_BAD_GATEWAY
+        )
+
+    # REQ002: el backend no tiene la clave del PIN (o no puede leerlo).
+    @application.exception_handler(PinNoDisponibleError)
+    async def _pin_no_disponible(
+        _: Request, error: PinNoDisponibleError
+    ) -> JSONResponse:
+        return _respuesta(
+            error.codigo, str(error), status.HTTP_503_SERVICE_UNAVAILABLE
         )
 
     @application.exception_handler(DemasiadosIntentosError)

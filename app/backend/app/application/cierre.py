@@ -51,6 +51,7 @@ from .contexto import ApplicationContext
 from .documentos import emitir_documentos_de_salida
 from .finanzas import reevaluar_tras_movimiento
 from .modificacion import orden_para_modificar
+from .pin_desbloqueo import retirar_pin
 
 CERO = Decimal("0")
 
@@ -321,6 +322,10 @@ def entregar(
         orden = emitir_documentos_de_salida(
             contexto, orden, usuario_id=usuario.id, fecha=fecha
         )
+        # REQ002: el PIN de desbloqueo se borra al entregar el equipo.
+        orden = retirar_pin(
+            contexto, orden, usuario_id=usuario.id, fecha=fecha
+        )
         contexto.ordenes.guardar(orden)
     return orden
 
@@ -364,5 +369,8 @@ def devolver_rt(
 
     with orden_para_modificar(contexto, orden_id) as orden:
         orden = devolver_equipo_rt(orden, usuario=usuario, fecha=fecha)
+        orden = retirar_pin(
+            contexto, orden, usuario_id=usuario.id, fecha=fecha
+        )
         contexto.ordenes.guardar(orden)
     return orden

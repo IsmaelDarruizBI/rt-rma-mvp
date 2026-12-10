@@ -1,0 +1,73 @@
+/**
+ * PIN de desbloqueo del equipo (REQ002, DEC-AJ-85), sin React.
+ *
+ * - Opcional; números y texto, hasta 64 caracteres, sin caracteres de
+ *   control (las mismas reglas que la API, que valida de nuevo).
+ * - Se ve oculto: el valor solo se pide al tocar «Ver».
+ * - Cargan, modifican y eliminan Recepción, Técnico y Coordinación (con
+ *   acceso a la Orden); Administración solo lo ve. La API decide con
+ *   `puede_ver` y `puede_gestionar`.
+ * - Se elimina solo al entregar o devolver el equipo.
+ */
+
+export const PIN_LARGO_MAXIMO = 64;
+
+/** Código del 503 cuando la clave de cifrado no está configurada. */
+export const CODIGO_PIN_NO_DISPONIBLE = "PIN_NO_DISPONIBLE";
+
+export const MENSAJE_PIN_NO_DISPONIBLE =
+  "El PIN no está disponible en este momento (falta configurar su cifrado en el servidor). " +
+  "Avisá a Administración; el resto de la Orden funciona igual.";
+
+/** El PIN listo para enviar, o por qué no se puede. */
+export function validarPin(valor: string): { pin: string | null; error: string | null } {
+  const pin = valor.trim();
+  if (!pin) return { pin: null, error: "Ingresá el PIN." };
+  if (pin.length > PIN_LARGO_MAXIMO) {
+    return { pin: null, error: `El PIN admite hasta ${PIN_LARGO_MAXIMO} caracteres.` };
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(pin)) {
+    return { pin: null, error: "El PIN no admite saltos de línea ni caracteres de control." };
+  }
+  return { pin, error: null };
+}
+
+export interface EstadoPinVisible {
+  registrado: boolean;
+  puede_ver: boolean;
+  puede_gestionar: boolean;
+  equipo_en_servicio: boolean;
+}
+
+export interface AccionesPin {
+  ver: boolean;
+  cargar: boolean;
+  modificar: boolean;
+  eliminar: boolean;
+}
+
+/** Qué botones se ofrecen. Con el equipo ya entregado o devuelto, ninguno. */
+export function accionesPin(estado: EstadoPinVisible): AccionesPin {
+  const gestiona = estado.puede_gestionar && estado.equipo_en_servicio;
+  return {
+    ver: estado.registrado && estado.puede_ver,
+    cargar: !estado.registrado && gestiona,
+    modificar: estado.registrado && gestiona,
+    eliminar: estado.registrado && gestiona,
+  };
+}
+
+/** «Registrado», «Sin PIN» o el aviso de que el equipo ya salió. */
+export function textoEstadoPin(estado: EstadoPinVisible): string {
+  if (estado.registrado) return "Registrado (oculto)";
+  if (!estado.equipo_en_servicio) {
+    return "Sin PIN: el equipo ya no está en el servicio (se elimina al entregarlo o devolverlo).";
+  }
+  return "Sin PIN cargado.";
+}
+
+/** El mensaje de un error de la API del PIN. */
+export function mensajeErrorPin(codigo: string | undefined, mensaje: string): string {
+  return codigo === CODIGO_PIN_NO_DISPONIBLE ? MENSAJE_PIN_NO_DISPONIBLE : mensaje;
+}

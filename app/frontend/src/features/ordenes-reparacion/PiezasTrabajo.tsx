@@ -8,11 +8,18 @@
  *   requisito (ya filtradas por compatibilidad), muestra su disponible y
  *   pide el motivo cuando corresponde.
  *
+ * - DEC-AJ-86: las piezas de la categoría incompatibles con el modelo se
+ *   ofrecen al final, marcadas, y exigen motivo; «Agregar otro repuesto»
+ *   busca en todo el catálogo (primero los configurados) y agrega uno al
+ *   trabajo, también en curso; «Quitar» lo saca si no se consumió. Es uso
+ *   interno: no cambia el precio ni pide otra autorización del cliente.
+ *
  * La lógica está en `piezas.ts`; la API valida todo de nuevo.
  */
 
 import { useEffect, useState } from "react";
 
+import { buscarRepuestos, type RepuestoCatalogo } from "../../api/entrega2";
 import { opcionesDePieza } from "../../api/ordenes";
 import { FormularioModal, mensajeDe } from "../../components/FormularioModal";
 import { SelectorInsumo, useClasificacionInsumos } from "../../components/SelectorInsumo";
@@ -23,17 +30,29 @@ import {
   type AccionPieza,
   MOTIVO_PIEZA_MAXIMO,
   type PedidoPieza,
+  type PedidoRepuesto,
+  TEXTO_INCOMPATIBLE,
   type TonoMarca,
   accionDePieza,
   alcanza,
+  compatibilidadDeRepuesto,
+  esAdicional,
   etiquetaPiezaElegida,
   exigeMotivo,
   marcasDeRequisito,
+  ordenarOpciones,
+  ordenarRepuestos,
   pedidoDePieza,
+  pedidoDeRepuesto,
+  puedeAgregarRepuesto,
+  puedeQuitarRepuesto,
   requisitosDe,
   textoCantidad,
   textoDisponible,
 } from "./piezas";
+
+const AVISO_USO_INTERNO =
+  "Uso interno del taller: no cambia el precio del trabajo ni pide una nueva autorización del cliente.";
 
 const COLOR_DE_TONO: Record<TonoMarca, string> = {
   alerta: colores.alerta,
@@ -51,11 +70,20 @@ interface PropsRequisitos {
   nombreUsuario: (usuarioId: string | null) => string;
   /** Sin él, solo se muestra (no se ofrece elegir). */
   onElegir?: (detalleId: string, pedido: PedidoPieza) => Promise<void>;
+  /** DEC-AJ-86: sin ellos no se ofrece agregar ni quitar repuestos. */
+  onAgregarRepuesto?: (detalleId: string, pedido: PedidoRepuesto) => Promise<void>;
+  onQuitarRepuesto?: (detalleId: string, adicional: string) => Promise<void>;
 }
 
-/** Sin requisitos (o con un backend anterior) no dibuja nada ni pide nada. */
+/**
+ * Sin requisitos (o con un backend anterior) no dibuja nada, salvo que se
+ * pueda agregar otro repuesto (DEC-AJ-86).
+ */
 export function RequisitosTrabajo(props: PropsRequisitos) {
-  if (requisitosDe(props.detalle).length === 0) return null;
+  const agrega =
+    Boolean(props.onAgregarRepuesto) &&
+    puedeAgregarRepuesto(props.detalle.estado, props.puedeElegir);
+  if (requisitosDe(props.detalle).length === 0 && !agrega) return null;
   return <ListaRequisitos {...props} />;
 }
 
@@ -66,16 +94,21 @@ function ListaRequisitos({
   ocupado,
   nombreUsuario,
   onElegir,
+  onAgregarRepuesto,
+  onQuitarRepuesto,
 }: PropsRequisitos) {
   const clasificacion = useClasificacionInsumos();
   const [abierta, setAbierta] = useState<{
     requisito: RequisitoInsumoDetalle;
     accion: AccionPieza;
   } | null>(null);
+  const [agregando, setAgregando] = useState(false);
+  const [quitando, setQuitando] = useState<RequisitoInsumoDetalle | null>(null);
   const requisitos = requisitosDe(detalle);
+  const agrega = Boolean(onAgregarRepuesto) && puedeAgregarRepuesto(detalle.estado, puedeElegir);
   return (
     <div style={{ fontSize: "0.8rem", color: colores.suave, marginTop: "0.15rem" }}>
-      Piezas por categoría:
+      {requisitos.length > 0 && "Piezas por categoría:"}
       <ul style={{ margin: "0.15rem 0 0", paddingLeft: "1.1rem" }}>
         {requisitos.map((requisito) => {
           const accion = onElegir
@@ -86,7 +119,8 @@ function ListaRequisitos({
               key={requisito.requisito_id}
               style={{ marginBottom: "0.2rem", overflowWrap: "anywhere" }}
             >
-              {requisito.categoria_nombre} × {textoCantidad(requisito.cantidad)}:{" "}
+              {esAdicional(requisito) ? "Repuesto agregado" : requisito.categoria_nombre} ×{" "}
+              {textoCantidad(requisito.cantidad)}:{" "}
               {requisito.estado === "ELEGIDA" && (
                 <strong style={{ color: colores.texto }}>
                   {etiquetaPiezaElegida(requisito, (insumo) =>
@@ -113,6 +147,19 @@ function ListaRequisitos({
                   </Boton>
                 </>
               )}
+              {onQuitarRepuesto &&
+                puedeQuitarRepuesto(detalle.estado, requisito, puedeElegir) && (
+                  <>
+                    {" "}
+                    <Boton
+                      variante="secundario"
+                      disabled={ocupado}
+                      onClick={() => setQuitando(requisito)}
+                    >
+                      Quitar
+                    </Boton>
+                  </>
+                )}
               {requisito.estado === "ELEGIDA" &&
                 requisito.causa !== "AUTOMATICA" &&
                 requisito.elegida_por && (
@@ -127,6 +174,35 @@ function ListaRequisitos({
           );
         })}
       </ul>
+      {agrega && (
+        <div style={{ marginTop: "0.25rem" }}>
+          <Boton variante="secundario" disabled={ocupado} onClick={() => setAgregando(true)}>
+            Agregar otro repuesto
+          </Boton>
+        </div>
+      )}
+      {agregando && onAgregarRepuesto && (
+        <VentanaAgregarRepuesto
+          ordenId={ordenId}
+          detalle={detalle}
+          onCerrar={() => setAgregando(false)}
+          onConfirmar={(pedido) => onAgregarRepuesto(detalle.id, pedido)}
+        />
+      )}
+      {quitando?.adicional && onQuitarRepuesto && (
+        <FormularioModal
+          titulo="Quitar el repuesto agregado"
+          textoConfirmar="Quitar el repuesto"
+          listo
+          onCerrar={() => setQuitando(null)}
+          onConfirmar={() => onQuitarRepuesto(detalle.id, quitando.adicional as string)}
+        >
+          <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem" }}>
+            Se quita <strong>{etiquetaPiezaElegida(quitando)}</strong> del trabajo
+            {quitando.reservada ? " y se libera su reserva" : ""}. El historial lo conserva.
+          </p>
+        </FormularioModal>
+      )}
       {abierta && onElegir && (
         <VentanaElegirPieza
           ordenId={ordenId}
@@ -176,7 +252,8 @@ export function VentanaElegirPieza({
     };
   }, [ordenId, detalle.id, requisito.requisito_id]);
 
-  const opciones = datos?.opciones ?? [];
+  // DEC-AJ-86: las incompatibles con el modelo, al final.
+  const opciones = ordenarOpciones(datos?.opciones ?? []);
   const opcion = opciones.find((candidata) => candidata.id === insumoId) ?? null;
   const cantidad = datos?.cantidad ?? requisito.cantidad;
   const { pedido, error } = pedidoDePieza(requisito, opciones, insumoId, motivo);
@@ -248,6 +325,7 @@ export function VentanaElegirPieza({
               textoDisponible(candidata),
               candidata.elegida ? "elegida ahora" : null,
               candidata.compatibilidad_no_verificada ? "sin verificar" : null,
+              candidata.fuera_de_compatibilidad ? TEXTO_INCOMPATIBLE : null,
             ]
               .filter(Boolean)
               .join(" · ")
@@ -272,7 +350,179 @@ export function VentanaElegirPieza({
               }`}
         </p>
       )}
+      {opcion?.fuera_de_compatibilidad && (
+        <p
+          role="note"
+          style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: colores.alerta }}
+        >
+          {TEXTO_INCOMPATIBLE}: no figura como compatible. Se puede usar igual, indicando el
+          motivo.
+        </p>
+      )}
       <Campo etiqueta={pideMotivo ? "Motivo (obligatorio)" : "Motivo (opcional)"}>
+        <textarea
+          value={motivo}
+          maxLength={MOTIVO_PIEZA_MAXIMO}
+          rows={2}
+          onChange={(evento) => setMotivo(evento.target.value)}
+          style={{ ...estiloInput, resize: "vertical" }}
+        />
+      </Campo>
+      {error && (
+        <p style={{ margin: "0 0 0.6rem", color: colores.error, fontSize: "0.85rem" }}>{error}</p>
+      )}
+    </FormularioModal>
+  );
+}
+
+/**
+ * DEC-AJ-86: «Agregar otro repuesto». Busca en el catálogo de repuestos
+ * (primero los configurados para el trabajo, después los compatibles con
+ * el modelo y al final el resto). Uno incompatible exige el motivo. Con el
+ * trabajo en curso se reserva en la misma operación; sin disponible, la
+ * API lo rechaza y no cambia nada.
+ */
+export function VentanaAgregarRepuesto({
+  ordenId,
+  detalle,
+  onCerrar,
+  onConfirmar,
+}: {
+  ordenId: string;
+  detalle: Detalle;
+  onCerrar: () => void;
+  onConfirmar: (pedido: PedidoRepuesto) => Promise<void>;
+}) {
+  const [texto, setTexto] = useState("");
+  const [buscado, setBuscado] = useState<string | null>(null);
+  const [resultados, setResultados] = useState<RepuestoCatalogo[] | null>(null);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [elegido, setElegido] = useState<RepuestoCatalogo | null>(null);
+  const [cantidad, setCantidad] = useState("1");
+  const [motivo, setMotivo] = useState("");
+
+  useEffect(() => {
+    if (buscado === null) return;
+    let vigente = true;
+    setResultados(null);
+    setErrorCarga(null);
+    buscarRepuestos(ordenId, detalle.id, buscado)
+      .then((leidos) => {
+        if (vigente) setResultados(ordenarRepuestos(leidos));
+      })
+      .catch((causa: unknown) => {
+        if (vigente) setErrorCarga(mensajeDe(causa));
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [ordenId, detalle.id, buscado]);
+
+  // Al abrir: los configurados y compatibles, sin texto.
+  useEffect(() => setBuscado(""), []);
+
+  const yaAgregados = requisitosDe(detalle)
+    .filter((requisito) => esAdicional(requisito) && requisito.insumo_id)
+    .map((requisito) => requisito.insumo_id as string);
+  const { pedido, error } = pedidoDeRepuesto(elegido, cantidad, motivo, yaAgregados);
+  const incompatible = elegido !== null && !elegido.compatible_con_modelo;
+
+  return (
+    <FormularioModal
+      amplio
+      titulo={`Agregar otro repuesto · ${detalle.tipo_reparacion_nombre}`}
+      textoConfirmar="Agregar el repuesto"
+      listo={pedido !== null}
+      onCerrar={onCerrar}
+      onConfirmar={() => (pedido ? onConfirmar(pedido) : Promise.resolve())}
+    >
+      <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: colores.suave }}>
+        {AVISO_USO_INTERNO}
+        {detalle.estado === "EN_PROGRESO"
+          ? " Con el trabajo en curso, el repuesto se reserva al agregarlo."
+          : " Se reserva al iniciar el trabajo, como los demás."}
+      </p>
+      <Campo etiqueta="Buscar por código o nombre">
+        <span style={{ display: "flex", gap: "0.4rem" }}>
+          <input
+            value={texto}
+            onChange={(evento) => setTexto(evento.target.value)}
+            onKeyDown={(evento) => {
+              if (evento.key === "Enter") {
+                evento.preventDefault();
+                setBuscado(texto.trim());
+              }
+            }}
+            style={estiloInput}
+          />
+          <Boton variante="secundario" onClick={() => setBuscado(texto.trim())}>
+            Buscar
+          </Boton>
+        </span>
+      </Campo>
+      {errorCarga && (
+        <p role="alert" style={{ margin: "0 0 0.6rem", color: colores.error, fontSize: "0.85rem" }}>
+          {errorCarga}
+        </p>
+      )}
+      {resultados === null && !errorCarga && (
+        <p role="status" style={{ margin: "0 0 0.6rem", color: colores.suave, fontSize: "0.85rem" }}>
+          Buscando repuestos…
+        </p>
+      )}
+      {resultados?.length === 0 && (
+        <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: colores.alerta }}>
+          No hay repuestos que coincidan.
+        </p>
+      )}
+      {resultados && resultados.length > 0 && (
+        <ul
+          style={{
+            margin: "0 0 0.6rem",
+            padding: 0,
+            listStyle: "none",
+            maxHeight: "16rem",
+            overflowY: "auto",
+            fontSize: "0.85rem",
+          }}
+        >
+          {resultados.map((repuesto) => {
+            const marca = compatibilidadDeRepuesto(repuesto);
+            return (
+              <li key={repuesto.id} style={{ padding: "0.2rem 0" }}>
+                <label style={{ display: "flex", gap: "0.4rem", alignItems: "baseline" }}>
+                  <input
+                    type="radio"
+                    name="repuesto-adicional"
+                    checked={elegido?.id === repuesto.id}
+                    onChange={() => setElegido(repuesto)}
+                  />
+                  <span style={{ overflowWrap: "anywhere" }}>
+                    {repuesto.codigo} · {repuesto.nombre} · {textoDisponible(repuesto)}{" "}
+                    <Etiqueta color={COLOR_DE_TONO[marca.tono]}>{marca.texto}</Etiqueta>
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {elegido && (
+        <Campo etiqueta="Cantidad">
+          <input
+            value={cantidad}
+            inputMode="decimal"
+            onChange={(evento) => setCantidad(evento.target.value)}
+            style={estiloInput}
+          />
+        </Campo>
+      )}
+      {incompatible && (
+        <p role="note" style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: colores.alerta }}>
+          {TEXTO_INCOMPATIBLE}: se puede usar igual, indicando el motivo.
+        </p>
+      )}
+      <Campo etiqueta={incompatible ? "Motivo (obligatorio)" : "Motivo (opcional)"}>
         <textarea
           value={motivo}
           maxLength={MOTIVO_PIEZA_MAXIMO}

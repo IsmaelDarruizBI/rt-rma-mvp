@@ -10,7 +10,7 @@
  * el origen y después se muestra solo el formulario de ese origen.
  */
 
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   Boton,
@@ -25,6 +25,7 @@ import {
 import type {
   BusquedaCliente,
   CanalComunicacion,
+  MedioPago,
   OrdenResumen,
   PersonaExterna,
   TipoReparacion,
@@ -33,7 +34,17 @@ import type {
 import {
   type DatosNuevaOrden,
   TIPO_REPARACION_OTROS,
+  listarMediosPago,
 } from "../../api/ordenes";
+import { SeccionesAlta } from "./SeccionesAlta";
+import {
+  SENA_VACIA,
+  type CheckinDelAlta,
+  type SenaEnAlta,
+  type TrabajoEnAlta,
+  cuerpoAltaCompleta,
+  faltantesDelAlta,
+} from "./altaUnaPantalla";
 import { buscarClientePorDni } from "../../api/clientes";
 import { generarIdentificadorProvisional } from "../../api/identidad";
 import { ApiError } from "../../api/client";
@@ -508,8 +519,8 @@ export function FormularioAltaOrden({
   ocupado: boolean;
   /** UX-04: Tipos de Reparación para el trabajo inicial (opcional). */
   tipos: TipoReparacion[];
-  /** VAL-20/21: crear la Orden sin trabajos y recibir el equipo. */
-  onCrearClienteExterno: (datos: DatosNuevaOrden) => void;
+  /** REQ007: crear la Orden con la Orden de Recepción (y el PIN aparte). */
+  onCrearClienteExterno: (datos: DatosNuevaOrden, pin: string | null) => void;
   /** Volver al listado sin crear nada. */
   onCancelar?: () => void;
 }) {
@@ -1146,10 +1157,11 @@ export function FormularioNuevaOrden({
   ocupado: boolean;
   tipos: TipoReparacion[];
   /**
-   * VAL-20/21: crea la Orden sin trabajos y recibe el equipo (comprobante
-   * de recepción); la Orden queda «Requiere agregar trabajos».
+   * REQ007 (DEC-AJ-83): crea la Orden con sus reparaciones, check-in y
+   * seña, y emite la Orden de Recepción (sin reparaciones, queda para el
+   * diagnóstico). `pin`: el PIN de desbloqueo, que se guarda aparte.
    */
-  onCrear: (datos: DatosNuevaOrden) => void;
+  onCrear: (datos: DatosNuevaOrden, pin: string | null) => void;
 }) {
   const [nombreApellido, setNombreApellido] = useState("");
   const [telefono, setTelefono] = useState("");
@@ -1173,6 +1185,22 @@ export function FormularioNuevaOrden({
   const catalogo = useModelosEquipo();
   const [equipo, setEquipo] = useState<EquipoElegido>(EQUIPO_VACIO);
   const [ingreso, setIngreso] = useState<Ingreso>(ingresoInicial);
+  // REQ007: reparaciones, check-in, seña y PIN en la misma pantalla.
+  const [trabajos, setTrabajos] = useState<TrabajoEnAlta[]>([]);
+  const [checkin, setCheckin] = useState<CheckinDelAlta>("");
+  const [observacionesCheckin, setObservacionesCheckin] = useState("");
+  const [sena, setSena] = useState<SenaEnAlta>(SENA_VACIA);
+  const [pin, setPin] = useState("");
+  const [medios, setMedios] = useState<MedioPago[]>([]);
+  useEffect(() => {
+    let vigente = true;
+    listarMediosPago()
+      .then((lista) => vigente && setMedios(lista))
+      .catch(() => vigente && setMedios([]));
+    return () => {
+      vigente = false;
+    };
+  }, []);
 
   // CFG-02 (brecha 18): el permiso configurable ORDEN_CREAR, no el rol.
   const esRecepcion = puede(actor, "ORDEN_CREAR", ["RECEPCION"]);
@@ -1182,11 +1210,25 @@ export function FormularioNuevaOrden({
   const modeloId =
     datosEquipo && "modelo_tecnico_id" in datosEquipo ? datosEquipo.modelo_tecnico_id : null;
   const faltanDelIngreso = faltantesDelIngreso(ingreso);
+  const faltanDelAlta = faltantesDelAlta(
+    trabajos,
+    tipos,
+    modeloId,
+    checkin,
+    sena,
+    puedePrecioManual(actor),
+  );
+  const ofrecidos = tiposParaElEquipo(tiposParaTrabajoInicial(tipos, TIPO_REPARACION_OTROS), {
+    marca: "",
+    modelo_tecnico_id: modeloId ?? null,
+  });
+  const otros = tipos.find((tipo) => tipo.id === TIPO_REPARACION_OTROS);
   const completo =
     nombreApellido.trim() &&
     telefono.trim() &&
     datosEquipo &&
     faltanDelIngreso.length === 0 &&
+    faltanDelAlta.length === 0 &&
     !dniInvalido;
   const puedeBuscar =
     actor !== null &&
@@ -1271,8 +1313,16 @@ export function FormularioNuevaOrden({
     }
     const { identificadores, falla, recepcion } = datosDeIngreso(ingreso);
     if (!datosEquipo) return;
-    // VAL-21 (DEC-AJ-30): la Orden se crea sin trabajos.
-    onCrear({
+    // REQ007 (DEC-AJ-83): con sus reparaciones, check-in y seña; el PIN
+    // se guarda aparte, ya creada la Orden.
+    const alta = cuerpoAltaCompleta(trabajos, tipos, modeloId, checkin, sena);
+    onCrear(
+      {
+        ...alta,
+        checkin: alta.checkin && {
+          ...alta.checkin,
+          observaciones: observacionesCheckin.trim() || null,
+        },
         usuario_id: actor.id,
         cliente: {
           nombre_apellido: nombreApellido.trim(),
@@ -1286,7 +1336,9 @@ export function FormularioNuevaOrden({
           ...identificadores,
         },
         recepcion,
-    });
+      },
+      pin.trim() || null,
+    );
   }
 
   return (
@@ -1366,6 +1418,32 @@ export function FormularioNuevaOrden({
         actor={actor}
         onCambiar={setIngreso}
       />
+      <SeccionesAlta
+        tipos={tipos}
+        ofrecidos={otros && !ofrecidos.includes(otros) ? [...ofrecidos, otros] : ofrecidos}
+        modeloId={modeloId}
+        medios={medios}
+        trabajos={trabajos}
+        checkin={checkin}
+        observacionesCheckin={observacionesCheckin}
+        sena={sena}
+        pin={pin}
+        puedeCargarPin={puede(actor, "PIN_DESBLOQUEO_GESTIONAR", [
+          "RECEPCION",
+          "TECNICO",
+          "COORDINADOR_RMA",
+        ])}
+        onTrabajos={setTrabajos}
+        onCheckin={setCheckin}
+        onObservacionesCheckin={setObservacionesCheckin}
+        onSena={setSena}
+        onPin={setPin}
+      />
+      {faltanDelAlta.length > 0 && (
+        <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>
+          Para crear la Orden falta {faltanDelAlta.join(", ")}.
+        </p>
+      )}
       {!dni.trim() && (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
           Sin DNI: se puede crear igual; el comprobante dirá «sin DNI».
@@ -1392,7 +1470,7 @@ export function FormularioNuevaOrden({
         disabled={!esRecepcion || ocupado || buscando || !completo || !actor}
         onClick={() => void crear()}
       >
-        Crear la orden
+        Crear la orden e imprimir la Orden de Recepción
       </Boton>
     </div>
   );

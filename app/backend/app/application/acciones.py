@@ -107,6 +107,7 @@ from app.services.revisiones import (
     revision_tecnica_realizada,
 )
 
+from . import documentos as documentos_app
 from .autorizacion_cliente import (
     decision_registrable,
     desistimiento_total_ofrecible,
@@ -932,7 +933,11 @@ def acciones_de_autorizacion(
                 roles=permisos.DECISION_CLIENTE,
             )
         )
-    if comprobante_autorizacion_emitible(orden):
+    # DEC-AJ-84: ya no se ofrece (la Orden de Recepcion lo reemplaza).
+    if (
+        documentos_app.EMISION_COMPROBANTE_AUTORIZACION
+        and comprobante_autorizacion_emitible(orden)
+    ):
         acciones.append(
             AccionDisponible(
                 codigo=ACCION_EMITIR_COMPROBANTE_AUTORIZACION,

@@ -137,39 +137,61 @@ def crear_orden(
             "La Orden de Cliente Externo se crea sin trabajos: se agregan "
             "despues, desde la Orden («+ Trabajo»)."
         )
-    tipo_inicial = None
 
     # DEC-AJ-06: «IMEI no disponible» deja el IMEI vacio.
     exigir_imei_coherente(equipo, datos_recepcion)
 
     with contexto.transaccion():
-        # DEC-MI-11: reusar una identidad exige el mismo IMEI o serie.
-        validar_equipo_del_ingreso(contexto, equipo)
-        cliente = cliente_para_orden(
-            # Sin DNI no hay con quien compararlo (cliente_para_orden).
-            contexto.ordenes.listar_por_dni_cliente(cliente.dni)
-            if cliente.dni is not None
-            else [],
-            cliente=cliente,
-            reutilizado=cliente_reutilizado,
-            # VAL-38: tambien los Clientes registrados sin Ordenes.
-            registrados=contexto.ordenes.clientes_por_dni(cliente.dni)
-            if cliente.dni is not None
-            else (),
-        )
-        orden = crear_orden_cliente_externo(
-            orden_id=siguiente_orden_id(contexto.ordenes),
-            cliente=cliente,
-            equipo=equipo,
+        orden = nueva_orden_cliente_externo(
+            contexto,
             usuario=usuario,
             fecha=fecha,
+            cliente=cliente,
+            equipo=equipo,
             datos_recepcion=datos_recepcion,
+            cliente_reutilizado=cliente_reutilizado,
         )
-        orden = _con_trabajo_inicial(orden, tipo_inicial, usuario, fecha)
-        # DEC-AJ-14: la pieza de los requisitos con una sola compatible.
-        orden = conciliar(contexto, orden, usuario_id=usuario.id, fecha=fecha)
         contexto.ordenes.guardar(orden)
 
+    return orden
+
+
+def nueva_orden_cliente_externo(
+    contexto: ApplicationContext,
+    *,
+    usuario,
+    fecha: datetime,
+    cliente: Cliente,
+    equipo: Equipo,
+    datos_recepcion: DatosRecepcion | None,
+    cliente_reutilizado: bool,
+) -> OrdenReparacion:
+    """La Orden recien creada, en memoria, dentro de la transaccion del
+    comando (que la guarda). ``equipo`` ya completado desde el catalogo."""
+    # DEC-MI-11: reusar una identidad exige el mismo IMEI o serie.
+    validar_equipo_del_ingreso(contexto, equipo)
+    cliente = cliente_para_orden(
+        # Sin DNI no hay con quien compararlo (cliente_para_orden).
+        contexto.ordenes.listar_por_dni_cliente(cliente.dni)
+        if cliente.dni is not None
+        else [],
+        cliente=cliente,
+        reutilizado=cliente_reutilizado,
+        # VAL-38: tambien los Clientes registrados sin Ordenes.
+        registrados=contexto.ordenes.clientes_por_dni(cliente.dni)
+        if cliente.dni is not None
+        else (),
+    )
+    orden = crear_orden_cliente_externo(
+        orden_id=siguiente_orden_id(contexto.ordenes),
+        cliente=cliente,
+        equipo=equipo,
+        usuario=usuario,
+        fecha=fecha,
+        datos_recepcion=datos_recepcion,
+    )
+    # DEC-AJ-14: la pieza de los requisitos con una sola compatible.
+    orden = conciliar(contexto, orden, usuario_id=usuario.id, fecha=fecha)
     return orden
 
 
@@ -699,36 +721,50 @@ def recibir_equipo_en_el_alta(
             and orden.documentos.comprobante_recepcion.generado
         ):
             return orden
-        if not recepcion_con_el_comprobante(orden):
-            raise PrecondicionInvalidaError(
-                "La recepcion del equipo con su comprobante es del alta de "
-                "Cliente Externo con la custodia sin decidir."
-            )
-        if (
-            orden.estado_workflow is not EstadoWorkflow.REQUERIMIENTO
-            or orden.reparaciones_detail
-            or any(
-                paso.process_id == "PROC-REP-045" for paso in orden.historial
-            )
-        ):
-            raise PrecondicionInvalidaError(
-                "La recepcion del alta es de una Orden recien creada, sin "
-                "trabajos."
-            )
-        faltan = faltantes_para_recepcion(orden)
-        if faltan:
-            raise PrecondicionInvalidaError(
-                "Para generar el comprobante de recepcion falta: "
-                + "; ".join(faltan)
-                + "."
-            )
-        orden = confirmar_recepcion_fisica(orden, usuario=usuario, fecha=fecha)
-        if not orden.documentos.comprobante_recepcion.generado:
-            orden = generar_comprobante_recepcion(orden, fecha=fecha)
-        orden = emitir_comprobante_recepcion_inicial(
-            contexto, orden, usuario_id=usuario.id, fecha=fecha
+        orden = recibir_en_el_alta(
+            contexto, orden, usuario=usuario, fecha=fecha
         )
         contexto.ordenes.guardar(orden)
+    return orden
+
+
+def recibir_en_el_alta(
+    contexto: ApplicationContext,
+    orden: OrdenReparacion,
+    *,
+    usuario,
+    fecha: datetime,
+) -> OrdenReparacion:
+    """La recepcion del alta sin trabajos (VAL-20), en memoria."""
+    if not recepcion_con_el_comprobante(orden):
+        raise PrecondicionInvalidaError(
+            "La recepcion del equipo con su comprobante es del alta de "
+            "Cliente Externo con la custodia sin decidir."
+        )
+    if (
+        orden.estado_workflow is not EstadoWorkflow.REQUERIMIENTO
+        or orden.reparaciones_detail
+        or any(
+            paso.process_id == "PROC-REP-045" for paso in orden.historial
+        )
+    ):
+        raise PrecondicionInvalidaError(
+            "La recepcion del alta es de una Orden recien creada, sin "
+            "trabajos."
+        )
+    faltan = faltantes_para_recepcion(orden)
+    if faltan:
+        raise PrecondicionInvalidaError(
+            "Para generar el comprobante de recepcion falta: "
+            + "; ".join(faltan)
+            + "."
+        )
+    orden = confirmar_recepcion_fisica(orden, usuario=usuario, fecha=fecha)
+    if not orden.documentos.comprobante_recepcion.generado:
+        orden = generar_comprobante_recepcion(orden, fecha=fecha)
+    orden = emitir_comprobante_recepcion_inicial(
+        contexto, orden, usuario_id=usuario.id, fecha=fecha
+    )
     return orden
 
 
