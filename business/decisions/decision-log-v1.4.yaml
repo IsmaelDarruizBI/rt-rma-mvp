@@ -1962,6 +1962,8 @@ decisions:
       se genera el comprobante de recepcion. Si la creacion se completa y el
       comprobante falla, la Orden queda creada y el comprobante se genera
       despues.
+      DEC-AJ-83 y 84 (10/12/2026): crear la Orden emite la Orden de Recepcion
+      y la muestra lista para imprimir.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 462ff87 (enviar a revision idempotente) y e1ffcd0, local (PanelOrdenes.tsx crearYGenerar: Crear y generar el comprobante, canal presencial preseleccionado y registrado, visor con Imprimir como accion principal iniciada por el usuario; si el comprobante falla, la Orden queda creada; tests/ingreso-ajustes.test.ts)"
@@ -2283,6 +2285,9 @@ decisions:
       y movimientos no cambian. Limitacion conocida: la API todavia acepta
       un previsto concreto universal llamada directamente con
       TIPO_REPARACION_EDITAR; la configuracion no lo ofrece.
+      DEC-AJ-86 (10/12/2026, REQ006): ademas de las piezas configuradas, se
+      agrega cualquier repuesto del catalogo; uno incompatible con el modelo
+      exige aviso y motivo.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp fix/uat-repuestos-necesarios d087f2c (actualizacion del 01/12/2026: VentanaInsumosNecesarios.tsx solo con requisitos por categoria de Repuestos y los previstos anteriores de solo lectura; insumosNecesarios.ts rechaza un previsto concreto nuevo; requisitos-pieza.test.ts; sin cambios de backend ni de base), 4573d0a (solo Repuestos en la configuracion, DEC-AJ-54); rt-rma-mvp feat/ajustes-funcionales-uat 108840e (migracion 20261124000500_clasificacion_insumos: categoria_insumo de dos niveles, fabricante_repuesto, variante y codigo del fabricante en insumo, e insumo_compatibilidad, sin filas universal; ningun insumo, lote ni movimiento cambia; services/clasificacion_insumos.py; administracion con INSUMO_GESTIONAR y auditoria; tests/test_clasificacion_insumos.py y tests/postgres/test_clasificacion_insumos_postgres.py), 1bfe356 (categorias, fabricantes, clasificacion y compatibilidad en Insumos y selector con filtros en Inventario y Compras), 508cbaa (migracion 20261124000600_requisitos_pieza: tipo_reparacion_requisito y detalle_pieza, inmutable; services/piezas.py: eleccion automatica con una sola pieza compatible, eleccion y sustitucion con el permiso PIEZA_ELEGIR, de Tecnico, Coordinacion RMA y Administracion, factibilidad sobre la pieza elegida, inicio rechazado con PIEZA_SIN_ELEGIR, sustitucion de una pieza reservada con la liberacion y la reserva nueva en una transaccion, y sugerencias de Compras con la pieza elegida; historial: system action nueva ACC-REP-084, elegir, sustituir o revisar la pieza de un trabajo, en PostgreSQL EV-REP-010 y la sustitucion de una pieza reservada EV-REP-024; tests/test_requisitos_pieza.py y tests/postgres/test_requisitos_pieza_postgres.py) y 7fc4114 (piezas por categoria del trabajo, Elegir pieza y Sustituir, Insumos necesarios del tipo y Trabajos sin pieza elegida en Compras), local"
@@ -2332,6 +2337,8 @@ decisions:
       autorizacion o, sin trabajo, el de recepcion, que confirma la
       custodia), pero el visor ya no se abre solo; el comprobante queda en
       Documentos para verlo e imprimirlo a mano.
+      DEC-AJ-84 (10/12/2026, REQ004): tras el alta se muestra la Orden de
+      Recepcion, con Imprimir como accion principal.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat ffff22c (PanelOrdenes crearYGenerar sin abrir el visor; boton «Crear la orden»), local"
@@ -2711,6 +2718,9 @@ decisions:
       estandarizados se agregan despues de crear la Orden), la verificacion
       inicial, fotos y notas. (4) Al crear se abre el detalle de la Orden; el
       comprobante no se abre solo.
+      DEC-AJ-83 (10/12/2026, REQ007): reemplazada en el alta de Cliente
+      Externo: la Orden se crea en una sola pantalla con sus reparaciones, o
+      sin ellas para el diagnostico tecnico.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 66e209d (crear_orden rechaza trabajo_inicial en Cliente Externo; tests/test_ux_recepcion.py y tests/test_alta_requiere_agregar_trabajos.py) y eaec9aa (Nueva Orden sin trabajo inicial, precio manual ni canal), local"
@@ -2992,6 +3002,9 @@ decisions:
       ni se corrige. (6) Pendiente de aprobacion del negocio, solo esto: si
       un check-in registrado antes de que la reparacion este lista debe
       volver a confirmarse al entregar. Mientras no se decida, vale.
+      DEC-AJ-83 (10/12/2026, REQ007): el check-in tambien se registra en el
+      alta, en la misma pantalla; despues sigue registrandose desde la Orden
+      como hasta ahora.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat c87a0ba (migracion 20261129000100_checkin_observaciones: rma.checkin.observaciones; services/garantias.py checkin_registrable y checkin_exigible_para_entrega; el comprobante no exige la verificacion; «Registrar Check-in» en Cliente y equipo; tests/test_garantia_checkin.py y tests/postgres/test_checkin_orden_postgres.py), local"
@@ -4281,6 +4294,130 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/uat-ajustes-e1-1: app/frontend src/features/compras/solicitudes.ts detalleSolicitud y Compras.tsx; app/frontend/tests/uat-entrega1-1.test.ts"
       gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-83
+    block: AJ
+    title: Nueva Orden en una sola pantalla, con reparaciones de precio y garantia editables con motivo, check-in, sena, resumen y la Orden de Recepcion
+    status: CONFIRMADA
+    rules: [BR-REP-046, BR-REP-028, BR-REP-041, BR-REP-038]
+    nodes: [PROC-REP-010, PROC-REP-030, PROC-REP-040, PROC-REP-070]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 10/12/2026 por el responsable de producto (REQ007 del
+      feedback del UAT, Entrega 2, D5). Reemplaza DEC-AJ-30 en el alta de
+      Cliente Externo y completa DEC-AJ-39 y DEC-AJ-08. (1) "Nueva Orden" es
+      una sola pantalla: buscar, elegir, crear o editar el cliente; datos del
+      equipo; PIN de desbloqueo opcional (DEC-AJ-85); una o varias
+      reparaciones; check-in realizado, no realizado o sin registrar, con
+      observaciones; observaciones del estado del equipo; sena opcional con
+      su medio de pago; resumen economico (total, sena y saldo). (2) Cada
+      reparacion trae el precio y la garantia de la configuracion (la
+      garantia segun el check-in, como DEC-MI-01); cambiarlos exige motivo y
+      queda en el historial como un cambio de precio (DEC-AJ-78) o un ajuste
+      de garantia. Sin precio configurado para el modelo sigue DEC-AJ-12:
+      solo con PRECIO_MANUAL se carga uno; como la Orden de Recepcion sale
+      con el precio de cada reparacion, sin el no se crea la Orden con esa
+      reparacion (Recepcion la quita). La sena no supera el total. (3) Se
+      puede crear sin reparaciones, para el diagnostico tecnico: el equipo
+      queda recibido como en DEC-AJ-29. No obliga a elegir piezas. (4) Una
+      sola operacion: crea la Orden, agrega las reparaciones (autorizadas
+      por el cliente con el precio acordado, en el mostrador), registra el
+      check-in y la sena, emite la Orden de Recepcion (DEC-AJ-84) y la
+      encola como el ingreso de siempre. Si algo falla no queda nada.
+      Reutiliza los procesos, permisos y validaciones existentes; el
+      diagnostico, los trabajos adicionales y la autorizacion de lo que se
+      agregue despues no cambian. (5) Tras crear la Orden se muestra la
+      Orden de Recepcion lista para imprimir.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e2: application/alta_recepcion.py ingresar_orden, POST /api/orders con ingreso_completo; app/frontend SeccionesAlta.tsx, altaUnaPantalla.ts y ListadoOrdenes.tsx FormularioNuevaOrden; app/backend/tests/test_uat_entrega2_alta.py y app/frontend/tests/uat-entrega2-alta.test.ts"
+      gap: "integracion en mvp-v2, migracion 20261210000100 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-84
+    block: AJ
+    title: La Orden de Recepcion es el documento principal del ingreso; el comprobante de autorizacion deja de emitirse
+    status: CONFIRMADA
+    rules: [BR-REP-031, BR-REP-033]
+    nodes: [PROC-REP-060]
+    features: [FEAT-REP-001, FEAT-REP-008]
+    notes: >
+      Aprobada el 10/12/2026 por el responsable de producto (REQ004, Entrega
+      2, D7). Completa DEC-AJ-08, DEC-AJ-16 y DEC-AJ-27. (1) Los
+      comprobantes de recepcion y de ingreso emitidos desde ahora son la
+      "Orden de Recepcion": numero de Orden, cliente y equipo, resultado del
+      check-in, observaciones, reparaciones con precio y garantia, total,
+      sena y saldo, y espacios de firma del cliente y de quien recibe. Sin
+      reparaciones, indica que se informaran con el diagnostico. Nunca
+      incluye el PIN ni un tiempo estimado (D6 sin aprobar). (2) Se muestra
+      apenas se ingresa la Orden, con Imprimir como accion principal; la
+      descarga en PDF y el envio por WhatsApp son secundarios. (3) Una
+      version nueva (con motivo) conserva las anteriores; sin cambios no se
+      crea otra. (4) El comprobante de autorizacion deja de emitirse y de
+      ofrecerse, y sale de la seccion Documentos; los emitidos no se borran
+      y sus reglas internas siguen. (5) El comprobante de entrega y garantia
+      sigue disponible como antes. (6) Los documentos emitidos antes se ven
+      y comparan como siempre (el formato nuevo no los vuelve distintos).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e2: services/documentos.py (contenido_comprobante_recepcion e ingreso con checkin, pagado, saldo y garantia_dias; mismo_contenido; FORMATO_ORDEN_RECEPCION), application/documentos.py (EMISION_COMPROBANTE_AUTORIZACION deshabilitada; version nueva de la Orden de Recepcion), application/documentos_pdf.py; app/frontend DocumentosOrden.tsx y ordenRecepcion.ts; app/backend/tests/test_uat_entrega2_documentos.py y app/frontend/tests/uat-entrega2-documentos.test.ts"
+      gap: "integracion en mvp-v2, migracion 20261210000100 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-85
+    block: AJ
+    title: PIN de desbloqueo opcional del equipo, cifrado, oculto, con permisos en el backend y eliminado al retirar el equipo
+    status: CONFIRMADA
+    rules: [BR-REP-046, BR-REP-039]
+    nodes: [PROC-REP-030]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 10/12/2026 por el responsable de producto (REQ002, Entrega
+      2, D8, con la aclaracion del mismo dia). (1) PIN o patron opcional
+      (numeros y texto, hasta 64 caracteres), cargado en el alta con los
+      datos del equipo y, despues, en su propia subseccion de "Cliente y
+      equipo", donde se carga, ve, modifica o elimina sin editar los demas
+      datos del equipo, durante toda la estadia, tambien con reparaciones en
+      curso. (2) Recepcion, Tecnico y Coordinacion RMA lo cargan, modifican,
+      eliminan y ven; Administracion solo lo ve; siempre con acceso a la
+      Orden. Sin autorizacion adicional ni motivo. Los permisos se
+      controlan en el backend (PIN_DESBLOQUEO_VER y PIN_DESBLOQUEO_GESTIONAR).
+      (3) Cifrado en reposo (clave fuera de la base), oculto por defecto: se
+      muestra solo a pedido. No figura en documentos, reportes, registros
+      del servidor ni en el historial de valores. (4) El historial registra
+      quien lo cargo, modifico o elimino y cuando, sin el contenido. (5) Se
+      elimina al entregar o devolver el equipo, o al registrar que el equipo
+      no se recibio (no queda equipo que custodiar); si la Orden se cancela
+      y el equipo sigue en el local, se conserva hasta su devolucion.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e2: services/pin_desbloqueo.py (CifradorPin AES-GCM), application/pin_desbloqueo.py, api/pin_desbloqueo.py (/api/orders/{id}/unlock-pin), migracion 20261210000100 (rma.orden_pin_desbloqueo), retiro en cierre.py y cancelacion.py; app/frontend PinDesbloqueo; app/backend/tests/test_uat_entrega2_pin.py"
+      gap: "integracion en mvp-v2, migracion 20261210000100, el secreto RMA_PIN_CLAVE y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-86
+    block: AJ
+    title: Repuestos fuera de la configuracion del trabajo, con aviso y motivo si son incompatibles, sin cambiar precio ni autorizacion
+    status: CONFIRMADA
+    rules: [BR-REP-047]
+    nodes: [PROC-REP-185]
+    features: [FEAT-REP-004]
+    notes: >
+      Aprobada el 10/12/2026 por el responsable de producto (REQ006, Entrega
+      2, D9). Completa DEC-AJ-14. (1) Primero se muestran las piezas
+      configuradas del trabajo; tambien se busca y agrega cualquier repuesto
+      del catalogo. (2) Configurada: se elige como siempre. Compatible sin
+      configurar o sin compatibilidad definida: se admite. Explicitamente
+      incompatible con el modelo: se admite con aviso y motivo obligatorio.
+      Sin stock: siguen los faltantes de siempre. (3) Tecnico, Coordinacion
+      RMA y Administracion; tambien con el trabajo iniciado, sin una nueva
+      autorizacion del cliente. (4) Reutiliza disponibilidad, reserva,
+      liberacion, consumo, movimientos y trazabilidad; lo consumido y los
+      movimientos historicos no cambian. Un repuesto agregado se quita
+      mientras no se consumio (su reserva se libera). (5) No cambia la
+      configuracion general ni el precio, la autorizacion o los trabajos
+      del cliente: es una decision interna del taller.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-ajustes-e2: services/piezas.py (agregar_pieza_adicional, quitar_pieza_adicional, elegir_pieza con fuera_de_compatibilidad), application/piezas.py buscar_repuestos, POST /api/orders/{id}/details/{d}/pieces/additional, migracion 20261210000100 (detalle_pieza.adicional y fuera_de_compatibilidad); app/frontend PiezasTrabajo.tsx; app/backend/tests/test_uat_entrega2_piezas.py y test_requisitos_pieza.py"
+      gap: "integracion en mvp-v2, migracion 20261210000100 y despliegue en el UAT segun la autorizacion"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01

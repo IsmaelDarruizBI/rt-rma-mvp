@@ -1338,6 +1338,9 @@ rules:
       aplicada y el precio final; el usuario, la fecha y la justificacion
       quedan en el registro interno, sin imprimirse. Los ya emitidos no
       cambian.
+      DEC-AJ-84 (10/12/2026, REQ004): emitido como Orden de Recepcion, con
+      reparaciones, precios, garantias, sena, saldo y firmas; el comprobante
+      de autorizacion ya no se emite.
     status: approved
 
   - id: BR-REP-032
@@ -2260,6 +2263,10 @@ rules:
       modelo vuelve a determinar el precio de lo que espera la autorizacion
       del cliente y revisa las piezas elegidas; lo autorizado, lo reservado
       o consumido y los comprobantes emitidos no cambian.
+      DEC-AJ-83 y 85 (10/12/2026, REQ007 y REQ002): el alta se hace en una
+      sola pantalla (reparaciones, check-in, sena y Orden de Recepcion) y
+      admite un PIN de desbloqueo opcional, cifrado y eliminado al retirar el
+      equipo.
     status: approved
 
   - id: BR-REP-047
@@ -2281,6 +2288,9 @@ rules:
       unica salida cuando falta el precio de catalogo de un Tipo para el
       modelo del equipo: el trabajo puede conservar su Tipo con un precio
       manual autorizado (BR-REP-015).
+      DEC-AJ-86 (10/12/2026, REQ006): se agregan repuestos fuera de la
+      configuracion del trabajo; uno incompatible exige aviso y motivo; no
+      cambia precio ni autorizacion.
     status: approved
 
   - id: BR-REP-048

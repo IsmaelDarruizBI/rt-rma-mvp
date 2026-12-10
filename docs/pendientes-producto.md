@@ -47,6 +47,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-39 | Matriz de precios para Multimarca (el alcance ya está parametrizado en `matrizDePrecios.ts`) | Precios | Pendiente: definir el orden, las particularidades y la importación de Multimarca (D-13.2, D-58.3) |
 | P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Publicado en el UAT el 09/12/2026 (UTC), solo frontend; pendiente la aprobación funcional del PO desde el navegador |
 | P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). Entrega 1.1 (REQ001.1, 005.1 y 010.1): integrada (PR #3) y publicada en el UAT el 09/12/2026 (sección 27.6). **Pendiente de la aprobación funcional del PO en el UAT** |
+| P-42 | Ajustes del UAT, entrega 2: REQ007 (alta en una pantalla), REQ004 (Orden de Recepción), REQ002 (PIN) y REQ006 (repuestos fuera de la configuración); D6 solo analizado | Órdenes, Documentos y Taller | Aprobado por el PO el 10/12/2026 (D6 sigue pendiente). PR de `feat/uat-ajustes-e2` hacia `mvp-v2`, **sin integrar ni publicar** |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -388,6 +389,28 @@ Migración `20261209000200` (aditiva e idempotente, solo agrega `CANC-CLIENTE`):
 - El cargador de datos de validación local no funciona desde DEC-AJ-45 ([`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-25). No se corrige en esta iteración.
 
 **Falta:** la aprobación funcional del PO en el UAT. La integración (PR #3) y la publicación se hicieron el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 27.6).
+
+## P-42. Ajustes del UAT, entrega 2
+
+**Aprobado por el PO el 10/12/2026** (DEC-AJ-83 a 86 y las modificaciones de decisiones y reglas existentes). PR de `feat/uat-ajustes-e2` hacia `mvp-v2`, sin integrar ni publicar:
+
+- **REQ007 (D5), «Nueva Orden» en una pantalla.** Cliente, equipo, PIN, una o más reparaciones (precio y garantía de la configuración, editables con motivo), check-in, observaciones, seña y resumen económico. Crea la Orden e imprime la Orden de Recepción en un paso. Sin reparaciones, la Orden queda para el diagnóstico técnico. Una reparación sin precio para el modelo solo la carga Coordinación o Administración (`PRECIO_MANUAL`): Recepción la quita para crear la Orden.
+- **REQ004 (D7), Orden de Recepción.** Documento principal, con firmas del cliente y del local, sin PIN ni tiempo estimado. Nuevas versiones sin pisar las anteriores. El comprobante de autorización ya no se emite; los emitidos se conservan y no figuran en Documentos.
+- **REQ002 (D8), PIN de desbloqueo.** Opcional y cifrado. Lo cargan, modifican, eliminan y ven Recepción, Técnico y Coordinación; Administración solo lo ve. Se borra al entregar, al devolver y con «Equipo no recibido»; se conserva si la Orden se anula con el equipo en el local.
+- **REQ006 (D9), repuestos fuera de la configuración.** Primero los configurados y después todo el catálogo. Un repuesto incompatible pide advertencia y motivo. Lo agregan Técnico, Coordinación y Administración, también con el trabajo iniciado. Usa la reserva, la liberación y el consumo existentes; un agregado que deja de ser Repuesto se quita antes de iniciar.
+- **D6 (garantía y tiempo estimado).** Solo análisis: no hay campo de tiempo estimado; hace falta una decisión del PO antes de implementar.
+
+Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RMA_PIN_CLAVE` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 28).
+
+**Riesgos residuales aceptados:**
+
+- **El PIN en el almacenamiento JSON** (hallazgo 7 de la revisión independiente, sin corregir): guardar, borrar o retirar el PIN se escribe antes que la Orden, sin transacción común. Si falla la escritura de la Orden, el PIN puede quedar cambiado o borrado. Afecta solo al modo JSON (demo y pruebas); el UAT y producción usan PostgreSQL, donde todo va en una transacción.
+- **La clave `RMA_PIN_CLAVE` es obligatoria** para el PIN en el UAT y en producción. Perderla o rotarla deja ilegibles los PIN guardados (se vuelven a cargar); no hay recifrado ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 28.5).
+- **Los respaldos conservan el PIN cifrado** hasta su borrado (35 días, más el borrado suave del bucket). Una versión de la clave no se destruye mientras quede un respaldo cifrado con ella.
+- **Vuelta atrás a la versión anterior:** no borra el PIN al entregar, devolver o marcar «no recibido». La versión nueva lo oculta y `supabase/scripts/validacion_uat/pin_tras_vuelta_atras.sql` lo borra al volver (sección 28.3).
+- **Precio manual:** Recepción no puede crear una Orden con una reparación sin precio para el modelo; la quita, o la carga Coordinación o Administración.
+- **Comprobantes de autorización históricos:** se conservan en la base y en el historial, pero no figuran en Documentos.
+- **El cargador de datos de la validación local** no funciona desde DEC-AJ-45 ([`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-25); es anterior a esta entrega y no se corrige aquí.
 
 ## Nota técnica: `capacidad` como texto
 

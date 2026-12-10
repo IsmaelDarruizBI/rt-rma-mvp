@@ -3218,3 +3218,124 @@ Lo autorizó el PO el 09/12/2026. Todo el checklist quedó cumplido, salvo las v
 - la migración se queda: es compatible con la versión anterior (27.1 y el ensayo de arriba).
 
 **Falta:** las validaciones de 27.3 desde el navegador y la validación funcional del PO en el UAT. P-41 sigue pendiente de su aprobación.
+
+## 28. Entrega 2 de los ajustes del UAT: REQ007, 004, 002 y 006 (aprobada por el PO el 10/12/2026, sin publicar)
+
+**Alcance:** P-42, entrega 2 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-83 a 86 en `rt-rma-app` `spec/uat-ajustes-e2`. Rama `feat/uat-ajustes-e2`, desde `mvp-v2` `07c674d`. Backend, frontend, una migración aditiva (`20261210000100`) y un secreto nuevo (`RMA_PIN_CLAVE`). D6 (REQ006) queda pendiente de definición; no incluye REQ008 ni REQ009. No toca la conciliación ni P-40.
+
+**Punto de partida** (sección 27.6): backend `rt-rma-uat-api-00063-luk` (`8489afe`), frontend `dpl_6qERHJ499XagyK33jeqcPk8NBbeT`, 69 migraciones y 90 tablas. Se vuelve a verificar en el paso 2.
+
+### 28.1 Compatibilidad
+
+Ensayada en local con datos ficticios (28.4).
+
+| Combinación | Resultado |
+|---|---|
+| Base con la migración y backend `00063-luk` | Compatible. Lee las Órdenes nuevas y sus documentos (ignora `formato`), completa trabajos con piezas agregadas y libera sus reservas al interrumpir. No conoce el PIN: **al entregar, devolver o marcar «no recibido» no lo borra** (ver 28.3) |
+| Backend nuevo sin la migración | No: el alta, el PIN y las piezas agregadas necesitan la tabla y las columnas nuevas. La migración va primero |
+| Backend nuevo sin `RMA_PIN_CLAVE` | La app funciona; el PIN responde 503 `PIN_NO_DISPONIBLE` y la Nueva Orden no lo puede guardar. El secreto se monta en la revisión sin tráfico, antes del corte |
+| Frontend anterior con el backend nuevo | No se combina: el alta de una sola pantalla y el PIN solo existen en el frontend nuevo. El corte es coordinado |
+| Frontend nuevo con el backend anterior | No se combina: el alta atómica y el PIN no existen en el backend anterior. El corte es coordinado |
+| Documentos históricos | Se conservan. Los comprobantes de autorización emitidos antes siguen en el historial y se leen; ya no se emiten nuevos (409) |
+
+### 28.2 Procedimiento
+
+Igual que 27.2. Cada paso remoto necesita su autorización. **No se crean Órdenes, clientes, pagos, solicitudes de compra ni otros datos de prueba en el UAT.**
+
+0. **Sesiones:** `gcloud auth login`, `vercel login` y la Supabase CLI.
+1. **Integración:** el PR de `feat/uat-ajustes-e2` aprobado, con el CI en verde, se integra en `mvp-v2`.
+2. **Preflight de solo lectura:**
+   - 69 migraciones (la última, `20261209000200`), 90 tablas, la revisión y el despliegue actuales, y la cantidad de Órdenes;
+   - `supabase/scripts/validacion_uat/precheck_entrega2.sql` (todo en una transacción de solo lectura). Antes de la migración, el bloque 1 da la tabla del PIN y la columna `adicional` inexistentes, y el 3, cero equivalencias de `ACC-REP-084`. El bloque 2 lista los Detalles en progreso: siguen funcionando, y sus piezas pasan a «previstas» (no agregadas). `verificar_integridad()` vacío;
+   - el servicio no tiene todavía `RMA_PIN_CLAVE` (`gcloud run services describe … --format` de las variables, sin valores de secretos).
+3. **Respaldo previo y su ensayo:** `ENSAYO_RESTAURACION_OK`. Anotar `uat/<marca>`.
+4. **Clave del PIN en Secret Manager** (`RMA_PIN_CLAVE`, decisión de 28.5). La clave se genera y se sube en el mismo comando, por la entrada estándar: **nunca se imprime, no se guarda en un archivo y no va al repositorio, al frontend, a Vercel ni a los registros.**
+
+   ```bash
+   P=rosariotecno-460217; SA=rt-rma-uat-api@rosariotecno-460217.iam.gserviceaccount.com
+   gcloud secrets create rma-uat-pin-clave --project $P --replication-policy automatic \
+     --labels entorno=uat,proposito=pin-desbloqueo
+   openssl rand -base64 32 | tr -d '\n' | gcloud secrets versions add rma-uat-pin-clave --project $P --data-file=-
+   gcloud secrets add-iam-policy-binding rma-uat-pin-clave --project $P \
+     --member "serviceAccount:$SA" --role roles/secretmanager.secretAccessor
+   ```
+
+   Verificar, sin leer el valor:
+   - `gcloud secrets versions list rma-uat-pin-clave`: una sola versión, la 1, habilitada;
+   - `gcloud secrets get-iam-policy rma-uat-pin-clave`: solo `rt-rma-uat-api@…` como lector (además de los dueños del proyecto);
+   - la longitud del secreto no se comprueba leyéndolo: la comprueba el backend en el paso 6 (con una clave inválida, el PIN responde 503).
+5. **Migración:**
+
+   ```bash
+   npx -y supabase@3.1.0 db push --dry-run --remote=pcdnmhzwhzymznojndrn   # SOLO 20261210000100
+   npx -y supabase@3.1.0 db push --remote=pcdnmhzwhzymznojndrn
+   gcloud storage cp supabase/migrations/20261210000100_uat_ajustes_entrega_2.sql gs://rt-rma-uat-respaldos/_herramientas/migraciones/
+   ```
+
+   **Verificación de integridad:**
+   - 70 migraciones y 91 tablas;
+   - `precheck_entrega2.sql` otra vez: la tabla `rma.orden_pin_desbloqueo` vacía, la columna `adicional` presente y las dos equivalencias de `ACC-REP-084` (`AGREGAR_PIEZA_RESERVADA` y `QUITAR_PIEZA_RESERVADA`);
+   - huellas md5 de `orden`, `cliente`, `movimiento_inventario` y `evento_negocio` idénticas antes y después (como en 27.6);
+   - `verificar_integridad()` vacío;
+   - `00063-luk` sigue atendiendo.
+6. **Backend nuevo sin tráfico,** desde el commit integrado de `mvp-v2`, con la plantilla de `00063-luk`, `--no-traffic --tag e2` y además `--update-secrets RMA_PIN_CLAVE=rma-uat-pin-clave:1` (versión fijada, nunca `latest`). Verificar con `gcloud run revisions describe` que la revisión tiene `RMA_PIN_CLAVE` desde el secreto y el resto de la configuración igual que `00063-luk`.
+   - **Humo:** `/health` 200; `/docs` 404; sin token o con un token inválido, 401 en `/api/orders`, `GET /api/orders/<id>/unlock-pin`, `/unlock-pin/value` y `PUT /unlock-pin`.
+   - **Permisos con cada rol, solo lectura** (los corre el operador con sus cuentas, como en 27.6; las contraseñas no pasan por el agente):
+     - `GET /api/me` (campo `permisos`): Recepción, Técnico y Coordinación tienen `PIN_DESBLOQUEO_VER` y `PIN_DESBLOQUEO_GESTIONAR`; Administración solo `PIN_DESBLOQUEO_VER`;
+     - en una Orden abierta existente, `GET /unlock-pin` responde 200 con `registrado: false` para los cuatro roles (la tabla está vacía): eso comprueba que la clave se cargó, porque sin clave válida respondería 503;
+     - `GET /api/orders/<id>` y los documentos no tienen ningún campo del PIN;
+     - **no se carga ni se modifica un PIN en el UAT** desde la revisión etiquetada: sería escribir en una Orden real. La carga, la modificación y el borrado por rol quedan cubiertos por las pruebas (`test_uat_entrega2_pin.py` y `test_autenticacion_postgres.py`) y por la validación funcional del PO.
+7. **Frontend sin dominio:** `vercel deploy --prod --skip-domain` del mismo commit; bundle con la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`; sin `RMA_PIN_CLAVE` (`grep` de `PIN_CLAVE` en el bundle: la clave solo existe en el backend). Incluye la Nueva Orden de una pantalla.
+8. **Corte coordinado sin usuarios operando:** el PO avisa a los usuarios y confirma que nadie está cargando Órdenes. Se comprueba que no hubo pedidos de escritura a `00063-luk` en la última hora ni eventos de negocio recientes. `update-traffic --to-revisions <nueva>=100` y `vercel promote <nuevo>`, uno inmediatamente después del otro; después, `--remove-tags e2` y `verificar_escalado_uat.py`.
+9. **Validación en la URL pública** (sin escribir): la API responde como en el humo; el frontend sirve el bundle nuevo; abrir la Nueva Orden y **cerrarla sin guardar**; en una Orden abierta, ver «PIN de desbloqueo: sin registrar» y la Orden de Recepción en sus documentos; sin errores en los registros. Cargar un PIN, crear una Orden o agregar piezas lo hace el PO en su validación funcional, sobre Órdenes que él elija.
+10. **Respaldo posterior y su ensayo:** `ENSAYO_RESTAURACION_OK` con 70 migraciones y 91 tablas. Es el primer respaldo que puede contener PIN cifrados.
+
+### 28.3 Vuelta atrás
+
+- **Falla antes del corte:** no se mueve el tráfico. La migración y el secreto quedan; son inocuos para `00063-luk`.
+- **Problema después del corte:**
+  - `update-traffic --to-revisions rt-rma-uat-api-00063-luk=100`;
+  - `vercel promote dpl_6qERHJ499XagyK33jeqcPk8NBbeT --scope ismaeldarruizbis-projects`;
+  - **la migración no se revierte** y el secreto no se borra (se necesita para volver a la versión nueva).
+- **Riesgos de operar con la versión anterior durante la vuelta atrás** (ensayados en 28.4):
+  - **El PIN no se borra al entregar, devolver o marcar «no recibido».** La versión anterior no conoce la tabla. La versión nueva ya no lo muestra cuando el equipo salió (lo oculta aunque quede la fila), pero la fila cifrada queda. **Al volver a la versión nueva**, con autorización y después de un respaldo, se corre `supabase/scripts/validacion_uat/pin_tras_vuelta_atras.sql`: el paso 1 (solo lectura) lista esas filas y el paso 2 (comentado) las borra.
+  - Las Órdenes creadas con la versión anterior no tienen los datos de la entrega 2 (garantía según el check-in, piezas agregadas) y siguen las reglas anteriores, como las Órdenes previas a la entrega.
+  - La versión anterior puede emitir comprobantes de autorización: quedan como documentos históricos.
+  - Los trabajos con piezas agregadas se completan o se interrumpen bien: consume o libera también las agregadas, y la integridad no cambia.
+  - Ninguno de estos casos deja datos que la versión nueva no pueda leer.
+- **Restaurar el respaldo del paso 3** es el último recurso y necesita su propia autorización. Restaurar un respaldo posterior al corte necesita además la misma clave del PIN (28.5).
+
+### 28.4 Ensayo local de compatibilidad (10/12/2026)
+
+Código nuevo → anterior (`07c674d`) → nuevo, contra PostgreSQL local con todas las migraciones, datos ficticios y una clave descartable. Nada remoto.
+
+| Fase | Resultado |
+|---|---|
+| A, versión nueva | Seis Órdenes: alta completa en una pantalla (reparación, check-in, seña y PIN), alta sin reparaciones con PIN, pieza agregada antes de iniciar, pieza agregada durante la ejecución (reservada), una reparada lista para entregar con PIN y una cancelada con el equipo en el local con PIN. Orden de Recepción (y recibo) con `formato` nuevo; PDF 200; integridad vacía |
+| B, versión anterior | Todas las lecturas 200 (Órdenes, detalles, documentos y PDF). Completó el trabajo con las piezas agregadas (consumió ambas) e interrumpió el otro (reservas en 0). Entregó y devolvió las Órdenes con PIN: **la fila del PIN quedó**. El comprobante de autorización respondió 200 sin crear uno nuevo; reemitir la Orden de Recepción no creó versión (mismo contenido). Una Orden nueva con el alta anterior. Integridad vacía |
+| C, versión nueva otra vez | Todo se lee; los documentos conservan su `formato`. Los PIN de las Órdenes entregada y devuelta **no se muestran** (`registrado: false`) aunque quedan las filas; los de las Órdenes abiertas sí. El comprobante de autorización responde 409. Integridad vacía |
+| Scripts | `precheck_entrega2.sql`: 91 tablas, las dos equivalencias e integridad vacía. `pin_tras_vuelta_atras.sql`: el paso 1 listó exactamente las dos Órdenes que salieron; el paso 2 borró esas dos y dejó las de las Órdenes abiertas |
+
+### 28.5 La clave del PIN (`RMA_PIN_CLAVE`)
+
+- **Qué es:** 32 bytes aleatorios en base64 (AES-256-GCM). La conoce solo el backend. Cada PIN se cifra con la Orden como dato asociado: una fila copiada a otra Orden no se descifra.
+- **Dónde está:** solo en el secreto `rma-uat-pin-clave` de Secret Manager, con la versión fijada en la revisión y acceso de lectura solo para `rt-rma-uat-api@…`. No está en el repositorio, el frontend, Vercel, los respaldos ni los registros. Producción usará su propio secreto y su propia clave.
+- **Respaldos:** guardan el PIN **cifrado**, nunca en claro. Se borran a los 35 días (más el borrado suave de 7 del bucket; ver [`RESPALDOS.md`](RESPALDOS.md)). Un respaldo solo se puede usar con la versión de la clave vigente cuando se hizo.
+- **Una versión de la clave no se destruye** mientras pueda quedar un respaldo cifrado con ella: al menos 42 días después de dejar de usarla. Mientras tanto se **deshabilita** (`gcloud secrets versions disable`), que es reversible.
+- **Rotación:** no hay recifrado. Una versión nueva de la clave deja ilegibles los PIN guardados con la anterior: el sistema responde 503 «no se puede leer con la clave actual» y permite reemplazarlos o borrarlos. El local vuelve a pedirle el PIN al cliente. Se rota solo ante una sospecha de exposición.
+- **Si la clave se pierde:** el resto de la app funciona; los PIN guardados quedan ilegibles y se vuelven a cargar. No hay forma de recuperarlos sin la clave, por diseño.
+- **Restaurar un respaldo** en el mismo entorno: con la versión de la clave vigente cuando se hizo, que sigue montada mientras no se rote. En otro entorno (por ejemplo, un ensayo local) los PIN no se leen, salvo que se use esa misma clave, que no sale de Secret Manager.
+
+### 28.6 Checklist
+
+- [ ] PR aprobado y CI en verde; integrado en `mvp-v2`.
+- [ ] Preflight: 69 migraciones, 90 tablas, `precheck_entrega2.sql` sin la tabla del PIN y sin `RMA_PIN_CLAVE` en el servicio.
+- [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
+- [ ] Secreto `rma-uat-pin-clave` creado, versión 1, acceso solo para `rt-rma-uat-api@…`; la clave no se imprimió ni se guardó.
+- [ ] Migración `20261210000100`: 70 migraciones, 91 tablas, huellas idénticas e integridad sin problemas.
+- [ ] Backend `e2` sin tráfico, con `RMA_PIN_CLAVE=rma-uat-pin-clave:1`, humo y permisos de solo lectura por rol.
+- [ ] Frontend sin dominio, con el bundle verificado y sin la clave.
+- [ ] Corte coordinado sin usuarios operando y escalado verificado.
+- [ ] Validación en la URL pública, sin escribir.
+- [ ] Respaldo posterior con su ensayo.
+- [ ] `ESTADO_PROYECTO.md` y esta sección con el resultado.
