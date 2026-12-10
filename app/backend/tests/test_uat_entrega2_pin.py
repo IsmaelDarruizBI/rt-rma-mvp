@@ -113,8 +113,10 @@ def test_recepcion_carga_ve_modifica_y_elimina(cliente, directorio):
     assert "1234" not in json.dumps(orden)
 
 
-@pytest.mark.parametrize("usuario", [f.TECNICO, f.COORDINADOR])
-def test_tecnico_y_coordinacion_cargan_ven_modifican_y_eliminan(
+@pytest.mark.parametrize(
+    "usuario", [f.TECNICO, f.COORDINADOR, f.ADMINISTRADOR]
+)
+def test_tecnico_coordinacion_y_administracion_gestionan(  # DEC-AJ-85
     cliente, directorio, usuario
 ):
     orden_id = f.crear(cliente)
@@ -183,21 +185,19 @@ def test_el_mismo_pin_no_registra_otra_modificacion(cliente):
     ] == ["PIN de desbloqueo cargado"]
 
 
-def test_administracion_solo_lo_ve(cliente):
+def test_administracion_gestiona_el_pin_de_otro_rol(cliente):
+    """DEC-AJ-85 (10/12/2026): Administracion, solo con su rol, tambien
+    modifica y elimina el PIN que cargo Recepcion."""
     orden_id = f.crear(cliente)
     f.ok(_guardar(cliente, orden_id))
     estado = f.ok(_estado(cliente, orden_id, f.ADMINISTRADOR))
-    assert estado["puede_gestionar"] is False
+    assert estado["puede_ver"] is True
+    assert estado["puede_gestionar"] is True
     assert f.ok(_valor(cliente, orden_id, f.ADMINISTRADOR)) == {"pin": PIN}
-    assert _guardar(cliente, orden_id, "9", f.ADMINISTRADOR).status_code in (
-        403,
-        409,
-    )
-    assert _eliminar(cliente, orden_id, f.ADMINISTRADOR).status_code in (
-        403,
-        409,
-    )
-    assert f.ok(_valor(cliente, orden_id)) == {"pin": PIN}
+    f.ok(_guardar(cliente, orden_id, "9", f.ADMINISTRADOR))
+    assert f.ok(_valor(cliente, orden_id)) == {"pin": "9"}
+    eliminado = f.ok(_eliminar(cliente, orden_id, f.ADMINISTRADOR))
+    assert eliminado["registrado"] is False
 
 
 def test_un_pin_vacio_o_demasiado_largo_se_rechaza(cliente):

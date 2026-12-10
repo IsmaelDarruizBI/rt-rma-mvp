@@ -97,7 +97,7 @@ describe("PIN de desbloqueo (REQ002)", () => {
     equipo_en_servicio: true,
   };
 
-  test("Recepción, Técnico y Coordinación gestionan; Administración solo ve", () => {
+  test("con puede_gestionar se gestiona; sin él, solo se ve", () => {
     assert.deepEqual(accionesPin(base), {
       ver: true,
       cargar: false,

@@ -4376,9 +4376,10 @@ decisions:
       datos del equipo y, despues, en su propia subseccion de "Cliente y
       equipo", donde se carga, ve, modifica o elimina sin editar los demas
       datos del equipo, durante toda la estadia, tambien con reparaciones en
-      curso. (2) Recepcion, Tecnico y Coordinacion RMA lo cargan, modifican,
-      eliminan y ven; Administracion solo lo ve; siempre con acceso a la
-      Orden. Sin autorizacion adicional ni motivo. Los permisos se
+      curso. (2) Recepcion, Tecnico, Coordinacion RMA y Administracion lo
+      cargan, modifican, eliminan y ven (modificado el 10/12/2026 por el
+      responsable de producto: antes Administracion solo lo veia); siempre
+      con acceso a la Orden. Sin autorizacion adicional ni motivo. Los permisos se
       controlan en el backend (PIN_DESBLOQUEO_VER y PIN_DESBLOQUEO_GESTIONAR).
       (3) Cifrado en reposo (clave fuera de la base), oculto por defecto: se
       muestra solo a pedido. No figura en documentos, reportes, registros
@@ -4389,7 +4390,7 @@ decisions:
       y el equipo sigue en el local, se conserva hasta su devolucion.
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/uat-ajustes-e2: services/pin_desbloqueo.py (CifradorPin AES-GCM), application/pin_desbloqueo.py, api/pin_desbloqueo.py (/api/orders/{id}/unlock-pin), migracion 20261210000100 (rma.orden_pin_desbloqueo), retiro en cierre.py y cancelacion.py; app/frontend PinDesbloqueo; app/backend/tests/test_uat_entrega2_pin.py"
+      evidence: "rt-rma-mvp feat/uat-ajustes-e2 (integrada en mvp-v2) y fix/uat-e2-pin-administracion (Administracion en PIN_DESBLOQUEO_GESTIONAR): services/pin_desbloqueo.py (CifradorPin AES-GCM), application/pin_desbloqueo.py, api/pin_desbloqueo.py (/api/orders/{id}/unlock-pin), migracion 20261210000100 (rma.orden_pin_desbloqueo), retiro en cierre.py y cancelacion.py; app/frontend PinDesbloqueo; app/backend/tests/test_uat_entrega2_pin.py"
       gap: "integracion en mvp-v2, migracion 20261210000100, el secreto RMA_PIN_CLAVE y despliegue en el UAT segun la autorizacion"
 
   - id: DEC-AJ-86

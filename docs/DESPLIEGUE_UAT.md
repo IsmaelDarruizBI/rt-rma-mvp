@@ -3278,15 +3278,15 @@ Igual que 27.2. Cada paso remoto necesita su autorización. **No se crean Órden
    - huellas md5 de `orden`, `cliente`, `movimiento_inventario` y `evento_negocio` idénticas antes y después (como en 27.6);
    - `verificar_integridad()` vacío;
    - `00063-luk` sigue atendiendo.
-6. **Backend nuevo sin tráfico,** desde el commit integrado de `mvp-v2`, con la plantilla de `00063-luk`, `--no-traffic --tag e2` y además `--update-secrets RMA_PIN_CLAVE=rma-uat-pin-clave:1` (versión fijada, nunca `latest`). Verificar con `gcloud run revisions describe` que la revisión tiene `RMA_PIN_CLAVE` desde el secreto y el resto de la configuración igual que `00063-luk`.
+6. **Backend nuevo sin tráfico,** desde el commit integrado de `mvp-v2`, con la plantilla de `00063-luk`, `--no-traffic --tag ent2` (Cloud Run exige al menos 3 caracteres) y además `--update-secrets RMA_PIN_CLAVE=rma-uat-pin-clave:1` (versión fijada, nunca `latest`). Verificar con `gcloud run revisions describe` que la revisión tiene `RMA_PIN_CLAVE` desde el secreto y el resto de la configuración igual que `00063-luk`.
    - **Humo:** `/health` 200; `/docs` 404; sin token o con un token inválido, 401 en `/api/orders`, `GET /api/orders/<id>/unlock-pin`, `/unlock-pin/value` y `PUT /unlock-pin`.
    - **Permisos con cada rol, solo lectura** (los corre el operador con sus cuentas, como en 27.6; las contraseñas no pasan por el agente):
-     - `GET /api/me` (campo `permisos`): Recepción, Técnico y Coordinación tienen `PIN_DESBLOQUEO_VER` y `PIN_DESBLOQUEO_GESTIONAR`; Administración solo `PIN_DESBLOQUEO_VER`;
+     - `GET /api/me` (campo `permisos`): Recepción, Técnico, Coordinación y Administración tienen `PIN_DESBLOQUEO_VER` y `PIN_DESBLOQUEO_GESTIONAR` (DEC-AJ-85 modificada el 10/12/2026);
      - en una Orden abierta existente, `GET /unlock-pin` responde 200 con `registrado: false` para los cuatro roles (la tabla está vacía): eso comprueba que la clave se cargó, porque sin clave válida respondería 503;
      - `GET /api/orders/<id>` y los documentos no tienen ningún campo del PIN;
      - **no se carga ni se modifica un PIN en el UAT** desde la revisión etiquetada: sería escribir en una Orden real. La carga, la modificación y el borrado por rol quedan cubiertos por las pruebas (`test_uat_entrega2_pin.py` y `test_autenticacion_postgres.py`) y por la validación funcional del PO.
 7. **Frontend sin dominio:** `vercel deploy --prod --skip-domain` del mismo commit; bundle con la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`; sin `RMA_PIN_CLAVE` (`grep` de `PIN_CLAVE` en el bundle: la clave solo existe en el backend). Incluye la Nueva Orden de una pantalla.
-8. **Corte coordinado sin usuarios operando:** el PO avisa a los usuarios y confirma que nadie está cargando Órdenes. Se comprueba que no hubo pedidos de escritura a `00063-luk` en la última hora ni eventos de negocio recientes. `update-traffic --to-revisions <nueva>=100` y `vercel promote <nuevo>`, uno inmediatamente después del otro; después, `--remove-tags e2` y `verificar_escalado_uat.py`.
+8. **Corte coordinado sin usuarios operando:** el PO avisa a los usuarios y confirma que nadie está cargando Órdenes. Se comprueba que no hubo pedidos de escritura a `00063-luk` en la última hora ni eventos de negocio recientes. `update-traffic --to-revisions <nueva>=100` y `vercel promote <nuevo>`, uno inmediatamente después del otro; después, `--remove-tags ent2` y `verificar_escalado_uat.py`.
 9. **Validación en la URL pública** (sin escribir): la API responde como en el humo; el frontend sirve el bundle nuevo; abrir la Nueva Orden y **cerrarla sin guardar**; en una Orden abierta, ver «PIN de desbloqueo: sin registrar» y la Orden de Recepción en sus documentos; sin errores en los registros. Cargar un PIN, crear una Orden o agregar piezas lo hace el PO en su validación funcional, sobre Órdenes que él elija.
 10. **Respaldo posterior y su ensayo:** `ENSAYO_RESTAURACION_OK` con 70 migraciones y 91 tablas. Es el primer respaldo que puede contener PIN cifrados.
 
@@ -3333,7 +3333,7 @@ Código nuevo → anterior (`07c674d`) → nuevo, contra PostgreSQL local con to
 - [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
 - [ ] Secreto `rma-uat-pin-clave` creado, versión 1, acceso solo para `rt-rma-uat-api@…`; la clave no se imprimió ni se guardó.
 - [ ] Migración `20261210000100`: 70 migraciones, 91 tablas, huellas idénticas e integridad sin problemas.
-- [ ] Backend `e2` sin tráfico, con `RMA_PIN_CLAVE=rma-uat-pin-clave:1`, humo y permisos de solo lectura por rol.
+- [ ] Backend `ent2` sin tráfico, con `RMA_PIN_CLAVE=rma-uat-pin-clave:1`, humo y permisos de solo lectura por rol.
 - [ ] Frontend sin dominio, con el bundle verificado y sin la clave.
 - [ ] Corte coordinado sin usuarios operando y escalado verificado.
 - [ ] Validación en la URL pública, sin escribir.

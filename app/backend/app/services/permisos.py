@@ -175,8 +175,9 @@ INGRESO_CORREGIR = _definir(
     (RECEP, COORD, ADMIN),
     INGRESO,
 )
-# REQ002 (DEC-AJ-85): el PIN de desbloqueo. Verlo no es gestionarlo:
-# Administracion solo lo ve.
+# REQ002 (DEC-AJ-85, modificada el 10/12/2026): el PIN de desbloqueo. Lo
+# ven, cargan, modifican y eliminan Recepcion, Tecnico, Coordinacion y
+# Administracion.
 PIN_DESBLOQUEO_VER = _definir(
     "PIN_DESBLOQUEO_VER",
     "Ver el PIN de desbloqueo del equipo",
@@ -187,7 +188,7 @@ PIN_DESBLOQUEO_VER = _definir(
 PIN_DESBLOQUEO_GESTIONAR = _definir(
     "PIN_DESBLOQUEO_GESTIONAR",
     "Cargar, modificar o eliminar el PIN de desbloqueo del equipo",
-    (RECEP, TECH, COORD),
+    (RECEP, TECH, COORD, ADMIN),
     INGRESO,
     requiere=("PIN_DESBLOQUEO_VER",),
 )

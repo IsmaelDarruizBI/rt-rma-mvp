@@ -1432,6 +1432,7 @@ export function FormularioNuevaOrden({
           "RECEPCION",
           "TECNICO",
           "COORDINADOR_RMA",
+          "ADMINISTRADOR",
         ])}
         onTrabajos={setTrabajos}
         onCheckin={setCheckin}

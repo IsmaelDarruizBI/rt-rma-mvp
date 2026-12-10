@@ -4,10 +4,10 @@
  * - Opcional; números y texto, hasta 64 caracteres, sin caracteres de
  *   control (las mismas reglas que la API, que valida de nuevo).
  * - Se ve oculto: el valor solo se pide al tocar «Ver».
- * - Cargan, modifican y eliminan Recepción, Técnico y Coordinación (con
- *   acceso a la Orden); Administración solo lo ve. La API decide con
+ * - Lo ven, cargan, modifican y eliminan Recepción, Técnico, Coordinación
+ *   y Administración (con acceso a la Orden). La API decide con
  *   `puede_ver` y `puede_gestionar`.
- * - Se elimina solo al entregar o devolver el equipo.
+ * - Se elimina al entregar o devolver el equipo, o si no se recibió.
  */
 
 export const PIN_LARGO_MAXIMO = 64;
