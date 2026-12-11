@@ -3383,7 +3383,7 @@ Son operaciones reales: las hace el PO sobre Órdenes que él elige. No se crean
 
 ## 29. REQ012: el Técnico crea y define las Órdenes de Equipos RT (preparado el 11/12/2026, sin ejecutar)
 
-**Alcance:** P-43 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-87 en `rt-rma-app` `spec/uat-req012` `9ed32b6`. Rama `feat/uat-req012-rt-tecnico`, desde `mvp-v2` `69f1353`. Cambia el backend y el frontend, y agrega una migración de datos de permisos (`20261211000100_req012_orden_rt_crear`). No cambia tablas, columnas ni secretos.
+**Alcance:** P-43 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-87 en `rt-rma-app` `spec/uat-req012` `44aa3ba` (incluye la ampliación del 11/12/2026: la Orden RT entra sola a la cola con prioridad 4 al habilitarse). Rama `feat/uat-req012-rt-tecnico`, desde `mvp-v2` `69f1353`. Cambia el backend y el frontend, y agrega una migración de datos de permisos (`20261211000100_req012_orden_rt_crear`). No cambia tablas, columnas ni secretos.
 
 **Punto de partida** (sección 28.7):
 - backend `rt-rma-uat-api-00067-keg` (`be714f5`);
@@ -3400,6 +3400,7 @@ Se vuelve a verificar en el paso 2.
 | Backend nuevo sin la migración | Funciona, pero **sin la configuración del UAT**: `ORDEN_RT_CREAR` rige con su predeterminado (Recepción y Técnico). Coordinación RMA, que hoy crea Órdenes por la configuración de `ORDEN_CREAR`, perdería el alta de Equipos RT hasta migrar. Por eso **la migración va primero** |
 | Frontend anterior con el backend nuevo | Funciona. El frontend anterior habilita «+ Crear Orden» de Equipos RT con `ORDEN_CREAR` y oculta Equipos RT al Técnico con el predeterminado anterior; el backend decide igual con `ORDEN_RT_CREAR`. El corte es coordinado de todos modos |
 | Frontend nuevo con el backend anterior | No se combina: el Técnico vería el botón y el backend anterior se lo rechazaría (409) |
+| Órdenes RT ya habilitadas sin prioridad | El backend nuevo no las ingresa a la cola: solo entra sola la Orden que se habilita después del corte. Siguen en «Priorizar e ingresar a la cola» |
 | Inicialización nueva o reinicio del UAT | Sin filas en `rma.permiso`, rigen los predeterminados del código. El reinicio conserva `rma.permiso` (`c_maestras`), así que se conserva lo migrado. Ningún script de inicialización enumera permisos |
 
 ### 29.2 Procedimiento
@@ -3413,6 +3414,7 @@ Cada paso remoto necesita su autorización. **No se crean Órdenes ni otros dato
    - `supabase/scripts/validacion_uat/precheck_req012.sql`:
      - **bloque 1:** se anotan las filas actuales de `ORDEN_CREAR` y `PRODUCTOS_RT_CONSULTAR`; se esperan `COORDINADOR_RMA, RECEPCION` en `ORDEN_CREAR` y ninguna fila de `ORDEN_RT_CREAR`;
      - **bloque 2:** debe dar `false`. Si da `true`, el Técnico ya crea Órdenes de clientes externos por configuración: se avisa al PO antes de seguir;
+     - **bloque 4b:** se anota la cantidad de Órdenes RT habilitadas sin prioridad;
      - **bloque 5:** vacío.
 3. **Respaldo previo y su ensayo:** `ENSAYO_RESTAURACION_OK`. Anotar `uat/<marca>`.
 4. **Migración:**
@@ -3447,7 +3449,7 @@ Cada paso remoto necesita su autorización. **No se crean Órdenes ni otros dato
    - `update-traffic` a la revisión nueva y `vercel promote` del despliegue nuevo;
    - se quita la etiqueta `req12`;
    - `verificar_escalado_uat.py`.
-8. **Validación en la URL pública, sin escribir.** Con la cuenta del Técnico se ve el menú Equipos RT, el listado y «+ Crear Orden de Reparación», y el formulario se cierra sin guardar. Inicio muestra «Definir trabajos de Equipos RT».
+8. **Validación en la URL pública, sin escribir.** Con la cuenta del Técnico se ve el menú Equipos RT, el listado y «+ Crear Orden de Reparación», y el formulario se cierra sin guardar. Inicio muestra «Definir trabajos de Equipos RT». `precheck_req012.sql`, bloque 4b: la misma cantidad que en el paso 2 (el despliegue no encoló Órdenes históricas).
 9. **Respaldo posterior y su ensayo:** `ENSAYO_RESTAURACION_OK` con 71 migraciones.
 
 ### 29.3 Vuelta atrás
@@ -3460,7 +3462,8 @@ Cada paso remoto necesita su autorización. **No se crean Órdenes ni otros dato
 - **Mientras se opera con la versión anterior** (aceptado por el PO el 11/12/2026):
   - el Técnico deja de crear Órdenes de Equipos RT y de definir sus trabajos en el ingreso;
   - el Técnico conserva la consulta de Equipos RT solo si `PRODUCTOS_RT_CONSULTAR` estaba configurado;
-  - las Órdenes ya creadas por el Técnico se conservan y siguen su circuito con los roles anteriores.
+  - las Órdenes ya creadas por el Técnico se conservan y siguen su circuito con los roles anteriores;
+  - las Órdenes RT que entraron solas a la cola siguen en cola con prioridad 4; las que se habiliten con la versión anterior vuelven a esperar la priorización manual.
 - **Si hiciera falta deshacer los permisos**, sin revertir la migración: Administración los cambia desde Configuración → Roles y permisos, con auditoría.
 
 ### 29.4 Riesgos y puntos de atención
@@ -3475,6 +3478,7 @@ Cada paso remoto necesita su autorización. **No se crean Órdenes ni otros dato
   - En las Órdenes RT, la definición depende también de `DETALLE_DEFINIR_TECNICO`. Si Configuración se lo quita al Técnico, crea Órdenes RT que no puede definir.
   - Delegar `ORDEN_RT_CREAR` a Coordinación no le da la definición, igual que antes con `ORDEN_CREAR`.
 - **Bandeja `DEFINICION_RT`:** muestra solo Órdenes RT en el ingreso (`REQUERIMIENTO`). Las que están en revisión técnica siguen en «Revisiones técnicas».
+- **Ingreso automático a la cola:** solo la Orden RT que se habilita en el mismo comando (el último paso es PROC-REP-140). Una Orden RT habilitada antes del corte no entra sola, aunque se la vuelva a evaluar; la prioriza Recepción o Coordinación. El control de la reparación sigue en `CONTROL_TECNICO` (Recepción por defecto).
 
 ### 29.5 Checklist
 

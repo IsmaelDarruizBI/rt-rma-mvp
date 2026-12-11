@@ -135,7 +135,7 @@ def test_hp_rep_002_end_to_end_por_http(cliente):
     # PROC-REP-010 -> 020 -> 040
     orden_id = _crear_orden_rt(cliente)
 
-    # PROC-REP-045 -> 070 -> 050 (No) -> 080 -> 090 -> 140
+    # PROC-REP-045 -> 070 -> 050 (No) -> 080 -> 090 -> 140 -> 150 -> 170
     respuesta = definir_y_finalizar(
         cliente,
         orden_id,
@@ -145,18 +145,14 @@ def test_hp_rep_002_end_to_end_por_http(cliente):
     orden = respuesta.json()
     detalle_id = orden["reparaciones_detail"][0]["id"]
 
-    assert orden["estado_workflow"] == "HABILITADA"
     assert orden["resumen"]["condicion_comercial"] == (
         "NO_COBRABLE_AL_CLIENTE"
     )
     assert orden["documentos"]["comprobante_recepcion"]["generado"] is False
 
-    # PROC-REP-150 -> 170
-    orden = cliente.post(
-        f"/api/orders/{orden_id}/queue",
-        json={"usuario_id": COORDINADOR, "prioridad": 1},
-    ).json()
+    # PROC-REP-150 -> 170: REQ012: entra sola a la cola (prioridad 4).
     assert orden["estado_workflow"] == "EN_COLA"
+    assert orden["prioridad"] == 4
 
     # PROC-REP-172 -> 180
     orden = cliente.post(

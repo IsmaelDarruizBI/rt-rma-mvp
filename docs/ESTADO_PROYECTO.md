@@ -48,7 +48,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
     - Pruebas: la suite `tests/postgres` completa en aislamiento, 903 pasadas. Ensayo local de compatibilidad con la versión anterior (`07c674d`): compatible; con la versión anterior el PIN no se borra al entregar o devolver, y la nueva lo oculta y lo limpia con un script ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 28.3 y 28.4).
     - Riesgos residuales: [`pendientes-producto.md`](pendientes-producto.md), P-42.
     - Próximo paso: la validación funcional del PO en el UAT, con el recorrido de [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 28.8. P-42 sigue pendiente de su aprobación.
-  - **REQ012, el Técnico en Equipos RT** (10/12, `feat/uat-req012-rt-tecnico`, desde `mvp-v2` `69f1353`). Aprobado por el PO el 10/12/2026 y su implementación el 11/12/2026 ([`pendientes-producto.md`](pendientes-producto.md), P-43). Rama publicada con PR hacia `mvp-v2`; sin integrar ni desplegar.
+  - **REQ012, el Técnico en Equipos RT** (10/12, `feat/uat-req012-rt-tecnico`, desde `mvp-v2` `69f1353`). Aprobado por el PO el 10/12/2026 y su implementación el 11/12/2026; ampliado el 11/12/2026 para que la Orden RT entre sola a la cola con prioridad 4 al habilitarse, sin dar `PRIORIDAD_DEFINIR` al Técnico ([`pendientes-producto.md`](pendientes-producto.md), P-43). Rama publicada con PR #7 hacia `mvp-v2`; sin integrar ni desplegar.
     - Permiso nuevo `ORDEN_RT_CREAR` (Recepción y Técnico); `ORDEN_CREAR` queda solo para clientes externos.
     - El Técnico consulta Equipos RT y define los trabajos de las Órdenes RT en el ingreso.
     - Bandeja `DEFINICION_RT`.

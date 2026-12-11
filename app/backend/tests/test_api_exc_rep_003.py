@@ -491,8 +491,9 @@ def test_con_ejecucion_activa_no_se_registra_una_reserva_fallida(tmp_path):
 def test_rt_interno_reserva_fallida_sin_pagos(tmp_path):
     with _cliente(tmp_path, stock="1") as cliente:
         orden_id = _crear_orden_rt(cliente)
+        # REQ012: entra sola a la cola (prioridad 4).
         assert _definir(cliente, orden_id).json()["estado_workflow"] == (
-            "HABILITADA"
+            "EN_COLA"
         )
         _tomar(cliente, orden_id)
         _fijar_stock(tmp_path, **{INSUMO: 0})

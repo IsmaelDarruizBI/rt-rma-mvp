@@ -127,8 +127,11 @@ def test_validaciones(cliente, tmp_path):
     assert archivo(tmp_path, orden_id) == antes
 
 
-def test_sin_priorizar_todavia_no_se_cambia(cliente, tmp_path):
-    """RT_INTERNO conserva su circuito: Coordinacion la encola."""
+def test_rt_interno_entra_sola_y_la_prioridad_se_cambia(cliente, tmp_path):
+    """REQ012 (DEC-AJ-87): RT_INTERNO entra sola a la cola con prioridad 4
+    al habilitarse, sin comprobante; despues se cambia como cualquier otra.
+    La Orden habilitada sin prioridad (que no se cambia) esta cubierta en
+    ``test_prioridad.py``."""
     orden_id = _crear_orden_rt(cliente)
     agregar(cliente, orden_id)
     orden = ok(
@@ -137,18 +140,17 @@ def test_sin_priorizar_todavia_no_se_cambia(cliente, tmp_path):
             json={"usuario_id": RECEPCION},
         )
     )
-    assert "ENCOLAR" in codigos(orden)
-    assert orden["estado_workflow"] == "HABILITADA"
-    assert not complementarias(orden)
+    assert "ENCOLAR" not in codigos(orden)
+    assert orden["estado_workflow"] == "EN_COLA"
+    assert orden["prioridad"] == 4
+    assert complementarias(orden) == [("CAMBIAR_PRIORIDAD", None)]
 
-    conflicto(_cambiar(cliente, orden_id, 2))
-    encolada = ok(
+    conflicto(
         cliente.post(
             f"/api/orders/{orden_id}/queue",
             json={"usuario_id": COORDINADOR, "prioridad": 3},
         )
     )
-    assert encolada["prioridad"] == 3
     assert ok(_cambiar(cliente, orden_id, 1))["prioridad"] == 1
 
 

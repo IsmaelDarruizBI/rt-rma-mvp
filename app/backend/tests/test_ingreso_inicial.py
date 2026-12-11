@@ -468,10 +468,11 @@ def test_sin_check_in_se_genera_el_comprobante(cliente):
 
 
 def test_los_otros_origenes_y_la_revision_siguen_igual(cliente):
-    # RT_INTERNO: finaliza como siempre (sin confirmacion de recepcion).
+    # RT_INTERNO: finaliza sin confirmacion de recepcion.
+    # REQ012 (DEC-AJ-87): al habilitarse entra sola a la cola con prioridad 4.
     rt = _crear_orden_rt(cliente)
     agregar(cliente, rt)
-    assert ok(_finalizar(cliente, rt))["estado_workflow"] == "HABILITADA"
+    assert ok(_finalizar(cliente, rt))["estado_workflow"] == "EN_COLA"
     # CLIENTE_EXTERNO enviado a revision: el comprobante de recepcion ya
     # confirma la custodia (DEC-AJ-05); finalizar y la decision del cliente
     # siguen siendo pasos explicitos.

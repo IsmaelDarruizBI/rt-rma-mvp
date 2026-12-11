@@ -48,7 +48,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Publicado en el UAT el 09/12/2026 (UTC), solo frontend; pendiente la aprobación funcional del PO desde el navegador |
 | P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). Entrega 1.1 (REQ001.1, 005.1 y 010.1): integrada (PR #3) y publicada en el UAT el 09/12/2026 (sección 27.6). **Pendiente de la aprobación funcional del PO en el UAT** |
 | P-42 | Ajustes del UAT, entrega 2: REQ007 (alta en una pantalla), REQ004 (Orden de Recepción), REQ002 (PIN) y REQ006 (repuestos fuera de la configuración); D6 solo analizado | Órdenes, Documentos y Taller | Aprobado por el PO el 10/12/2026 (D6 sigue pendiente). Publicado en el UAT el 10/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 28.7). **Pendiente la aprobación funcional del PO** |
-| P-43 | REQ012: el Técnico crea las Órdenes de Equipos RT y define sus trabajos (permiso «Crear Órdenes de Equipos RT», separado del de clientes externos) | Equipos RT, Órdenes y Roles y permisos | Aprobado por el PO el 10/12/2026 (DEC-AJ-87) y aprobada su implementación el 11/12/2026. PR hacia `mvp-v2`, **sin integrar ni desplegar** (procedimiento en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 29) |
+| P-43 | REQ012: el Técnico crea las Órdenes de Equipos RT y define sus trabajos (permiso «Crear Órdenes de Equipos RT», separado del de clientes externos); la Orden entra sola a la cola al habilitarse | Equipos RT, Órdenes y Roles y permisos | Aprobado por el PO el 10/12/2026 (DEC-AJ-87), aprobada su implementación el 11/12/2026 y ampliado el 11/12/2026 con el ingreso automático a la cola. PR hacia `mvp-v2`, **sin integrar ni desplegar** (procedimiento en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 29) |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -415,7 +415,7 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 
 ## P-43. REQ012: el Técnico crea y define las Órdenes de Equipos RT
 
-**Aprobado por el PO el 10/12/2026** (DEC-AJ-87, `rt-rma-app` `spec/uat-req012` `9ed32b6`). El 11/12/2026 aprobó la implementación: Coordinación RMA conserva sus permisos, se acepta la vuelta atrás documentada, el Técnico define sin pedir revisión técnica, y se aprueban la bandeja nueva y la estrategia de migración. Rama `feat/uat-req012-rt-tecnico`, desde `mvp-v2`. Sin integrar ni desplegar: el procedimiento está en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 29.
+**Aprobado por el PO el 10/12/2026** (DEC-AJ-87, `rt-rma-app` `spec/uat-req012` `44aa3ba`). El 11/12/2026 aprobó la implementación: Coordinación RMA conserva sus permisos, se acepta la vuelta atrás documentada, el Técnico define sin pedir revisión técnica, y se aprueban la bandeja nueva y la estrategia de migración. El mismo día amplió REQ012 con el ingreso automático a la cola, para que el Técnico complete el circuito sin Recepción ni Coordinación. Rama `feat/uat-req012-rt-tecnico`, desde `mvp-v2`. Sin integrar ni desplegar: el procedimiento está en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 29.
 
 - **Permisos.**
   - Nuevo permiso configurable `ORDEN_RT_CREAR`, «Crear Órdenes de Equipos RT». Por defecto lo tienen Recepción y Técnico. Lo exige el servicio al crear una Orden `RT_INTERNO`, desde un producto de Equipos RT o sin él.
@@ -427,6 +427,14 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
   - El Técnico tiene «Definir trabajos de Equipos RT» (`DEFINICION_RT`), que muestra solo Órdenes RT en el ingreso (`REQUERIMIENTO`) con acciones de definición. Las que están en revisión técnica siguen en «Revisiones técnicas».
   - Si el usuario también es Recepción, la bandeja no se muestra, porque esas Órdenes ya aparecen en «Definición».
   - La vista de taller no cambia.
+- **Ingreso automático a la cola** (ampliación del 11/12/2026).
+  - Una Orden `RT_INTERNO` entra sola a la cola con prioridad 4 - Normal en el mismo comando que la habilita (PROC-REP-140), sin comprobante de ingreso y con cualquier rol. Reutiliza `encolar_si_ingreso_automatico` de Cliente Externo (`application/cola.py`).
+  - Valen la factibilidad, la factibilidad parcial, los recursos, las reservas y la habilitación de siempre. Sin ningún trabajo factible, la Orden espera y entra sola cuando se habilita con la revalidación o el override.
+  - La prioridad se asigna una sola vez: no se duplica el ingreso ni se pisa una prioridad asignada. La cambian después los roles de `PRIORIDAD_CAMBIAR` (el Técnico incluido).
+  - El Técnico **no** recibe `PRIORIDAD_DEFINIR`.
+  - Las Órdenes RT que al desplegar ya estaban habilitadas sin prioridad no entran solas: siguen en «Priorizar e ingresar a la cola» de Recepción y Coordinación.
+  - Cliente Externo y Garantía RMA no cambian. ABI-21 queda solo para la Garantía RMA.
+  - Después de la ejecución, el control de la reparación sigue siendo de `CONTROL_TECNICO` (Recepción por defecto, configurable); REQ012 no lo cambia.
 - **Mensajes.** La situación «Pendiente de definición» de una Orden RT muestra como responsable a «Recepción o Técnico», según los roles configurados. El texto «Recepción los agrega» solo aparece en el ingreso de clientes externos.
 - **Frontend.**
   - «+ Crear Orden de Reparación» en Equipos RT usa `ORDEN_RT_CREAR` (`creaOrdenesRt`).
@@ -440,7 +448,8 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
   - Es idempotente y no pisa una fila existente de `ORDEN_RT_CREAR`.
   - No toca la fila de `ORDEN_CREAR`.
 - **Pruebas.**
-  - `tests/test_req012_rt_tecnico.py`: separación, definición, bandeja, situación, configuración y usuarios con uno o varios roles.
+  - `tests/test_req012_rt_tecnico.py`: separación, definición, bandeja, situación, configuración, usuarios con uno o varios roles, e ingreso automático a la cola (recorrido completo con un usuario solo Técnico, creada por Recepción, prioridad no repetida y modificable, factibilidad parcial, espera de recursos con revalidación, Órdenes ya habilitadas y Cliente Externo sin cambios).
+  - `tests/test_api_exc_rep_001.py`: la Orden RT que espera recursos entra a la cola al revalidarlos (expectativa actualizada).
   - `tests/postgres/test_req012_migracion_postgres.py`: la migración.
   - `test_equipos_rt_postgres.py` y `test_productos_rt_postgres.py`: expectativas actualizadas.
   - `app/frontend/tests/req012-equipos-rt.test.ts`.
@@ -451,6 +460,8 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 - **Coordinación RMA en el UAT.** Por la configuración vigente de `ORDEN_CREAR`, conserva el alta de Equipos RT. Si no corresponde, se quita desde Roles y permisos.
 - **Modo JSON (demo y pruebas).** No hay `rma.permiso`, así que rigen los predeterminados del código.
 - **El Técnico no puede «Solicitar revisión técnica»** de una Orden RT en el ingreso, porque es una acción de Recepción. Define los trabajos directamente.
+- **Órdenes RT ya habilitadas sin prioridad** al desplegar: no entran solas a la cola. Las prioriza Recepción o Coordinación, como hasta ahora.
+- **Vuelta atrás con el ingreso automático:** las Órdenes RT que entraron solas a la cola quedan en cola con prioridad 4; con la versión anterior las nuevas vuelven a esperar la priorización manual.
 
 ## Nota técnica: `capacidad` como texto
 

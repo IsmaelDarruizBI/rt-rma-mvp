@@ -254,11 +254,16 @@ def test_rt_interno_sin_stock_espera_sin_comprobante_ni_pagos(tmp_path):
 
         _fijar_stock(tmp_path, **{INSUMO: 1})
         orden = _revalidar(cliente, orden_id).json()
-        assert orden["estado_workflow"] == "HABILITADA"
-        assert _ids(orden)[-3:] == [
+        # REQ012 (DEC-AJ-87): al habilitarse entra sola a la cola con
+        # prioridad 4, sin comprobante de ingreso.
+        assert orden["estado_workflow"] == "EN_COLA"
+        assert orden["prioridad"] == 4
+        assert _ids(orden)[-5:] == [
             "PROC-REP-080",
             "PROC-REP-090",
             "PROC-REP-140",
+            "PROC-REP-150",
+            "PROC-REP-170",
         ]
 
 

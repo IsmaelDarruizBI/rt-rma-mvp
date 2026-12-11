@@ -1550,7 +1550,10 @@ rules:
       con esa prioridad y la Orden entra a la cola sin una accion adicional de
       Recepcion (UAT, iteracion 1; BR-REP-046), sin duplicar la entrada a la
       cola. Extender ese ingreso automatico a RT_INTERNO y a la garantia RMA
-      queda pendiente de decision.
+      queda pendiente de decision. DEC-AJ-87 (11/12/2026): RT_INTERNO entra
+      sola a la cola con prioridad 4 - Normal al habilitarse, sin Comprobante
+      de ingreso; las Ordenes RT ya habilitadas sin prioridad no entran solas.
+      La garantia RMA sigue pendiente (ABI-21).
       Toma activa: agregar un Detalle (PROC-REP-128) o volver a evaluar (080 ->
       090 -> 211) no libera la toma activa del tecnico, no sobrescribe su
       historial, no interrumpe la Ejecucion de otro Detalle (BR-REP-007) ni
@@ -2512,4 +2515,7 @@ rules:
       permiso propio, inicialmente de Recepcion y del Tecnico, separado del
       de crear Ordenes de clientes externos; el Tecnico tambien consulta los
       Productos y define los trabajos de esas Ordenes en el ingreso.
+      Ampliacion del 11/12/2026: la Orden RT_INTERNO entra sola a la cola con
+      prioridad 4 - Normal al habilitarse, sin Comprobante de ingreso
+      (BR-REP-034).
     status: approved

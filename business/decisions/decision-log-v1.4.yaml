@@ -4422,11 +4422,11 @@ decisions:
 
   - id: DEC-AJ-87
     block: AJ
-    title: El Tecnico crea las Ordenes de Equipos RT y define sus trabajos con un permiso propio, separado del de crear Ordenes de clientes externos
+    title: El Tecnico crea las Ordenes de Equipos RT y define sus trabajos con un permiso propio, separado del de crear Ordenes de clientes externos, y la Orden entra sola a la cola al habilitarse
     status: CONFIRMADA
-    rules: [BR-REP-050, BR-REP-039]
-    nodes: [PROC-REP-020, PROC-REP-045, PROC-REP-070]
-    features: [FEAT-REP-001, FEAT-REP-011]
+    rules: [BR-REP-050, BR-REP-039, BR-REP-034]
+    nodes: [PROC-REP-020, PROC-REP-045, PROC-REP-070, PROC-REP-150, PROC-REP-170]
+    features: [FEAT-REP-001, FEAT-REP-011, FEAT-REP-004]
     notes: >
       Aprobada el 10/12/2026 por el responsable de producto (REQ012). Amplia
       DEC-RT-07 y DEC-RT-01. (1) Crear una Orden RT_INTERNO (desde un
@@ -4446,10 +4446,25 @@ decisions:
       Equipos RT, con el Tecnico agregado, sin configuracion manual; los dos
       permisos se modifican por separado desde Roles y permisos, con
       auditoria. (6) Duplicidad, estados, autorizacion, custodia y demas
-      reglas de las Ordenes RT_INTERNO no cambian.
+      reglas de las Ordenes RT_INTERNO no cambian. (7) Ampliacion aprobada
+      el 11/12/2026: una Orden RT_INTERNO entra sola a la cola con la
+      prioridad predeterminada (4 - Normal) en el momento en que se habilita
+      (PROC-REP-140), con el mismo automatismo de Cliente Externo pero sin
+      exigir el Comprobante de ingreso, cualquiera sea el rol que la creo o
+      la definio. Valen la factibilidad, la factibilidad parcial, los
+      recursos, las reservas y la habilitacion de siempre: sin ningun
+      trabajo factible la Orden espera y entra sola al habilitarse con la
+      revalidacion o el override. La prioridad se asigna una sola vez (no se
+      duplica el ingreso a la cola ni se sobrescribe una prioridad ya
+      asignada) y la cambian despues los roles autorizados de siempre. El
+      Tecnico no recibe el permiso de ingresar a la cola con prioridad. Las
+      Ordenes RT que al publicarse ya estaban habilitadas y esperando su
+      prioridad no entran solas: siguen en Priorizar e ingresar a la cola.
+      Cliente Externo y Garantia RMA no cambian. Resuelve ABI-21 para
+      RT_INTERNO.
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/uat-req012-rt-tecnico: services/permisos.py (ORDEN_RT_CREAR: Recepcion y Tecnico; PRODUCTOS_RT_CONSULTAR con el Tecnico), services/ordenes.py crear_orden_rt_interno con ORDEN_RT_CREAR, services/reparaciones.py roles_para_definir_en_requerimiento, application/acciones.py y application/bandejas.py (DEFINICION_RT), migracion 20261211000100_req012_orden_rt_crear (copia ORDEN_CREAR mas el Tecnico, con auditoria); app/frontend ReparacionRt.tsx y filtros.ts creaOrdenesRt, PanelOrdenes.tsx; app/backend/tests/test_req012_rt_tecnico.py, tests/postgres/test_req012_migracion_postgres.py y test_equipos_rt_postgres.py; app/frontend/tests/req012-equipos-rt.test.ts"
+      evidence: "rt-rma-mvp feat/uat-req012-rt-tecnico: services/permisos.py (ORDEN_RT_CREAR: Recepcion y Tecnico; PRODUCTOS_RT_CONSULTAR con el Tecnico), services/ordenes.py crear_orden_rt_interno con ORDEN_RT_CREAR, services/reparaciones.py roles_para_definir_en_requerimiento, application/acciones.py y application/bandejas.py (DEFINICION_RT), application/cola.py encolar_si_ingreso_automatico (RT_INTERNO recien habilitada, sin comprobante), migracion 20261211000100_req012_orden_rt_crear (copia ORDEN_CREAR mas el Tecnico, con auditoria); app/frontend ReparacionRt.tsx y filtros.ts creaOrdenesRt, PanelOrdenes.tsx; app/backend/tests/test_req012_rt_tecnico.py, tests/postgres/test_req012_migracion_postgres.py y test_equipos_rt_postgres.py, tests/test_api_exc_rep_001.py; app/frontend/tests/req012-equipos-rt.test.ts"
       gap: "integracion en mvp-v2, migracion 20261211000100 y despliegue en el UAT segun la autorizacion"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
@@ -4966,10 +4981,10 @@ open_items:
     needed: Confirmar puntaje 0 y cualquier Mesa de trabajo.
 
   - id: ABI-21
-    title: Entrada automatica a la cola para RT_INTERNO y garantia RMA
+    title: Entrada automatica a la cola para la garantia RMA (RT_INTERNO resuelto por DEC-AJ-87)
     impact: POSTERIOR
-    decisions: [DC16]
-    needed: Si se extiende el automatismo del ingreso inicial.
+    decisions: [DC16, DEC-AJ-87]
+    needed: Si se extiende el automatismo del ingreso inicial a la garantia RMA.
 
   - id: ABI-22
     title: Catalogo de tipos de movimiento de insumo (DESPERDICIO de BR-REP-005 frente a DEVOLUCION de la implementacion)

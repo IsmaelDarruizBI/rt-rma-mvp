@@ -401,7 +401,9 @@ def test_rt_interno_override_sin_comprobante_ni_pagos(tmp_path):
 
         orden = _override(cliente, orden_id).json()
 
-        assert orden["estado_workflow"] == "HABILITADA"
+        # REQ012: entra sola a la cola (prioridad 4).
+        assert orden["estado_workflow"] == "EN_COLA"
+        assert orden["prioridad"] == 4
         assert "PROC-REP-060" not in _ids(orden)
         assert orden["pagos"] == []
 

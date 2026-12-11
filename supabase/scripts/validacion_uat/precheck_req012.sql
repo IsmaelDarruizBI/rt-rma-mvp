@@ -37,6 +37,15 @@ select count(*) as rt_en_ingreso
   from rma.orden
  where origen = 'RT_INTERNO' and estado_workflow = 'REQUERIMIENTO';
 
+-- 4b. Órdenes de Equipos RT habilitadas y esperando su prioridad
+--     (informativo). El despliegue no las ingresa a la cola: solo entra
+--     sola la que se habilita después. Esperado: el mismo número antes y
+--     después del corte, y siguen en «Priorizar e ingresar a la cola».
+select count(*) as rt_habilitadas_sin_prioridad
+  from rma.orden
+ where origen = 'RT_INTERNO' and estado_workflow = 'HABILITADA'
+   and prioridad = 0;
+
 -- 5. Integridad (siempre vacío).
 select * from rma.verificar_integridad();
 

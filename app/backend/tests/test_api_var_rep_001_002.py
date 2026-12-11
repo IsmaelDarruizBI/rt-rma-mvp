@@ -227,14 +227,17 @@ def test_var_rep_002_rt_interno_sin_comprobante(cliente):
 
     _revisar(cliente, orden_id)
     orden = _definir(cliente, orden_id).json()
-    assert orden["estado_workflow"] == "HABILITADA"
-    assert _ids(orden)[-6:] == [
+    # REQ012 (DEC-AJ-87): al habilitarse entra sola a la cola con prioridad 4.
+    assert orden["estado_workflow"] == "EN_COLA"
+    assert _ids(orden)[-8:] == [
         "PROC-REP-065",
         "PROC-REP-068",
         "PROC-REP-075",
         "PROC-REP-080",
         "PROC-REP-090",
         "PROC-REP-140",
+        "PROC-REP-150",
+        "PROC-REP-170",
     ]
     assert "PROC-REP-060" not in _ids(orden)
     assert orden["documentos"]["comprobante_recepcion"]["generado"] is False

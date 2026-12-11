@@ -14,11 +14,22 @@ MVP v2: una Orden que entro por el ingreso inicial (con su comprobante de
 ingreso y autorizacion) entra sola a la cola con prioridad 4 al
 habilitarse; despues un tecnico, Coordinacion o Recepcion puede cambiar
 la prioridad. Los demas caminos siguen pasando por ``encolar_orden``.
+
+REQ012 (DEC-AJ-87): una Orden de Equipos RT (RT_INTERNO) tambien entra
+sola a la cola con prioridad 4, sin comprobante de ingreso, pero solo en
+el mismo comando que la habilita (PROC-REP-140). Las Ordenes RT que ya
+estaban habilitadas y sin prioridad antes del cambio no entran solas:
+siguen esperando la priorizacion manual.
 """
 
 from datetime import datetime
 
-from app.domain.models import EstadoWorkflow, OrdenReparacion, TipoDocumento
+from app.domain.models import (
+    EstadoWorkflow,
+    OrdenReparacion,
+    OrigenOrden,
+    TipoDocumento,
+)
 from app.services import (
     cambiar_prioridad,
     definir_prioridad,
@@ -64,15 +75,34 @@ def encolar_si_ingreso_automatico(
     Vale cuando se habilita en el mismo ingreso o despues (por ejemplo, al
     revalidar los recursos que faltaban). Sin comprobante de ingreso, o ya
     priorizada, no hace nada: los demas caminos se encolan como siempre.
+
+    REQ012: una Orden de Equipos RT no tiene comprobante de ingreso; entra
+    si se acaba de habilitar (``_recien_habilitada``), con cualquier rol.
     """
     if (
         orden.estado_workflow is not EstadoWorkflow.HABILITADA
         or fue_priorizada(orden)
-        or ultimo_documento(orden, TipoDocumento.COMPROBANTE_INGRESO) is None
     ):
+        return orden
+    if orden.origen is OrigenOrden.RT_INTERNO:
+        if not _recien_habilitada(orden):
+            return orden
+    elif ultimo_documento(orden, TipoDocumento.COMPROBANTE_INGRESO) is None:
         return orden
     return ingresar_a_cola_con_prioridad_predeterminada(
         orden, fecha=fecha, usuario_id=usuario_id
+    )
+
+
+def _recien_habilitada(orden: OrdenReparacion) -> bool:
+    """El ultimo paso del historial es la habilitacion (PROC-REP-140).
+
+    Distingue la habilitacion que ocurre en este comando (la factibilidad
+    aprobada, la revalidacion de recursos o el override) de una Orden que
+    ya estaba habilitada y esperando su prioridad: esa no entra sola.
+    """
+    return bool(orden.historial) and (
+        orden.historial[-1].process_id == "PROC-REP-140"
     )
 
 

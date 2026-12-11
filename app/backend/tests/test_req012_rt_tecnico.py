@@ -8,6 +8,9 @@
 - La bandeja DEFINICION_RT le muestra al Tecnico solo Ordenes RT; un
   usuario que tambien es Recepcion no la ve repetida.
 - Los dos permisos se configuran por separado (Roles y permisos).
+- Al habilitarse, la Orden RT entra sola a la cola con prioridad 4, sin
+  comprobante de ingreso y sin que el Tecnico tenga PRIORIDAD_DEFINIR
+  (ampliacion aprobada el 11/12).
 
 La migracion que copia la configuracion vigente esta probada sobre
 PostgreSQL en ``tests/postgres/test_req012_migracion_postgres.py``.
@@ -18,14 +21,28 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from app.application.cola import encolar_si_ingreso_automatico
 from app.core.config import Settings
-from app.domain.models import RolUsuario, Usuario
+from app.domain.models import (
+    EstadoWorkflow,
+    OrdenReparacion,
+    OrigenOrden,
+    RolUsuario,
+    Usuario,
+)
 from app.main import create_app
-from app.services import permisos
+from app.services import (
+    habilitar_orden,
+    permisos,
+    validar_factibilidad_detalles,
+)
 from app.services.autorizacion import validar_alguno_de
 from app.services.exceptions import PrecondicionInvalidaError
+from app.services.workflow import registrar_paso
+from tests import test_api_exc_rep_001 as exc
 from tests import test_autenticacion as auth
 from tests.fixtures import api_salidas as f
+from tests.fixtures import flujo_mvp_rt as flujo_rt
 from tests.fixtures.custodia import enviar_a_revision
 
 app_supabase = auth.app_supabase
@@ -265,16 +282,159 @@ def test_el_tecnico_define_su_orden_rt_y_sigue_el_circuito(cliente):
     )
     assert "TECNICO" in finalizar["roles"]
     orden = f.ok(_finalizar(cliente, orden_id, f.TECNICO))
-    assert orden["estado_workflow"] == "HABILITADA"
     detalle = orden["reparaciones_detail"][0]
     assert detalle["estado"] != "PENDIENTE_AUTORIZACION"
+    # Entra sola a la cola con la prioridad predeterminada.
+    assert orden["estado_workflow"] == "EN_COLA"
+    assert orden["prioridad"] == 4
 
-    # Sigue el circuito habitual: cola, toma, ejecucion.
-    f.ok(f.encolar(cliente, orden_id, 1))
+    # Sigue el circuito habitual: toma, ejecucion.
+    assert orden_id in _ids(_bandejas(cliente, f.TECNICO)["COLA"])
     f.tomar(cliente, orden_id)
     ejecucion = f.iniciar(cliente, orden_id)
     orden = f.ok(f.cerrar_ejecucion(cliente, orden_id, ejecucion))
     assert orden["reparaciones_detail"][0]["estado"] == "COMPLETO"
+
+
+# --- Ingreso automatico a la cola ---
+
+
+def _paso(orden: dict, proceso: str) -> list[dict]:
+    return [p for p in orden["historial"] if p["process_id"] == proceso]
+
+
+def test_recorrido_completo_solo_con_el_tecnico(cliente):
+    """Alta, definicion, cola, toma y ejecucion con un usuario que solo es
+    Tecnico: nadie de Recepcion ni de Coordinacion interviene."""
+    assert RolUsuario.TECNICO not in permisos.PRIORIDAD_DEFINIR
+    orden_id = f.ok(_alta_rt(cliente, f.TECNICO))["id"]
+    f.ok(_agregar(cliente, orden_id, f.TECNICO))
+    orden = f.ok(_finalizar(cliente, orden_id, f.TECNICO))
+    assert orden["estado_workflow"] == "EN_COLA"
+    assert orden["prioridad"] == 4
+    (prioridad,) = _paso(orden, "PROC-REP-150")
+    assert prioridad["observacion"] == "4 (predeterminada)"
+    assert "ENCOLAR" not in _codigos(orden)
+    # No queda esperando prioridad en ninguna bandeja.
+    for usuario in (f.RECEPCION, f.COORDINADOR):
+        priorizar = _bandejas(cliente, usuario).get("PRIORIZAR")
+        assert priorizar is None or orden_id not in _ids(priorizar)
+
+    f.tomar(cliente, orden_id)
+    ejecucion = f.iniciar(cliente, orden_id)
+    orden = f.ok(f.cerrar_ejecucion(cliente, orden_id, ejecucion))
+    assert orden["reparaciones_detail"][0]["estado"] == "COMPLETO"
+    actores = {p.get("usuario_id") for p in orden["historial"]} - {None}
+    assert actores == {f.TECNICO}
+
+
+def test_la_orden_rt_creada_por_recepcion_tambien_entra_sola(cliente):
+    orden_id = f.ok(_alta_rt(cliente, f.RECEPCION))["id"]
+    f.ok(_agregar(cliente, orden_id, f.RECEPCION))
+    orden = f.ok(_finalizar(cliente, orden_id, f.RECEPCION))
+    assert orden["estado_workflow"] == "EN_COLA"
+    assert orden["prioridad"] == 4
+
+
+def test_la_prioridad_automatica_no_se_repite_y_se_puede_cambiar(cliente):
+    orden_id = f.ok(_alta_rt(cliente, f.TECNICO))["id"]
+    f.ok(_agregar(cliente, orden_id, f.TECNICO))
+    f.ok(_finalizar(cliente, orden_id, f.TECNICO))
+    # Priorizar de nuevo se rechaza: la prioridad se asigna una sola vez.
+    f.conflicto(
+        cliente.post(
+            f"/api/orders/{orden_id}/queue",
+            json={"usuario_id": f.COORDINADOR, "prioridad": 1},
+        )
+    )
+    # El Tecnico conserva el cambio de prioridad (PRIORIDAD_CAMBIAR).
+    orden = f.ok(
+        cliente.post(
+            f"/api/orders/{orden_id}/priority",
+            json={"usuario_id": f.TECNICO, "prioridad": 2},
+        )
+    )
+    assert orden["prioridad"] == 2
+    assert len(_paso(orden, "PROC-REP-150")) == 1
+    assert len(_paso(orden, "PROC-REP-170")) == 1
+
+
+def test_factibilidad_parcial_entra_a_la_cola(tmp_path):
+    with _app(tmp_path) as cliente:
+        exc._fijar_stock(tmp_path, **{f.INSUMO_PANTALLA: 0})
+        orden_id = f.ok(_alta_rt(cliente, f.TECNICO))["id"]
+        f.ok(_agregar(cliente, orden_id, f.TECNICO, f.BATERIA))
+        f.ok(_agregar(cliente, orden_id, f.TECNICO, f.PANTALLA))
+        orden = f.ok(_finalizar(cliente, orden_id, f.TECNICO))
+        assert orden["estado_workflow"] == "EN_COLA"
+        assert orden["prioridad"] == 4
+        condiciones = {d["condicion"] for d in orden["reparaciones_detail"]}
+        assert "BLOQUEADO_POR_RECURSOS" in condiciones
+
+
+def test_sin_recursos_espera_y_entra_al_revalidar(tmp_path):
+    with _app(tmp_path) as cliente:
+        exc._fijar_stock(tmp_path, **{f.INSUMO_BATERIA: 0})
+        orden_id = f.ok(_alta_rt(cliente, f.TECNICO))["id"]
+        f.ok(_agregar(cliente, orden_id, f.TECNICO))
+        orden = f.ok(_finalizar(cliente, orden_id, f.TECNICO))
+        assert orden["estado_workflow"] != "EN_COLA"
+        assert not _paso(orden, "PROC-REP-150")
+
+        exc._fijar_stock(tmp_path, **{f.INSUMO_BATERIA: 5})
+        f.ok(exc._esperar(cliente, orden_id))
+        orden = f.ok(exc._revalidar(cliente, orden_id))
+        assert orden["estado_workflow"] == "EN_COLA"
+        assert orden["prioridad"] == 4
+        assert len(_paso(orden, "PROC-REP-150")) == 1
+
+
+def test_una_orden_rt_ya_habilitada_sin_prioridad_no_entra_sola():
+    """Las Ordenes RT que quedaron habilitadas y esperando prioridad antes
+    del cambio no entran solas: solo entra la que se habilita en el mismo
+    comando (el ultimo paso es PROC-REP-140)."""
+    orden = _orden_rt_habilitada()
+    assert (
+        encolar_si_ingreso_automatico(
+            orden, fecha=flujo_rt.t(30)
+        ).estado_workflow
+        is EstadoWorkflow.EN_COLA
+    )
+
+    # La misma Orden con un paso posterior a la habilitacion (por ejemplo,
+    # una reevaluacion) ya no es una habilitacion de este comando.
+    orden = registrar_paso(
+        _orden_rt_habilitada(),
+        process_id="PROC-REP-211",
+        accion="EVALUAR",
+        fecha=flujo_rt.t(30),
+    )
+    sigue = encolar_si_ingreso_automatico(orden, fecha=flujo_rt.t(30))
+    assert sigue.estado_workflow is EstadoWorkflow.HABILITADA
+    assert sigue.historial == orden.historial
+
+
+def test_el_circuito_de_cliente_externo_no_cambia():
+    """Sin comprobante de ingreso, una Orden de cliente externo recien
+    habilitada sigue esperando la priorizacion manual."""
+    orden = _orden_rt_habilitada()
+    orden.origen = OrigenOrden.CLIENTE_EXTERNO
+    sigue = encolar_si_ingreso_automatico(orden, fecha=flujo_rt.t(30))
+    assert sigue.estado_workflow is EstadoWorkflow.HABILITADA
+
+
+def _orden_rt_habilitada() -> OrdenReparacion:
+    """Orden RT con la factibilidad aprobada, recien habilitada."""
+    orden, _ = validar_factibilidad_detalles(
+        flujo_rt.orden_rt_con_detalle(),
+        insumos=flujo_rt.INSUMOS,
+        insumos_previstos=flujo_rt.INSUMOS_PREVISTOS,
+        fecha=flujo_rt.t(15),
+    )
+    return habilitar_orden(orden, fecha=flujo_rt.t(20))
+
+
+# --- Definicion: lo que no cambia ---
 
 
 def test_el_tecnico_no_define_en_el_ingreso_de_un_cliente(cliente):

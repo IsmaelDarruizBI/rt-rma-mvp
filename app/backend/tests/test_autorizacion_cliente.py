@@ -924,8 +924,10 @@ def test_20_rt_interno_y_garantia_rma_no_piden_autorizacion(tmp_path):
         origen = _orden_entregada(http)
         garantia = ok(_garantia_definida(http, origen["id"]))
 
+        # REQ012: entra sola a la cola (prioridad 4).
+        assert rt["estado_workflow"] == "EN_COLA"
+        assert garantia["estado_workflow"] == "HABILITADA"
         for orden in (rt, garantia):
-            assert orden["estado_workflow"] == "HABILITADA"
             assert orden["autorizacion_requerida"] is False
             assert orden["acciones_autorizacion"] == []
             assert not {"PROC-REP-046", "PROC-REP-129"} & set(ids(orden))

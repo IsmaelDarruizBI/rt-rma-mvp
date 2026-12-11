@@ -207,9 +207,11 @@ def test_rt_interno_no_cambia(cliente):
     )
     orden = f.finalizar(cliente, orden["id"])
 
-    assert orden["estado_workflow"] == "HABILITADA"
+    # Sin comprobante de ingreso. REQ012: entra sola a la cola (prioridad 4).
+    assert orden["estado_workflow"] == "EN_COLA"
+    assert orden["prioridad"] == 4
     assert _documentos(cliente, orden["id"], "COMPROBANTE_INGRESO") == []
-    assert "ENCOLAR" in f.codigos(orden)
+    assert "ENCOLAR" not in f.codigos(orden)
 
 
 def test_una_version_nueva_conserva_la_anterior(cliente, tmp_path):
