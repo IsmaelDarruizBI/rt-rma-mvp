@@ -3380,3 +3380,108 @@ Son operaciones reales: las hace el PO sobre Órdenes que él elige. No se crean
 3. **PIN** (Cliente y equipo → PIN de desbloqueo). Aparece oculto; «Ver» lo muestra. Modificarlo y eliminarlo con cada rol (Recepción, Técnico, Coordinación y Administración). El historial dice quién y cuándo, sin el valor.
 4. **Repuestos durante la ejecución** (Taller, en un trabajo iniciado). Primero aparecen los repuestos configurados; después se busca en todo el catálogo. Uno incompatible con el modelo pide confirmar el aviso y un motivo. Al quitarlo antes de consumirlo, la reserva se libera. No pide una nueva autorización del cliente.
 5. **Salida del equipo.** Al entregar o devolver una Orden con PIN, el PIN desaparece.
+
+## 29. REQ012: el Técnico crea y define las Órdenes de Equipos RT (preparado el 11/12/2026, sin ejecutar)
+
+**Alcance:** P-43 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-87 en `rt-rma-app` `spec/uat-req012` `9ed32b6`. Rama `feat/uat-req012-rt-tecnico`, desde `mvp-v2` `69f1353`. Cambia el backend y el frontend, y agrega una migración de datos de permisos (`20261211000100_req012_orden_rt_crear`). No cambia tablas, columnas ni secretos.
+
+**Punto de partida** (sección 28.7):
+- backend `rt-rma-uat-api-00067-keg` (`be714f5`);
+- frontend `dpl_9cwtNKfeKF6GPrRqiXVbnSd6j9oW`;
+- 70 migraciones y 91 tablas.
+
+Se vuelve a verificar en el paso 2.
+
+### 29.1 Compatibilidad
+
+| Combinación | Resultado |
+|---|---|
+| Base con la migración y backend `00067-keg` | Compatible. El backend anterior solo lee los permisos que conoce: ignora la fila de `ORDEN_RT_CREAR` y sigue usando `ORDEN_CREAR`, que la migración no toca, para las dos clases de Órdenes. Si `PRODUCTOS_RT_CONSULTAR` estaba configurado, el Técnico conserva la consulta de Equipos RT |
+| Backend nuevo sin la migración | Funciona, pero **sin la configuración del UAT**: `ORDEN_RT_CREAR` rige con su predeterminado (Recepción y Técnico). Coordinación RMA, que hoy crea Órdenes por la configuración de `ORDEN_CREAR`, perdería el alta de Equipos RT hasta migrar. Por eso **la migración va primero** |
+| Frontend anterior con el backend nuevo | Funciona. El frontend anterior habilita «+ Crear Orden» de Equipos RT con `ORDEN_CREAR` y oculta Equipos RT al Técnico con el predeterminado anterior; el backend decide igual con `ORDEN_RT_CREAR`. El corte es coordinado de todos modos |
+| Frontend nuevo con el backend anterior | No se combina: el Técnico vería el botón y el backend anterior se lo rechazaría (409) |
+| Inicialización nueva o reinicio del UAT | Sin filas en `rma.permiso`, rigen los predeterminados del código. El reinicio conserva `rma.permiso` (`c_maestras`), así que se conserva lo migrado. Ningún script de inicialización enumera permisos |
+
+### 29.2 Procedimiento
+
+Cada paso remoto necesita su autorización. **No se crean Órdenes ni otros datos de prueba en el UAT.**
+
+0. **Sesiones:** `gcloud auth login`, `vercel login` y la Supabase CLI.
+1. **Integración:** se integra en `mvp-v2` el PR de `feat/uat-req012-rt-tecnico`, aprobado y con el CI en verde. `rt-rma-app` `spec/uat-req012` ya está publicada.
+2. **Preflight de solo lectura:**
+   - 70 migraciones (la última, `20261210000100`), 91 tablas, la revisión y el despliegue actuales, y la cantidad de Órdenes;
+   - `supabase/scripts/validacion_uat/precheck_req012.sql`:
+     - **bloque 1:** se anotan las filas actuales de `ORDEN_CREAR` y `PRODUCTOS_RT_CONSULTAR`; se esperan `COORDINADOR_RMA, RECEPCION` en `ORDEN_CREAR` y ninguna fila de `ORDEN_RT_CREAR`;
+     - **bloque 2:** debe dar `false`. Si da `true`, el Técnico ya crea Órdenes de clientes externos por configuración: se avisa al PO antes de seguir;
+     - **bloque 5:** vacío.
+3. **Respaldo previo y su ensayo:** `ENSAYO_RESTAURACION_OK`. Anotar `uat/<marca>`.
+4. **Migración:**
+
+   ```bash
+   npx -y supabase@3.1.0 db push --dry-run --remote=pcdnmhzwhzymznojndrn   # SOLO 20261211000100
+   npx -y supabase@3.1.0 db push --remote=pcdnmhzwhzymznojndrn
+   gcloud storage cp supabase/migrations/20261211000100_req012_orden_rt_crear.sql gs://rt-rma-uat-respaldos/_herramientas/migraciones/
+   ```
+
+   Verificación:
+   - 71 migraciones y 91 tablas, sin tablas nuevas;
+   - `precheck_req012.sql` otra vez:
+     - `ORDEN_RT_CREAR` tiene los roles anotados de `ORDEN_CREAR` más `TECNICO`;
+     - `ORDEN_CREAR` no cambia;
+     - `PRODUCTOS_RT_CONSULTAR`, si tenía fila, suma `TECNICO`;
+     - la auditoría tiene una fila con «REQ012» por cada permiso migrado. Si no había un cambio previo auditado de ese permiso, no queda fila (ver 29.4);
+   - huellas md5 de `orden`, `cliente`, `movimiento_inventario` y `evento_negocio` idénticas antes y después;
+   - `verificar_integridad()` vacío;
+   - `00067-keg` sigue atendiendo.
+5. **Backend nuevo sin tráfico,** desde el commit integrado, con la plantilla de `00067-keg` (que ya incluye `RMA_PIN_CLAVE`) y `--no-traffic --tag req12`.
+   - **Humo:** `/health` 200; `/docs` 404; sin token, 401 en `/api/orders`, `/api/orders/rt-interno` y `/api/rt-products`.
+   - **Permisos con cada rol, solo lectura.** Los corre el operador con sus cuentas; las contraseñas no pasan por el agente. Se revisa `GET /api/me`, campo `permisos`:
+     - **Técnico:** tiene `ORDEN_RT_CREAR` y `PRODUCTOS_RT_CONSULTAR`, y **no** tiene `ORDEN_CREAR`;
+     - **Recepción:** tiene los tres;
+     - **Coordinación:** tiene `ORDEN_RT_CREAR` y `ORDEN_CREAR`, por la configuración conservada;
+     - **Administración:** sin cambios;
+     - además, `GET /api/rt-products` responde 200 para el Técnico.
+   - **No se crea ninguna Orden en el UAT.** Crear, definir y rechazar el alta externa quedan cubiertos por las pruebas: `test_req012_rt_tecnico.py`, `test_equipos_rt_postgres.py` y `test_req012_migracion_postgres.py`.
+6. **Frontend sin dominio:** `vercel deploy --prod --skip-domain` del mismo commit. El bundle debe tener la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`.
+7. **Corte coordinado, sin usuarios operando** (como 28.2, paso 8):
+   - `update-traffic` a la revisión nueva y `vercel promote` del despliegue nuevo;
+   - se quita la etiqueta `req12`;
+   - `verificar_escalado_uat.py`.
+8. **Validación en la URL pública, sin escribir.** Con la cuenta del Técnico se ve el menú Equipos RT, el listado y «+ Crear Orden de Reparación», y el formulario se cierra sin guardar. Inicio muestra «Definir trabajos de Equipos RT».
+9. **Respaldo posterior y su ensayo:** `ENSAYO_RESTAURACION_OK` con 71 migraciones.
+
+### 29.3 Vuelta atrás
+
+- **Falla antes del corte:** no se mueve el tráfico. La migración queda y no afecta a `00067-keg` (29.1).
+- **Problema después del corte:**
+  - `update-traffic --to-revisions rt-rma-uat-api-00067-keg=100`;
+  - `vercel promote dpl_9cwtNKfeKF6GPrRqiXVbnSd6j9oW --scope ismaeldarruizbis-projects`;
+  - **la migración no se revierte**: la fila de `ORDEN_RT_CREAR` hace falta para volver a la versión nueva sin perder la configuración.
+- **Mientras se opera con la versión anterior** (aceptado por el PO el 11/12/2026):
+  - el Técnico deja de crear Órdenes de Equipos RT y de definir sus trabajos en el ingreso;
+  - el Técnico conserva la consulta de Equipos RT solo si `PRODUCTOS_RT_CONSULTAR` estaba configurado;
+  - las Órdenes ya creadas por el Técnico se conservan y siguen su circuito con los roles anteriores.
+- **Si hiciera falta deshacer los permisos**, sin revertir la migración: Administración los cambia desde Configuración → Roles y permisos, con auditoría.
+
+### 29.4 Riesgos y puntos de atención
+
+- **Auditoría de la migración:**
+  - Se atribuye al último usuario que cambió cada permiso, como en `20261120000200`, porque `usuario_id` es obligatorio y no hay un usuario técnico.
+  - Si después de un reinicio del UAT no queda auditoría previa de ese permiso, la fila se crea sin registro en `cambio_configuracion`. El preflight (bloque 3) lo muestra.
+- **Repetir el bloque de `PRODUCTOS_RT_CONSULTAR`:**
+  - Ejecutarlo a mano después de que Administración le quitó la consulta al Técnico se la devuelve.
+  - Las migraciones corren una sola vez, así que no aplica al despliegue.
+- **Definición en el ingreso:**
+  - En las Órdenes RT, la definición depende también de `DETALLE_DEFINIR_TECNICO`. Si Configuración se lo quita al Técnico, crea Órdenes RT que no puede definir.
+  - Delegar `ORDEN_RT_CREAR` a Coordinación no le da la definición, igual que antes con `ORDEN_CREAR`.
+- **Bandeja `DEFINICION_RT`:** muestra solo Órdenes RT en el ingreso (`REQUERIMIENTO`). Las que están en revisión técnica siguen en «Revisiones técnicas».
+
+### 29.5 Checklist
+
+- [ ] PR integrado en `mvp-v2`, con el CI en verde; `spec/uat-req012` publicada.
+- [ ] Preflight y `precheck_req012.sql` antes de migrar; bloque 2 en `false`.
+- [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
+- [ ] Migración simulada (solo `20261211000100`) y aplicada; `precheck_req012.sql` después; huellas iguales; integridad vacía.
+- [ ] Backend y frontend sin tráfico; humo y permisos de los cuatro roles verificados por el operador.
+- [ ] Corte sin usuarios operando; etiqueta quitada; escalado verificado.
+- [ ] Validación pública sin escribir; respaldo posterior con su ensayo.

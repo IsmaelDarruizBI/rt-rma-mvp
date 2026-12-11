@@ -680,7 +680,7 @@ Rama `feat/configuracion-v2`, desde `feat/reparacion-rt-etapa1` (`f3036ca`). Com
 
 | Ruta (`/api/orders/...`) | Permiso en el servicio |
 |---|---|
-| `POST ""`, `/rt-interno` | ORDEN_CREAR (+ DETALLE_DEFINIR_RECEPCION si hay trabajo inicial) |
+| `POST ""`, `/rt-interno` | ORDEN_CREAR (+ DETALLE_DEFINIR_RECEPCION si hay trabajo inicial). Desde REQ012 (DEC-AJ-87): `/rt-interno` y el alta desde Equipos RT exigen ORDEN_RT_CREAR; en RT, el trabajo inicial y la definición en el ingreso aceptan también DETALLE_DEFINIR_TECNICO |
 | `/details`, `/definition/finalize` | DETALLE_DEFINIR_RECEPCION o DETALLE_DEFINIR_TECNICO según el estado |
 | `/warranty-rma` | GARANTIA_RMA_CREAR o GARANTIA_EXCEPCION, **más el rol fijo RECEPCION** sin excepción (brecha 2) |
 | `/send-to-review` | **rol fijo RECEPCION** (brecha 1) |

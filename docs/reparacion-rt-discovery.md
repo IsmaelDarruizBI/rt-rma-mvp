@@ -403,10 +403,10 @@ select … from rma.producto_rt p
 
 | Código | Predeterminado | Grupo |
 |---|---|---|
-| `PRODUCTOS_RT_CONSULTAR` (consulta) | Recepción, Coordinación RMA y Administración (DEC-RT-07) | Consultas |
+| `PRODUCTOS_RT_CONSULTAR` (consulta) | Recepción, Técnico, Coordinación RMA y Administración (DEC-RT-07; el Técnico desde REQ012, DEC-AJ-87) | Consultas |
 | `PRODUCTOS_RT_SINCRONIZAR` | Administración (DEC-RT-05) | Inventario y catálogos |
 
-Los dos son configurables, como los demás. Los enlaces a Órdenes respetan `ORDENES_CONSULTAR`. En la etapa 2, crear la Orden usa `ORDEN_CREAR`.
+Los dos son configurables, como los demás. Los enlaces a Órdenes respetan `ORDENES_CONSULTAR`. En la etapa 2, crear la Orden usaba `ORDEN_CREAR`. Desde REQ012 (DEC-AJ-87) usa `ORDEN_RT_CREAR`, de Recepción y Técnico, separado de `ORDEN_CREAR`, que queda para los clientes externos ([`pendientes-producto.md`](pendientes-producto.md), P-43).
 
 ### 6.4 Frontend
 

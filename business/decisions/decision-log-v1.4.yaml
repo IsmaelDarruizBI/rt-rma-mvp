@@ -4420,6 +4420,38 @@ decisions:
       evidence: "rt-rma-mvp feat/uat-ajustes-e2: services/piezas.py (agregar_pieza_adicional, quitar_pieza_adicional, elegir_pieza con fuera_de_compatibilidad), application/piezas.py buscar_repuestos, POST /api/orders/{id}/details/{d}/pieces/additional, migracion 20261210000100 (detalle_pieza.adicional y fuera_de_compatibilidad); app/frontend PiezasTrabajo.tsx; app/backend/tests/test_uat_entrega2_piezas.py y test_requisitos_pieza.py"
       gap: "integracion en mvp-v2, migracion 20261210000100 y despliegue en el UAT segun la autorizacion"
 
+  - id: DEC-AJ-87
+    block: AJ
+    title: El Tecnico crea las Ordenes de Equipos RT y define sus trabajos con un permiso propio, separado del de crear Ordenes de clientes externos
+    status: CONFIRMADA
+    rules: [BR-REP-050, BR-REP-039]
+    nodes: [PROC-REP-020, PROC-REP-045, PROC-REP-070]
+    features: [FEAT-REP-001, FEAT-REP-011]
+    notes: >
+      Aprobada el 10/12/2026 por el responsable de producto (REQ012). Amplia
+      DEC-RT-07 y DEC-RT-01. (1) Crear una Orden RT_INTERNO (desde un
+      Producto de Equipos RT o sin el) exige un permiso configurable propio,
+      Crear Ordenes de Equipos RT, inicialmente de Recepcion y del Tecnico.
+      El permiso de crear Ordenes pasa a ser solo el de clientes externos y
+      conserva sus roles: el Tecnico no los crea. (2) El Tecnico tambien
+      consulta los Productos de Gestion RT (la sincronizacion sigue siendo de
+      Administracion). (3) En una Orden RT_INTERNO todavia en el ingreso,
+      cargar los trabajos y finalizar la definicion lo hace quien tiene el
+      permiso de definirlos en el ingreso o el de definirlos desde el
+      diagnostico tecnico; en las Ordenes de clientes externos no cambia. (4)
+      El Tecnico ve esas Ordenes en una bandeja propia, Definir trabajos de
+      Equipos RT, que no se repite si el usuario tambien es Recepcion; la
+      situacion de la Orden no deriva a Recepcion. (5) Al publicarse, quien
+      tenia configurado el permiso de crear Ordenes conserva el alta de
+      Equipos RT, con el Tecnico agregado, sin configuracion manual; los dos
+      permisos se modifican por separado desde Roles y permisos, con
+      auditoria. (6) Duplicidad, estados, autorizacion, custodia y demas
+      reglas de las Ordenes RT_INTERNO no cambian.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-req012-rt-tecnico: services/permisos.py (ORDEN_RT_CREAR: Recepcion y Tecnico; PRODUCTOS_RT_CONSULTAR con el Tecnico), services/ordenes.py crear_orden_rt_interno con ORDEN_RT_CREAR, services/reparaciones.py roles_para_definir_en_requerimiento, application/acciones.py y application/bandejas.py (DEFINICION_RT), migracion 20261211000100_req012_orden_rt_crear (copia ORDEN_CREAR mas el Tecnico, con auditoria); app/frontend ReparacionRt.tsx y filtros.ts creaOrdenesRt, PanelOrdenes.tsx; app/backend/tests/test_req012_rt_tecnico.py, tests/postgres/test_req012_migracion_postgres.py y test_equipos_rt_postgres.py; app/frontend/tests/req012-equipos-rt.test.ts"
+      gap: "integracion en mvp-v2, migracion 20261211000100 y despliegue en el UAT segun la autorizacion"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE

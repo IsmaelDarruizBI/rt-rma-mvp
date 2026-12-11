@@ -2508,4 +2508,8 @@ rules:
       DEC-AJ-37 (27/11/2026): la Orden creada desde un Producto RT toma el
       modelo tecnico de la equivalencia aprobada de su TipoProducto; sin ella
       sigue con el modelo como texto. Las Ordenes ya creadas no cambian.
+      DEC-AJ-87 (10/12/2026, REQ012): las Ordenes RT_INTERNO se crean con un
+      permiso propio, inicialmente de Recepcion y del Tecnico, separado del
+      de crear Ordenes de clientes externos; el Tecnico tambien consulta los
+      Productos y define los trabajos de esas Ordenes en el ingreso.
     status: approved

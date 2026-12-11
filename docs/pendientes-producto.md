@@ -48,6 +48,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-40 | Interfaz de la conciliación de inventario difícil de interpretar (UX) | Inventario | Publicado en el UAT el 09/12/2026 (UTC), solo frontend; pendiente la aprobación funcional del PO desde el navegador |
 | P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). Entrega 1.1 (REQ001.1, 005.1 y 010.1): integrada (PR #3) y publicada en el UAT el 09/12/2026 (sección 27.6). **Pendiente de la aprobación funcional del PO en el UAT** |
 | P-42 | Ajustes del UAT, entrega 2: REQ007 (alta en una pantalla), REQ004 (Orden de Recepción), REQ002 (PIN) y REQ006 (repuestos fuera de la configuración); D6 solo analizado | Órdenes, Documentos y Taller | Aprobado por el PO el 10/12/2026 (D6 sigue pendiente). Publicado en el UAT el 10/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 28.7). **Pendiente la aprobación funcional del PO** |
+| P-43 | REQ012: el Técnico crea las Órdenes de Equipos RT y define sus trabajos (permiso «Crear Órdenes de Equipos RT», separado del de clientes externos) | Equipos RT, Órdenes y Roles y permisos | Aprobado por el PO el 10/12/2026 (DEC-AJ-87) y aprobada su implementación el 11/12/2026. PR hacia `mvp-v2`, **sin integrar ni desplegar** (procedimiento en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 29) |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -411,6 +412,45 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 - **Precio manual:** Recepción no puede crear una Orden con una reparación sin precio para el modelo; la quita, o la carga Coordinación o Administración.
 - **Comprobantes de autorización históricos:** se conservan en la base y en el historial, pero no figuran en Documentos.
 - **El cargador de datos de la validación local** no funciona desde DEC-AJ-45 ([`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-25); es anterior a esta entrega y no se corrige aquí.
+
+## P-43. REQ012: el Técnico crea y define las Órdenes de Equipos RT
+
+**Aprobado por el PO el 10/12/2026** (DEC-AJ-87, `rt-rma-app` `spec/uat-req012` `9ed32b6`). El 11/12/2026 aprobó la implementación: Coordinación RMA conserva sus permisos, se acepta la vuelta atrás documentada, el Técnico define sin pedir revisión técnica, y se aprueban la bandeja nueva y la estrategia de migración. Rama `feat/uat-req012-rt-tecnico`, desde `mvp-v2`. Sin integrar ni desplegar: el procedimiento está en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 29.
+
+- **Permisos.**
+  - Nuevo permiso configurable `ORDEN_RT_CREAR`, «Crear Órdenes de Equipos RT». Por defecto lo tienen Recepción y Técnico. Lo exige el servicio al crear una Orden `RT_INTERNO`, desde un producto de Equipos RT o sin él.
+  - `ORDEN_CREAR` pasa a ser «Crear Órdenes de clientes externos» y conserva sus roles. El Técnico no crea Órdenes de clientes, tampoco por la API directa.
+  - El identificador provisional, para un equipo sin IMEI, acepta `ORDEN_CREAR` o `ORDEN_RT_CREAR`.
+  - `PRODUCTOS_RT_CONSULTAR` suma al Técnico. La sincronización sigue siendo solo de Administración.
+- **Definición.** En una Orden `RT_INTERNO` en el ingreso (`REQUERIMIENTO`), cargar los trabajos y finalizar la definición también lo puede hacer quien tiene `DETALLE_DEFINIR_TECNICO`. En las Órdenes de clientes externos esto no cambia: el Técnico no define en el ingreso.
+- **Bandeja.**
+  - El Técnico tiene «Definir trabajos de Equipos RT» (`DEFINICION_RT`), que muestra solo Órdenes RT en el ingreso (`REQUERIMIENTO`) con acciones de definición. Las que están en revisión técnica siguen en «Revisiones técnicas».
+  - Si el usuario también es Recepción, la bandeja no se muestra, porque esas Órdenes ya aparecen en «Definición».
+  - La vista de taller no cambia.
+- **Mensajes.** La situación «Pendiente de definición» de una Orden RT muestra como responsable a «Recepción o Técnico», según los roles configurados. El texto «Recepción los agrega» solo aparece en el ingreso de clientes externos.
+- **Frontend.**
+  - «+ Crear Orden de Reparación» en Equipos RT usa `ORDEN_RT_CREAR` (`creaOrdenesRt`).
+  - El menú Equipos RT incluye al Técnico en el predeterminado.
+  - «+ Nueva orden» del listado sigue con `ORDEN_CREAR`.
+- **Migración `20261211000100_req012_orden_rt_crear`.** Solo datos de `rma.permiso`; no cambia tablas.
+  - Si `ORDEN_CREAR` estaba configurado, copia esos roles a `ORDEN_RT_CREAR` y suma al Técnico. En el UAT, «Coordinación RMA y Recepción» pasa a ser «Coordinación RMA, Recepción y Técnico».
+  - Si `PRODUCTOS_RT_CONSULTAR` estaba configurado, le suma el Técnico.
+  - Cada cambio queda auditado con el usuario del último cambio de ese permiso.
+  - Sin configuración previa, no agrega filas: rige el predeterminado, también en una inicialización nueva.
+  - Es idempotente y no pisa una fila existente de `ORDEN_RT_CREAR`.
+  - No toca la fila de `ORDEN_CREAR`.
+- **Pruebas.**
+  - `tests/test_req012_rt_tecnico.py`: separación, definición, bandeja, situación, configuración y usuarios con uno o varios roles.
+  - `tests/postgres/test_req012_migracion_postgres.py`: la migración.
+  - `test_equipos_rt_postgres.py` y `test_productos_rt_postgres.py`: expectativas actualizadas.
+  - `app/frontend/tests/req012-equipos-rt.test.ts`.
+
+**Riesgos residuales:**
+
+- **Vuelta atrás a la versión anterior.** El backend anterior ignora `ORDEN_RT_CREAR` y vuelve a usar `ORDEN_CREAR` para las dos clases de Órdenes. El Técnico deja de crear Órdenes RT y de consultar productos con el predeterminado anterior, salvo que la migración le haya sumado `PRODUCTOS_RT_CONSULTAR` configurado. Las Órdenes creadas se conservan.
+- **Coordinación RMA en el UAT.** Por la configuración vigente de `ORDEN_CREAR`, conserva el alta de Equipos RT. Si no corresponde, se quita desde Roles y permisos.
+- **Modo JSON (demo y pruebas).** No hay `rma.permiso`, así que rigen los predeterminados del código.
+- **El Técnico no puede «Solicitar revisión técnica»** de una Orden RT en el ingreso, porque es una acción de Recepción. Define los trabajos directamente.
 
 ## Nota técnica: `capacidad` como texto
 
