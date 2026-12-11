@@ -99,6 +99,7 @@ from app.services.precio_trabajo import (
 from app.services.reparaciones import (
     definicion_finalizada,
     motivo_sin_trabajo_recepcion,
+    roles_para_definir_en_requerimiento,
     roles_para_finalizar_definicion,
 )
 from app.services.revisiones import (
@@ -475,7 +476,8 @@ def acciones_disponibles(orden: OrdenReparacion) -> list[AccionDisponible]:
             AccionDisponible(
                 codigo=ACCION_AGREGAR_DETALLE,
                 etiqueta="Agregar un Detalle de reparacion",
-                roles=permisos.DETALLE_DEFINIR_RECEPCION,
+                # REQ012: en Equipos RT tambien el tecnico.
+                roles=roles_para_definir_en_requerimiento(orden),
             )
         )
         # PROC-REP-045 tiene dos ramas: Detalles conocidos o revision. Con
@@ -527,7 +529,7 @@ def acciones_disponibles(orden: OrdenReparacion) -> list[AccionDisponible]:
                 AccionDisponible(
                     codigo=ACCION_FINALIZAR_DEFINICION,
                     etiqueta="Finalizar la definicion",
-                    roles=permisos.DETALLE_DEFINIR_RECEPCION,
+                    roles=roles_para_definir_en_requerimiento(orden),
                 )
             )
 

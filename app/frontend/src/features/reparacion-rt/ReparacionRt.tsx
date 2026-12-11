@@ -64,6 +64,7 @@ import {
   filtrosDeConsulta,
   admiteCrearOrden,
   observacionParaEnviar,
+  creaOrdenesRt,
   puedeCrearOrdenRt,
   hace,
   identificacionPrincipalRt,
@@ -99,9 +100,10 @@ export function ReparacionRtPanel({
   /** VAL-09: abre la Orden creada (o la activa) en su detalle. */
   onAbrirOrden: (ordenId: string) => void;
 }) {
-  // VAL-09: crear una Orden desde un producto (permiso de crear Órdenes).
+  // VAL-09: crear una Orden desde un producto. REQ012 (DEC-AJ-87): con el
+  // permiso de las Órdenes de Equipos RT, no el de clientes externos.
   const [crearPara, setCrearPara] = useState<ProductoRtResumen | null>(null);
-  const creaOrdenes = puede(actor, "ORDEN_CREAR", ["RECEPCION"]);
+  const creaOrdenes = creaOrdenesRt(actor);
   const filtros = filtrosDeConsulta(consulta);
   const [listado, setListado] = useState<ListadoProductosRt | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -102,11 +102,28 @@ def _exigir_definicion_abierta(orden: OrdenReparacion) -> None:
         )
 
 
+def roles_para_definir_en_requerimiento(orden: OrdenReparacion) -> tuple:
+    """Quien carga y cierra los trabajos de una Orden en REQUERIMIENTO.
+
+    Recepcion (DETALLE_DEFINIR_RECEPCION). REQ012 (DEC-AJ-87): en una Orden
+    de Equipos RT tambien quien define los trabajos desde el diagnostico
+    tecnico (DETALLE_DEFINIR_TECNICO), sin pasar por Recepcion ni por
+    Coordinacion. Los clientes externos no cambian.
+    """
+    if orden.origen is OrigenOrden.RT_INTERNO:
+        return permisos.alguno(
+            permisos.DETALLE_DEFINIR_RECEPCION,
+            permisos.DETALLE_DEFINIR_TECNICO,
+        )
+    return permisos.DETALLE_DEFINIR_RECEPCION
+
+
 def roles_para_finalizar_definicion(orden: OrdenReparacion) -> tuple:
-    """Quien cierra la carga de trabajos: Recepcion en REQUERIMIENTO; el
-    Taller EN_REVISION y, VAL-16, tambien Recepcion en Cliente Externo."""
+    """Quien cierra la carga de trabajos: Recepcion en REQUERIMIENTO (en
+    Equipos RT, tambien el tecnico: REQ012); el Taller EN_REVISION y,
+    VAL-16, tambien Recepcion en Cliente Externo."""
     if orden.estado_workflow is not EstadoWorkflow.EN_REVISION:
-        return permisos.DETALLE_DEFINIR_RECEPCION
+        return roles_para_definir_en_requerimiento(orden)
     if politica_de(orden.origen).requiere_autorizacion_cliente:
         return permisos.alguno(
             permisos.DETALLE_DEFINIR_TECNICO,
@@ -332,7 +349,7 @@ def definir_reparacion_detail(
     Una garantia RMA nunca pasa por aqui: su revision tecnica es
     obligatoria (BR-REP-019) y define sus Detalles por PROC-REP-075.
     """
-    validar_actor(usuario, permisos.DETALLE_DEFINIR_RECEPCION)
+    validar_actor(usuario, roles_para_definir_en_requerimiento(orden))
 
     if orden.estado_workflow is not EstadoWorkflow.REQUERIMIENTO:
         raise PrecondicionInvalidaError(

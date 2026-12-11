@@ -25,7 +25,7 @@ Nada de esto autoriza: los comandos validan rol, titular y estado igual
 que siempre.
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -35,6 +35,7 @@ from app.domain.models import (
     EstadoReparacionDetail,
     EstadoWorkflow,
     OrdenReparacion,
+    OrigenOrden,
     RolUsuario,
     Usuario,
 )
@@ -382,16 +383,28 @@ class _Lectura:
     # --- Criterios ------------------------------------------------------
 
     def por_acciones(
-        self, *codigos: str, exigir_permiso: bool = True
+        self,
+        *codigos: str,
+        exigir_permiso: bool = True,
+        origenes: Collection[OrigenOrden] | None = None,
+        estados: Collection[EstadoWorkflow] | None = None,
     ) -> list[ItemBandeja]:
         """Ordenes con una obligacion que se resuelve con esas acciones.
 
         Con ``exigir_permiso`` (bandejas de tareas) solo cuentan las que el
         usuario puede ejecutar. Una fila por Orden: la primera obligacion
-        que coincide (la principal antes que los avisos).
+        que coincide (la principal antes que los avisos). Con ``origenes``
+        y ``estados``, solo las Ordenes de esos Origenes y estados.
         """
         items = []
         for leida in [*self.leidas, *self.anuladas]:
+            if origenes is not None and leida.orden.origen not in origenes:
+                continue
+            if (
+                estados is not None
+                and leida.orden.estado_workflow not in estados
+            ):
+                continue
             for obligacion in _obligaciones(leida):
                 acciones = [
                     a for a in obligacion.acciones if a.codigo in codigos
@@ -747,6 +760,31 @@ def _recepcion(lectura: _Lectura) -> list[Bandeja]:
     ]
 
 
+def _definicion_rt(lectura: _Lectura) -> Bandeja:
+    """REQ012 (DEC-AJ-87): el tecnico carga y cierra los trabajos de las
+    Ordenes de Equipos RT en el ingreso, sin pasar por Recepcion ni por
+    Coordinacion. Las que estan en revision tecnica siguen en su bandeja
+    de revisiones."""
+    return _bandeja(
+        "DEFINICION_RT",
+        "Definir trabajos de Equipos RT",
+        "Órdenes de Equipos RT en el ingreso, sin la definición cerrada: "
+        "cargar los trabajos y finalizar la definición.",
+        TipoBandeja.TAREAS,
+        lectura.por_acciones(
+            "AGREGAR_DETALLE",
+            "FINALIZAR_DEFINICION",
+            origenes=(OrigenOrden.RT_INTERNO,),
+            estados=(EstadoWorkflow.REQUERIMIENTO,),
+        ),
+    )
+
+
+def _tecnico_inicio(lectura: _Lectura) -> list[Bandeja]:
+    """Inicio del tecnico: el taller y la definicion de Equipos RT."""
+    return [*_tecnico(lectura), _definicion_rt(lectura)]
+
+
 def _tecnico(lectura: _Lectura) -> list[Bandeja]:
     return [
         _mis_tomadas(lectura),
@@ -909,7 +947,7 @@ def _insumos_a_reponer(lectura: _Lectura) -> Bandeja:
 
 _INICIO: dict[RolUsuario, Callable[[_Lectura], list[Bandeja]]] = {
     RolUsuario.RECEPCION: _recepcion,
-    RolUsuario.TECNICO: _tecnico,
+    RolUsuario.TECNICO: _tecnico_inicio,
     RolUsuario.COORDINADOR_RMA: _coordinacion,
     RolUsuario.ADMINISTRADOR: _administracion,
 }
@@ -939,6 +977,10 @@ def bandejas_de_inicio(
     for rol in usuario.roles:
         for bandeja in _INICIO[rol](lectura):
             bandejas.setdefault(bandeja.codigo, bandeja)
+    # REQ012: «Definir reparaciones» de Recepcion ya incluye las Ordenes de
+    # Equipos RT que el usuario puede definir; no se repiten.
+    if "DEFINICION" in bandejas:
+        bandejas.pop("DEFINICION_RT", None)
     return VistaBandejas(usuario=usuario, bandejas=tuple(bandejas.values()))
 
 

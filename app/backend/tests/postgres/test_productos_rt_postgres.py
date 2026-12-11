@@ -832,24 +832,24 @@ def test_permisos_por_rol(abrir, base):
             == 403
         )
     assert ok(_sincronizar(cliente, ADMINISTRADOR, **sesion(ADMINISTRADOR)))
-    # Consultan Recepcion, Coordinacion RMA y Administracion (DEC-RT-07).
-    for codigo in (RECEPCION, COORDINADOR, ADMINISTRADOR):
+    # Consultan Recepcion, Coordinacion RMA y Administracion (DEC-RT-07) y,
+    # desde REQ012 (DEC-AJ-87), tambien el Tecnico.
+    for codigo in (RECEPCION, COORDINADOR, TECNICO, ADMINISTRADOR):
         listado = cliente.get(RUTA, headers=sesion(codigo))
         assert listado.status_code == 200, (codigo, listado.text)
         assert (
             cliente.get(f"{RUTA}/900001", headers=sesion(codigo)).status_code
             == 200
         )
-    for ruta in (RUTA, f"{RUTA}/900001"):
-        assert cliente.get(ruta, headers=sesion(TECNICO)).status_code == 403
-    # Configurable: Administracion habilita la consulta al Tecnico.
+    # Configurable: Administracion le quita la consulta al Tecnico.
     _sql(
         base,
         "insert into rma.permiso (codigo, roles) values ('PRODUCTOS_RT_CONSULTAR',"
-        " array['RECEPCION', 'COORDINADOR_RMA', 'ADMINISTRADOR', 'TECNICO'])"
+        " array['RECEPCION', 'COORDINADOR_RMA', 'ADMINISTRADOR'])"
         " returning codigo",
     )
-    assert cliente.get(RUTA, headers=sesion(TECNICO)).status_code == 200
+    for ruta in (RUTA, f"{RUTA}/900001"):
+        assert cliente.get(ruta, headers=sesion(TECNICO)).status_code == 403
     # Con sesion, el usuario_id es el de la sesion: Administracion no
     # sincroniza en nombre de otro.
     ajena = _sincronizar(cliente, RECEPCION, **sesion(ADMINISTRADOR))

@@ -429,7 +429,7 @@ def post_crear_orden_desde_producto(
     """Orden RT_INTERNO (cliente «Equipos RT») vinculada al producto.
 
     Exige ver la copia (PRODUCTOS_RT_CONSULTAR) y crear Ordenes
-    (ORDEN_CREAR, en el servicio). 409 ORDEN_ACTIVA_PRODUCTO_RT si ya tiene
+    (ORDEN_RT_CREAR, en el servicio). 409 ORDEN_ACTIVA_PRODUCTO_RT si ya tiene
     una activa; 409 CONFIRMACION_REQUERIDA si hay coincidencias abiertas.
     """
     orden = crear_orden_desde_producto_rt(

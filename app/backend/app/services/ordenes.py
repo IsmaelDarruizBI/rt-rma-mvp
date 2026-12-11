@@ -331,8 +331,11 @@ def crear_orden_rt_interno(
 
     PROC-REP-020 es ACT-SYSTEM: no lo ejecuta una persona, asi que no
     recibe Usuario y el historial queda sin actor humano.
+
+    REQ012 (DEC-AJ-87): exige ORDEN_RT_CREAR, no ORDEN_CREAR (que queda
+    para los clientes externos).
     """
-    validar_actor(usuario, permisos.ORDEN_CREAR)
+    validar_actor(usuario, permisos.ORDEN_RT_CREAR)
 
     orden = OrdenReparacion(
         id=orden_id,

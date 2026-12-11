@@ -91,9 +91,12 @@ MATRIZ = {
         "/api/orders/{orden_id}/details/{detalle_id}/resources/override-preview",
     ): API("ORDENES_CONSULTAR"),
     ("POST", "/api/orders"): SERVICIO("ORDEN_CREAR"),
-    ("POST", "/api/orders/rt-interno"): SERVICIO("ORDEN_CREAR"),
+    # REQ012 (DEC-AJ-87): las Ordenes de Equipos RT tienen su permiso.
+    ("POST", "/api/orders/rt-interno"): SERVICIO("ORDEN_RT_CREAR"),
     # VAL-01: generar un identificador provisional para el alta.
-    ("POST", "/api/equipment/provisional-identifier"): API("ORDEN_CREAR"),
+    ("POST", "/api/equipment/provisional-identifier"): API(
+        "ORDEN_CREAR", "ORDEN_RT_CREAR"
+    ),
     ("POST", "/api/orders/{orden_id}/details"): SERVICIO(
         "DETALLE_DEFINIR_RECEPCION", "DETALLE_DEFINIR_TECNICO"
     ),
@@ -540,8 +543,8 @@ MATRIZ = {
     ("GET", "/api/rt-products/syncs"): API("PRODUCTOS_RT_SINCRONIZAR"),
     ("POST", "/api/rt-products/sync"): API("PRODUCTOS_RT_SINCRONIZAR"),
     ("GET", "/api/rt-products/{producto_id}"): API("PRODUCTOS_RT_CONSULTAR"),
-    # VAL-09: ver la copia en la ruta; crear la Orden (ORDEN_CREAR) en el
-    # servicio, como cualquier alta.
+    # VAL-09: ver la copia en la ruta; crear la Orden (ORDEN_RT_CREAR desde
+    # REQ012) en el servicio, como cualquier alta.
     ("POST", "/api/rt-products/{producto_id}/orders"): API(
         "PRODUCTOS_RT_CONSULTAR"
     ),

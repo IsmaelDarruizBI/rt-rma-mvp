@@ -153,8 +153,18 @@ def _definir(
 INGRESO = "Ingreso y definición"
 ORDEN_CREAR = _definir(
     "ORDEN_CREAR",
-    "Crear Órdenes (cliente externo y RT interno)",
+    "Crear Órdenes de clientes externos",
     (RECEP,),
+    INGRESO,
+)
+# REQ012 (DEC-AJ-87): las Ordenes de Equipos RT (RT_INTERNO) tienen su propio
+# permiso; ORDEN_CREAR queda para clientes externos. La migracion
+# 20261211000100 copia la configuracion vigente de ORDEN_CREAR y suma al
+# Tecnico.
+ORDEN_RT_CREAR = _definir(
+    "ORDEN_RT_CREAR",
+    "Crear Órdenes de Equipos RT",
+    (RECEP, TECH),
     INGRESO,
 )
 GARANTIA_RMA_CREAR = _definir(
@@ -727,7 +737,7 @@ COMPRAS_CONSULTAR = _definir(
 PRODUCTOS_RT_CONSULTAR = _definir(
     "PRODUCTOS_RT_CONSULTAR",
     "Consultar los Productos de Gestión RT en reparación",
-    (RECEP, COORD, ADMIN),
+    (RECEP, TECH, COORD, ADMIN),  # REQ012: tambien el Tecnico
     CONSULTAS,
     consulta=True,
 )

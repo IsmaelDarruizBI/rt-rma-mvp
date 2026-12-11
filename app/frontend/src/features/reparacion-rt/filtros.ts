@@ -11,6 +11,7 @@
  * producto (DEC-RT-03).
  */
 
+import { type ConRoles, puede } from "../../lib/roles.ts";
 import type {
   AvisoProductoRt,
   CoincidenciaSugerida,
@@ -355,4 +356,14 @@ export function puedeCrearOrdenRt(estado: {
 export function observacionParaEnviar(texto: string): string | null {
   const limpia = texto.trim();
   return limpia === "" ? null : limpia;
+}
+
+/**
+ * REQ012 (DEC-AJ-87): «+ Crear Orden de Reparación» en Equipos RT exige
+ * ORDEN_RT_CREAR, no ORDEN_CREAR (que queda para los clientes externos).
+ * Sin la lista de permisos del backend rige el predeterminado: Recepción y
+ * Técnico. El backend vuelve a verificarlo.
+ */
+export function creaOrdenesRt(actor: ConRoles | null): boolean {
+  return puede(actor, "ORDEN_RT_CREAR", ["RECEPCION", "TECNICO"]);
 }

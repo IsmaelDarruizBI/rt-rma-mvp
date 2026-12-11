@@ -1059,9 +1059,10 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
           "COORDINADOR_RMA",
           "ADMINISTRADOR",
         ]),
-        // DEC-RT-07: Recepción, Coordinación RMA y Administración.
+        // DEC-RT-07 y REQ012: Recepción, Técnico, Coordinación RMA y Administración.
         puedeConsultarProductosRt: puede(actor, "PRODUCTOS_RT_CONSULTAR", [
           "RECEPCION",
+          "TECNICO",
           "COORDINADOR_RMA",
           "ADMINISTRADOR",
         ]),

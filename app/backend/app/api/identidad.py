@@ -58,7 +58,8 @@ class VinculoEquipoIn(BaseModel):
 
 @router.post(
     "/equipment/provisional-identifier",
-    dependencies=[exigir_rol(permisos.ORDEN_CREAR)],
+    # REQ012 (DEC-AJ-87): tambien el alta de Equipos RT sin producto.
+    dependencies=[exigir_rol(permisos.ORDEN_CREAR, permisos.ORDEN_RT_CREAR)],
 )
 def post_identificador_provisional(
     contexto: ContextoDep,

@@ -313,15 +313,13 @@ def test_val39_la_observacion_es_opcional(cliente, base):
 
 
 def test_val39_roles_autorizados_y_no_autorizados(cliente, base):
-    """Recepcion crea (ORDEN_CREAR); con el permiso delegado, tambien
-    Coordinacion; el Tecnico no. Sin observacion en los tres casos."""
-    rechazo = _sin_observacion(cliente, CON_IMEI, usuario=TECNICO)
-    assert rechazo.status_code == 409, rechazo.text
-    assert _sql(
-        base,
-        "select count(*) from rma.orden where producto_rt_id = %s",
-        (CON_IMEI,),
-    ) == [(0,)]
+    """Recepcion y el Tecnico crean (ORDEN_RT_CREAR, REQ012); Coordinacion
+    no, salvo con ese permiso delegado: delegarle ORDEN_CREAR (clientes
+    externos) no alcanza. Sin observacion en todos los casos."""
+    # REQ012: el Tecnico crea la Orden (ver los productos con sesion real:
+    # tests/test_req012_rt_tecnico.py).
+    tecnico = ok(_sin_observacion(cliente, CON_IMEI, usuario=TECNICO))
+    assert tecnico["historial"][0]["usuario_id"] == TECNICO
     ok(_sin_observacion(cliente, SIN_IMEI))
     ok(
         cliente.put(
@@ -332,8 +330,27 @@ def test_val39_roles_autorizados_y_no_autorizados(cliente, base):
             },
         )
     )
+    rechazo = _sin_observacion(cliente, COMPLEJA, usuario=COORDINADOR)
+    assert rechazo.status_code == 409, rechazo.text
+    assert _sql(
+        base,
+        "select count(*) from rma.orden where producto_rt_id = %s",
+        (COMPLEJA,),
+    ) == [(0,)]
+    ok(
+        cliente.put(
+            "/api/admin/permissions/ORDEN_RT_CREAR",
+            json={
+                "usuario_id": ADMINISTRADOR,
+                "roles": ["RECEPCION", "COORDINADOR_RMA"],
+            },
+        )
+    )
     orden = ok(_sin_observacion(cliente, COMPLEJA, usuario=COORDINADOR))
     assert orden["producto_rt_id"] == COMPLEJA
+    # Y sin el permiso, el Tecnico ya no crea (se configura por separado).
+    otro = _sin_observacion(cliente, CON_IMEI, usuario=TECNICO)
+    assert otro.status_code == 409, otro.text
 
 
 def test_listado_con_la_clasificacion_de_la_reparacion(cliente):

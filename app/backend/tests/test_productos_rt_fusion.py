@@ -481,12 +481,14 @@ def test_sin_tipos_el_producto_se_copia_igual():
 def test_permisos_predeterminados():
     consultar = permisos.PRODUCTOS_RT_CONSULTAR
     sincronizar = permisos.PRODUCTOS_RT_SINCRONIZAR
+    # REQ012 (DEC-AJ-87): tambien el Tecnico consulta Equipos RT.
     assert set(consultar.predeterminados) == {
         permisos.RECEP,
+        permisos.TECH,
         permisos.COORD,
         permisos.ADMIN,
     }
     assert consultar.consulta and consultar.configurable
     assert sincronizar.predeterminados == (permisos.ADMIN,)
     assert sincronizar.configurable
-    assert permisos.TECH not in consultar
+    assert permisos.TECH not in sincronizar

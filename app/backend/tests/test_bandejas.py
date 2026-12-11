@@ -124,7 +124,8 @@ def test_cada_rol_ve_sus_bandejas(tmp_path):
                 # DEC-MI-14.
                 "RETIRO_DEMORADO",
             ],
-            TECNICO: ["MIS_TOMADAS", "COLA", "REVISIONES"],
+            # REQ012 (DEC-AJ-87): la definicion de Equipos RT.
+            TECNICO: ["MIS_TOMADAS", "COLA", "REVISIONES", "DEFINICION_RT"],
             COORDINADOR: [
                 "RECURSOS",
                 "PRIORIZAR",
