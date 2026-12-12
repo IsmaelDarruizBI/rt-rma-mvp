@@ -3381,7 +3381,7 @@ Son operaciones reales: las hace el PO sobre Órdenes que él elige. No se crean
 4. **Repuestos durante la ejecución** (Taller, en un trabajo iniciado). Primero aparecen los repuestos configurados; después se busca en todo el catálogo. Uno incompatible con el modelo pide confirmar el aviso y un motivo. Al quitarlo antes de consumirlo, la reserva se libera. No pide una nueva autorización del cliente.
 5. **Salida del equipo.** Al entregar o devolver una Orden con PIN, el PIN desaparece.
 
-## 29. REQ012: el Técnico crea y define las Órdenes de Equipos RT (preparado el 11/12/2026, sin ejecutar)
+## 29. REQ012: el Técnico crea y define las Órdenes de Equipos RT (publicado el 12/12/2026)
 
 **Alcance:** P-43 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-87 en `rt-rma-app` `spec/uat-req012` `44aa3ba` (incluye la ampliación del 11/12/2026: la Orden RT entra sola a la cola con prioridad 4 al habilitarse). Rama `feat/uat-req012-rt-tecnico`, desde `mvp-v2` `69f1353`. Cambia el backend y el frontend, y agrega una migración de datos de permisos (`20261211000100_req012_orden_rt_crear`). No cambia tablas, columnas ni secretos.
 
@@ -3482,10 +3482,51 @@ Cada paso remoto necesita su autorización. **No se crean Órdenes ni otros dato
 
 ### 29.5 Checklist
 
-- [ ] PR integrado en `mvp-v2`, con el CI en verde; `spec/uat-req012` publicada.
-- [ ] Preflight y `precheck_req012.sql` antes de migrar; bloque 2 en `false`.
-- [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
-- [ ] Migración simulada (solo `20261211000100`) y aplicada; `precheck_req012.sql` después; huellas iguales; integridad vacía.
-- [ ] Backend y frontend sin tráfico; humo y permisos de los cuatro roles verificados por el operador.
-- [ ] Corte sin usuarios operando; etiqueta quitada; escalado verificado.
-- [ ] Validación pública sin escribir; respaldo posterior con su ensayo.
+- [x] PR integrado en `mvp-v2`, con el CI en verde; `spec/uat-req012` publicada.
+- [x] Preflight y `precheck_req012.sql` antes de migrar; bloque 2 en `false`.
+- [x] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
+- [x] Migración simulada (solo `20261211000100`) y aplicada; `precheck_req012.sql` después; huellas iguales; integridad vacía.
+- [x] Backend y frontend sin tráfico; humo y permisos de los cuatro roles verificados por el operador.
+- [x] Corte sin usuarios operando; etiqueta quitada; escalado verificado.
+- [x] Validación pública sin escribir; respaldo posterior con su ensayo.
+
+### 29.6 Resultado (12/12/2026): publicado
+
+Lo autorizó el PO el 11/12/2026; el corte, con la ventana confirmada otra vez el 12/12/2026. El checklist de 29.5 quedó cumplido.
+
+| Paso | Resultado |
+|---|---|
+| rt-rma-app | `spec/uat-req012` publicada: `44aa3ba` (DEC-AJ-87 con la ampliación del ingreso automático a la cola) |
+| Integración | PR #7 por avance rápido (`mvp-v2` `69f1353..e7a399c`). CI en verde sobre `mvp-v2`: frontend, seguridad, funcional, backend y postgres |
+| Preflight (12/12, 00:22 UTC) | 70 migraciones, 91 tablas, 73 Órdenes. `ORDEN_CREAR` = Coordinación RMA y Recepción; sin filas de `ORDEN_RT_CREAR` ni de `PRODUCTOS_RT_CONSULTAR`; bloque 2 `false`; bloque 4b en 0; integridad vacía. `DETALLE_DEFINIR_RECEPCION` ya incluía al Técnico por configuración del 01/12 (anterior a REQ012; se informó al PO) |
+| Respaldo previo | `uat/20261212T002533Z`, con `ENSAYO_RESTAURACION_OK` (70 migraciones, 91 tablas, integridad sin problemas) |
+| Migración (00:32 UTC) | Simulación: solo `20261211000100`; aplicada y copiada a `_herramientas/migraciones/` (71 archivos). 71 migraciones y 91 tablas. `ORDEN_RT_CREAR` = Coordinación RMA, Recepción y Técnico, con su fila de auditoría «REQ012»; `ORDEN_CREAR` sin cambios; `PRODUCTOS_RT_CONSULTAR` sigue sin fila (rige el predeterminado, que incluye al Técnico). Huellas md5 de `orden`, `cliente`, `movimiento_inventario`, `evento_negocio` y `detalle_pieza` idénticas antes y después; bloque 4b en 0; integridad vacía |
+| Backend sin tráfico | **`rt-rma-uat-api-00071-wow` (`e7a399c`)**, etiqueta `req12`. Misma configuración que `00067-keg` (variables, secretos, cuenta de servicio, recursos, concurrencia y tiempo de espera); solo cambia la etiqueta `commit` |
+| Humo | `/health` 200; `/docs` y `/openapi.json` 404; sin token o con uno inválido, 401 en `/api/orders`, `/api/rt-products`, `/api/me`, `/api/work/inbox` y `POST /api/orders/rt-interno` |
+| Frontend sin dominio | **`dpl_GsgCjdwTxgP2f5xAB1CfadF77jaw` (`e7a399c`)**. Bundle `index-B-okArs5.js` con la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`; `service_role` solo en la guarda que rechaza claves secretas; sin `PIN_CLAVE`; incluye `ORDEN_RT_CREAR` |
+| Permisos con las cuatro cuentas (los corrió el operador, solo lectura) | Todo OK. **Técnico:** `ORDEN_RT_CREAR` y `PRODUCTOS_RT_CONSULTAR`, sin `ORDEN_CREAR` ni `PRIORIDAD_DEFINIR`; `GET /api/rt-products` 200; bandeja `DEFINICION_RT`. **Recepción:** `ORDEN_RT_CREAR`, `ORDEN_CREAR` y `PRODUCTOS_RT_CONSULTAR`. **Coordinación:** `ORDEN_RT_CREAR` y `ORDEN_CREAR`. **Administración:** la cuenta del UAT tiene los cuatro roles, solo se informa |
+| Ventana | El 12/12 hubo operación real con `00067-keg` entre las 12:13 y las 17:51 UTC (`OR-000093` creada y entregada, y otra Orden; última escritura 15:36:45), sin errores. Se suspendió el corte, se repitió el preflight y se hizo un respaldo nuevo. Con la confirmación del PO, sin pedidos desde las 17:51:53 hasta el corte |
+| Preflight repetido (18:21 UTC) | 71 migraciones, 91 tablas, 75 Órdenes; permisos y auditoría iguales a los posteriores a la migración; bloque 4b en 0; integridad vacía. Huellas nuevas: `orden` `83d62ed6…`, `cliente` `41ebb996…`, `movimiento_inventario` `2b9cd5de…`, `evento_negocio` `d0eed545…`, `detalle_pieza` `3b312986…` |
+| Respaldo previo al corte | `uat/20261212T182340Z`, con `ENSAYO_RESTAURACION_OK` (71 migraciones, 91 tablas, integridad sin problemas) |
+| Corte | Sin actividad y huellas iguales al preflight repetido. `update-traffic` a `00071-wow`=100 y `vercel promote` a continuación (18:25 UTC); la etiqueta quitada. `verificar_escalado_uat.py`: OK |
+| Verificación publicada (sin escribir) | La API pública responde como en el humo; el frontend público sirve `index-B-okArs5.js`; sin errores en los registros de `00071-wow`; huellas sin cambios; bloque 4b en 0 (no se encolaron Órdenes históricas); integridad vacía |
+| Respaldo posterior | `uat/20261212T182632Z`, con `ENSAYO_RESTAURACION_OK` (71 migraciones, 91 tablas, integridad sin problemas) |
+
+No se crearon datos en el UAT ni se modificaron Órdenes reales. La validación en el navegador con la cuenta del Técnico (paso 8) queda para el recorrido del PO.
+
+**Vuelta atrás** (29.3):
+- `update-traffic --to-revisions rt-rma-uat-api-00067-keg=100`;
+- `vercel promote dpl_9cwtNKfeKF6GPrRqiXVbnSd6j9oW --scope ismaeldarruizbis-projects`;
+- la migración se queda.
+
+**Falta:** la validación funcional del PO en el UAT (29.7). P-43 queda pendiente de su aprobación.
+
+### 29.7 Recorrido para la validación del PO (desde el navegador)
+
+Son operaciones reales: las hace el PO sobre equipos que elige. No se crean datos de prueba.
+
+1. **Con la cuenta del Técnico:** el menú Equipos RT, el listado y «+ Crear Orden de Reparación». En el listado general no aparece «+ Nueva orden» de clientes externos.
+2. **Alta y definición:** el Técnico crea una Orden RT, carga los trabajos y finaliza la definición. Inicio muestra «Definir trabajos de Equipos RT» mientras está en el ingreso.
+3. **Ingreso a la cola:** al habilitarse, la Orden entra sola a la cola con prioridad 4 - Normal, sin pasar por «Priorizar e ingresar a la cola». Si falta un recurso, espera y entra sola al revalidarse.
+4. **Prioridad:** Recepción o Coordinación pueden cambiarla después; el Técnico no prioriza Órdenes que esperan priorización.
+5. **Clientes externos:** sin cambios; el control de la reparación sigue en Recepción.

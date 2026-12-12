@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 10/12/2026.
+**Última actualización:** 12/12/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -48,14 +48,15 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
     - Pruebas: la suite `tests/postgres` completa en aislamiento, 903 pasadas. Ensayo local de compatibilidad con la versión anterior (`07c674d`): compatible; con la versión anterior el PIN no se borra al entregar o devolver, y la nueva lo oculta y lo limpia con un script ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 28.3 y 28.4).
     - Riesgos residuales: [`pendientes-producto.md`](pendientes-producto.md), P-42.
     - Próximo paso: la validación funcional del PO en el UAT, con el recorrido de [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 28.8. P-42 sigue pendiente de su aprobación.
-  - **REQ012, el Técnico en Equipos RT** (10/12, `feat/uat-req012-rt-tecnico`, desde `mvp-v2` `69f1353`). Aprobado por el PO el 10/12/2026 y su implementación el 11/12/2026; ampliado el 11/12/2026 para que la Orden RT entre sola a la cola con prioridad 4 al habilitarse, sin dar `PRIORIDAD_DEFINIR` al Técnico ([`pendientes-producto.md`](pendientes-producto.md), P-43). Rama publicada con PR #7 hacia `mvp-v2`; sin integrar ni desplegar.
+  - **REQ012, el Técnico en Equipos RT** (10/12, `feat/uat-req012-rt-tecnico`, desde `mvp-v2` `69f1353`). Aprobado por el PO el 10/12/2026 y su implementación el 11/12/2026; ampliado el 11/12/2026 para que la Orden RT entre sola a la cola con prioridad 4 al habilitarse, sin dar `PRIORIDAD_DEFINIR` al Técnico ([`pendientes-producto.md`](pendientes-producto.md), P-43). Integrado en `mvp-v2` (`e7a399c`, PR #7) y **publicado en el UAT el 12/12/2026: pendiente de aprobación funcional del PO.**
     - Permiso nuevo `ORDEN_RT_CREAR` (Recepción y Técnico); `ORDEN_CREAR` queda solo para clientes externos.
     - El Técnico consulta Equipos RT y define los trabajos de las Órdenes RT en el ingreso.
     - Bandeja `DEFINICION_RT`.
     - Migración `20261211000100`: copia la configuración vigente de `ORDEN_CREAR` y suma al Técnico.
-    - Decisión DEC-AJ-87 en `rt-rma-app` `spec/uat-req012` `9ed32b6`, publicada; `business/` sincronizado.
-    - Procedimiento de despliegue y vuelta atrás: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 29, sin ejecutar.
-    - Próximo paso: con autorización, la integración del PR y la publicación en el UAT.
+    - La Orden RT entra sola a la cola con prioridad 4 al habilitarse; las Órdenes RT ya habilitadas antes del despliegue no se encolaron.
+    - Decisión DEC-AJ-87 en `rt-rma-app` `spec/uat-req012` `44aa3ba`, publicada; `business/` sincronizado.
+    - UAT: backend `rt-rma-uat-api-00071-wow` (`e7a399c`), frontend `dpl_GsgCjdwTxgP2f5xAB1CfadF77jaw`, 71 migraciones; respaldos `uat/20261212T182340Z` (previo al corte) y `uat/20261212T182632Z` (posterior), con sus ensayos OK. Vuelta atrás a `00067-keg` y `dpl_9cwtNKfeKF6GPrRqiXVbnSd6j9oW` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 29.3 y 29.6).
+    - Próximo paso: la validación funcional del PO en el UAT, con el recorrido de [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 29.7. P-43 sigue pendiente de su aprobación.
 - **Falta:**
   - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
   - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC6» y «RC5»): la configuración de usuarios y contraseñas (la clave secreta de Supabase en Secret Manager; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 13.4 y 13.5) y la inicialización limpia del UAT con `uat1-rc7`, que reemplaza la carga y la depuración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3), la pasada en el navegador y la adaptación de los E2E al catálogo CR; y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
