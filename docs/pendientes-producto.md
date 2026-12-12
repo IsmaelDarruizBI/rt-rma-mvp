@@ -49,6 +49,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). Entrega 1.1 (REQ001.1, 005.1 y 010.1): integrada (PR #3) y publicada en el UAT el 09/12/2026 (sección 27.6). **Pendiente de la aprobación funcional del PO en el UAT** |
 | P-42 | Ajustes del UAT, entrega 2: REQ007 (alta en una pantalla), REQ004 (Orden de Recepción), REQ002 (PIN) y REQ006 (repuestos fuera de la configuración); D6 solo analizado | Órdenes, Documentos y Taller | Aprobado por el PO el 10/12/2026 (D6 sigue pendiente). Publicado en el UAT el 10/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 28.7). **Pendiente la aprobación funcional del PO** |
 | P-43 | REQ012: el Técnico crea las Órdenes de Equipos RT y define sus trabajos (permiso «Crear Órdenes de Equipos RT», separado del de clientes externos); la Orden entra sola a la cola al habilitarse | Equipos RT, Órdenes y Roles y permisos | Aprobado por el PO el 10/12/2026 (DEC-AJ-87), aprobada su implementación el 11/12/2026 y ampliado el 11/12/2026 con el ingreso automático a la cola. **PUBLICADO EN UAT el 12/12/2026 — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO** (backend `00071-wow`, `e7a399c`; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 29.6 y 29.7) |
+| P-44 | REQ021: el Técnico actualiza Equipos RT desde Gestión RT (sincronización a pedido) | Equipos RT y Roles y permisos | **RESUELTO MEDIANTE CONFIGURACIÓN — PENDIENTE DE CONFIGURACIÓN Y VALIDACIÓN DEL PO.** Aprobado el 12/12/2026 (DEC-RT-05 ampliada): Administración incorpora al Técnico a `PRODUCTOS_RT_SINCRONIZAR`. Sin desarrollo ni despliegue |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -464,6 +465,16 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 - **El Técnico no puede «Solicitar revisión técnica»** de una Orden RT en el ingreso, porque es una acción de Recepción. Define los trabajos directamente.
 - **Órdenes RT ya habilitadas sin prioridad** al desplegar: no entran solas a la cola. Las prioriza Recepción o Coordinación, como hasta ahora.
 - **Vuelta atrás con el ingreso automático:** las Órdenes RT que entraron solas a la cola quedan en cola con prioridad 4; con la versión anterior las nuevas vuelven a esperar la priorización manual.
+
+## P-44. REQ021: el Técnico actualiza Equipos RT desde Gestión RT
+
+**Estado: RESUELTO MEDIANTE CONFIGURACIÓN — PENDIENTE DE CONFIGURACIÓN Y VALIDACIÓN DEL PO.** Aprobado por el PO el 12/12/2026 (DEC-RT-05 ampliada, `rt-rma-app` `spec/uat-req021` `a0f8d17`). Sin cambios de código, de permisos remotos ni de los predeterminados; sin despliegue ni migración.
+
+- **Permiso:** `PRODUCTOS_RT_SINCRONIZAR` («Sincronizar los Productos de Gestión RT en reparación») controla el botón «Actualizar» de Equipos RT (`POST /api/rt-products/sync`) y el historial de intentos (`GET /api/rt-products/syncs`). Es configurable, no requiere otro permiso y ninguna otra función lo usa. Predeterminado: solo Administración. En el UAT, al 12/12/2026: Administración, Coordinación RMA y Recepción.
+- **Cómo se resuelve:** Administración marca Técnico en ese permiso desde Configuración → Roles y permisos (con auditoría). No hay roles fijos en el backend ni en el frontend; el Técnico ya llega a la pantalla con `PRODUCTOS_RT_CONSULTAR` (REQ012).
+- **Reglas que se conservan:** solo lectura de Gestión RT (credencial `spreadsheets.readonly`, DEC-RT-01), sin permisos sobre el inventario de Ventas; una lectura no confiable se rechaza sin cambiar la copia; cada intento registra usuario, fecha, resultado y contadores; una reserva por copia (`sincronizacion_origen_en_curso`, 10 minutos) impide dos sincronizaciones a la vez.
+- **Efecto lateral:** las equivalencias de modelos que se proponen solas después de sincronizar (DEC-AJ-36) quedan a nombre de quien sincronizó; aprobarlas sigue exigiendo editar modelos de equipo.
+- **Falta:** que Administración configure al Técnico en el UAT y que el PO valide que el Técnico ve «Actualizar» en Equipos RT y que el intento queda registrado a su nombre. La consolidación del registro maestro de requerimientos (REQ001 a REQ021, con sus subrequerimientos) queda para el próximo discovery.
 
 ## Nota técnica: `capacidad` como texto
 

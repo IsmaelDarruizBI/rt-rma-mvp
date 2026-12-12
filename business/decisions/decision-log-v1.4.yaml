@@ -1486,10 +1486,24 @@ decisions:
       sincronizacion, ABI-51. La copia se actualiza solo a pedido, con un
       permiso configurable que inicialmente tiene solo Administracion; la
       pantalla muestra siempre la fecha de la ultima sincronizacion exitosa.
-      Automatizarla queda para despues (ABI-52).
+      Automatizarla queda para despues (ABI-52). Ampliada el 12/12/2026
+      (REQ021, aprobada por el PO): el Tecnico tambien actualiza la copia
+      desde Gestion RT, para mantener al dia los equipos en reparacion. Se
+      resuelve por configuracion: Administracion incorpora al Tecnico al
+      permiso PRODUCTOS_RT_SINCRONIZAR desde Configuracion, Roles y permisos,
+      con auditoria. No hay permiso nuevo, cambio de codigo ni de los
+      predeterminados (sigue siendo solo Administracion en una instalacion
+      nueva). Se conservan las reglas de la sincronizacion: solo lee Gestion
+      RT y actualiza la copia de RMA (DEC-RT-01), sin ningun permiso para
+      modificar el inventario de Ventas; una lectura no confiable se rechaza
+      sin cambiar la copia; cada intento registra usuario, fecha y resultado;
+      y una reserva por copia impide dos sincronizaciones a la vez. Las
+      equivalencias de modelos que se proponen solas despues de sincronizar
+      (DEC-AJ-36) quedan a nombre de quien sincronizo; aprobarlas sigue
+      exigiendo editar modelos de equipo.
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/reparacion-rt-etapa1 dc9bd3b y 1b0a483, local (POST /api/rt-products/sync a pedido con PRODUCTOS_RT_SINCRONIZAR, inicialmente Administracion; cada intento registra fecha, usuario y resultado; la pantalla muestra la fecha de la ultima copia valida y el error de la ultima sincronizacion fallida)"
+      evidence: "rt-rma-mvp feat/reparacion-rt-etapa1 dc9bd3b y 1b0a483, local (POST /api/rt-products/sync a pedido con PRODUCTOS_RT_SINCRONIZAR, inicialmente Administracion; cada intento registra fecha, usuario y resultado; la pantalla muestra la fecha de la ultima copia valida y el error de la ultima sincronizacion fallida). REQ021 (12/12/2026): sin cambios de codigo, verificado sobre rt-rma-mvp mvp-v2 ef0eaeb (PRODUCTOS_RT_SINCRONIZAR configurable, sin roles fijos en backend ni frontend); queda pendiente que Administracion configure al Tecnico en el UAT y que el PO lo valide"
 
   - id: DEC-RT-06
     block: RT
