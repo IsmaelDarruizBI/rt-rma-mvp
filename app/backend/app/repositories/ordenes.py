@@ -14,6 +14,10 @@ devuelve ordenada por numero de Orden ascendente, como ``listar()``.
 from collections.abc import Collection
 from typing import Protocol, runtime_checkable
 
+from app.domain.busqueda_clientes import (
+    ClienteEncontrado,
+    CriterioInterpretado,
+)
 from app.domain.models import Cliente, HistorialWorkflow, OrdenReparacion
 
 # Numero de Orden: ``OR-000001``. Es el que una persona lee y dicta,
@@ -114,6 +118,15 @@ class OrdenReparacionRepository(Protocol):
         """REQ005: cambia nombre, telefono y email del Cliente registrado.
         ``paso``: el registro en el historial de ``orden_id`` cuando esa
         Orden esta cerrada (no se guarda entera)."""
+        ...
+
+    def buscar_clientes(
+        self, criterio: CriterioInterpretado, limite: int
+    ) -> list[ClienteEncontrado]:
+        """REQ013: hasta ``limite`` clientes que coinciden con ``criterio``
+        (DNI, IMEI/identificador provisional o nombre), el de Orden mas
+        reciente primero, con sus datos actuales y sus Equipos distintos.
+        Incluye los Clientes registrados sin Ordenes. Solo lectura."""
         ...
 
     def listar_por_equipo(self, equipo_id: str) -> list[OrdenReparacion]:

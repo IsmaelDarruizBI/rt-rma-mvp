@@ -70,6 +70,8 @@ MATRIZ = {
     # DEC-AJ-14: categorias, fabricantes y modelos para nombrar insumos.
     ("GET", "/api/catalogs/supply-classification"): SESION,
     ("GET", "/api/clients/lookup"): API("CLIENTE_BUSCAR"),
+    # REQ013: buscador de clientes y equipos.
+    ("GET", "/api/clients/search"): API("CLIENTE_BUSCAR"),
     ("GET", "/api/orders"): API("ORDENES_CONSULTAR"),
     ("GET", "/api/orders/authorizations/pending"): API("ORDENES_CONSULTAR"),
     ("GET", "/api/orders/{orden_id}"): API("ORDENES_CONSULTAR"),

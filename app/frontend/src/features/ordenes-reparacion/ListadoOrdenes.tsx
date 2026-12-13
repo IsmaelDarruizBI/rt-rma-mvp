@@ -25,6 +25,8 @@ import {
 import type {
   BusquedaCliente,
   CanalComunicacion,
+  ClienteBuscado,
+  EquipoDeCliente,
   OrdenResumen,
   PersonaExterna,
   TipoReparacion,
@@ -52,6 +54,12 @@ import {
   candidatoUnico,
 } from "./autocompletarCliente";
 import { useIntentoDeCierre } from "../../components/Modal";
+import { VentanaBuscadorClientes } from "./VentanaBuscadorClientes";
+import {
+  clienteEncontradoDe,
+  clienteParaFormulario,
+  equipoParaFormulario,
+} from "./buscadorClientes";
 import { EQUIPO_VACIO, type EquipoElegido, datosDelEquipo } from "./modelosEquipo";
 import { normalizarDni } from "./clientes";
 import {
@@ -599,6 +607,11 @@ interface Ingreso {
   canal: CanalComunicacion;
   /** DEC-AJ-12: precio manual del trabajo inicial sin precio de catálogo. */
   precioManual: EstadoPrecioManual;
+  /**
+   * REQ013: la identificación (IMEI y serie) con que se cargó el Equipo
+   * desde «Buscar cliente o equipo»; si cambia, `equipoId` vuelve a «Ninguno».
+   */
+  identidadDeBusqueda: { imei: string; numeroSerie: string } | null;
 }
 
 function ingresoInicial(): Ingreso {
@@ -614,6 +627,7 @@ function ingresoInicial(): Ingreso {
     identificadorProvisional: null,
     canal: CANAL_PREDETERMINADO,
     precioManual: SIN_MANUAL,
+    identidadDeBusqueda: null,
   };
 }
 
@@ -808,6 +822,7 @@ function CamposIdentificacionEquipo({
         onElegir={(equipoId) =>
           onCambiar({ ...ingresoActual.current, equipoId })
         }
+        vinculadoA={ingreso.identidadDeBusqueda}
       />
     </>
   );
@@ -977,6 +992,7 @@ function BusquedaPorDni({
   completado = null,
   pendiente = null,
   onConfirmarPendiente,
+  buscadorClientes = null,
 }: {
   /** REQ007.1: el campo DNI (`CampoDni`), con el botón al lado. */
   campoDni: ReactNode;
@@ -995,6 +1011,8 @@ function BusquedaPorDni({
   /** VAL-19: datos encontrados que difieren de lo cargado a mano. */
   pendiente?: { encontrado: ClienteEncontrado; conflictos: CampoCliente[] } | null;
   onConfirmarPendiente?: (reemplazar: boolean) => void;
+  /** REQ013: «Buscar cliente o equipo», al lado de «Consultar datos por DNI». */
+  buscadorClientes?: ReactNode;
 }) {
   return (
     <div style={{ marginBottom: "0.6rem" }}>
@@ -1002,9 +1020,10 @@ function BusquedaPorDni({
         <div style={{ flex: "1 1 10rem" }}>{campoDni}</div>
         <div style={{ marginBottom: "0.6rem" }}>
           <Boton variante="secundario" disabled={!puedeBuscar} onClick={onBuscar}>
-            {buscando ? "Buscando…" : "Buscar datos"}
+            {buscando ? "Buscando…" : "Consultar datos por DNI"}
           </Boton>
         </div>
+        {buscadorClientes && <div style={{ marginBottom: "0.6rem" }}>{buscadorClientes}</div>}
       </div>
       {dniInvalido && (
         <p role="alert" style={{ margin: "-0.3rem 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>
@@ -1211,6 +1230,8 @@ export function FormularioNuevaOrden({
     conflictos: CampoCliente[];
   } | null>(null);
   const [completado, setCompletado] = useState<string | null>(null);
+  // REQ013: la ventana «Buscar cliente o equipo».
+  const [buscadorAbierto, setBuscadorAbierto] = useState(false);
   // Del catálogo técnico de modelos (búsqueda) o a mano si no está.
   const catalogo = useModelosEquipo();
   const [equipo, setEquipo] = useState<EquipoElegido>(EQUIPO_VACIO);
@@ -1255,11 +1276,10 @@ export function FormularioNuevaOrden({
     faltanDelIngreso.length === 0 &&
     faltanDelAlta.length === 0 &&
     !dniInvalido;
-  const puedeBuscar =
-    actor !== null &&
-    puede(actor, "CLIENTE_BUSCAR", ["RECEPCION", "ADMINISTRADOR"]) &&
-    dniNormalizado !== null &&
-    !buscando;
+  // REQ013: el mismo permiso que «Consultar datos por DNI» (sin exigir un DNI).
+  const puedeBuscarClientes =
+    actor !== null && puede(actor, "CLIENTE_BUSCAR", ["RECEPCION", "ADMINISTRADOR"]);
+  const puedeBuscar = puedeBuscarClientes && dniNormalizado !== null && !buscando;
 
   /** VAL-19: completa lo que trae la búsqueda sin pisar lo cargado. */
   function completarCon(encontrado: ClienteEncontrado, fuente: string | null) {
@@ -1293,6 +1313,80 @@ export function FormularioNuevaOrden({
     // Un cliente de nuestra base queda vinculado igual (es su DNI).
     setClienteId(pendiente.encontrado.clienteId);
     setPendiente(null);
+  }
+
+  /**
+   * REQ013 (D-1): «Cargar solo el cliente». Nombre, DNI y teléfono (el
+   * formulario no tiene email) y el cliente queda vinculado; lo cargado a
+   * mano que difiere pide confirmación (VAL-19). Todo queda editable.
+   */
+  function cargarCliente(cliente: ClienteBuscado, conservarEquipo = false) {
+    const datos = clienteParaFormulario(cliente);
+    // Revisión E2: si ya había un cliente cargado, lo que el nuevo no trae
+    // no puede quedar del anterior (DNI o teléfono de otra persona).
+    const reemplazaCargado = clienteId !== null;
+    setBuscadorAbierto(false);
+    setResultado(null);
+    setErrorBusqueda(null);
+    setPendiente(null);
+    setCompletado(null);
+    // El vínculo anterior nunca sobrevive: lo fija `completarCon` o la
+    // confirmación de VAL-19.
+    setClienteId(null);
+    // «Solo el cliente»: el Equipo que cargó una búsqueda anterior (de otro
+    // cliente) se quita; lo escrito a mano se conserva.
+    if (!conservarEquipo && ingreso.identidadDeBusqueda !== null) {
+      setEquipo(EQUIPO_VACIO);
+      setIngreso((previo) => ({
+        ...previo,
+        imei: "",
+        numeroSerie: "",
+        equipoId: null,
+        imeiNoDisponible: false,
+        identificadorProvisional: null,
+        identidadDeBusqueda: null,
+      }));
+    }
+    if (datos.dni) {
+      setDni(datos.dni);
+      // Ya es el DNI de ese cliente: «Crear Orden» no lo vuelve a buscar.
+      setBuscadoPara(normalizarDni(datos.dni));
+    } else if (reemplazaCargado) {
+      setDni("");
+      setBuscadoPara(null);
+    }
+    if (reemplazaCargado && !datos.telefono) setTelefono("");
+    completarCon(clienteEncontradoDe(datos), null);
+  }
+
+  /**
+   * REQ013 (D-1): «Cargar cliente y equipo». Además del cliente, el Equipo
+   * ya conocido (como si se eligiera en «Buscar el equipo por IMEI o
+   * serie»), con su IMEI, número de serie o identificador provisional,
+   * modelo y color. Sin PIN, observaciones ni trabajos: el ingreso de hoy se
+   * carga a mano. Un Equipo sin IMEI ni serie no se puede vincular: se
+   * cargan sus datos y se avisa.
+   */
+  function cargarClienteYEquipo(cliente: ClienteBuscado, equipoDelCliente: EquipoDeCliente) {
+    cargarCliente(cliente, true);
+    const elegido = equipoParaFormulario(equipoDelCliente, catalogo.modelos);
+    setEquipo(elegido.equipo);
+    setIngreso((previo) => ({
+      ...previo,
+      imei: elegido.imei,
+      numeroSerie: elegido.numeroSerie,
+      imeiNoDisponible: elegido.imeiNoDisponible,
+      identificadorProvisional: elegido.identificadorProvisional,
+      equipoId: elegido.equipoId,
+      identidadDeBusqueda: elegido.vinculable
+        ? { imei: elegido.imei, numeroSerie: elegido.numeroSerie }
+        : null,
+    }));
+    if (!elegido.vinculable) {
+      setCompletado(
+        "Ese equipo no tiene IMEI ni número de serie: se cargaron su marca, modelo y color, sin vincular sus Órdenes anteriores.",
+      );
+    }
   }
 
   async function buscar(externa: boolean): Promise<BusquedaCliente | null> {
@@ -1379,7 +1473,7 @@ export function FormularioNuevaOrden({
           Tu usuario no tiene el permiso para crear Órdenes.
         </p>
       )}
-      {/* REQ007.1: nombre y apellido, DNI (con «Buscar datos») y teléfono. */}
+      {/* REQ007.1: nombre y apellido, DNI (con «Consultar datos por DNI») y teléfono. */}
       <Campo etiqueta="Nombre y apellido">
         <input
           value={nombreApellido}
@@ -1422,7 +1516,27 @@ export function FormularioNuevaOrden({
         onConfirmarPendiente={confirmarPendiente}
         onDescartar={() => setResultado(null)}
         onDesvincular={() => setClienteId(null)}
+        buscadorClientes={
+          puedeBuscarClientes ? (
+            <Boton
+              variante="secundario"
+              disabled={buscando}
+              onClick={() => setBuscadorAbierto(true)}
+            >
+              Buscar cliente o equipo
+            </Boton>
+          ) : null
+        }
       />
+      {buscadorAbierto && actor && (
+        <VentanaBuscadorClientes
+          usuarioId={actor.id}
+          consultaInicial={dniNormalizado ?? ""}
+          onCerrar={() => setBuscadorAbierto(false)}
+          onCargarCliente={cargarCliente}
+          onCargarClienteYEquipo={cargarClienteYEquipo}
+        />
+      )}
       <Campo etiqueta="Teléfono">
         <input
           value={telefono}

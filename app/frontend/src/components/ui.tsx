@@ -98,18 +98,22 @@ export function Boton({
   disabled,
   variante = "primario",
   type = "button",
+  etiquetaAccesible,
 }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   variante?: "primario" | "secundario";
   type?: "button" | "submit";
+  /** Nombre para lectores de pantalla cuando el texto visible se repite. */
+  etiquetaAccesible?: string;
 }) {
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled}
+      aria-label={etiquetaAccesible}
       className={`rt-btn${variante === "primario" ? " rt-btn--primario" : ""}`}
     >
       {children}

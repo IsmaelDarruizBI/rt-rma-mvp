@@ -440,6 +440,7 @@ def test_solo_la_unidad_de_trabajo_toca_la_conexion_y_la_transaccion():
         "ordenes.py",
         "ordenes_lectura.py",
         "acciones.py",
+        "busqueda_clientes.py",
     }
     hallazgos = []
     for archivo in _modulos_postgres():
@@ -472,6 +473,7 @@ def test_los_repositories_solo_ejecutan_consultas_registradas():
         "ordenes.py",
         "ordenes_lectura.py",
         "acciones.py",
+        "busqueda_clientes.py",
     ):
         arbol = ast.parse((RAIZ_POSTGRES / nombre).read_text(encoding="utf-8"))
         registradas_ = {

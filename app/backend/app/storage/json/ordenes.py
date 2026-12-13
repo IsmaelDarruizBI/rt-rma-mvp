@@ -38,6 +38,11 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from app.domain.busqueda_clientes import (
+    ClienteEncontrado,
+    CriterioInterpretado,
+    buscar_en_ordenes,
+)
 from app.domain.equipos import coincide_identificacion
 from app.domain.models import (
     Cliente,
@@ -207,6 +212,13 @@ class JsonOrdenReparacionRepository:
                 f"La Orden {orden_id} esta cerrada: editar los datos del "
                 "cliente exige la base PostgreSQL."
             )
+
+    def buscar_clientes(
+        self, criterio: CriterioInterpretado, limite: int
+    ) -> list[ClienteEncontrado]:
+        # En JSON un Cliente solo existe en sus Ordenes: no hay Clientes
+        # sin Ordenes ni datos fuera de la copia de la Orden mas reciente.
+        return buscar_en_ordenes(self.listar(), criterio, limite)
 
     def listar_por_equipo(self, equipo_id: str) -> list[OrdenReparacion]:
         return [o for o in self.listar() if o.equipo.id == equipo_id]

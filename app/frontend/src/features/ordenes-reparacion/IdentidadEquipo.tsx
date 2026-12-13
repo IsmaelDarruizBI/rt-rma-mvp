@@ -38,11 +38,18 @@ export function SelectorIdentidad({
   numeroSerie,
   elegido,
   onElegir,
+  vinculadoA = null,
 }: {
   imei: string;
   numeroSerie: string;
   elegido: string | null;
   onElegir: (equipoId: string | null) => void;
+  /**
+   * REQ013 (entrega 2): la identificación con la que se eligió el Equipo
+   * desde «Buscar cliente o equipo». Mientras el IMEI y la serie sean esos,
+   * la elección se conserva; si cambian, vuelve a «Ninguno» como siempre.
+   */
+  vinculadoA?: { imei: string; numeroSerie: string } | null;
 }) {
   const [resultado, setResultado] = useState<api.Identificacion | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +59,9 @@ export function SelectorIdentidad({
   // Si cambia la identificación, lo encontrado ya no vale.
   useEffect(() => {
     setResultado(null);
+    if (vinculadoA && vinculadoA.imei === imei && vinculadoA.numeroSerie === numeroSerie) {
+      return;
+    }
     onElegir(null);
   }, [imei, numeroSerie]);
 
@@ -71,6 +81,18 @@ export function SelectorIdentidad({
       {error && (
         <p role="alert" style={{ color: colores.error, fontSize: "0.85rem" }}>
           {error}
+        </p>
+      )}
+      {elegido && !resultado && (
+        <p role="status" style={{ fontSize: "0.85rem", color: colores.ok }}>
+          Equipo ya registrado: la Orden queda vinculada a sus Órdenes anteriores.{" "}
+          <button
+            type="button"
+            onClick={() => onElegir(null)}
+            style={{ border: 0, background: "none", padding: 0, color: colores.acento, cursor: "pointer", fontSize: "0.85rem", textDecoration: "underline" }}
+          >
+            Es otro equipo
+          </button>
         </p>
       )}
       {resultado && resultado.candidatos.length === 0 && (

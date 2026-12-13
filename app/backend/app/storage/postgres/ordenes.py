@@ -108,6 +108,10 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel
 
+from app.domain.busqueda_clientes import (
+    ClienteEncontrado,
+    CriterioInterpretado,
+)
 from app.domain.equipos import coincide_identificacion
 from app.domain.models import (
     Cliente,
@@ -127,6 +131,7 @@ from app.repositories.exceptions import (
 )
 
 from .acciones import accion_del_comando
+from .busqueda_clientes import buscar_clientes
 from .catalogos import bloquear_insumos, verificar_stock_esperado
 from .consultas import ESCRITURA, LECTURA, Consulta, consulta
 from .ejecutor import EjecutorSql
@@ -1080,6 +1085,12 @@ class PostgresOrdenReparacionRepository:
             )
             for f in filas
         ]
+
+    def buscar_clientes(
+        self, criterio: CriterioInterpretado, limite: int
+    ) -> list[ClienteEncontrado]:
+        with self._unidad.lectura() as lector:
+            return buscar_clientes(lector, criterio, limite)
 
     def cliente_registrado(self, cliente_id: str) -> Cliente | None:
         with self._unidad.lectura() as lector:

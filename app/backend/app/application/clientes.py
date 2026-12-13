@@ -10,8 +10,14 @@ Solo lee: no guarda nada. Recepcion revisa y corrige el resultado antes de
 crear la Orden, y la carga manual siempre sigue disponible.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from app.domain.busqueda_clientes import (
+    LIMITE_RESULTADOS,
+    ClienteEncontrado,
+    CriterioBusqueda,
+    clasificar_busqueda,
+)
 from app.domain.models import Cliente, OrdenReparacion
 from app.integraciones import EstadoFuente, PersonaExterna
 from app.services import (
@@ -227,3 +233,82 @@ def editar_cliente_de_orden(
         if not previa.esta_cerrada:
             contexto.ordenes.guardar(orden)
     return orden
+
+
+# --- REQ013: buscador de clientes y equipos ----------------------------
+
+
+@dataclass(frozen=True)
+class ResultadoBusquedaClientes:
+    q: str
+    criterio: str
+    mensaje: str
+    limite: int
+    # Hay mas coincidencias que el tope: conviene precisar la busqueda.
+    truncado: bool
+    clientes: tuple[ClienteEncontrado, ...] = field(default_factory=tuple)
+
+
+def buscar_clientes(
+    contexto: ApplicationContext, *, q: str, usuario_id: str
+) -> ResultadoBusquedaClientes:
+    """REQ013: clientes por DNI, IMEI (o identificador provisional) o
+    nombre, con sus Equipos. Solo lee.
+
+    Con menos de 3 caracteres (o un numero que no es DNI ni IMEI) no se
+    busca: lista vacia y ``criterio`` INSUFICIENTE con un mensaje, no un
+    error (el buscador consulta mientras se escribe).
+    """
+    usuario = contexto.catalogos.obtener_usuario(usuario_id)
+    validar_alguno_de(usuario, ROLES_BUSQUEDA_CLIENTE)
+    criterio = clasificar_busqueda(q)
+    texto = (q or "").strip()
+    if criterio.criterio == CriterioBusqueda.INSUFICIENTE:
+        return ResultadoBusquedaClientes(
+            q=texto,
+            criterio=criterio.criterio,
+            limite=LIMITE_RESULTADOS,
+            truncado=False,
+            mensaje=(
+                "Escribí al menos 3 letras del nombre, un DNI (7 u 8 "
+                "dígitos) o un IMEI (14 a 16 dígitos)."
+            ),
+        )
+    encontrados = contexto.ordenes.buscar_clientes(
+        criterio, LIMITE_RESULTADOS + 1
+    )
+    truncado = len(encontrados) > LIMITE_RESULTADOS
+    encontrados = encontrados[:LIMITE_RESULTADOS]
+    if not encontrados:
+        mensaje = "No hay clientes que coincidan."
+    elif truncado:
+        mensaje = (
+            f"Se muestran los {LIMITE_RESULTADOS} más recientes: precisá "
+            "la búsqueda."
+        )
+    else:
+        mensaje = f"{len(encontrados)} cliente(s) encontrado(s)."
+    # D-2 (13/12/2026): el codigo de una Orden abierta de OTRO cliente solo
+    # se informa a quien puede consultar Ordenes; al resto se le avisa sin
+    # el codigo. Nunca se informan datos de ese otro cliente.
+    if not usuario.tiene_alguno(permisos.ORDENES_CONSULTAR):
+        encontrados = [
+            replace(
+                c,
+                equipos=tuple(
+                    replace(e, orden_abierta_id=None)
+                    if e.orden_abierta_otro_cliente
+                    else e
+                    for e in c.equipos
+                ),
+            )
+            for c in encontrados
+        ]
+    return ResultadoBusquedaClientes(
+        q=texto,
+        criterio=criterio.criterio,
+        mensaje=mensaje,
+        limite=LIMITE_RESULTADOS,
+        truncado=truncado,
+        clientes=tuple(encontrados),
+    )

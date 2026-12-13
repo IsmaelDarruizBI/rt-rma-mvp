@@ -44,6 +44,7 @@ export function Modal({
   amplio = false,
   cerrarConFondo = true,
   cambiosSinGuardar = false,
+  sobreModal = false,
   children,
 }: {
   titulo: string;
@@ -53,6 +54,11 @@ export function Modal({
   cerrarConFondo?: boolean;
   /** VAL-12: hay datos cargados; cerrar pide confirmación. */
   cambiosSinGuardar?: boolean;
+  /**
+   * REQ013: se abre encima de otro modal (p. ej. «Buscar cliente o equipo»
+   * dentro de Nueva Orden). Escape cierra solo este; el de abajo sigue.
+   */
+  sobreModal?: boolean;
   children: ReactNode;
 }) {
   const id = useId();
@@ -91,7 +97,8 @@ export function Modal({
     const alTeclear = (evento: KeyboardEvent) => {
       if (evento.key === "Escape") {
         // Una capa por encima (p. ej. una foto ampliada) cierra primero.
-        if (document.querySelector("[data-sobre-modal]")) return;
+        const encima = document.querySelector("[data-sobre-modal]");
+        if (encima && !encima.contains(ventana.current)) return;
         evento.stopPropagation();
         cerrar.current("escape");
         return;
@@ -130,6 +137,7 @@ export function Modal({
   return createPortal(
     <div
       className="rt-modal-fondo"
+      data-sobre-modal={sobreModal ? "" : undefined}
       onMouseDown={(evento) => {
         if (evento.target === evento.currentTarget) intentar("fondo");
       }}

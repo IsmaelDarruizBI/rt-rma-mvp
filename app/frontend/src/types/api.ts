@@ -827,6 +827,59 @@ export interface BusquedaCliente {
 }
 
 /**
+ * REQ013 (`GET /api/clients/search`): un Equipo de un cliente encontrado,
+ * con su Orden más reciente. D-2 (ampliado el 13/12/2026), solo informativo:
+ * `hay_orden_abierta` si hay una Orden abierta con el mismo Equipo (ID, IMEI
+ * o número de serie) de cualquier cliente; `orden_abierta_otro_cliente` si
+ * es de otro cliente; `orden_abierta_id` su código (el de otro cliente solo
+ * para quien puede consultar Órdenes). Sin PIN, observaciones, trabajos,
+ * precios, pagos ni garantías, ni datos de otros clientes.
+ */
+export interface EquipoDeCliente {
+  equipo_id: string;
+  imei: string | null;
+  identificador_provisional: string | null;
+  numero_serie: string | null;
+  marca: string;
+  modelo: string;
+  variante: string | null;
+  color: string | null;
+  ultima_orden_id: string;
+  ultima_orden_en: string;
+  orden_abierta_id: string | null;
+  orden_abierta_otro_cliente: boolean;
+  hay_orden_abierta: boolean;
+}
+
+/** REQ013: un cliente encontrado, con sus Equipos (sin duplicar). */
+export interface ClienteBuscado {
+  cliente_id: string;
+  nombre: string;
+  dni: string | null;
+  telefono: string;
+  email: string | null;
+  ordenes: number;
+  ultima_orden_en: string | null;
+  equipos: EquipoDeCliente[];
+}
+
+/** Cómo interpretó el backend la consulta (INSUFICIENTE: no buscó). */
+export type CriterioBusquedaClientes = "DNI" | "IMEI" | "NOMBRE" | "INSUFICIENTE";
+
+/** REQ013: respuesta del buscador de clientes y equipos de Recepción. */
+export interface BusquedaClientes {
+  q: string;
+  criterio: CriterioBusquedaClientes;
+  mensaje: string;
+  limite: number;
+  /** Hay más de `limite` coincidencias. */
+  truncado: boolean;
+  /** Con criterio IMEI: cuántos clientes tienen ese IMEI. */
+  clientes_con_imei: number | null;
+  clientes: ClienteBuscado[];
+}
+
+/**
  * Identidad física de la unidad: `id` (de RMA), `imei`, `numero_serie`.
  * Características comerciales: marca, modelo, variante, capacidad y color.
  * `tipo_producto_id` es el `tp_id` del catálogo de Ventas si se eligió de
