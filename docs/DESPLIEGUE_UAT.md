@@ -3530,3 +3530,75 @@ Son operaciones reales: las hace el PO sobre equipos que elige. No se crean dato
 3. **Ingreso a la cola:** al habilitarse, la Orden entra sola a la cola con prioridad 4 - Normal, sin pasar por «Priorizar e ingresar a la cola». Si falta un recurso, espera y entra sola al revalidarse.
 4. **Prioridad:** Recepción o Coordinación pueden cambiarla después; el Técnico no prioriza Órdenes que esperan priorización.
 5. **Clientes externos:** sin cambios; el control de la reparación sigue en Recepción.
+
+## 30. Entregas 1 y 2 de Recepción: REQ007.1, 007.2, 007.4, 002.1, 016 y REQ013 (preparado, sin ejecutar)
+
+**Alcance:** P-45 y P-46 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-88, DEC-AJ-89 y DEC-AJ-85 modificada en `rt-rma-app` `spec/uat-recepcion-e1e2` `b5fe0f7`. Rama `feat/uat-recepcion-e1e2`, desde `mvp-v2` `d8d39fb`, con un commit por entrega: `7a2dc24` (Entrega 1, solo frontend) y `cae7349` (Entrega 2, backend y frontend). **Sin migraciones, tablas, columnas, secretos ni cambios de permisos.**
+
+**Punto de partida** (sección 29.6):
+- backend `rt-rma-uat-api-00071-wow` (`e7a399c`);
+- frontend `dpl_GsgCjdwTxgP2f5xAB1CfadF77jaw`;
+- 71 migraciones y 91 tablas.
+
+Se vuelve a verificar en el paso 2.
+
+### 30.1 Compatibilidad
+
+| Combinación | Resultado |
+|---|---|
+| Backend nuevo con el frontend anterior | Compatible. Solo se agrega `GET /api/clients/search`; las demás rutas no cambian. El alta sigue aceptando `sena` |
+| Frontend nuevo con el backend anterior | No se combina: «Buscar cliente o equipo» recibiría 404 y mostraría un error (la Entrega 1 sola sí funciona con el backend anterior). Por eso **el backend va primero** |
+| Solo la Entrega 1 | Posible: es solo frontend. Se despliega el frontend del commit `7a2dc24` y el backend no cambia |
+| Base de datos | Sin cambios: el buscador solo lee `rma.cliente`, `rma.documento_cliente`, `rma.equipo` y `rma.orden` |
+| Permisos | Sin cambios: usa `CLIENTE_BUSCAR` y `ORDENES_CONSULTAR` con la configuración vigente del UAT |
+
+### 30.2 Procedimiento
+
+Cada paso remoto necesita su autorización. **No se crean Órdenes ni otros datos de prueba en el UAT.**
+
+0. **Sesiones:** `gcloud auth login` y `vercel login`. La Supabase CLI no hace falta: no hay migración.
+1. **Publicación e integración:**
+   - publicar `rt-rma-app` `spec/uat-recepcion-e1e2` (`b5fe0f7`);
+   - publicar `feat/uat-recepcion-e1e2` y abrir el PR hacia `mvp-v2`; integrarlo aprobado y con el CI en verde.
+2. **Preflight de solo lectura:** 71 migraciones (la última, `20261211000100`), 91 tablas, la revisión y el despliegue actuales, y la cantidad de Órdenes.
+3. **Respaldo previo y su ensayo:** `ENSAYO_RESTAURACION_OK`. Anotar `uat/<marca>`. No hay migración; el respaldo deja un punto de restauración conocido.
+4. **Backend nuevo sin tráfico,** desde el commit integrado, con la plantilla de `00071-wow` (incluye `RMA_PIN_CLAVE`) y `--no-traffic --tag recep12`.
+   - **Humo:** `/health` 200; `/docs` 404; sin token, 401 en `/api/orders` y `/api/clients/search`.
+   - **Permisos, solo lectura.** Los corre el operador con sus cuentas; las contraseñas no pasan por el agente.
+     - Con Recepción, `GET /api/clients/search?q=<un DNI que ya existe>&usuario_id=<su id>` responde 200. Ningún equipo trae PIN, observaciones, precios ni pagos.
+     - Con el Técnico (sin `CLIENTE_BUSCAR`), la misma búsqueda responde 403.
+5. **Frontend sin dominio:** `vercel deploy --prod --skip-domain` del mismo commit. El bundle debe tener la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`.
+6. **Corte coordinado, sin usuarios operando** (como 29.2, paso 7):
+   - `update-traffic` a la revisión nueva y `vercel promote` del despliegue nuevo;
+   - se quita la etiqueta `recep12`;
+   - `verificar_escalado_uat.py`.
+7. **Validación en la URL pública, sin escribir.** Con Recepción:
+   - Nueva Orden muestra el orden nuevo de los campos, sin seña y con «Total estimado»;
+   - «Consultar datos por DNI» y «Buscar cliente o equipo» aparecen por separado;
+   - la búsqueda de un cliente existente muestra sus equipos;
+   - se cierra sin guardar.
+8. **Respaldo posterior y su ensayo:** `ENSAYO_RESTAURACION_OK` con 71 migraciones.
+
+### 30.3 Vuelta atrás
+
+- **Falla antes del corte:** no se mueve el tráfico; se borra la etiqueta `recep12`.
+- **Problema después del corte:**
+  - `update-traffic --to-revisions rt-rma-uat-api-00071-wow=100`;
+  - `vercel promote dpl_GsgCjdwTxgP2f5xAB1CfadF77jaw --scope ismaeldarruizbis-projects`.
+- **Datos:** no hay nada que revertir. El buscador no escribe. Las Órdenes creadas con la versión nueva son Órdenes normales sin seña en el alta, y la versión anterior las opera igual.
+- **Solo la Entrega 2:** si el problema es del buscador, se puede volver al frontend del commit `7a2dc24` con el backend nuevo, que es compatible (30.1).
+
+### 30.4 Riesgos y puntos de atención
+
+- **Rendimiento:** con el volumen del UAT la búsqueda responde en decenas de milisegundos (medición local, P-46). Si en el UAT se notara lenta, medir antes de proponer índices ([`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-37).
+- **Autocompletado del PIN:** depende del navegador (P-45).
+- **Ventanas emergentes:** «Enviar WhatsApp» puede quedar bloqueado; se ofrece el enlace.
+
+### 30.5 Checklist
+
+- [ ] `spec/uat-recepcion-e1e2` publicada; PR integrado en `mvp-v2` con el CI en verde.
+- [ ] Preflight: 71 migraciones y 91 tablas.
+- [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
+- [ ] Backend y frontend sin tráfico; humo y permisos verificados por el operador.
+- [ ] Corte sin usuarios operando; etiqueta quitada; escalado verificado.
+- [ ] Validación pública sin escribir; respaldo posterior con su ensayo.

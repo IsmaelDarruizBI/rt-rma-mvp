@@ -4341,7 +4341,9 @@ decisions:
       Reutiliza los procesos, permisos y validaciones existentes; el
       diagnostico, los trabajos adicionales y la autorizacion de lo que se
       agregue despues no cambian. (5) Tras crear la Orden se muestra la
-      Orden de Recepcion lista para imprimir.
+      Orden de Recepcion lista para imprimir. (6) Modificada el 12/12/2026
+      por DEC-AJ-88 (orden de los campos y sin sena en el alta) y DEC-AJ-89
+      (buscador de clientes y equipos).
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/uat-ajustes-e2: application/alta_recepcion.py ingresar_orden, POST /api/orders con ingreso_completo; app/frontend SeccionesAlta.tsx, altaUnaPantalla.ts y ListadoOrdenes.tsx FormularioNuevaOrden; app/backend/tests/test_uat_entrega2_alta.py y app/frontend/tests/uat-entrega2-alta.test.ts"
@@ -4371,6 +4373,9 @@ decisions:
       y sus reglas internas siguen. (5) El comprobante de entrega y garantia
       sigue disponible como antes. (6) Los documentos emitidos antes se ven
       y comparan como siempre (el formato nuevo no los vuelve distintos).
+      (7) Completada el 12/12/2026 por DEC-AJ-88: el envio por WhatsApp al
+      cliente desde la Orden de Recepcion abre la conversacion con su
+      telefono y un mensaje de confirmacion del ingreso.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/uat-ajustes-e2: services/documentos.py (contenido_comprobante_recepcion e ingreso con checkin, pagado, saldo y garantia_dias; mismo_contenido; FORMATO_ORDEN_RECEPCION), application/documentos.py (EMISION_COMPROBANTE_AUTORIZACION deshabilitada; version nueva de la Orden de Recepcion), application/documentos_pdf.py; app/frontend DocumentosOrden.tsx y ordenRecepcion.ts; app/backend/tests/test_uat_entrega2_documentos.py y app/frontend/tests/uat-entrega2-documentos.test.ts"
@@ -4378,7 +4383,7 @@ decisions:
 
   - id: DEC-AJ-85
     block: AJ
-    title: PIN de desbloqueo opcional del equipo, cifrado, oculto, con permisos en el backend y eliminado al retirar el equipo
+    title: PIN de desbloqueo opcional del equipo, cifrado, visible dentro de la Orden para los autorizados, con permisos en el backend y eliminado al retirar el equipo
     status: CONFIRMADA
     rules: [BR-REP-046, BR-REP-039]
     nodes: [PROC-REP-030]
@@ -4395,9 +4400,17 @@ decisions:
       responsable de producto: antes Administracion solo lo veia); siempre
       con acceso a la Orden. Sin autorizacion adicional ni motivo. Los permisos se
       controlan en el backend (PIN_DESBLOQUEO_VER y PIN_DESBLOQUEO_GESTIONAR).
-      (3) Cifrado en reposo (clave fuera de la base), oculto por defecto: se
-      muestra solo a pedido. No figura en documentos, reportes, registros
-      del servidor ni en el historial de valores. (4) El historial registra
+      (3) Cifrado en reposo (clave fuera de la base). Modificado el
+      12/12/2026 por el responsable de producto (REQ002.1, D-9): dentro de
+      la Orden se muestra a los usuarios autorizados sin tener que pedirlo
+      (sin el boton Ver), en el alta y en Cliente y equipo; antes estaba
+      oculto por defecto y se mostraba solo a pedido. No figura en
+      documentos, reportes, registros del servidor, respuestas generales de
+      las Ordenes ni en el historial de valores. Confirmado el 13/12/2026:
+      D-9 incluye el formulario de carga, donde el PIN se ve mientras se
+      escribe, y se pide al navegador que no lo autocomplete ni lo guarde en
+      la medida en que lo permita; al cerrar la seccion o cambiar de Orden no
+      queda visible el PIN de la Orden anterior. (4) El historial registra
       quien lo cargo, modifico o elimino y cuando, sin el contenido. (5) Se
       elimina al entregar o devolver el equipo, o al registrar que el equipo
       no se recibio (no queda equipo que custodiar); si la Orden se cancela
@@ -4480,6 +4493,86 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/uat-req012-rt-tecnico: services/permisos.py (ORDEN_RT_CREAR: Recepcion y Tecnico; PRODUCTOS_RT_CONSULTAR con el Tecnico), services/ordenes.py crear_orden_rt_interno con ORDEN_RT_CREAR, services/reparaciones.py roles_para_definir_en_requerimiento, application/acciones.py y application/bandejas.py (DEFINICION_RT), application/cola.py encolar_si_ingreso_automatico (RT_INTERNO recien habilitada, sin comprobante), migracion 20261211000100_req012_orden_rt_crear (copia ORDEN_CREAR mas el Tecnico, con auditoria); app/frontend ReparacionRt.tsx y filtros.ts creaOrdenesRt, PanelOrdenes.tsx; app/backend/tests/test_req012_rt_tecnico.py, tests/postgres/test_req012_migracion_postgres.py y test_equipos_rt_postgres.py, tests/test_api_exc_rep_001.py; app/frontend/tests/req012-equipos-rt.test.ts"
       gap: "integracion en mvp-v2, migracion 20261211000100 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-88
+    block: AJ
+    title: Nueva Orden mas simple para Recepcion, con los campos del cliente y del equipo reordenados, sin sena y con el WhatsApp de confirmacion desde la Orden de Recepcion
+    status: CONFIRMADA
+    rules: [BR-REP-046, BR-REP-038, BR-REP-033]
+    nodes: [PROC-REP-010, PROC-REP-030, PROC-REP-060]
+    features: [FEAT-REP-001, FEAT-REP-008]
+    notes: >
+      Aprobada el 12/12/2026 por el responsable de producto (discovery de
+      Recepcion, Entrega 1: REQ007.1, REQ007.2, REQ007.4 y REQ016, con D-8,
+      D-10 y D-11). Modifica DEC-AJ-83 (1), (2) y (4) y completa DEC-AJ-84
+      (2). (1) REQ007.1: los datos del cliente de Nueva Orden van en este
+      orden: nombre y apellido, DNI y telefono; los demas campos y sus
+      validaciones no cambian. (2) REQ007.2: los datos del equipo van en este
+      orden: IMEI (con el identificador provisional y la busqueda de la
+      identidad del equipo), fabricante o marca, modelo y variante, color, y
+      PIN o patron de desbloqueo. Se conservan la seleccion desde el
+      catalogo, la carga manual, el numero de serie y el identificador
+      provisional. (3) REQ007.4 (D-8): Nueva Orden no carga sena; el resumen
+      muestra el total estimado de las reparaciones. Los pagos, cobros,
+      anticipos y devoluciones posteriores no cambian, y el alta sigue
+      aceptando una sena por compatibilidad aunque la pantalla no la ofrezca.
+      (4) REQ016 (D-10 y D-11): al crear la Orden se abre la Orden de
+      Recepcion con Imprimir, Descargar y Enviar WhatsApp. Enviar WhatsApp
+      abre la conversacion con el telefono vigente del cliente y un mensaje
+      precompletado que confirma el ingreso (nombre del cliente, equipo y
+      numero de Orden). No registra el mensaje como enviado ni usa servicios
+      de mensajeria: abrir la conversacion no confirma el envio. Con un
+      telefono que no sirve para WhatsApp se avisa en lugar de abrir una
+      conversacion sin destinatario. Se corrige el envio de una Orden de
+      Recepcion sin reparaciones. (5) Aprobado el 13/12/2026: la
+      descripcion de la Orden de Recepcion en Documentos ya no menciona la
+      sena del alta (muestra lo pagado y el saldo si hay pagos registrados);
+      los pagos posteriores y los documentos ya emitidos no cambian.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-recepcion-e1e2 (Entrega 1, solo frontend): ListadoOrdenes.tsx (orden de los campos), SeccionesAlta.tsx y altaUnaPantalla.ts (sin sena, total estimado; PIN visible con ATRIBUTOS_CAMPO_PIN), PinDesbloqueo.tsx y reglasPin.ts (PIN sin Ver, solo con la seccion abierta, limpio al cambiar de Orden), whatsapp.ts y DocumentosOrden.tsx (Enviar WhatsApp con el mensaje aprobado); app/frontend/tests/recepcion-entrega1.test.ts y uat-entrega2-alta.test.ts"
+      gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-89
+    block: AJ
+    title: Buscador de clientes y equipos en Nueva Orden, por DNI, nombre o IMEI, que carga los datos actuales del cliente y, si se elige, los del equipo
+    status: CONFIRMADA
+    rules: [BR-REP-046, BR-REP-020]
+    nodes: [PROC-REP-010, PROC-REP-030]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 12/12/2026 por el responsable de producto (discovery de
+      Recepcion, Entrega 2: REQ013, que absorbe REQ014, con D-1 y D-2).
+      Amplia DEC-AJ-28 y DEC-AJ-83 (1). (1) Dos botones independientes en
+      Nueva Orden (aprobado el 13/12/2026): Consultar datos por DNI (antes
+      Buscar datos, DEC-AJ-28; consulta la fuente externa autorizada y
+      conserva sus funciones y validaciones) y Buscar cliente o equipo
+      (historial interno de RMA), que abre
+      una ventana que busca clientes por DNI, nombre, apellido o nombre
+      completo (coincidencias parciales) y por el IMEI de un equipo asociado
+      al cliente por una Orden anterior. (2) Muestra los clientes con sus
+      datos actuales y los equipos asociados historicamente, sin repetir un
+      equipo por cada Orden; si un IMEI se asocio a varios clientes se
+      muestran todos y Recepcion elige. (3) Dos acciones: cargar solo los
+      datos actuales del cliente, o cargar tambien los del equipo elegido. Al
+      elegir se cierra la ventana y los campos quedan editables. (4) No
+      recupera PIN, observaciones, reparaciones, precios, pagos, garantias
+      ni documentos anteriores. (5) D-2: si el equipo tiene una Orden
+      abierta se advierte; no se agregan bloqueos nuevos y se conservan las
+      reglas de duplicidad de siempre. (6) No crea nada hasta confirmar
+      Nueva Orden. La busqueda exige el permiso de buscar clientes. (7)
+      Aprobado el 13/12/2026: la Orden abierta que se advierte es la del
+      mismo equipo, reconocido por su identidad, su IMEI o su numero de
+      serie, de cualquier cliente. Sigue siendo solo una advertencia, sin
+      bloqueos; de otro cliente no se informa ningun dato, y su numero de
+      Orden solo a quien puede consultar Ordenes. (8) Aprobado el
+      13/12/2026: un equipo sin IMEI ni numero de serie no se puede
+      reconocer de forma confiable: se cargan sus datos historicos (marca,
+      modelo y color) sin vincularlo a su identidad anterior, y se avisa.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/uat-recepcion-e1e2 (Entrega 2): api/clientes.py GET /api/clients/search (CLIENTE_BUSCAR), application/clientes.py buscar_clientes (oculta el numero de Orden de otro cliente sin ORDENES_CONSULTAR), domain/busqueda_clientes.py, storage/json/ordenes.py y storage/postgres/busqueda_clientes.py (consultas de solo lectura, sin migraciones); app/frontend VentanaBuscadorClientes.tsx, buscadorClientes.ts, ListadoOrdenes.tsx, IdentidadEquipo.tsx; app/backend/tests/test_busqueda_clientes.py, tests/postgres/test_busqueda_clientes_postgres.py; app/frontend/tests/recepcion-entrega2.test.ts"
+      gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01

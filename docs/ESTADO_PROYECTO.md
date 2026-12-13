@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 12/12/2026.
+**Última actualización:** 13/12/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -57,7 +57,17 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
     - Decisión DEC-AJ-87 en `rt-rma-app` `spec/uat-req012` `44aa3ba`, publicada; `business/` sincronizado.
     - UAT: backend `rt-rma-uat-api-00071-wow` (`e7a399c`), frontend `dpl_GsgCjdwTxgP2f5xAB1CfadF77jaw`, 71 migraciones; respaldos `uat/20261212T182340Z` (previo al corte) y `uat/20261212T182632Z` (posterior), con sus ensayos OK. Vuelta atrás a `00067-keg` y `dpl_9cwtNKfeKF6GPrRqiXVbnSd6j9oW` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 29.3 y 29.6).
     - Próximo paso: la validación funcional del PO en el UAT, con el recorrido de [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 29.7. P-43 sigue pendiente de su aprobación.
-  - **REQ021, el Técnico sincroniza Equipos RT** (12/12). **Resuelto mediante configuración, pendiente de configuración y validación del PO** ([`pendientes-producto.md`](pendientes-producto.md), P-44). Administración incorpora al Técnico a `PRODUCTOS_RT_SINCRONIZAR` desde Roles y permisos; sin cambios de código, de los predeterminados ni despliegue. Decisión: DEC-RT-05 ampliada en `rt-rma-app` `spec/uat-req021` `a0f8d17`, publicada; `business/` sincronizado. La consolidación de REQ001 a REQ021 queda para el próximo discovery.
+  - **REQ021, el Técnico sincroniza Equipos RT** (12/12). **Configurado en UAT el 12/12/2026, pendiente de validación funcional del PO** ([`pendientes-producto.md`](pendientes-producto.md), P-44). Administración incorpora al Técnico a `PRODUCTOS_RT_SINCRONIZAR` desde Roles y permisos; sin cambios de código, de los predeterminados ni despliegue. Decisión: DEC-RT-05 ampliada en `rt-rma-app` `spec/uat-req021` `a0f8d17`, publicada; `business/` sincronizado. La consolidación de REQ001 a REQ021 queda para el próximo discovery.
+  - **Discovery de los requerimientos nuevos de Recepción** (12/12): aprobado por el PO el 12/12/2026, con la agrupación en entregas. El registro maestro [`registro-maestro-requerimientos.md`](registro-maestro-requerimientos.md) es la fuente central de seguimiento de REQ001 a REQ021. Detalle y decisiones: [`recepcion-discovery.md`](recepcion-discovery.md) (D-1 a D-22) y [`garantias-discovery.md`](garantias-discovery.md) (D-G1 a D-G22).
+    - Entrega 0, por configuración: REQ018 queda resuelto, falta confirmar con Recepción qué operación le falla; en REQ019, el PO da `CATEGORIA_INSUMO_CREAR` a Recepción desde la aplicación.
+    - Entregas 3 (REQ017 y REQ020) y 4 (REQ015 y REQ007.3, garantías): pendientes, sin implementar.
+  - **Entregas 1 y 2 de Recepción** (13/12, `feat/uat-recepcion-e1e2`, desde `mvp-v2` `d8d39fb`). **Aprobadas por el PO el 12 y el 13/12/2026; implementadas en local, sin push ni despliegue.**
+    - Entrega 1 (P-45, commit `7a2dc24`, solo frontend): campos del cliente y del equipo reordenados, sin seña en el alta, PIN visible dentro de la Orden y al cargarlo, y «Enviar WhatsApp» con el mensaje aprobado desde la Orden de Recepción.
+    - Entrega 2 (P-46, commit `cae7349`): buscador interno «Buscar cliente o equipo» por DNI, nombre o IMEI (`GET /api/clients/search`), separado de «Consultar datos por DNI», con aviso informativo de Orden abierta del mismo equipo.
+    - Sin migraciones. Decisiones DEC-AJ-88 y 89 y DEC-AJ-85 modificada en `rt-rma-app` `spec/uat-recepcion-e1e2` `b5fe0f7` (local); `business/` sincronizado.
+    - Pruebas: frontend 637 de 637; backend 2838 pasan y 29 se omiten; `tests/postgres` completa, 918 pasan. Rendimiento del buscador medido en local ([`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-37).
+    - Procedimiento de publicación y vuelta atrás: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 30.
+    - Próximo paso: autorizar la publicación de las dos ramas, el PR hacia `mvp-v2` y el despliegue en el UAT.
 - **Falta:**
   - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
   - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC6» y «RC5»): la configuración de usuarios y contraseñas (la clave secreta de Supabase en Secret Manager; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 13.4 y 13.5) y la inicialización limpia del UAT con `uat1-rc7`, que reemplaza la carga y la depuración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3), la pasada en el navegador y la adaptación de los E2E al catálogo CR; y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);

@@ -49,7 +49,9 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-41 | Ajustes del UAT, entrega 1: REQ001 (anular), REQ003 (Historial), REQ005 (cliente), REQ010 (Compras) y REQ011 (precio) | Órdenes y Compras | Integrado en `mvp-v2` y publicado en el UAT el 09/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 26.7). Entrega 1.1 (REQ001.1, 005.1 y 010.1): integrada (PR #3) y publicada en el UAT el 09/12/2026 (sección 27.6). **Pendiente de la aprobación funcional del PO en el UAT** |
 | P-42 | Ajustes del UAT, entrega 2: REQ007 (alta en una pantalla), REQ004 (Orden de Recepción), REQ002 (PIN) y REQ006 (repuestos fuera de la configuración); D6 solo analizado | Órdenes, Documentos y Taller | Aprobado por el PO el 10/12/2026 (D6 sigue pendiente). Publicado en el UAT el 10/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 28.7). **Pendiente la aprobación funcional del PO** |
 | P-43 | REQ012: el Técnico crea las Órdenes de Equipos RT y define sus trabajos (permiso «Crear Órdenes de Equipos RT», separado del de clientes externos); la Orden entra sola a la cola al habilitarse | Equipos RT, Órdenes y Roles y permisos | Aprobado por el PO el 10/12/2026 (DEC-AJ-87), aprobada su implementación el 11/12/2026 y ampliado el 11/12/2026 con el ingreso automático a la cola. **PUBLICADO EN UAT el 12/12/2026 — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO** (backend `00071-wow`, `e7a399c`; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 29.6 y 29.7) |
-| P-44 | REQ021: el Técnico actualiza Equipos RT desde Gestión RT (sincronización a pedido) | Equipos RT y Roles y permisos | **RESUELTO MEDIANTE CONFIGURACIÓN — PENDIENTE DE CONFIGURACIÓN Y VALIDACIÓN DEL PO.** Aprobado el 12/12/2026 (DEC-RT-05 ampliada): Administración incorpora al Técnico a `PRODUCTOS_RT_SINCRONIZAR`. Sin desarrollo ni despliegue |
+| P-44 | REQ021: el Técnico actualiza Equipos RT desde Gestión RT (sincronización a pedido) | Equipos RT y Roles y permisos | **CONFIGURADO EN UAT — PENDIENTE DE VALIDACIÓN FUNCIONAL DEL PO.** Aprobado el 12/12/2026 (DEC-RT-05 ampliada); el operador incorporó al Técnico a `PRODUCTOS_RT_SINCRONIZAR` en el UAT el 12/12/2026. Sin desarrollo ni despliegue |
+| P-45 | Entrega 1 de Recepción: REQ007.1 y 007.2 (orden de los campos), REQ007.4 (sin seña en el alta), REQ002.1 (PIN visible) y REQ016 (WhatsApp de confirmación) | Órdenes y Documentos | **APROBADO E IMPLEMENTADO EN LOCAL (13/12/2026), SIN PUBLICAR.** Commit `7a2dc24` en `feat/uat-recepcion-e1e2`, sin push. DEC-AJ-88 y DEC-AJ-85 modificada. Solo frontend; sin migración |
+| P-46 | Entrega 2 de Recepción: REQ013 con REQ014 (buscador de clientes y equipos por DNI, nombre o IMEI) | Órdenes | **APROBADO E IMPLEMENTADO EN LOCAL (13/12/2026), SIN PUBLICAR.** Commit `cae7349` en `feat/uat-recepcion-e1e2`, sin push. DEC-AJ-89. Backend y frontend; sin migración |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -468,13 +470,69 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 
 ## P-44. REQ021: el Técnico actualiza Equipos RT desde Gestión RT
 
-**Estado: RESUELTO MEDIANTE CONFIGURACIÓN — PENDIENTE DE CONFIGURACIÓN Y VALIDACIÓN DEL PO.** Aprobado por el PO el 12/12/2026 (DEC-RT-05 ampliada, `rt-rma-app` `spec/uat-req021` `a0f8d17`). Sin cambios de código, de permisos remotos ni de los predeterminados; sin despliegue ni migración.
+**Estado: CONFIGURADO EN UAT — PENDIENTE DE VALIDACIÓN FUNCIONAL DEL PO.** El operador incorporó al Técnico a `PRODUCTOS_RT_SINCRONIZAR` desde Configuración en el UAT el 12/12/2026. Aprobado por el PO el 12/12/2026 (DEC-RT-05 ampliada, `rt-rma-app` `spec/uat-req021` `a0f8d17`). Sin cambios de código ni de los predeterminados; sin despliegue ni migración. El único cambio remoto es la configuración del permiso, hecha por el operador desde la aplicación.
 
 - **Permiso:** `PRODUCTOS_RT_SINCRONIZAR` («Sincronizar los Productos de Gestión RT en reparación») controla el botón «Actualizar» de Equipos RT (`POST /api/rt-products/sync`) y el historial de intentos (`GET /api/rt-products/syncs`). Es configurable, no requiere otro permiso y ninguna otra función lo usa. Predeterminado: solo Administración. En el UAT, al 12/12/2026: Administración, Coordinación RMA y Recepción.
 - **Cómo se resuelve:** Administración marca Técnico en ese permiso desde Configuración → Roles y permisos (con auditoría). No hay roles fijos en el backend ni en el frontend; el Técnico ya llega a la pantalla con `PRODUCTOS_RT_CONSULTAR` (REQ012).
 - **Reglas que se conservan:** solo lectura de Gestión RT (credencial `spreadsheets.readonly`, DEC-RT-01), sin permisos sobre el inventario de Ventas; una lectura no confiable se rechaza sin cambiar la copia; cada intento registra usuario, fecha, resultado y contadores; una reserva por copia (`sincronizacion_origen_en_curso`, 10 minutos) impide dos sincronizaciones a la vez.
 - **Efecto lateral:** las equivalencias de modelos que se proponen solas después de sincronizar (DEC-AJ-36) quedan a nombre de quien sincronizó; aprobarlas sigue exigiendo editar modelos de equipo.
-- **Falta:** que Administración configure al Técnico en el UAT y que el PO valide que el Técnico ve «Actualizar» en Equipos RT y que el intento queda registrado a su nombre. La consolidación del registro maestro de requerimientos (REQ001 a REQ021, con sus subrequerimientos) queda para el próximo discovery.
+- **Falta:** que el PO valide que el Técnico ve «Actualizar» en Equipos RT y que el intento queda registrado a su nombre. La consolidación del registro maestro de requerimientos (REQ001 a REQ021, con sus subrequerimientos) queda para el próximo discovery.
+
+## P-45. Entrega 1 de Recepción: Nueva Orden más simple, PIN visible y WhatsApp
+
+**Aprobado por el PO el 12/12/2026** (discovery de Recepción, [`recepcion-discovery.md`](recepcion-discovery.md), D-8 a D-11) y su implementación el 13/12/2026, con las decisiones finales sobre el PIN y el texto de Documentos. Decisiones: DEC-AJ-88 y DEC-AJ-85 (3) modificada, en `rt-rma-app` `spec/uat-recepcion-e1e2` `b5fe0f7` (local, sin publicar). Commit `7a2dc24` en `feat/uat-recepcion-e1e2`, desde `mvp-v2` `d8d39fb`, sin push.
+
+**Estado: IMPLEMENTADO EN LOCAL, SIN PUBLICAR.** Solo frontend; sin migración ni cambios de API. Procedimiento de publicación y vuelta atrás: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 30.
+
+- **REQ007.1 y 007.2.** Cliente: nombre y apellido, DNI y teléfono. Equipo: IMEI (con el identificador provisional y la búsqueda de identidad), marca, modelo y variante, color y PIN. Las validaciones no cambian.
+- **REQ007.4 (D-8).** Nueva Orden no carga seña; el resumen muestra el «Total estimado». El alta ya no envía `sena`; el backend la sigue aceptando por compatibilidad. Pagos, cobros, anticipos y devoluciones posteriores no cambian. La descripción de la Orden de Recepción en Documentos ya no menciona la seña del alta (muestra lo pagado y el saldo si hay pagos registrados); los documentos emitidos no cambian.
+- **REQ002.1 (D-9).**
+  - Dentro de la Orden, quien tiene `PIN_DESBLOQUEO_VER` ve el PIN sin apretar «Ver». Se pide (`GET /unlock-pin/value`, sin caché) solo con «Cliente y equipo» abierta. Al cerrar la sección o cambiar de Orden se borra de la pantalla, verificado en el navegador.
+  - En el alta y en «Modificar» el PIN se escribe a la vista, con atributos que piden al navegador y a los gestores de contraseñas no autocompletarlo ni guardarlo (`ATRIBUTOS_CAMPO_PIN`). Que los respeten depende de cada navegador.
+  - Cifrado, permisos, eliminación automática y exclusión de documentos, reportes, logs e historial: sin cambios.
+- **REQ016 (D-10 y D-11).** Al crear la Orden se abre la Orden de Recepción con Imprimir, Descargar y «Enviar WhatsApp». El mensaje es el aprobado, con el nombre y el teléfono vigentes del cliente y «Rosario Tecno» fijo. No registra el envío ni usa servicios de mensajería. Con un teléfono inválido avisa; si el navegador no abre WhatsApp, ofrece el enlace. Se corrige el error al compartir una Orden de Recepción sin reparaciones.
+- **Pruebas:** `app/frontend/tests/recepcion-entrega1.test.ts` y `uat-entrega2-alta.test.ts` (expectativas de la seña actualizadas por D-8).
+
+**Riesgos residuales:**
+
+- **Autocompletado del PIN:** los atributos son un pedido al navegador; algunos navegadores o extensiones pueden ignorarlos.
+- **Ventanas emergentes:** «Enviar WhatsApp» abre otra pestaña; un bloqueador puede impedirlo. Para eso queda el enlace visible (como P2-14).
+- **Pruebas de componentes:** las pruebas de React revisan el código fuente, no la pantalla dibujada; se complementaron con un recorrido en el navegador con datos ficticios locales.
+
+## P-46. Entrega 2 de Recepción: buscador de clientes y equipos
+
+**Aprobado por el PO el 12/12/2026** (D-1 y D-2) y su implementación el 13/12/2026, con las decisiones finales: botones separados, aviso de Orden abierta por equipo de cualquier cliente y equipos sin IMEI ni serie. Decisión DEC-AJ-89 en `rt-rma-app` `spec/uat-recepcion-e1e2` `b5fe0f7`. Commit `cae7349` en `feat/uat-recepcion-e1e2`, sobre P-45, sin push.
+
+**Estado: IMPLEMENTADO EN LOCAL, SIN PUBLICAR.** Backend y frontend; sin migración ni índices. Procedimiento: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 30.
+
+- **Dos botones en Nueva Orden.** «Consultar datos por DNI» (antes «Buscar datos», DEC-AJ-28) consulta la fuente externa autorizada y conserva sus funciones y validaciones. «Buscar cliente o equipo» consulta el historial interno de RMA en una ventana. Los dos exigen `CLIENTE_BUSCAR`.
+- **Endpoint** `GET /api/clients/search?q=&usuario_id=`, de solo lectura.
+  - Criterios: DNI de 7 u 8 dígitos (exacto), IMEI de 14 a 16 dígitos (o el identificador provisional) y texto de 3 o más letras (cada palabra contenida, sin mayúsculas ni acentos).
+  - Tope de 20, el más reciente primero, con aviso si hay más. `q` de hasta 100 caracteres y 6 palabras.
+  - Devuelve los datos actuales del cliente y sus equipos distintos. No devuelve PIN, observaciones, trabajos, precios, pagos, garantías ni documentos.
+- **Acciones.** «Cargar solo el cliente» (nombre, DNI y teléfono, y lo vincula; quita el equipo que hubiera cargado otra búsqueda) y «Cargar cliente y equipo». Todo queda editable; un dato escrito a mano que difiere pide confirmación (VAL-19).
+  - El equipo se vincula por IMEI o número de serie.
+  - Un equipo sin ninguno de los dos se carga sin vincular su historial, con un aviso.
+- **Aviso de Orden abierta (D-2 ampliado).** Abarca el mismo equipo (ID, IMEI o número de serie) de cualquier cliente. Es solo informativo: sin bloqueos.
+  - De otro cliente no se informa ningún dato.
+  - Su número de Orden solo se muestra a quien tiene `ORDENES_CONSULTAR`; al resto se le avisa sin el número.
+  - Se conservan las reglas de duplicidad y la búsqueda del DNI previa a «Crear Orden».
+- **Rendimiento,** medido en PostgreSQL local con datos sintéticos.
+  - Con 10.000 Órdenes y 6.000 clientes (operación estimada), la respuesta completa tarda 48–74 ms de mediana y 56–110 ms de p95.
+  - Con 100.000 Órdenes, entre 0,3 y 0,8 s.
+  - No se agregan índices. Criterio para incorporarlos: [`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-37.
+- **Pruebas:**
+  - `app/backend/tests/test_busqueda_clientes.py` (40: criterios, permisos, datos excluidos, Orden abierta propia y de otro cliente, número oculto sin `ORDENES_CONSULTAR`, topes);
+  - `tests/postgres/test_busqueda_clientes_postgres.py` (9);
+  - `test_matriz_permisos.py` y `test_e3_sql_y_ajustes.py`, que incorporan la ruta y el módulo nuevos;
+  - `app/frontend/tests/recepcion-entrega2.test.ts`.
+
+**Riesgos residuales:**
+
+- **Diferencias entre JSON y PostgreSQL.** En JSON (demo) no hay clientes sin Órdenes y los datos del cliente salen de su Orden más reciente. En PostgreSQL el nombre se busca en el registro actual.
+- **Acentos.** Se normalizan los del español (á, é, í, ó, ú, ü, ñ); otras letras con diacríticos, como ç o ã, no.
+- **Modelo.** Si el nombre histórico del equipo no coincide con el catálogo técnico, el modelo queda cargado a mano.
+- **Escala.** Ver P2-37.
 
 ## Nota técnica: `capacidad` como texto
 
