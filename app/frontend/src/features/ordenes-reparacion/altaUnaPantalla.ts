@@ -2,10 +2,14 @@
  * REQ007 (DEC-AJ-83): el alta de Recepción en una sola pantalla, sin React.
  *
  * Las reparaciones del alta con el precio y la garantía de la
- * configuración, editables (un cambio exige su motivo), el check-in, la
- * seña y el resumen económico. Arma el cuerpo de `POST /api/orders` con
+ * configuración, editables (un cambio exige su motivo), el check-in y el
+ * total estimado. Arma el cuerpo de `POST /api/orders` con
  * `ingreso_completo`. La API valida todo de nuevo: esto solo decide qué
  * mostrar y qué enviar.
+ *
+ * REQ007.4 (D-8): Nueva Orden ya no pide seña. El cuerpo no lleva `sena`
+ * (la API la sigue aceptando, opcional, por compatibilidad); los pagos y
+ * anticipos se registran después, en Pagos de la Orden.
  */
 
 // El mismo código que `TIPO_REPARACION_OTROS` de la API (sin importarla:
@@ -37,14 +41,6 @@ export interface TrabajoEnAlta {
   garantia: string;
   motivoGarantia: string;
 }
-
-export interface SenaEnAlta {
-  monto: string;
-  metodo: string;
-  referencia: string;
-}
-
-export const SENA_VACIA: SenaEnAlta = { monto: "", metodo: "", referencia: "" };
 
 export const GARANTIA_MAXIMA = 730;
 
@@ -128,10 +124,9 @@ export function precioDelTrabajo(
   return esOtros(trabajo) ? null : precioConfigurado(tipo, modeloId);
 }
 
+/** REQ007.4 (D-8): el total estimado de las reparaciones del alta. */
 export interface ResumenEconomico {
   total: number;
-  sena: number;
-  saldo: number;
   /** Algún trabajo sin precio: el total no es definitivo. */
   conPendientes: boolean;
 }
@@ -140,7 +135,6 @@ export function resumenEconomico(
   trabajos: readonly TrabajoEnAlta[],
   tipos: readonly TipoDelAlta[],
   modeloId: string | null | undefined,
-  sena: SenaEnAlta,
 ): ResumenEconomico {
   let total = 0;
   let conPendientes = false;
@@ -153,9 +147,7 @@ export function resumenEconomico(
     if (precio === null) conPendientes = true;
     else total += Number(precio);
   }
-  const monto = normalizarImporte(sena.monto);
-  const senaImporte = monto === null ? 0 : Number(monto);
-  return { total, sena: senaImporte, saldo: total - senaImporte, conPendientes };
+  return { total, conPendientes };
 }
 
 /**
@@ -168,7 +160,6 @@ export function faltantesDelAlta(
   tipos: readonly TipoDelAlta[],
   modeloId: string | null | undefined,
   checkin: CheckinDelAlta,
-  sena: SenaEnAlta,
   puedePrecioManual: boolean,
 ): string[] {
   const faltan: string[] = [];
@@ -211,19 +202,6 @@ export function faltantesDelAlta(
       faltan.push(`el motivo de la garantía de ${nombre}`);
     }
   });
-  if (sena.monto.trim()) {
-    const monto = normalizarImporte(sena.monto);
-    if (monto === null || Number(monto) <= 0) faltan.push("un importe de seña válido");
-    if (!sena.metodo) faltan.push("el medio de pago de la seña");
-    if (monto !== null && Number(monto) > 0) {
-      const resumen = resumenEconomico(trabajos, tipos, modeloId, sena);
-      if (resumen.total <= 0) {
-        faltan.push("reparaciones con precio para registrar una seña");
-      } else if (resumen.saldo < 0) {
-        faltan.push("una seña que no supere el total");
-      }
-    }
-  }
   return faltan;
 }
 
@@ -240,17 +218,15 @@ export interface AltaCompleta {
   ingreso_completo: true;
   trabajos: TrabajoParaEnviar[];
   checkin: { realizado: boolean } | null;
-  sena: { monto: string; metodo: string; referencia: string | null } | null;
 }
 
 /** La parte de `POST /api/orders` del alta completa (sin el PIN: se guarda
- * aparte, después de crear la Orden). */
+ * aparte, después de crear la Orden; sin seña: REQ007.4). */
 export function cuerpoAltaCompleta(
   trabajos: readonly TrabajoEnAlta[],
   tipos: readonly TipoDelAlta[],
   modeloId: string | null | undefined,
   checkin: CheckinDelAlta,
-  sena: SenaEnAlta,
 ): AltaCompleta {
   return {
     ingreso_completo: true,
@@ -275,13 +251,5 @@ export function cuerpoAltaCompleta(
       return salida;
     }),
     checkin: checkin === "" ? null : { realizado: checkin === "SI" },
-    sena:
-      normalizarImporte(sena.monto) !== null && sena.metodo
-        ? {
-            monto: normalizarImporte(sena.monto) as string,
-            metodo: sena.metodo,
-            referencia: sena.referencia.trim() || null,
-          }
-        : null,
   };
 }

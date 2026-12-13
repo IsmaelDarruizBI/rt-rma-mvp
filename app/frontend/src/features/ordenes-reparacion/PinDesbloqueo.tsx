@@ -1,14 +1,16 @@
 /**
  * «PIN de desbloqueo» dentro de «Cliente y equipo» (REQ002, DEC-AJ-85).
  *
- * Muestra si hay PIN, quién y cuándo lo cambió; el valor está oculto y
- * solo se pide al tocar «Ver» (se borra de la pantalla al ocultarlo o al
- * salir). Cargar, modificar y eliminar no tocan los demás datos del equipo
- * ni piden motivo. Nunca se guarda en el navegador, la URL ni los registros.
- * La API decide los permisos y lo elimina al entregar o devolver el equipo.
+ * Muestra si hay PIN, quién y cuándo lo cambió. REQ002.1 (D-9): si hay PIN
+ * y el usuario puede verlo, el valor se pide solo al mostrar la sección y
+ * se ve sin «Ver»; se borra de la pantalla al cambiar de Orden o de
+ * usuario y al salir. Cargar, modificar y eliminar no tocan los demás
+ * datos del equipo ni piden motivo. Nunca se guarda en el navegador, la
+ * URL ni los registros. La API decide los permisos y lo elimina al
+ * entregar o devolver el equipo.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   type EstadoPin,
@@ -23,6 +25,7 @@ import { Boton, Campo, colores, estiloInput, fechaCorta } from "../../components
 import type { Orden, Usuario } from "../../types/api";
 import { nombreDeUsuario } from "./DetalleOrden";
 import {
+  ATRIBUTOS_CAMPO_PIN,
   PIN_LARGO_MAXIMO,
   accionesPin,
   mensajeErrorPin,
@@ -47,10 +50,28 @@ export function PinDesbloqueo({
   const [estado, setEstado] = useState<EstadoPin | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState<string | null>(null);
-  const [leyendo, setLeyendo] = useState(false);
+  const [errorValor, setErrorValor] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
   const actorId = actor?.id ?? null;
+  // El PIN se pide solo con «Cliente y equipo» abierta: la sección plegable
+  // monta su contenido aunque esté cerrada.
+  const raiz = useRef<HTMLDivElement>(null);
+  const [seccionAbierta, setSeccionAbierta] = useState(true);
+  useEffect(() => {
+    const seccion = raiz.current?.closest("details");
+    if (!seccion) return;
+    const actualizar = () => setSeccionAbierta(seccion.open);
+    actualizar();
+    seccion.addEventListener("toggle", actualizar);
+    return () => seccion.removeEventListener("toggle", actualizar);
+  }, [estado !== null]);
+
+  // Otra Orden: nada de la anterior queda en pantalla mientras se lee.
+  useEffect(() => {
+    setEstado(null);
+    setVisible(null);
+  }, [orden.id]);
 
   // Se vuelve a leer cuando cambia la Orden (por ejemplo, al entregarla).
   useEffect(() => {
@@ -69,31 +90,40 @@ export function PinDesbloqueo({
     };
   }, [orden.id, orden.updated_at, actorId]);
 
-  // El valor no sobrevive a otra Orden, otro usuario ni a salir de la sección.
+  // REQ002.1 (D-9): con PIN y permiso de verlo, el valor se pide solo
+  // (GET /unlock-pin/value, sin caché) y se vuelve a pedir si cambia. No
+  // sobrevive a otra Orden, otro usuario ni a salir de la sección.
+  const puedeVerValor = estado !== null && accionesPin(estado).ver && seccionAbierta;
+  const cambioPin = estado?.actualizado_en ?? null;
   useEffect(() => {
     setVisible(null);
-    return () => setVisible(null);
-  }, [orden.id, actorId]);
+    setErrorValor(null);
+    if (!actorId || !puedeVerValor) return;
+    // Con la sección recién montada cerrada, `seccionAbierta` todavía no se
+    // actualizó: se consulta el DOM para no pedir el PIN.
+    if (raiz.current?.closest("details")?.open === false) return;
+    let vigente = true;
+    valorPin(orden.id, actorId)
+      .then((valor) => {
+        if (vigente) setVisible(valor ?? "");
+      })
+      .catch((causa: unknown) => {
+        if (vigente) setErrorValor(mensaje(causa));
+      });
+    return () => {
+      vigente = false;
+      setVisible(null);
+    };
+  }, [orden.id, actorId, puedeVerValor, cambioPin]);
 
   if (!actorId) return null;
   if (estado && !estado.puede_ver && !estado.puede_gestionar) return null;
 
   const acciones = estado ? accionesPin(estado) : null;
 
-  const ver = async () => {
-    setLeyendo(true);
-    setError(null);
-    try {
-      setVisible((await valorPin(orden.id, actorId)) ?? "");
-    } catch (causa) {
-      setError(mensaje(causa));
-    } finally {
-      setLeyendo(false);
-    }
-  };
-
   return (
     <div
+      ref={raiz}
       style={{
         margin: "0.5rem 0",
         padding: "0.5rem 0.7rem",
@@ -117,6 +147,12 @@ export function PinDesbloqueo({
             >
               {visible || "—"}
             </span>
+          ) : acciones?.ver && !errorValor && seccionAbierta ? (
+            <span role="status" style={{ color: colores.suave }}>
+              Leyendo el PIN…
+            </span>
+          ) : acciones?.ver && estado.registrado ? (
+            "Registrado"
           ) : (
             textoEstadoPin(estado)
           )}
@@ -128,23 +164,13 @@ export function PinDesbloqueo({
           )}
         </p>
       )}
-      {error && (
+      {(error || errorValor) && (
         <p role="alert" style={{ margin: "0.3rem 0 0", color: colores.error }}>
-          {error}
+          {error ?? errorValor}
         </p>
       )}
       {acciones && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.4rem" }}>
-          {acciones.ver &&
-            (visible === null ? (
-              <Boton variante="secundario" disabled={leyendo} onClick={() => void ver()}>
-                Ver
-              </Boton>
-            ) : (
-              <Boton variante="secundario" onClick={() => setVisible(null)}>
-                Ocultar
-              </Boton>
-            ))}
           {(acciones.cargar || acciones.modificar) && (
             <Boton variante="secundario" onClick={() => setEditando(true)}>
               {acciones.cargar ? "Cargar PIN" : "Modificar"}
@@ -206,7 +232,6 @@ function FormularioPin({
   onGuardar: (pin: string) => Promise<void>;
 }) {
   const [valor, setValor] = useState("");
-  const [mostrar, setMostrar] = useState(false);
   const { pin, error } = validarPin(valor);
   // Al cerrar, el valor escrito se descarta (no queda en el estado).
   useEffect(() => () => setValor(""), []);
@@ -219,24 +244,15 @@ function FormularioPin({
       onConfirmar={() => (pin ? onGuardar(pin) : Promise.resolve())}
     >
       <Campo etiqueta="PIN (números o texto)">
+        {/* REQ002.1 (D-9): texto visible, sin autocompletar. */}
         <input
-          type={mostrar ? "text" : "password"}
+          {...ATRIBUTOS_CAMPO_PIN}
           value={valor}
           maxLength={PIN_LARGO_MAXIMO}
-          autoComplete="off"
-          spellCheck={false}
           onChange={(evento) => setValor(evento.target.value)}
           style={estiloInput}
         />
       </Campo>
-      <label style={{ display: "block", margin: "0 0 0.6rem", fontSize: "0.8rem" }}>
-        <input
-          type="checkbox"
-          checked={mostrar}
-          onChange={(evento) => setMostrar(evento.target.checked)}
-        />{" "}
-        Mostrar lo que escribo
-      </label>
       {valor && error && (
         <p style={{ margin: "0 0 0.6rem", color: colores.error, fontSize: "0.85rem" }}>{error}</p>
       )}

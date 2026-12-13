@@ -9,9 +9,25 @@
  *
  * Nada de esto prueba que el cliente lo recibió: no se registra como
  * enviado ni como entregado.
+ *
+ * REQ016 (D-10, D-11): la Orden de Recepción no se comparte así: «Enviar
+ * WhatsApp» abre wa.me con el teléfono del cliente y el mensaje aprobado
+ * (`whatsappOrdenRecepcion`), sin adjuntar el PDF, sin registrar la
+ * comunicación y sin servicios externos.
  */
 
-import type { ContenidoAutorizacion, ContenidoIngreso } from "../../types/api";
+import type {
+  ContenidoAutorizacion,
+  ContenidoIngreso,
+  ContenidoRecepcion,
+} from "../../types/api";
+import { esOrdenDeRecepcion } from "./ordenRecepcion.ts";
+
+/** REQ016 (D-10): la empresa del mensaje aprobado, literal. */
+export const EMPRESA_POR_DEFECTO = "Rosario Tecno";
+
+export const TELEFONO_INVALIDO_WHATSAPP =
+  "El teléfono del cliente no es válido para WhatsApp. Corregilo en Cliente y equipo.";
 
 /**
  * El teléfono como lo pide wa.me (solo dígitos, con código de país), o
@@ -69,13 +85,70 @@ function pesos(valor: string): string {
   });
 }
 
+/** Marca, modelo y variante, sin repetir la marca si el modelo ya la trae. */
+function nombreDelEquipo(equipo: {
+  marca?: string | null;
+  modelo?: string | null;
+  variante?: string | null;
+}): string {
+  const marca = equipo.marca?.trim() ?? "";
+  const modelo = equipo.modelo?.trim() ?? "";
+  const variante = equipo.variante?.trim() ?? "";
+  const conMarca =
+    marca && modelo.toLowerCase().startsWith(`${marca.toLowerCase()} `) ? "" : marca;
+  return [conMarca, modelo, variante].filter(Boolean).join(" ");
+}
+
+/**
+ * REQ016 (D-10): el mensaje de la Orden de Recepción, con o sin
+ * reparaciones. No dice que se envió ni habla de pagos.
+ */
+export function mensajeOrdenRecepcion(
+  contenido: ContenidoRecepcion | ContenidoIngreso,
+  nombreVigente?: string | null,
+): string {
+  // REQ005: el nombre de hoy si llega (como el teléfono); si no, el del documento.
+  const nombre = nombreVigente?.trim() || contenido.cliente?.nombre_apellido?.trim();
+  const equipo = nombreDelEquipo(contenido.equipo ?? {}) || "equipo";
+  const empresa = EMPRESA_POR_DEFECTO;
+  return [
+    `${nombre ? `¡Hola, ${nombre}!` : "¡Hola!"} ` +
+      `Te confirmamos que recibimos tu ${equipo} para reparación.`,
+    `Tu número de orden es ${contenido.orden_id}.`,
+    "Te estaremos informando sobre el avance de tu reparación.",
+    `¡Gracias por confiar en ${empresa}!`,
+  ].join("\n");
+}
+
+/**
+ * REQ016 (D-11): el enlace de «Enviar WhatsApp» de la Orden de Recepción,
+ * o por qué no se puede abrir (sin destinatario no se abre WhatsApp).
+ * `telefono`: el vigente del cliente; si no llega, el del documento.
+ */
+export function whatsappOrdenRecepcion(
+  contenido: ContenidoRecepcion | ContenidoIngreso,
+  telefono: string | null | undefined,
+  nombreVigente?: string | null,
+): { enlace: string; error: null } | { enlace: null; error: string } {
+  const destino = telefonoParaWhatsapp(telefono ?? contenido.cliente?.telefono);
+  if (!destino) return { enlace: null, error: TELEFONO_INVALIDO_WHATSAPP };
+  return {
+    enlace: enlaceWhatsapp(destino, mensajeOrdenRecepcion(contenido, nombreVigente)),
+    error: null,
+  };
+}
+
 /**
  * El texto que acompaña al PDF (comprobante de autorización o de ingreso).
- * No dice que sea un comprobante de pago ni que el cliente lo recibió.
+ * No dice que sea un comprobante de pago ni que el cliente lo recibió. La
+ * Orden de Recepción (con o sin reparaciones) lleva el mensaje de REQ016.
  */
 export function mensajeComprobante(
-  contenido: ContenidoAutorizacion | ContenidoIngreso,
+  contenido: ContenidoAutorizacion | ContenidoIngreso | ContenidoRecepcion,
 ): string {
+  if (contenido.tipo === "COMPROBANTE_RECEPCION" || esOrdenDeRecepcion(contenido)) {
+    return mensajeOrdenRecepcion(contenido as ContenidoRecepcion | ContenidoIngreso);
+  }
   const saludo = contenido.cliente
     ? `Hola ${contenido.cliente.nombre_apellido}!`
     : "Hola!";
@@ -86,7 +159,7 @@ export function mensajeComprobante(
   // DEC-AJ-10: en los emitidos desde entonces, cada trabajo con su ajuste
   // y su precio final, y el de la Orden aparte (la cortesía como tal).
   const porTrabajo = contenido.ajustes_por_trabajo === true;
-  const trabajos = contenido.trabajos
+  const trabajos = (contenido.trabajos ?? [])
     .map((trabajo) =>
       porTrabajo && trabajo.ajuste && trabajo.precio_final
         ? `• ${trabajo.nombre}: ${pesos(trabajo.precio)} - ` +

@@ -1,5 +1,6 @@
 /**
  * Entrega 2, D5 (REQ007, DEC-AJ-83): el alta en una sola pantalla.
+ * REQ007.4 (D-8): sin seña; el resumen es el total estimado.
  *
  * Se ejecuta con `npm test` (node --test, sin dependencias extra).
  */
@@ -8,7 +9,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  SENA_VACIA,
   cambiaGarantia,
   cambiaPrecio,
   cuerpoAltaCompleta,
@@ -41,8 +41,8 @@ describe("precio y garantía de la configuración, editables", () => {
   test("sin editar no hay cambio ni motivo", () => {
     const t = trabajoNuevo("TR-001");
     assert.equal(cambiaPrecio(t, BATERIA, null), false);
-    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "", SENA_VACIA, false), []);
-    assert.deepEqual(cuerpoAltaCompleta([t], TIPOS, null, "", SENA_VACIA).trabajos, [
+    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "", false), []);
+    assert.deepEqual(cuerpoAltaCompleta([t], TIPOS, null, "").trabajos, [
       { tipo_reparacion_id: "TR-001" },
     ]);
   });
@@ -50,11 +50,11 @@ describe("precio y garantía de la configuración, editables", () => {
   test("un precio distinto exige motivo y viaja con él", () => {
     const t = { ...trabajoNuevo("TR-001"), precio: "55000" };
     assert.equal(cambiaPrecio(t, BATERIA, null), true);
-    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "", SENA_VACIA, false), [
+    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "", false), [
       "el motivo del precio de la reparación 1",
     ]);
     const conMotivo = { ...t, motivoPrecio: "Promo" };
-    assert.deepEqual(cuerpoAltaCompleta([conMotivo], TIPOS, null, "", SENA_VACIA).trabajos, [
+    assert.deepEqual(cuerpoAltaCompleta([conMotivo], TIPOS, null, "").trabajos, [
       { tipo_reparacion_id: "TR-001", precio: "55000", precio_motivo: "Promo" },
     ]);
   });
@@ -74,16 +74,16 @@ describe("precio y garantía de la configuración, editables", () => {
   test("una garantía distinta exige motivo", () => {
     const t = { ...trabajoNuevo("TR-001"), garantia: "180" };
     assert.equal(cambiaGarantia(t, BATERIA, "SI"), true);
-    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "SI", SENA_VACIA, false), [
+    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "SI", false), [
       "el motivo de la garantía de la reparación 1",
     ]);
     const ok = { ...t, motivoGarantia: "Original" };
-    assert.deepEqual(cuerpoAltaCompleta([ok], TIPOS, null, "SI", SENA_VACIA).trabajos, [
+    assert.deepEqual(cuerpoAltaCompleta([ok], TIPOS, null, "SI").trabajos, [
       { tipo_reparacion_id: "TR-001", garantia_dias: 180, garantia_motivo: "Original" },
     ]);
     const fuera = { ...t, garantia: "999" };
     assert.match(
-      faltantesDelAlta([fuera], TIPOS, null, "SI", SENA_VACIA, false)[0],
+      faltantesDelAlta([fuera], TIPOS, null, "SI", false)[0],
       /garantía válida/,
     );
   });
@@ -95,7 +95,7 @@ describe("precio y garantía de la configuración, editables", () => {
     for (const precio of ["100", ""]) {
       const t = { ...trabajoNuevo("TR-002"), precio };
       assert.match(
-        faltantesDelAlta([t], TIPOS, "OTRO", "", SENA_VACIA, false)[0],
+        faltantesDelAlta([t], TIPOS, "OTRO", "", false)[0],
         /quitar la reparación 1: no tiene precio para este modelo/,
       );
     }
@@ -103,11 +103,11 @@ describe("precio y garantía de la configuración, editables", () => {
 
   test("con PRECIO_MANUAL, sin precio configurado hay que cargarlo (con motivo)", () => {
     const pendiente = trabajoNuevo("TR-002");
-    assert.deepEqual(faltantesDelAlta([pendiente], TIPOS, "OTRO", "", SENA_VACIA, true), [
+    assert.deepEqual(faltantesDelAlta([pendiente], TIPOS, "OTRO", "", true), [
       "el precio de la reparación 1 (no tiene precio para este modelo)",
     ]);
     const conPrecio = { ...pendiente, precio: "120000" };
-    assert.deepEqual(faltantesDelAlta([conPrecio], TIPOS, "OTRO", "", SENA_VACIA, true), [
+    assert.deepEqual(faltantesDelAlta([conPrecio], TIPOS, "OTRO", "", true), [
       "el motivo del precio de la reparación 1",
     ]);
   });
@@ -119,61 +119,50 @@ describe("precio y garantía de la configuración, editables", () => {
     assert.equal(garantiaConfigurada(otros, ""), 30);
   });
 
-  test("la seña no supera el total ni va sin reparaciones con precio", () => {
-    const t = trabajoNuevo("TR-001");
-    const sena = { ...SENA_VACIA, monto: "70000", metodo: "EFECTIVO" };
-    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "", sena, false), [
-      "una seña que no supere el total",
-    ]);
-    assert.deepEqual(faltantesDelAlta([], TIPOS, null, "", sena, false), [
-      "reparaciones con precio para registrar una seña",
-    ]);
-    const justa = { ...sena, monto: "60000" };
-    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "", justa, false), []);
-  });
-
   test("«Otros» lleva descripción y precio", () => {
     const t = trabajoNuevo("TR-OTROS");
-    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "", SENA_VACIA, false), [
+    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "", false), [
       "la descripción de la reparación 1",
       "el precio de la reparación 1",
     ]);
   });
 });
 
-describe("check-in, seña y resumen", () => {
-  test("resumen: total, seña y saldo", () => {
+describe("REQ007.4: check-in y total estimado, sin seña", () => {
+  test("resumen: solo el total estimado de las reparaciones", () => {
     const trabajos = [trabajoNuevo("TR-001"), trabajoNuevo("TR-002")];
-    const sena = { monto: "10000", metodo: "EFECTIVO", referencia: "" };
-    assert.deepEqual(resumenEconomico(trabajos, TIPOS, "IPH-14", sena), {
+    assert.deepEqual(resumenEconomico(trabajos, TIPOS, "IPH-14"), {
       total: 210000,
-      sena: 10000,
-      saldo: 200000,
       conPendientes: false,
     });
-  });
-
-  test("la seña necesita importe y medio", () => {
-    const sena = { monto: "abc", metodo: "", referencia: "" };
-    assert.deepEqual(faltantesDelAlta([], TIPOS, null, "", sena, false), [
-      "un importe de seña válido",
-      "el medio de pago de la seña",
-    ]);
-  });
-
-  test("el cuerpo: sin reparaciones, check-in y seña; nunca el PIN", () => {
-    const cuerpo = cuerpoAltaCompleta([], TIPOS, null, "NO", {
-      monto: "5000",
-      metodo: "EFECTIVO",
-      referencia: " ",
+    // Sin precio para el modelo, el total no es definitivo.
+    assert.deepEqual(resumenEconomico(trabajos, TIPOS, "OTRO"), {
+      total: 60000,
+      conPendientes: true,
     });
+    assert.deepEqual(resumenEconomico([], TIPOS, null), { total: 0, conPendientes: false });
+  });
+
+  test("faltantes: ninguno habla de la seña", () => {
+    for (const trabajos of [[], [trabajoNuevo("TR-001")], [trabajoNuevo("TR-OTROS")]]) {
+      for (const faltante of faltantesDelAlta(trabajos, TIPOS, null, "", false)) {
+        assert.doesNotMatch(faltante, /seña|medio de pago/i);
+      }
+    }
+    assert.deepEqual(faltantesDelAlta([], TIPOS, null, "", false), []);
+  });
+
+  test("el cuerpo: sin reparaciones y con check-in; nunca la seña ni el PIN", () => {
+    const cuerpo = cuerpoAltaCompleta([], TIPOS, null, "NO");
     assert.deepEqual(cuerpo, {
       ingreso_completo: true,
       trabajos: [],
       checkin: { realizado: false },
-      sena: { monto: "5000", metodo: "EFECTIVO", referencia: null },
     });
+    assert.equal("sena" in cuerpo, false);
     assert.equal(JSON.stringify(cuerpo).toLowerCase().includes("pin"), false);
-    assert.equal(cuerpoAltaCompleta([], TIPOS, null, "", SENA_VACIA).checkin, null);
+    const conTrabajo = cuerpoAltaCompleta([trabajoNuevo("TR-001")], TIPOS, null, "");
+    assert.equal("sena" in conTrabajo, false);
+    assert.equal(conTrabajo.checkin, null);
   });
 });

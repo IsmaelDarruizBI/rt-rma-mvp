@@ -1,19 +1,19 @@
 /**
  * REQ007 (DEC-AJ-83): las secciones que el alta en una sola pantalla suma
  * a «Nueva Orden»: reparaciones (precio y garantía de la configuración,
- * editables con motivo), check-in, PIN de desbloqueo (REQ002), seña y
- * resumen económico. El estado vive en el formulario; la lógica, en
- * `altaUnaPantalla.ts`.
+ * editables con motivo), check-in y el total estimado. El estado vive en
+ * el formulario; la lógica, en `altaUnaPantalla.ts`.
+ *
+ * REQ007.2: el PIN de desbloqueo (REQ002) va con los datos del equipo,
+ * después del color (`PinDelAlta`). REQ007.4 (D-8): sin seña; el resumen
+ * muestra solo el total estimado de las reparaciones.
  */
 
-import { useState } from "react";
-
 import { Boton, Campo, colores, estiloInput, importe } from "../../components/ui";
-import type { MedioPago, TipoReparacion } from "../../types/api";
+import type { TipoReparacion } from "../../types/api";
 import {
   GARANTIA_MAXIMA,
   type CheckinDelAlta,
-  type SenaEnAlta,
   type TrabajoEnAlta,
   cambiaGarantia,
   cambiaPrecio,
@@ -25,6 +25,7 @@ import {
 } from "./altaUnaPantalla";
 import { opcionDeTipo } from "./PrecioTrabajo";
 import { SIN_PRECIO_PARA_EL_MODELO } from "./precioModelo";
+import { ATRIBUTOS_CAMPO_PIN } from "./reglasPin";
 
 const estiloSubtitulo = {
   margin: "0.9rem 0 0.4rem",
@@ -33,44 +34,55 @@ const estiloSubtitulo = {
 } as const;
 const estiloAyuda = { margin: "0 0 0.5rem", fontSize: "0.78rem", color: colores.suave } as const;
 
+/**
+ * REQ002.1 (D-9) y REQ007.2: el PIN o patrón de desbloqueo en el alta, a
+ * continuación del color. Campo de texto visible (no contraseña), sin
+ * autocompletar; se guarda aparte, ya creada la Orden. Solo con
+ * PIN_DESBLOQUEO_GESTIONAR (lo decide el formulario).
+ */
+export function PinDelAlta({ pin, onPin }: { pin: string; onPin: (pin: string) => void }) {
+  return (
+    <Campo etiqueta="PIN o patrón de desbloqueo (opcional)">
+      <input
+        {...ATRIBUTOS_CAMPO_PIN}
+        maxLength={64}
+        value={pin}
+        onChange={(e) => onPin(e.target.value)}
+        style={estiloInput}
+      />
+      <span style={{ display: "block", ...estiloAyuda, margin: "0.2rem 0 0" }}>
+        Se guarda cifrado y no figura en ningún documento. Se elimina al
+        entregar o devolver el equipo.
+      </span>
+    </Campo>
+  );
+}
+
 export function SeccionesAlta({
   tipos,
   ofrecidos,
   modeloId,
-  medios,
   trabajos,
   checkin,
   observacionesCheckin,
-  sena,
-  pin,
-  puedeCargarPin,
   onTrabajos,
   onCheckin,
   onObservacionesCheckin,
-  onSena,
-  onPin,
 }: {
   tipos: TipoReparacion[];
   /** Los Tipos compatibles con el equipo elegido (y «Otros»). */
   ofrecidos: TipoReparacion[];
   modeloId: string | null;
-  medios: MedioPago[];
   trabajos: TrabajoEnAlta[];
   checkin: CheckinDelAlta;
   observacionesCheckin: string;
-  sena: SenaEnAlta;
-  pin: string;
-  puedeCargarPin: boolean;
   onTrabajos: (trabajos: TrabajoEnAlta[]) => void;
   onCheckin: (checkin: CheckinDelAlta) => void;
   onObservacionesCheckin: (texto: string) => void;
-  onSena: (sena: SenaEnAlta) => void;
-  onPin: (pin: string) => void;
 }) {
-  const [verPin, setVerPin] = useState(false);
   const cambiar = (clave: number, cambios: Partial<TrabajoEnAlta>) =>
     onTrabajos(trabajos.map((t) => (t.clave === clave ? { ...t, ...cambios } : t)));
-  const resumen = resumenEconomico(trabajos, tipos, modeloId, sena);
+  const resumen = resumenEconomico(trabajos, tipos, modeloId);
 
   return (
     <div>
@@ -223,86 +235,16 @@ export function SeccionesAlta({
         </Campo>
       )}
 
-      {puedeCargarPin && (
-        <>
-          <h4 style={estiloSubtitulo}>PIN de desbloqueo (opcional)</h4>
-          <p style={estiloAyuda}>
-            Se guarda cifrado y no figura en ningún documento. Se elimina al
-            entregar o devolver el equipo.
-          </p>
-          <div style={{ display: "flex", gap: "0.5rem", alignItems: "flex-end" }}>
-            <Campo etiqueta="PIN o patrón">
-              <input
-                type={verPin ? "text" : "password"}
-                autoComplete="off"
-                maxLength={64}
-                value={pin}
-                onChange={(e) => onPin(e.target.value)}
-                style={{ ...estiloInput, width: "14rem" }}
-              />
-            </Campo>
-            <Boton variante="secundario" onClick={() => setVerPin(!verPin)}>
-              {verPin ? "Ocultar" : "Ver"}
-            </Boton>
-          </div>
-        </>
-      )}
-
-      <h4 style={estiloSubtitulo}>Seña (opcional)</h4>
-      <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
-        <Campo etiqueta="Importe">
-          <input
-            inputMode="decimal"
-            value={sena.monto}
-            onChange={(e) => onSena({ ...sena, monto: e.target.value })}
-            style={{ ...estiloInput, width: "10rem" }}
-          />
-        </Campo>
-        <Campo etiqueta="Medio de pago">
-          <select
-            value={sena.metodo}
-            onChange={(e) => onSena({ ...sena, metodo: e.target.value })}
-            style={{ ...estiloInput, width: "12rem" }}
-          >
-            <option value="">Seleccioná...</option>
-            {medios
-              .filter((m) => m.activo !== false)
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.nombre}
-                </option>
-              ))}
-          </select>
-        </Campo>
-        <Campo etiqueta="Referencia (opcional)">
-          <input
-            value={sena.referencia}
-            onChange={(e) => onSena({ ...sena, referencia: e.target.value })}
-            style={{ ...estiloInput, width: "12rem" }}
-          />
-        </Campo>
-      </div>
-
       <h4 style={estiloSubtitulo}>Resumen</h4>
       <table data-testid="resumen-alta" style={{ fontSize: "0.85rem", marginBottom: "0.6rem" }}>
         <tbody>
           <tr>
-            <td style={{ paddingRight: "1.5rem" }}>Total</td>
+            <td style={{ paddingRight: "1.5rem" }}>
+              <strong>Total estimado</strong>
+            </td>
             <td style={{ textAlign: "right" }}>
-              {importe(String(resumen.total))}
+              <strong>{importe(String(resumen.total))}</strong>
               {resumen.conPendientes ? " + pendientes" : ""}
-            </td>
-          </tr>
-          <tr>
-            <td>Seña</td>
-            <td style={{ textAlign: "right" }}>{importe(String(resumen.sena))}</td>
-          </tr>
-          <tr>
-            <td>
-              <strong>Saldo</strong>
-            </td>
-            <td style={{ textAlign: "right" }}>
-              <strong>{importe(String(resumen.saldo))}</strong>
             </td>
           </tr>
         </tbody>

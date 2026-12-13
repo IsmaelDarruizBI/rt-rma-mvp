@@ -8,7 +8,7 @@
  * tiene un producto de Ventas lo conserva mientras no se elija otro.
  */
 
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 
 import { ApiError } from "../../api/client";
 import { obtenerModelosEquipo } from "../../api/modelosEquipo";
@@ -69,6 +69,7 @@ export function SelectorEquipo({
   valor,
   onCambiar,
   deshabilitado = false,
+  despuesDelColor = null,
 }: {
   modelos: ModeloEquipo[];
   cargando: boolean;
@@ -76,6 +77,8 @@ export function SelectorEquipo({
   valor: EquipoElegido;
   onCambiar: (valor: EquipoElegido) => void;
   deshabilitado?: boolean;
+  /** REQ007.2: lo que sigue al color en Nueva Orden (el PIN). */
+  despuesDelColor?: ReactNode;
 }) {
   const grupo = useId();
   const hayCatalogo = modelos.length > 0;
@@ -163,6 +166,7 @@ export function SelectorEquipo({
           />
         </Campo>
       )}
+      {despuesDelColor}
 
       <p aria-label="Catálogo de modelos" style={estiloNota}>
         {cargando

@@ -10,7 +10,7 @@
  * el origen y después se muestra solo el formulario de ese origen.
  */
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import {
   Boton,
@@ -25,7 +25,6 @@ import {
 import type {
   BusquedaCliente,
   CanalComunicacion,
-  MedioPago,
   OrdenResumen,
   PersonaExterna,
   TipoReparacion,
@@ -34,13 +33,10 @@ import type {
 import {
   type DatosNuevaOrden,
   TIPO_REPARACION_OTROS,
-  listarMediosPago,
 } from "../../api/ordenes";
-import { SeccionesAlta } from "./SeccionesAlta";
+import { PinDelAlta, SeccionesAlta } from "./SeccionesAlta";
 import {
-  SENA_VACIA,
   type CheckinDelAlta,
-  type SenaEnAlta,
   type TrabajoEnAlta,
   cuerpoAltaCompleta,
   faltantesDelAlta,
@@ -678,32 +674,19 @@ function datosDeIngreso(ingreso: Ingreso) {
 }
 
 /**
- * Datos del ingreso. El check-in no se pide acá: se registra antes de la
- * entrega, con la reparación lista (UAT-009).
+ * REQ007.2: la identificación del equipo, primera en el bloque del equipo:
+ * IMEI (o identificador provisional), N.º de serie (no en Cliente Externo,
+ * UAT-011) y «Buscar el equipo por IMEI o serie» (DEC-MI-11).
  */
-function CamposIngreso({
+function CamposIdentificacionEquipo({
   ingreso,
   clienteExterno = false,
-  tipos,
-  modeloId = null,
-  actor = null,
   onCambiar,
 }: {
   ingreso: Ingreso;
-  /** Cliente Externo: sigue con el comprobante de ingreso. */
   clienteExterno?: boolean;
-  tipos: TipoReparacion[];
-  /** DEC-AJ-12: el modelo elegido en el mismo alta (precio por modelo). */
-  modeloId?: string | null;
-  actor?: Usuario | null;
   onCambiar: (ingreso: Ingreso) => void;
 }) {
-  // DEC-AJ-34: con el modelo ya elegido, solo los trabajos compatibles
-  // (sin modelo, todos: la marca todavía no se conoce).
-  const ofrecidos = tiposParaElEquipo(tiposParaTrabajoInicial(tipos, TIPO_REPARACION_OTROS), {
-    marca: "",
-    modelo_tecnico_id: modeloId ?? null,
-  });
   const ingresoActual = useRef(ingreso);
   ingresoActual.current = ingreso;
   // VAL-01: generar el identificador provisional (lo da el backend, único).
@@ -826,6 +809,45 @@ function CamposIngreso({
           onCambiar({ ...ingresoActual.current, equipoId })
         }
       />
+    </>
+  );
+}
+
+/**
+ * Datos del ingreso, después del bloque del equipo: observaciones, trabajo
+ * solicitado, trabajo inicial (fuera de Cliente Externo) y notas internas.
+ * El check-in no se pide acá: se registra antes de la entrega, con la
+ * reparación lista (UAT-009).
+ */
+function CamposIngreso({
+  ingreso,
+  clienteExterno = false,
+  tipos,
+  modeloId = null,
+  actor = null,
+  onCambiar,
+}: {
+  ingreso: Ingreso;
+  /** Cliente Externo: sigue con el comprobante de ingreso. */
+  clienteExterno?: boolean;
+  tipos: TipoReparacion[];
+  /** DEC-AJ-12: el modelo elegido en el mismo alta (precio por modelo). */
+  modeloId?: string | null;
+  actor?: Usuario | null;
+  onCambiar: (ingreso: Ingreso) => void;
+}) {
+  // DEC-AJ-34: con el modelo ya elegido, solo los trabajos compatibles
+  // (sin modelo, todos: la marca todavía no se conoce).
+  const ofrecidos = tiposParaElEquipo(tiposParaTrabajoInicial(tipos, TIPO_REPARACION_OTROS), {
+    marca: "",
+    modelo_tecnico_id: modeloId ?? null,
+  });
+  const cambiar =
+    (clave: keyof Ingreso) =>
+    (evento: { target: { value: string } }) =>
+      onCambiar({ ...ingreso, [clave]: evento.target.value });
+  return (
+    <>
       <Campo etiqueta="Observaciones del equipo (salen en el comprobante)">
         <textarea
           value={ingreso.observaciones}
@@ -915,6 +937,24 @@ interface DatosElegidos {
 }
 
 /**
+ * REQ007.1: el DNI como campo propio, para que «Buscar datos» (al lado)
+ * pueda cambiar sin tocarlo (Entrega 2: buscador en una ventana).
+ */
+function CampoDni({ dni, onDni }: { dni: string; onDni: (dni: string) => void }) {
+  return (
+    <Campo etiqueta="DNI (opcional)">
+      <input
+        value={dni}
+        inputMode="numeric"
+        autoComplete="off"
+        onChange={(evento) => onDni(evento.target.value)}
+        style={estiloInput}
+      />
+    </Campo>
+  );
+}
+
+/**
  * DNI y «Buscar datos» (UAT-010): primero nuestras Órdenes (un cliente que
  * ya vino) y, si hay una fuente externa autorizada, esa fuente. VAL-19: con
  * un único resultado se completan los campos que trae (sin pisar lo cargado
@@ -923,14 +963,13 @@ interface DatosElegidos {
  * «Crear Orden» también busca el DNI en nuestra base antes de crear.
  */
 function BusquedaPorDni({
-  dni,
+  campoDni,
   dniInvalido,
   puedeBuscar,
   buscando,
   resultado,
   error,
   clienteId,
-  onDni,
   onBuscar,
   onUsar,
   onDescartar,
@@ -939,14 +978,14 @@ function BusquedaPorDni({
   pendiente = null,
   onConfirmarPendiente,
 }: {
-  dni: string;
+  /** REQ007.1: el campo DNI (`CampoDni`), con el botón al lado. */
+  campoDni: ReactNode;
   dniInvalido: boolean;
   puedeBuscar: boolean;
   buscando: boolean;
   resultado: BusquedaCliente | null;
   error: string | null;
   clienteId: string | null;
-  onDni: (dni: string) => void;
   onBuscar: () => void;
   onUsar: (datos: DatosElegidos) => void;
   onDescartar: () => void;
@@ -960,17 +999,7 @@ function BusquedaPorDni({
   return (
     <div style={{ marginBottom: "0.6rem" }}>
       <div style={{ display: "flex", gap: "0.5rem", alignItems: "flex-end", flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 10rem" }}>
-          <Campo etiqueta="DNI (opcional)">
-            <input
-              value={dni}
-              inputMode="numeric"
-              autoComplete="off"
-              onChange={(evento) => onDni(evento.target.value)}
-              style={estiloInput}
-            />
-          </Campo>
-        </div>
+        <div style={{ flex: "1 1 10rem" }}>{campoDni}</div>
         <div style={{ marginBottom: "0.6rem" }}>
           <Boton variante="secundario" disabled={!puedeBuscar} onClick={onBuscar}>
             {buscando ? "Buscando…" : "Buscar datos"}
@@ -1157,9 +1186,10 @@ export function FormularioNuevaOrden({
   ocupado: boolean;
   tipos: TipoReparacion[];
   /**
-   * REQ007 (DEC-AJ-83): crea la Orden con sus reparaciones, check-in y
-   * seña, y emite la Orden de Recepción (sin reparaciones, queda para el
-   * diagnóstico). `pin`: el PIN de desbloqueo, que se guarda aparte.
+   * REQ007 (DEC-AJ-83): crea la Orden con sus reparaciones y check-in, y
+   * emite la Orden de Recepción (sin reparaciones, queda para el
+   * diagnóstico). Sin seña (REQ007.4). `pin`: el PIN de desbloqueo, que se
+   * guarda aparte.
    */
   onCrear: (datos: DatosNuevaOrden, pin: string | null) => void;
 }) {
@@ -1185,22 +1215,12 @@ export function FormularioNuevaOrden({
   const catalogo = useModelosEquipo();
   const [equipo, setEquipo] = useState<EquipoElegido>(EQUIPO_VACIO);
   const [ingreso, setIngreso] = useState<Ingreso>(ingresoInicial);
-  // REQ007: reparaciones, check-in, seña y PIN en la misma pantalla.
+  // REQ007: reparaciones, check-in y PIN en la misma pantalla (REQ007.4:
+  // sin seña; los pagos se registran después, en Pagos de la Orden).
   const [trabajos, setTrabajos] = useState<TrabajoEnAlta[]>([]);
   const [checkin, setCheckin] = useState<CheckinDelAlta>("");
   const [observacionesCheckin, setObservacionesCheckin] = useState("");
-  const [sena, setSena] = useState<SenaEnAlta>(SENA_VACIA);
   const [pin, setPin] = useState("");
-  const [medios, setMedios] = useState<MedioPago[]>([]);
-  useEffect(() => {
-    let vigente = true;
-    listarMediosPago()
-      .then((lista) => vigente && setMedios(lista))
-      .catch(() => vigente && setMedios([]));
-    return () => {
-      vigente = false;
-    };
-  }, []);
 
   // CFG-02 (brecha 18): el permiso configurable ORDEN_CREAR, no el rol.
   const esRecepcion = puede(actor, "ORDEN_CREAR", ["RECEPCION"]);
@@ -1215,9 +1235,14 @@ export function FormularioNuevaOrden({
     tipos,
     modeloId,
     checkin,
-    sena,
     puedePrecioManual(actor),
   );
+  const puedeCargarPin = puede(actor, "PIN_DESBLOQUEO_GESTIONAR", [
+    "RECEPCION",
+    "TECNICO",
+    "COORDINADOR_RMA",
+    "ADMINISTRADOR",
+  ]);
   const ofrecidos = tiposParaElEquipo(tiposParaTrabajoInicial(tipos, TIPO_REPARACION_OTROS), {
     marca: "",
     modelo_tecnico_id: modeloId ?? null,
@@ -1313,9 +1338,9 @@ export function FormularioNuevaOrden({
     }
     const { identificadores, falla, recepcion } = datosDeIngreso(ingreso);
     if (!datosEquipo) return;
-    // REQ007 (DEC-AJ-83): con sus reparaciones, check-in y seña; el PIN
-    // se guarda aparte, ya creada la Orden.
-    const alta = cuerpoAltaCompleta(trabajos, tipos, modeloId, checkin, sena);
+    // REQ007 (DEC-AJ-83): con sus reparaciones y check-in (sin seña,
+    // REQ007.4); el PIN se guarda aparte, ya creada la Orden.
+    const alta = cuerpoAltaCompleta(trabajos, tipos, modeloId, checkin);
     onCrear(
       {
         ...alta,
@@ -1337,7 +1362,7 @@ export function FormularioNuevaOrden({
         },
         recepcion,
       },
-      pin.trim() || null,
+      puedeCargarPin ? pin.trim() || null : null,
     );
   }
 
@@ -1354,21 +1379,37 @@ export function FormularioNuevaOrden({
           Tu usuario no tiene el permiso para crear Órdenes.
         </p>
       )}
+      {/* REQ007.1: nombre y apellido, DNI (con «Buscar datos») y teléfono. */}
+      <Campo etiqueta="Nombre y apellido">
+        <input
+          value={nombreApellido}
+          autoComplete="off"
+          onChange={(evento) => {
+            setNombreApellido(evento.target.value);
+            setEditados((previos) => new Set(previos).add("nombreApellido"));
+          }}
+          style={estiloInput}
+        />
+      </Campo>
       <BusquedaPorDni
-        dni={dni}
+        campoDni={
+          <CampoDni
+            dni={dni}
+            onDni={(valor) => {
+              setDni(valor);
+              // Otro DNI ya no es el cliente elegido.
+              setClienteId(null);
+              setResultado(null);
+              setErrorBusqueda(null);
+            }}
+          />
+        }
         dniInvalido={dniInvalido}
         puedeBuscar={puedeBuscar}
         buscando={buscando}
         resultado={resultado}
         error={errorBusqueda}
         clienteId={clienteId}
-        onDni={(valor) => {
-          setDni(valor);
-          // Otro DNI ya no es el cliente elegido.
-          setClienteId(null);
-          setResultado(null);
-          setErrorBusqueda(null);
-        }}
         onBuscar={() => void buscar(true)}
         onUsar={(datos) => {
           setNombreApellido(datos.nombreApellido);
@@ -1382,17 +1423,6 @@ export function FormularioNuevaOrden({
         onDescartar={() => setResultado(null)}
         onDesvincular={() => setClienteId(null)}
       />
-      <Campo etiqueta="Nombre y apellido">
-        <input
-          value={nombreApellido}
-          autoComplete="off"
-          onChange={(evento) => {
-            setNombreApellido(evento.target.value);
-            setEditados((previos) => new Set(previos).add("nombreApellido"));
-          }}
-          style={estiloInput}
-        />
-      </Campo>
       <Campo etiqueta="Teléfono">
         <input
           value={telefono}
@@ -1403,12 +1433,20 @@ export function FormularioNuevaOrden({
           style={estiloInput}
         />
       </Campo>
+      {/* REQ007.2: IMEI (con el identificador provisional y la búsqueda
+          del equipo), marca, modelo y variante, color y PIN. */}
+      <CamposIdentificacionEquipo
+        ingreso={ingreso}
+        clienteExterno
+        onCambiar={setIngreso}
+      />
       <SelectorEquipo
         modelos={catalogo.modelos}
         cargando={catalogo.cargando}
         error={catalogo.error}
         valor={equipo}
         onCambiar={setEquipo}
+        despuesDelColor={puedeCargarPin ? <PinDelAlta pin={pin} onPin={setPin} /> : null}
       />
       <CamposIngreso
         ingreso={ingreso}
@@ -1422,23 +1460,12 @@ export function FormularioNuevaOrden({
         tipos={tipos}
         ofrecidos={otros && !ofrecidos.includes(otros) ? [...ofrecidos, otros] : ofrecidos}
         modeloId={modeloId}
-        medios={medios}
         trabajos={trabajos}
         checkin={checkin}
         observacionesCheckin={observacionesCheckin}
-        sena={sena}
-        pin={pin}
-        puedeCargarPin={puede(actor, "PIN_DESBLOQUEO_GESTIONAR", [
-          "RECEPCION",
-          "TECNICO",
-          "COORDINADOR_RMA",
-          "ADMINISTRADOR",
-        ])}
         onTrabajos={setTrabajos}
         onCheckin={setCheckin}
         onObservacionesCheckin={setObservacionesCheckin}
-        onSena={setSena}
-        onPin={setPin}
       />
       {faltanDelAlta.length > 0 && (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>

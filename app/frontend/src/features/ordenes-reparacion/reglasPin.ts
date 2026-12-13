@@ -3,7 +3,8 @@
  *
  * - Opcional; números y texto, hasta 64 caracteres, sin caracteres de
  *   control (las mismas reglas que la API, que valida de nuevo).
- * - Se ve oculto: el valor solo se pide al tocar «Ver».
+ * - REQ002.1 (D-9): quien puede verlo lo ve sin «Ver» (el valor se pide
+ *   al mostrar «Cliente y equipo»); quien no, ve solo si hay PIN.
  * - Lo ven, cargan, modifican y eliminan Recepción, Técnico, Coordinación
  *   y Administración (con acceso a la Orden). La API decide con
  *   `puede_ver` y `puede_gestionar`.
@@ -71,3 +72,22 @@ export function textoEstadoPin(estado: EstadoPinVisible): string {
 export function mensajeErrorPin(codigo: string | undefined, mensaje: string): string {
   return codigo === CODIGO_PIN_NO_DISPONIBLE ? MENSAJE_PIN_NO_DISPONIBLE : mensaje;
 }
+
+/**
+ * REQ002.1 (D-9, confirmado el 13/12/2026): el PIN se escribe a la vista
+ * (texto, no contraseña) y se pide al navegador y a los gestores de
+ * contraseñas que no lo autocompleten ni lo guarden, en la medida en que
+ * respetan estos atributos. Se usa en el alta y en «Modificar».
+ */
+export const ATRIBUTOS_CAMPO_PIN = {
+  type: "text",
+  name: "rt-dato-no-guardar",
+  autoComplete: "off",
+  autoCorrect: "off",
+  autoCapitalize: "off",
+  spellCheck: false,
+  "data-lpignore": "true",
+  "data-1p-ignore": "true",
+  "data-bwignore": "true",
+  "data-form-type": "other",
+} as const;

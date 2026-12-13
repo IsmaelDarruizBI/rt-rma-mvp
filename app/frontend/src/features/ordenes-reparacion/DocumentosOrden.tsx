@@ -74,6 +74,7 @@ import {
   descargarArchivo,
   mensajeComprobante,
   telefonoParaWhatsapp,
+  whatsappOrdenRecepcion,
 } from "./whatsapp";
 import { descripcionQuienRetira, tituloComprobanteEntrega } from "./entrega";
 import { pieDeComprobante, renglonesDeEmpresa } from "./empresaEnComprobante";
@@ -206,20 +207,29 @@ export function DocumentosOrden({
   // es enviarlo: compartir es otro paso, a cargo de Recepción.
   const [pedido, setPedido] = useState<string | null>(null);
   // REQ005: se comparte al teléfono de hoy, no al de la copia de la Orden.
-  const [vigente, setVigente] = useState<{ orden: string; telefono: string } | null>(null);
+  const [vigente, setVigente] = useState<{
+    orden: string;
+    telefono: string;
+    nombre: string;
+  } | null>(null);
   const copiaTelefono = orden.cliente?.telefono;
   useEffect(() => {
     if (copiaTelefono === undefined || !puedeEditarCliente(actor)) return;
     let vivo = true;
     api
       .clienteVigente(orden.id)
-      .then((c) => vivo && setVigente({ orden: orden.id, telefono: c.telefono }))
+      .then(
+        (c) =>
+          vivo &&
+          setVigente({ orden: orden.id, telefono: c.telefono, nombre: c.nombre_apellido }),
+      )
       .catch(() => undefined);
     return () => {
       vivo = false;
     };
   }, [orden.id, copiaTelefono, orden.historial.length, actor]);
   const telefono = vigente?.orden === orden.id ? vigente.telefono : copiaTelefono;
+  const nombreVigente = vigente?.orden === orden.id ? vigente.nombre : null;
 
   // Se recargan cuando la Orden cambia (emisión, entrega, devolución).
   useEffect(() => {
@@ -350,8 +360,9 @@ export function DocumentosOrden({
                 )}
                 {esOrdenDeRecepcion(documento.contenido) ? (
                   <span style={{ display: "block", color: colores.suave }}>
-                    Recepción del equipo, reparaciones con precio y garantía,
-                    seña y saldo. Se firma al recibir el equipo. No es un
+                    Recepción del equipo y reparaciones con precio y
+                    garantía (y lo pagado y el saldo, si hay pagos
+                    registrados). Se firma al recibir el equipo. No es un
                     comprobante de pago.
                   </span>
                 ) : (
@@ -375,7 +386,7 @@ export function DocumentosOrden({
                   Ver / imprimir
                 </Boton>
                 {tienePdf(documento) && (
-                  <AccionesPdf documento={documento} telefono={telefono} />
+                  <AccionesPdf documento={documento} telefono={telefono} nombreVigente={nombreVigente} />
                 )}
                 {/* UX-07: la firma es opcional y nunca bloquea; queda a mano
                     junto al comprobante de ingreso. */}
@@ -468,6 +479,7 @@ export function DocumentosOrden({
         <VisorDocumento
           visible={visible}
           telefono={telefono}
+          nombreVigente={nombreVigente}
           onCerrar={() => setVisible(null)}
         />
       )}
@@ -666,15 +678,23 @@ function FormularioComprobanteIngreso({
 /**
  * «Descargar PDF» y «Compartir por WhatsApp» de un comprobante emitido.
  * Compartir no registra nada: no prueba que el cliente lo recibió.
+ *
+ * REQ016 (D-10, D-11): en la Orden de Recepción (con o sin reparaciones)
+ * es «Enviar WhatsApp»: abre wa.me con el teléfono del cliente y el
+ * mensaje aprobado, sin el PDF y sin registrar la comunicación. Abrirlo no
+ * confirma el envío.
  */
 function AccionesPdf({
   documento,
   telefono,
+  nombreVigente = null,
   imprimirPrimero = false,
 }: {
   documento: DocumentoEmitido;
   /** REQ005: el de la Orden (puede haberse corregido después de emitir). */
   telefono: string | undefined;
+  /** REQ016: el nombre vigente del cliente para el mensaje de WhatsApp. */
+  nombreVigente?: string | null;
   /** DEC-AJ-08: en el visor, «Imprimir» es la acción principal. */
   imprimirPrimero?: boolean;
 }) {
@@ -683,7 +703,9 @@ function AccionesPdf({
   const nombre = `${documento.id}.pdf`;
   const contenido = documento.contenido as
     | ContenidoAutorizacion
-    | ContenidoIngreso;
+    | ContenidoIngreso
+    | ContenidoRecepcion;
+  const ordenDeRecepcion = esOrdenDeRecepcion(contenido);
 
   const conPdf = async (usar: (pdf: Blob) => Promise<void> | void) => {
     setTrabajando(true);
@@ -707,6 +729,36 @@ function AccionesPdf({
       });
       setAviso(textoCompartir(resultado, nombre));
     });
+
+  // REQ016: se abre en el mismo clic (sin pedir el PDF), para que el
+  // navegador no bloquee la pestaña nueva.
+  const enviarWhatsapp = () => {
+    const { enlace, error } = whatsappOrdenRecepcion(
+      contenido as ContenidoRecepcion | ContenidoIngreso,
+      telefono,
+      nombreVigente,
+    );
+    if (enlace === null) {
+      setAviso(
+        <span role="alert" style={{ color: colores.alerta }}>
+          {error}
+        </span>,
+      );
+      return;
+    }
+    // Con "noopener" el navegador no devuelve la ventana: no se sabe si se
+    // abrió, así que el aviso es neutro y deja el enlace de respaldo.
+    window.open(enlace, "_blank", "noopener");
+    setAviso(
+      <>
+        Si WhatsApp no se abrió, usá este enlace:{" "}
+        <a href={enlace} target="_blank" rel="noopener noreferrer">
+          Abrir WhatsApp
+        </a>
+        . Confirmá allí el envío: el sistema no lo registra.
+      </>,
+    );
+  };
 
   // UX-05: el mismo PDF, al diálogo de impresión: no emite otro. El clic
   // del usuario la inicia (el navegador no deja imprimir solo).
@@ -744,9 +796,15 @@ function AccionesPdf({
         Descargar PDF
       </Boton>
       {!imprimirPrimero && imprimir}
-      <Boton variante="secundario" disabled={trabajando} onClick={() => void compartir()}>
-        Compartir por WhatsApp
-      </Boton>
+      {ordenDeRecepcion ? (
+        <Boton variante="secundario" onClick={enviarWhatsapp}>
+          Enviar WhatsApp
+        </Boton>
+      ) : (
+        <Boton variante="secundario" disabled={trabajando} onClick={() => void compartir()}>
+          Compartir por WhatsApp
+        </Boton>
+      )}
       {aviso && (
         <span
           role="status"
@@ -854,10 +912,12 @@ const ESTILO_IMPRESION = `
 function VisorDocumento({
   visible,
   telefono,
+  nombreVigente = null,
   onCerrar,
 }: {
   visible: Visible;
   telefono: string | undefined;
+  nombreVigente?: string | null;
   onCerrar: () => void;
 }) {
   useEffect(() => {
@@ -899,7 +959,12 @@ function VisorDocumento({
         }}
       >
         {visible.clase === "emitido" && tienePdf(visible.documento) ? (
-          <AccionesPdf documento={visible.documento} telefono={telefono} imprimirPrimero />
+          <AccionesPdf
+            documento={visible.documento}
+            telefono={telefono}
+            nombreVigente={nombreVigente}
+            imprimirPrimero
+          />
         ) : (
           <Boton onClick={() => window.print()}>Imprimir / guardar PDF</Boton>
         )}
