@@ -3531,7 +3531,7 @@ Son operaciones reales: las hace el PO sobre equipos que elige. No se crean dato
 4. **Prioridad:** Recepción o Coordinación pueden cambiarla después; el Técnico no prioriza Órdenes que esperan priorización.
 5. **Clientes externos:** sin cambios; el control de la reparación sigue en Recepción.
 
-## 30. Entregas 1 y 2 de Recepción: REQ007.1, 007.2, 007.4, 002.1, 016 y REQ013 (preparado, sin ejecutar)
+## 30. Entregas 1 y 2 de Recepción: REQ007.1, 007.2, 007.4, 002.1, 016 y REQ013 (publicado el 14/12/2026)
 
 **Alcance:** P-45 y P-46 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-88, DEC-AJ-89 y DEC-AJ-85 modificada en `rt-rma-app` `spec/uat-recepcion-e1e2` `b5fe0f7`. Rama `feat/uat-recepcion-e1e2`, desde `mvp-v2` `d8d39fb`, con un commit por entrega: `7a2dc24` (Entrega 1, solo frontend) y `cae7349` (Entrega 2, backend y frontend). **Sin migraciones, tablas, columnas, secretos ni cambios de permisos.**
 
@@ -3596,9 +3596,48 @@ Cada paso remoto necesita su autorización. **No se crean Órdenes ni otros dato
 
 ### 30.5 Checklist
 
-- [ ] `spec/uat-recepcion-e1e2` publicada; PR integrado en `mvp-v2` con el CI en verde.
-- [ ] Preflight: 71 migraciones y 91 tablas.
-- [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
-- [ ] Backend y frontend sin tráfico; humo y permisos verificados por el operador.
-- [ ] Corte sin usuarios operando; etiqueta quitada; escalado verificado.
-- [ ] Validación pública sin escribir; respaldo posterior con su ensayo.
+- [x] `spec/uat-recepcion-e1e2` publicada; PR integrado en `mvp-v2` con el CI en verde.
+- [x] Preflight: 71 migraciones y 91 tablas.
+- [x] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
+- [x] Backend y frontend sin tráfico; humo y permisos verificados por el operador.
+- [x] Corte sin usuarios operando; etiqueta quitada; escalado verificado.
+- [x] Validación pública sin escribir; respaldo posterior con su ensayo.
+
+### 30.6 Resultado (14/12/2026): publicado
+
+Lo autorizó el PO el 14/12/2026; el corte, con la ventana confirmada otra vez ese día. El checklist de 30.5 quedó cumplido.
+
+| Paso | Resultado |
+|---|---|
+| rt-rma-app | `spec/uat-recepcion-e1e2` publicada: `b5fe0f7` (DEC-AJ-88, DEC-AJ-89 y DEC-AJ-85 modificada) |
+| Integración | PR #8 por avance rápido (`mvp-v2` `d8d39fb..d0073d0`), con `d0073d0` (P2-37, hipótesis de 300 Órdenes mensuales aprobada). CI en verde en el PR y sobre `mvp-v2`: frontend, seguridad, funcional, backend y postgres. `business/` idéntico a `b5fe0f7` (16 archivos) |
+| Backend sin tráfico | **`rt-rma-uat-api-00074-pol` (`d0073d0`)**, etiqueta `recep12`. Misma configuración que `00071-wow` (22 variables, los mismos tres secretos, cuenta de servicio, recursos, concurrencia y tiempo de espera); solo cambia la etiqueta `commit` |
+| Humo | `/health` 200; `/docs` y `/openapi.json` 404; sin token o con uno inválido, 401 en `/api/orders`, `/api/me`, `/api/clients/search` y `/api/clients/lookup` |
+| Frontend sin dominio | **`dpl_4nfuUWXTbimkouKaiocmrwwkju9C` (`d0073d0`)**. Bundle `index-BqqXQt1w.js` con la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`; `service_role` solo en la guarda que rechaza claves secretas; sin `PIN_CLAVE`. Incluye «Buscar cliente o equipo», «Consultar datos por DNI», `/api/clients/search` y los atributos del PIN; no incluye «Buscar datos» ni «seña y saldo» |
+| Permisos con las cuatro cuentas (los corrió el operador, solo lectura) | Todo OK. Búsqueda «mar»: **Recepción, Coordinación y Administración** 200, 9 clientes y 9 equipos, sin campos sensibles ni campos fuera del contrato; **Técnico** (sin `CLIENTE_BUSCAR`) 403; `q` de 101 caracteres, 422. Ningún equipo encontrado tenía una Orden abierta de otro cliente: esa variante del aviso queda cubierta por las pruebas automatizadas |
+| Ventana | El 14/12 hubo operación real con `00071-wow` (última escritura: entrega de `OR-000099`, 21:08:30 UTC). El primer preflight (21:11) la detectó y se suspendió el corte. Con la nueva confirmación del PO, sin escrituras desde las 21:08:30; dos cargas de solo lectura de una pestaña abierta (21:15 y 21:25) y ningún pedido desde las 21:25:30 hasta el corte |
+| Preflight definitivo (21:25 UTC) | 71 migraciones (la última, `20261211000100`), 91 tablas, 80 Órdenes; integridad vacía. Huellas nuevas como línea base: `orden` `3225924c…`, `cliente` `763c9f67…`, `movimiento_inventario` `e86d70e8…`, `evento_negocio` `84b2dfef…`, `detalle_pieza` `e3ad5857…` |
+| Respaldo previo al corte | `uat/20261214T212623Z`, con `ENSAYO_RESTAURACION_OK` (71 migraciones, 91 tablas, integridad sin problemas) |
+| Corte | Sin actividad y huellas iguales al preflight definitivo (21:27). `update-traffic` a `00074-pol`=100 y `vercel promote` a continuación (21:28 UTC); la etiqueta quitada. `verificar_escalado_uat.py`: OK |
+| Verificación publicada (sin escribir) | La API pública responde como en el humo; el frontend público sirve `index-BqqXQt1w.js`; sin errores en los registros de `00074-pol`; huellas sin cambios; integridad vacía |
+| Respaldo posterior | `uat/20261214T212926Z`, con `ENSAYO_RESTAURACION_OK` (71 migraciones, 91 tablas, integridad sin problemas) |
+
+No se crearon datos en el UAT ni se modificaron Órdenes reales, permisos, secretos ni el esquema.
+
+**Vuelta atrás** (30.3):
+- `update-traffic --to-revisions rt-rma-uat-api-00071-wow=100`;
+- `vercel promote dpl_GsgCjdwTxgP2f5xAB1CfadF77jaw --scope ismaeldarruizbis-projects`;
+- no hay datos que revertir.
+
+**Falta:** la validación funcional del PO en el UAT (30.7). P-45 y P-46 quedan pendientes de su aprobación.
+
+### 30.7 Recorrido para la validación del PO (desde el navegador)
+
+Son operaciones reales: las hace el PO con clientes y equipos reales que elige. No se crean datos de prueba. Conviene recargar la página (Ctrl+F5) para tomar el frontend nuevo.
+
+1. **Nueva Orden, con Recepción:** cliente en el orden nombre y apellido, DNI, teléfono; equipo en el orden IMEI, marca, modelo y variante, color, PIN. No hay campo de seña; el resumen muestra «Total estimado».
+2. **PIN:** se ve al escribirlo y el navegador no ofrece guardarlo ni autocompletarlo. En una Orden existente, con «Cliente y equipo» abierta, el PIN se ve sin apretar «Ver»; al cerrar la sección o pasar a otra Orden deja de verse.
+3. **Dos botones:** «Consultar datos por DNI» (fuente externa, como antes «Buscar datos») y «Buscar cliente o equipo» (historial interno).
+4. **Buscador:** buscar un cliente conocido por DNI, por nombre y por el IMEI de un equipo suyo. Se ven sus datos actuales y sus equipos, sin PIN, observaciones, precios ni pagos. «Cargar solo el cliente» y «Cargar cliente y equipo» completan el formulario y todo queda editable. Un equipo con una Orden abierta muestra el aviso, sin bloquear. Se puede cerrar sin guardar.
+5. **WhatsApp (al crear una Orden real):** se abre la Orden de Recepción con Imprimir, Descargar y «Enviar WhatsApp»; el mensaje es el aprobado, con el nombre y el teléfono del cliente. Si el navegador bloquea la ventana, se ofrece el enlace.
+6. **Documentos:** la descripción de la Orden de Recepción ya no menciona la seña; los documentos emitidos antes no cambian.

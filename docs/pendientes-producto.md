@@ -50,8 +50,8 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-42 | Ajustes del UAT, entrega 2: REQ007 (alta en una pantalla), REQ004 (Orden de Recepción), REQ002 (PIN) y REQ006 (repuestos fuera de la configuración); D6 solo analizado | Órdenes, Documentos y Taller | Aprobado por el PO el 10/12/2026 (D6 sigue pendiente). Publicado en el UAT el 10/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 28.7). **Pendiente la aprobación funcional del PO** |
 | P-43 | REQ012: el Técnico crea las Órdenes de Equipos RT y define sus trabajos (permiso «Crear Órdenes de Equipos RT», separado del de clientes externos); la Orden entra sola a la cola al habilitarse | Equipos RT, Órdenes y Roles y permisos | Aprobado por el PO el 10/12/2026 (DEC-AJ-87), aprobada su implementación el 11/12/2026 y ampliado el 11/12/2026 con el ingreso automático a la cola. **PUBLICADO EN UAT el 12/12/2026 — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO** (backend `00071-wow`, `e7a399c`; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 29.6 y 29.7) |
 | P-44 | REQ021: el Técnico actualiza Equipos RT desde Gestión RT (sincronización a pedido) | Equipos RT y Roles y permisos | **CONFIGURADO EN UAT — PENDIENTE DE VALIDACIÓN FUNCIONAL DEL PO.** Aprobado el 12/12/2026 (DEC-RT-05 ampliada); el operador incorporó al Técnico a `PRODUCTOS_RT_SINCRONIZAR` en el UAT el 12/12/2026. Sin desarrollo ni despliegue |
-| P-45 | Entrega 1 de Recepción: REQ007.1 y 007.2 (orden de los campos), REQ007.4 (sin seña en el alta), REQ002.1 (PIN visible) y REQ016 (WhatsApp de confirmación) | Órdenes y Documentos | **APROBADO E IMPLEMENTADO EN LOCAL (13/12/2026), SIN PUBLICAR.** Commit `7a2dc24` en `feat/uat-recepcion-e1e2`, sin push. DEC-AJ-88 y DEC-AJ-85 modificada. Solo frontend; sin migración |
-| P-46 | Entrega 2 de Recepción: REQ013 con REQ014 (buscador de clientes y equipos por DNI, nombre o IMEI) | Órdenes | **APROBADO E IMPLEMENTADO EN LOCAL (13/12/2026), SIN PUBLICAR.** Commit `cae7349` en `feat/uat-recepcion-e1e2`, sin push. DEC-AJ-89. Backend y frontend; sin migración |
+| P-45 | Entrega 1 de Recepción: REQ007.1 y 007.2 (orden de los campos), REQ007.4 (sin seña en el alta), REQ002.1 (PIN visible) y REQ016 (WhatsApp de confirmación) | Órdenes y Documentos | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `7a2dc24`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-88 y DEC-AJ-85 modificada. Solo frontend; sin migración |
+| P-46 | Entrega 2 de Recepción: REQ013 con REQ014 (buscador de clientes y equipos por DNI, nombre o IMEI) | Órdenes | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `cae7349`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-89. Backend y frontend; sin migración |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -480,9 +480,9 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 
 ## P-45. Entrega 1 de Recepción: Nueva Orden más simple, PIN visible y WhatsApp
 
-**Aprobado por el PO el 12/12/2026** (discovery de Recepción, [`recepcion-discovery.md`](recepcion-discovery.md), D-8 a D-11) y su implementación el 13/12/2026, con las decisiones finales sobre el PIN y el texto de Documentos. Decisiones: DEC-AJ-88 y DEC-AJ-85 (3) modificada, en `rt-rma-app` `spec/uat-recepcion-e1e2` `b5fe0f7` (local, sin publicar). Commit `7a2dc24` en `feat/uat-recepcion-e1e2`, desde `mvp-v2` `d8d39fb`, sin push.
+**Aprobado por el PO el 12/12/2026** (discovery de Recepción, [`recepcion-discovery.md`](recepcion-discovery.md), D-8 a D-11) y su implementación el 13/12/2026, con las decisiones finales sobre el PIN y el texto de Documentos. Decisiones: DEC-AJ-88 y DEC-AJ-85 (3) modificada, en `rt-rma-app` `spec/uat-recepcion-e1e2` `b5fe0f7`, publicada. Commit `7a2dc24`, integrado en `mvp-v2` (`d8d39fb..d0073d0`, PR #8).
 
-**Estado: IMPLEMENTADO EN LOCAL, SIN PUBLICAR.** Solo frontend; sin migración ni cambios de API. Procedimiento de publicación y vuelta atrás: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 30.
+**Estado: PUBLICADO EN UAT el 14/12/2026 — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Solo frontend; sin migración ni cambios de API. Frontend `dpl_4nfuUWXTbimkouKaiocmrwwkju9C`, junto con P-46. Resultado, vuelta atrás y recorrido de validación: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 30.6 y 30.7.
 
 - **REQ007.1 y 007.2.** Cliente: nombre y apellido, DNI y teléfono. Equipo: IMEI (con el identificador provisional y la búsqueda de identidad), marca, modelo y variante, color y PIN. Las validaciones no cambian.
 - **REQ007.4 (D-8).** Nueva Orden no carga seña; el resumen muestra el «Total estimado». El alta ya no envía `sena`; el backend la sigue aceptando por compatibilidad. Pagos, cobros, anticipos y devoluciones posteriores no cambian. La descripción de la Orden de Recepción en Documentos ya no menciona la seña del alta (muestra lo pagado y el saldo si hay pagos registrados); los documentos emitidos no cambian.
@@ -501,9 +501,9 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 
 ## P-46. Entrega 2 de Recepción: buscador de clientes y equipos
 
-**Aprobado por el PO el 12/12/2026** (D-1 y D-2) y su implementación el 13/12/2026, con las decisiones finales: botones separados, aviso de Orden abierta por equipo de cualquier cliente y equipos sin IMEI ni serie. Decisión DEC-AJ-89 en `rt-rma-app` `spec/uat-recepcion-e1e2` `b5fe0f7`. Commit `cae7349` en `feat/uat-recepcion-e1e2`, sobre P-45, sin push.
+**Aprobado por el PO el 12/12/2026** (D-1 y D-2) y su implementación el 13/12/2026, con las decisiones finales: botones separados, aviso de Orden abierta por equipo de cualquier cliente y equipos sin IMEI ni serie. Decisión DEC-AJ-89 en `rt-rma-app` `spec/uat-recepcion-e1e2` `b5fe0f7`. Commit `cae7349`, sobre P-45, integrado en `mvp-v2` (`d0073d0`, PR #8).
 
-**Estado: IMPLEMENTADO EN LOCAL, SIN PUBLICAR.** Backend y frontend; sin migración ni índices. Procedimiento: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 30.
+**Estado: PUBLICADO EN UAT el 14/12/2026 — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Backend `rt-rma-uat-api-00074-pol` y frontend `dpl_4nfuUWXTbimkouKaiocmrwwkju9C`; sin migración ni índices. Permisos verificados en el UAT con las cuatro cuentas, solo lectura. Resultado, vuelta atrás y recorrido: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 30.6 y 30.7.
 
 - **Dos botones en Nueva Orden.** «Consultar datos por DNI» (antes «Buscar datos», DEC-AJ-28) consulta la fuente externa autorizada y conserva sus funciones y validaciones. «Buscar cliente o equipo» consulta el historial interno de RMA en una ventana. Los dos exigen `CLIENTE_BUSCAR`.
 - **Endpoint** `GET /api/clients/search?q=&usuario_id=`, de solo lectura.
