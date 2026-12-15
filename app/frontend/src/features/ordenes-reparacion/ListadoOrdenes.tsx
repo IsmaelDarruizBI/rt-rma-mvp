@@ -94,6 +94,7 @@ import {
 } from "./listado";
 import { hashDe } from "./rutas";
 import { puede, rolesDe } from "../../lib/roles";
+import { type OrigenAlta, origenInicialAlta } from "./origenAlta";
 
 const ATAJOS: { valor: FiltroRapido; texto: string }[] = [
   { valor: "TODAS", texto: "Todas" },
@@ -505,8 +506,8 @@ function FilaOrden({
  * no se crea desde cero, nace de una Orden entregada (HP-REP-003).
  */
 // VAL-09 (DEC-AJ-20): los equipos de Rosario Tecno ya no ingresan por acá:
-// se crean desde Equipos RT, vinculados a su producto.
-type OrigenAlta = "" | "CLIENTE_EXTERNO";
+// se crean desde Equipos RT, vinculados a su producto. REQ007.5: abre con
+// Cliente externo elegido (``origenInicialAlta``).
 
 /**
  * Bloque "Nueva Orden": selector de origen y, debajo, solo el
@@ -528,7 +529,11 @@ export function FormularioAltaOrden({
   /** Volver al listado sin crear nada. */
   onCancelar?: () => void;
 }) {
-  const [origen, setOrigen] = useState<OrigenAlta>("");
+  // REQ007.5 (DEC-AJ-91): Cliente externo de entrada, si el usuario puede
+  // crearlas (ORDEN_CREAR, el mismo permiso que muestra «Nueva Orden»).
+  const [origen, setOrigen] = useState<OrigenAlta>(() =>
+    origenInicialAlta(puede(actor, "ORDEN_CREAR", ["RECEPCION"])),
+  );
   // VAL-12: dentro del modal, «Cancelar» pide confirmación como la cruz.
   const cerrarModal = useIntentoDeCierre();
 
