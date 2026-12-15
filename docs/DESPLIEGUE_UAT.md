@@ -3641,3 +3641,101 @@ Son operaciones reales: las hace el PO con clientes y equipos reales que elige. 
 4. **Buscador:** buscar un cliente conocido por DNI, por nombre y por el IMEI de un equipo suyo. Se ven sus datos actuales y sus equipos, sin PIN, observaciones, precios ni pagos. «Cargar solo el cliente» y «Cargar cliente y equipo» completan el formulario y todo queda editable. Un equipo con una Orden abierta muestra el aviso, sin bloquear. Se puede cerrar sin guardar.
 5. **WhatsApp (al crear una Orden real):** se abre la Orden de Recepción con Imprimir, Descargar y «Enviar WhatsApp»; el mensaje es el aprobado, con el nombre y el teléfono del cliente. Si el navegador bloquea la ventana, se ofrece el enlace.
 6. **Documentos:** la descripción de la Orden de Recepción ya no menciona la seña; los documentos emitidos antes no cambian.
+
+## 31. Entrega 3 de Recepción: REQ017, REQ020 y REQ007.5 (preparado, sin ejecutar)
+
+**Estado:** procedimiento preparado el 15/12/2026. **No se ejecutó ningún paso remoto.** La publicación, la integración y cada paso remoto necesitan una autorización posterior y explícita del PO.
+
+**Alcance:** P-47 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-90 a 92 en `rt-rma-app` `spec/recepcion-e3` `e98d166` (DEC-AJ-90 a 92 en `e71ed6f`; sobre `spec/uat-recepcion-e1e2` `b5fe0f7`). Rama `feat/recepcion-e3`, desde `mvp-v2` `058b67a` (igual a `origin/mvp-v2` el 15/12/2026), con un commit por requerimiento: `2ca80ad` (REQ020), `26108c4` (REQ007.5) y `fbc2e29` (REQ017, con la migración). Cambia el backend y el frontend y agrega **una migración** (`20261215000100_req017_correccion_ingreso`), que solo reemplaza la función del trigger `rma.recepcion_decidida_no_cambia`. No cambia tablas, columnas, datos, permisos ni secretos.
+
+**Punto de partida** (sección 30.6):
+- backend `rt-rma-uat-api-00074-pol` (`d0073d0`);
+- frontend `dpl_4nfuUWXTbimkouKaiocmrwwkju9C`;
+- 71 migraciones y 91 tablas.
+
+Se vuelve a verificar en el paso 2.
+
+### 31.1 Compatibilidad
+
+| Combinación | Resultado |
+|---|---|
+| Base con la migración y backend `00074-pol` | Compatible. El backend anterior nunca cambia una recepción confirmada, así que la regla nueva del trigger no lo afecta. Todo lo demás del trigger queda igual: la recepción no se borra, la decisión de custodia no cambia y una recepción «no recibida» no cambia en nada |
+| Backend nuevo sin la migración | **No.** Corregir el estado físico o las observaciones de una recepción confirmada choca con el trigger anterior. Por eso **la migración va primero** |
+| Frontend anterior con el backend nuevo | Compatible. Solo se agregan `PUT /api/orders/{id}/reception/correction`, `GET /api/inventory/catalog-changes`, los filtros `usuario_id`, `desde` y `hasta` de `GET /api/inventory/movements` y el campo `custodia.orden_recepcion_desactualizada` |
+| Frontend nuevo con el backend anterior | No se combina: la corrección y la auditoría del catálogo darían 404. Por eso **el backend va primero**. Los filtros de movimientos se vuelven a aplicar en el navegador, de modo que con el backend anterior la lista no aparenta un filtrado que no hizo |
+| Permisos | Sin cambios ni migración de permisos. La corrección usa `INGRESO_CORREGIR`; la auditoría, `INSUMO_CONSULTAR`, `CATEGORIA_INSUMO_CONSULTAR` y `MARCA_CONSULTAR`; los movimientos, `INVENTARIO_CONSULTAR`, con la configuración vigente del UAT |
+| Inicialización nueva o reinicio del UAT | La migración es una función (`create or replace`): no tiene datos que conservar |
+
+### 31.2 Procedimiento
+
+Cada paso remoto necesita su autorización. **No se crean Órdenes ni otros datos de prueba en el UAT, ni se corrigen Órdenes reales para probar.**
+
+0. **Sesiones:** `gcloud auth login`, `vercel login` y la Supabase CLI.
+1. **Publicación e integración:**
+   - publicar `rt-rma-app` `spec/recepcion-e3` (`e98d166`);
+   - publicar `feat/recepcion-e3` y abrir el PR hacia `mvp-v2`, que **parte de `origin/mvp-v2`** (no de una rama local desactualizada); integrarlo aprobado y con el CI en verde.
+2. **Preflight de solo lectura:**
+   - 71 migraciones (la última, `20261211000100`), 91 tablas, la revisión y el despliegue actuales, y la cantidad de Órdenes;
+   - huellas md5 de `orden`, `cliente`, `recepcion`, `recepcion_version`, `movimiento_inventario` y `evento_negocio`;
+   - `verificar_integridad()` vacío.
+3. **Respaldo previo y su ensayo:** `ENSAYO_RESTAURACION_OK`. Anotar `uat/<marca>`.
+4. **Migración:**
+
+   ```bash
+   npx -y supabase@3.1.0 db push --dry-run --remote=pcdnmhzwhzymznojndrn   # SOLO 20261215000100
+   npx -y supabase@3.1.0 db push --remote=pcdnmhzwhzymznojndrn
+   gcloud storage cp supabase/migrations/20261215000100_req017_correccion_ingreso.sql gs://rt-rma-uat-respaldos/_herramientas/migraciones/
+   ```
+
+   Verificación:
+   - 72 migraciones y 91 tablas, sin tablas nuevas;
+   - `select obj_description('rma.recepcion_decidida_no_cambia'::regproc)` menciona REQ017;
+   - las huellas del paso 2 idénticas: la migración no toca datos;
+   - `verificar_integridad()` vacío;
+   - `00074-pol` sigue atendiendo.
+5. **Backend nuevo sin tráfico,** desde el commit integrado, con la plantilla de `00074-pol` (incluye `RMA_PIN_CLAVE`) y `--no-traffic --tag recep3`.
+   - **Humo:** `/health` 200; `/docs` 404; sin token, 401 en `/api/orders`, `/api/inventory/movements` y `/api/inventory/catalog-changes`.
+   - **Permisos, solo lectura.** Los corre el operador con sus cuentas; las contraseñas no pasan por el agente:
+     - Recepción y Administración: `GET /api/inventory/catalog-changes` responde 200; el Técnico, 403;
+     - Recepción: `GET /api/inventory/movements?desde=<hace 7 días>&hasta=<hoy>` responde 200;
+     - `GET /api/me` de Recepción incluye `INGRESO_CORREGIR`.
+   - **No se corrige ninguna Orden en el UAT.** La corrección, su auditoría, la atomicidad y el trigger quedan cubiertos por `test_recepcion_e3_correcciones.py`, `tests/postgres/test_recepcion_e3_correcciones_postgres.py`, `test_recepcion_documentos_postgres.py` y `test_recepcion_e3_permisos_postgres.py`.
+6. **Frontend sin dominio:** `vercel deploy --prod --skip-domain` del mismo commit. El bundle debe tener la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`.
+7. **Corte coordinado, sin usuarios operando** (como 30.2, paso 6):
+   - `update-traffic` a la revisión nueva y `vercel promote` del despliegue nuevo;
+   - se quita la etiqueta `recep3`;
+   - `verificar_escalado_uat.py`.
+8. **Validación en la URL pública, sin escribir.** Con Recepción:
+   - en una Orden en custodia, «Cliente y equipo» muestra «Corregir falla y observaciones del ingreso»; el formulario se cierra sin guardar;
+   - Inventario → «Movimientos y cambios» muestra los dos listados, con los filtros;
+   - Nueva Orden abre con «Cliente externo» elegido y se cierra sin guardar;
+   - las huellas siguen iguales.
+9. **Respaldo posterior y su ensayo:** `ENSAYO_RESTAURACION_OK` con 72 migraciones.
+
+### 31.3 Vuelta atrás
+
+- **Falla antes del corte:** no se mueve el tráfico; se borra la etiqueta `recep3`. La migración queda: es compatible con `00074-pol` (31.1).
+- **Problema después del corte:**
+  - `update-traffic --to-revisions rt-rma-uat-api-00074-pol=100`;
+  - `vercel promote dpl_4nfuUWXTbimkouKaiocmrwwkju9C --scope ismaeldarruizbis-projects`;
+  - **la migración no se revierte**: el backend anterior funciona con ella y volver a la versión nueva la necesita.
+- **Datos:** las correcciones hechas con la versión nueva quedan (versiones de la recepción con motivo y cambios, y el paso en el historial). La versión anterior las lee como las demás versiones de la recepción (DEC-MI-07) y no muestra el aviso de Orden de Recepción desactualizada. Nada que revertir.
+- **Revertir la función del trigger** (solo si se pidiera): `create or replace` con la definición anterior de `20261102000600_m2_ordenes_reparaciones.sql`, en una migración nueva, y **solo** si no hay recepciones confirmadas corregidas que deban conservarse. No se recomienda.
+
+### 31.4 Riesgos y puntos de atención
+
+- **Rendimiento de la vista global de movimientos:** lee todas las Órdenes con movimientos y filtra en memoria, como el historial anterior. Medición local en P-47; sin índices ni migraciones adicionales mientras la medición sea satisfactoria.
+- **Aviso de Orden de Recepción desactualizada:** solo con evidencia registrada después de la emisión. Una Orden anterior sin esa evidencia no avisa aunque su documento no tenga un dato (decisión del PO, 15/12/2026).
+- **Movimientos sin usuario:** las reservas y los consumos de las Órdenes los registra el sistema («Sistema (proceso)»); el filtro por usuario alcanza a los ingresos y ajustes.
+- **Zona horaria:** los días de los filtros se interpretan en America/Argentina/Cordoba en el navegador; el backend usa la zona del negocio configurada (UTC−3, la misma).
+
+### 31.5 Checklist
+
+- [ ] Autorización del PO para publicar, integrar y desplegar.
+- [ ] `spec/recepcion-e3` publicada; PR desde `origin/mvp-v2` integrado con el CI en verde.
+- [ ] Preflight: 71 migraciones, 91 tablas, huellas e integridad.
+- [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
+- [ ] Migración simulada (solo `20261215000100`) y aplicada; 72 migraciones; huellas iguales; integridad vacía.
+- [ ] Backend y frontend sin tráfico; humo y permisos verificados por el operador.
+- [ ] Corte sin usuarios operando; etiqueta quitada; escalado verificado.
+- [ ] Validación pública sin escribir; respaldo posterior con su ensayo.

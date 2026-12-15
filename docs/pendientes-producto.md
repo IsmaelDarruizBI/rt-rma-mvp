@@ -52,6 +52,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-44 | REQ021: el Técnico actualiza Equipos RT desde Gestión RT (sincronización a pedido) | Equipos RT y Roles y permisos | **CONFIGURADO EN UAT — PENDIENTE DE VALIDACIÓN FUNCIONAL DEL PO.** Aprobado el 12/12/2026 (DEC-RT-05 ampliada); el operador incorporó al Técnico a `PRODUCTOS_RT_SINCRONIZAR` en el UAT el 12/12/2026. Sin desarrollo ni despliegue |
 | P-45 | Entrega 1 de Recepción: REQ007.1 y 007.2 (orden de los campos), REQ007.4 (sin seña en el alta), REQ002.1 (PIN visible) y REQ016 (WhatsApp de confirmación) | Órdenes y Documentos | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `7a2dc24`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-88 y DEC-AJ-85 modificada. Solo frontend; sin migración |
 | P-46 | Entrega 2 de Recepción: REQ013 con REQ014 (buscador de clientes y equipos por DNI, nombre o IMEI) | Órdenes | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `cae7349`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-89. Backend y frontend; sin migración |
+| P-47 | Entrega 3 de Recepción: REQ017 (corrección de falla, estado físico y observaciones hasta la entrega; aviso de Orden de Recepción desactualizada), REQ007.5 (origen predeterminado) y REQ020 (vista global de movimientos y cambios del catálogo); REQ018 y REQ019 por configuración | Órdenes, Documentos e Inventario | **ALCANCE APROBADO POR EL PO (15/12/2026, con precisiones); COMMITEADO EN LOCAL, SIN PUSH NI PUBLICACIÓN — PENDIENTE DE AUTORIZACIÓN PARA PUBLICAR E INTEGRAR.** Rama `feat/recepcion-e3`: `2ca80ad` (REQ020), `26108c4` (REQ007.5), `fbc2e29` (REQ017). DEC-AJ-90 a 92 (`rt-rma-app` `spec/recepcion-e3` `e98d166`). Migración `20261215000100` (solo reemplaza una función de trigger). Despliegue preparado: `DESPLIEGUE_UAT.md` §31 |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -533,6 +534,62 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 - **Acentos.** Se normalizan los del español (á, é, í, ó, ú, ü, ñ); otras letras con diacríticos, como ç o ã, no.
 - **Modelo.** Si el nombre histórico del equipo no coincide con el catálogo técnico, el modelo queda cargado a mano.
 - **Escala.** Ver P2-37.
+
+## P-47. Entrega 3 de Recepción: autonomía para corregir y trazabilidad del inventario
+
+**Pedido del PO el 14/12/2026** (iteración Entregas 3, 4 y 5); **alcance aprobado el 15/12/2026, con precisiones**. Decisiones DEC-AJ-90 (REQ017), DEC-AJ-91 (REQ007.5) y DEC-AJ-92 (REQ020) en `rt-rma-app` `spec/recepcion-e3` `e71ed6f` (evidencia en `e98d166`), commiteadas en local. Seguimiento: [`registro-maestro-requerimientos.md`](registro-maestro-requerimientos.md). Despliegue preparado: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 31.
+
+**Estado: COMMITEADO EN LOCAL (rama `feat/recepcion-e3`, un commit por requerimiento), SIN PUSH, INTEGRACIÓN NI PUBLICACIÓN.** Falta la autorización para publicar e integrar. Se puede publicar sin las Entregas 4 y 5.
+
+- **REQ017 (2.1), por permisos existentes.** Recepción ya corrige por defecto el cliente (nombre, teléfono y email), los datos del equipo, el PIN, los precios y los trabajos adicionales. Los repuestos requieren `PIEZA_ELEGIR`: el PO lo habilita en Configuración › Sistema › Permisos. No hubo desarrollo.
+- **REQ017 (2.2, F1).** «Corregir falla y observaciones del ingreso», en Cliente y equipo, con la recepción confirmada y hasta la entrega.
+  - `PUT /api/orders/{id}/reception/correction`, permiso `INGRESO_CORREGIR`, motivo obligatorio.
+  - Reutiliza la auditoría de las correcciones del ingreso (DEC-MI-07): una versión con cada dato anterior y nuevo, quién y cuándo, y el paso en el historial (ACC-REP-023).
+  - Con el texto único (DEC-UX-03) la falla y las observaciones se corrigen juntas.
+  - No cambian los accesorios (ABI-41 sigue abierto solo para ellos), las notas internas, el check-in, la custodia ni los documentos emitidos.
+- **REQ017 (F9).** Recepción ve las correcciones del ingreso en Cliente y equipo, sin abrir el Historial (REQ003).
+- **REQ017 (2.3, F5).** Si la Orden de Recepción vigente muestra un dato modificado después de emitirla (cliente, equipo, falla, estado físico u observaciones), Cliente y equipo y Documentos lo avisan.
+  - Se emite una versión nueva con el mecanismo existente, a pedido: no es obligatoria. La anterior y su firma no cambian.
+  - Sin trabajos autorizados vigentes (por ejemplo, Orden cancelada) se avisa sin ofrecer la versión nueva.
+  - **PO, 15/12:** registrar el IMEI real de un equipo cuya Orden de Recepción dice «IMEI no disponible» **sí** la deja desactualizada: se avisa, sin modificar el documento ni obligar a reemitir.
+  - **PO, 15/12:** el aviso exige evidencia registrada de la modificación posterior a la emisión (la versión de la recepción que la reemplazó, con su fecha, o el paso «datos del cliente modificados»). Un dato que el documento no tenía, en una Orden anterior, no se toma como modificación: no se deduce historia que no existe.
+- **REQ007.5.** Nueva Orden abre con «Cliente externo»; se puede cambiar. Solo frontend. No toca el alta desde Equipos RT ni desde Garantía RMA.
+- **REQ020.** Inventario › «Movimientos y cambios».
+  - **Movimientos de stock:** el libro existente, con filtros por período, producto, usuario y tipo, orden y enlace a la Orden. El stock anterior y posterior que no se registró se muestra como «No registrado». Las reservas y los consumos de las Órdenes los registra el sistema sin usuario («Sistema (proceso)»): el filtro por usuario alcanza a los ingresos y ajustes.
+  - **PO, 15/12:** los días de los filtros se interpretan en America/Argentina/Cordoba, cualquiera sea la zona del navegador.
+  - **Cambios del catálogo:** la auditoría existente de Productos, Categorías y Marcas, separada del stock (`GET /api/inventory/catalog-changes`). Cada entidad se ve con su permiso de consulta.
+  - **PO, 15/12, precios:** cada dato económico se ve con el permiso de consulta existente de su tipo de precio, sin ampliar ninguno. El precio de venta del Producto («Precio de venta») se ve con `INSUMO_CONSULTAR`, el mismo permiso con el que ya se ve en el listado de Productos. Los costos de compra no pasan por esta auditoría ni por los movimientos: se consultan en Compras (`COMPRAS_CONSULTAR`).
+  - Sin PostgreSQL (demo) no hay auditoría.
+- **REQ018 y REQ019.** Por configuración. REQ018 está vigente en el UAT (`STOCK_GESTIONAR` y `DEVOLUCION_STOCK` con Recepción). Para REQ019, el PO habilita `CATEGORIA_INSUMO_CREAR` para Recepción en Configuración › Sistema › Permisos.
+- **Migración `20261215000100_req017_correccion_ingreso.sql`.**
+  - Reemplaza `rma.recepcion_decidida_no_cambia()`: una recepción confirmada solo cambia `estado_fisico` y `observaciones`.
+  - Sin cambios de tablas. Idempotente.
+  - El backend anterior sigue funcionando con la migración aplicada, así que la vuelta atrás no exige revertirla.
+  - Además, el adaptador de PostgreSQL acepta ese cambio solo con la versión anterior auditada (con motivo) en la misma escritura. La suite completa de `tests/postgres` lo detectó con `test_a4_una_recepcion_decidida_no_se_corrige`, que no se modificó.
+- **Pruebas:**
+  - `tests/test_recepcion_e3_correcciones.py` y `tests/test_recepcion_e3_inventario.py`;
+  - `tests/postgres/test_recepcion_e3_correcciones_postgres.py` (trigger y adaptador), `test_recepcion_e3_inventario_postgres.py` y `test_recepcion_e3_permisos_postgres.py` (sesión real: qué ve cada rol y el precio de venta);
+  - `test_matriz_permisos.py`;
+  - frontend: `tests/recepcion-e3-req017.test.ts`, `recepcion-e3-req0075.test.ts` y `recepcion-e3-req020.test.ts`.
+  - `tests/test_e2_equivalencia.py` (Q10): los movimientos con período dan lo mismo que filtrando todas las Órdenes.
+- **Resultados sobre la versión definitiva (15/12/2026):** backend 2886 pasan y 919 se omiten; `tests/postgres` completa (con la migración `20261215000100`), 923 pasan; frontend 651 de 651 y TypeScript sin errores; `ruff` sin observaciones. Commits locales: `2ca80ad` (REQ020), `26108c4` (REQ007.5) y `fbc2e29` (REQ017).
+- **Rendimiento de la vista global de movimientos (medición local, 15/12/2026).** Punta a punta (`GET /api/inventory/movements`, 15 repeticiones después de una de calentamiento), PostgreSQL local descartable con datos ficticios. Script: `app/backend/tests/postgres/medicion_movimientos_inventario.py` (fuera de la suite). Genera 20 Órdenes reales por la API (alta, ingreso, toma y ejecución con consumo) y las replica con el repositorio, con los movimientos repartidos en el último año. La primera medición mostró que la consulta cargaba todas las Órdenes con movimientos y filtraba en memoria: con 3.600 Órdenes (un año a 300 por mes, la hipótesis de P2-37), 7,7 s de mediana para los últimos 30 días. **Corregido sin índices ni migraciones:** el filtro de la base que elige las Órdenes (`ordenes.filtro_movimientos`) aplica también el período, y solo se cargan las que tienen algún movimiento en él (completas; el resultado es el mismo). Mediana / p95 en ms, después de la corrección:
+
+  | Consulta | 100 Órdenes | 1.000 Órdenes | 3.600 Órdenes |
+  |---|---|---|---|
+  | Últimos 30 días (predeterminado) | 75 / 216 | 202 / 337 | 770 / 842 |
+  | Un tipo y 7 días | 88 / 133 | 92 / 197 | 132 / 354 |
+  | Sin período (rango personalizado abierto) | 144 / 263 | 2.407 / 2.631 | 8.533 / 8.834 |
+  | Un producto, sin período | 158 / 277 | 2.340 / 2.480 | 8.586 / 8.929 |
+
+  La vista siempre consulta con período (7, 30 o 90 días, o el rango elegido). Las consultas sin período siguen creciendo con la cantidad de Órdenes: queda registrado en [`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-38. Un índice no cambia el resultado: el tiempo está en reconstruir las Órdenes, no en buscar los movimientos.
+- **Validación visual local** (15/12/2026, PostgreSQL local descartable, datos ficticios): aviso por corrección y por el IMEI real, formulario, Documentos, Nueva Orden, movimientos y la auditoría con altas y modificaciones de Productos y Categorías y el «Precio de venta». Capturas fuera del repositorio: `C:\Users\isma_\repositorios-rt\capturas-revision-po\entrega3\`.
+
+**Riesgos residuales:**
+
+- **Rendimiento.** Con 3.600 Órdenes, los últimos 30 días tardan 0,8 s; un rango abierto o sin período, unos 8,5 s (P2-38). La auditoría del catálogo lee completas las tres entidades.
+- **Órdenes históricas.** Con la regla de evidencia, una Orden anterior cuyo documento se desactualizó por una vía que no deja versión ni paso del historial no avisa. Se prefirió no inventar historia (decisión del PO).
+- **Valores técnicos en la auditoría.** Algunos valores se muestran como se guardan (`true`, `SIN_LOTE`, códigos `CAT-…`), como en la auditoría de Configuración.
 
 ## Nota técnica: `capacidad` como texto
 

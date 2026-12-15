@@ -4574,6 +4574,115 @@ decisions:
       evidence: "rt-rma-mvp feat/uat-recepcion-e1e2 (Entrega 2): api/clientes.py GET /api/clients/search (CLIENTE_BUSCAR), application/clientes.py buscar_clientes (oculta el numero de Orden de otro cliente sin ORDENES_CONSULTAR), domain/busqueda_clientes.py, storage/json/ordenes.py y storage/postgres/busqueda_clientes.py (consultas de solo lectura, sin migraciones); app/frontend VentanaBuscadorClientes.tsx, buscadorClientes.ts, ListadoOrdenes.tsx, IdentidadEquipo.tsx; app/backend/tests/test_busqueda_clientes.py, tests/postgres/test_busqueda_clientes_postgres.py; app/frontend/tests/recepcion-entrega2.test.ts"
       gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion"
 
+  - id: DEC-AJ-90
+    block: AJ
+    title: Correccion de la falla declarada, el estado fisico y las observaciones del ingreso hasta la entrega, con motivo, y aviso de Orden de Recepcion desactualizada
+    status: CONFIRMADA
+    rules: [BR-REP-046]
+    nodes: [PROC-REP-030, PROC-REP-032]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 14/12/2026 por el responsable de producto (Entrega 3 de
+      Recepcion, REQ017, F1, F5 y F9 del discovery de Recepcion). Amplia
+      DEC-MI-07 y DEC-AJ-81. (1) Con la recepcion del equipo ya confirmada y
+      hasta la entrega, Recepcion, Coordinacion RMA y Administracion (el
+      permiso de corregir el ingreso) corrigen la falla declarada, el estado
+      fisico y las observaciones del equipo. Antes de confirmar la recepcion
+      sigue la correccion del ingreso de siempre. (2) Motivo obligatorio;
+      quedan el usuario, la fecha y hora, cada dato con su valor anterior y el
+      nuevo, y el paso en el historial de la Orden. Con el texto unico de
+      observaciones (DEC-UX-03) la falla y las observaciones se corrigen
+      juntas. La falla sigue siendo obligatoria salvo en las Ordenes de
+      Equipos RT, y el estado del equipo no puede quedar sin describir. (3)
+      No cambian los accesorios, las notas, el check-in, la custodia ni el
+      equipo. (4) Los documentos emitidos nunca cambian, firmados o no: si la
+      Orden de Recepcion vigente muestra un dato ya corregido (cliente,
+      equipo, falla, estado fisico u observaciones), la Orden lo avisa y
+      ofrece emitir una version nueva, con motivo, que sale sin firma y
+      conserva las anteriores. Un pago, un precio o el check-in no disparan
+      el aviso. Precisado por el responsable de producto el 15/12/2026: (a)
+      registrar el IMEI real de un equipo cuya Orden de Recepcion dice «IMEI
+      no disponible» deja ese documento desactualizado y se avisa, sin
+      modificar el documento emitido ni obligar a emitir una version nueva;
+      (b) el aviso exige evidencia registrada de la modificacion posterior a
+      la emision (la version de la recepcion que la reemplazo, con su fecha,
+      o el paso de datos del cliente modificados): un dato que el documento
+      no tenia, en una Orden anterior, no se interpreta como una
+      modificacion ni se deduce historia que no existe. Sin trabajos
+      autorizados vigentes (por ejemplo, una Orden cancelada) la version
+      nueva no se emite: se avisa sin ofrecerla. (5) Como Recepcion no ve el Historial (DEC-AJ-76), las
+      correcciones del ingreso se ven en Cliente y equipo, con quien, cuando,
+      el motivo y cada valor anterior y nuevo; no se abre el Historial.
+      (6) Fuera de alcance sin otra decision: DNI, cambio del cliente de la
+      Orden, eliminacion o reemplazo de trabajos y cambios de pagos,
+      reservas, consumos o autorizaciones. ABI-41 sigue abierto solo para los
+      accesorios, que ya no se piden al ingresar.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/recepcion-e3 (commits locales de la Entrega 3, identificados por REQ017, REQ020 o REQ007.5): services/custodia.py corregir_datos_ingreso y datos_ingreso_corregibles; application/custodia.py corregir_ingreso; api/ordenes.py PUT /api/orders/{id}/reception/correction (INGRESO_CORREGIR); services/documentos.py cambios_sin_reflejar_en_orden_de_recepcion (con evidencia registrada posterior a la emision) y custodia.orden_recepcion_desactualizada; orden_de_recepcion_reemitible; acciones CORREGIR_DATOS_INGRESO y EMITIR_COMPROBANTE_RECEPCION con el comprobante de ingreso desactualizado y reemitible; migracion 20261215000100_req017_correccion_ingreso (trigger de rma.recepcion: con la recepcion confirmada solo cambian estado_fisico y observaciones); app/frontend CustodiaOrden.tsx, DocumentosOrden.tsx, correccionIngreso.ts; pruebas test_recepcion_e3_correcciones.py, tests/postgres/test_recepcion_e3_correcciones_postgres.py, frontend tests/recepcion-e3-req017.test.ts"
+      gap: "commit, integracion en mvp-v2 y despliegue en el UAT segun la autorizacion; el despliegue aplica la migracion 20261215000100"
+    open: [ABI-41]
+
+  - id: DEC-AJ-91
+    block: AJ
+    title: Nueva Orden abre con el origen Cliente externo elegido
+    status: CONFIRMADA
+    rules: [BR-REP-046]
+    nodes: [PROC-REP-010]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada el 14/12/2026 por el responsable de producto (Entrega 3 de
+      Recepcion, REQ007.5). (1) El formulario general de Nueva Orden abre con
+      Cliente externo como origen elegido, si el usuario puede crear Ordenes
+      de clientes externos; se puede cambiar antes de confirmar. (2) Sin ese
+      permiso no se elige ningun origen, como antes. (3) No cambian las
+      opciones de origen, los permisos, las validaciones ni las altas desde
+      Equipos RT o Garantia RMA, ni las Ordenes existentes. Solo pantalla.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/recepcion-e3 (commits locales de la Entrega 3, identificados por REQ017, REQ020 o REQ007.5): app/frontend origenAlta.ts y ListadoOrdenes.tsx (FormularioAltaOrden); tests/recepcion-e3-req0075.test.ts"
+      gap: "commit, integracion en mvp-v2 y despliegue en el UAT segun la autorizacion"
+
+  - id: DEC-AJ-92
+    block: AJ
+    title: Vista global de los movimientos de inventario y de los cambios del catalogo de productos, con filtros y sin edicion
+    status: CONFIRMADA
+    rules: [BR-REP-049, BR-REP-040]
+    features: [FEAT-REP-003]
+    notes: >
+      Aprobada el 14/12/2026 por el responsable de producto (Entrega 3 de
+      Recepcion, REQ020, D-14). (1) Inventario suma la pestana Movimientos y
+      cambios con dos listados separados: los movimientos de stock y los
+      cambios del catalogo. (2) Movimientos de stock: el libro de movimientos
+      existente (Ordenes, ingresos y ajustes) con fecha y hora, usuario,
+      producto, tipo, cantidad, stock anterior y posterior (solo si se
+      registro: los consumos no lo guardaban y no se reconstruye), motivo y
+      origen, con acceso a la Orden y al producto. Filtros por periodo (7, 30
+      o 90 dias o rango; dias del negocio), producto, usuario y tipo, y orden
+      cronologico en los dos sentidos. Con el permiso de consultar el
+      inventario. (3) Cambios del catalogo: altas y modificaciones de
+      Productos, Categorias y Marcas de repuestos, de la auditoria de la
+      configuracion existente, campo a campo, sin poder editarlos; cada
+      entidad para quien tiene su permiso de consulta (Productos, Categorias
+      o Marcas). Precisado por el responsable de producto el 15/12/2026:
+      cada dato economico se ve con el permiso de consulta existente de su
+      tipo de precio, sin ampliar ningun permiso: el precio de venta del
+      Producto, con la consulta de Productos (el mismo permiso con el que ya
+      se ve en el listado de Productos), rotulado «Precio de venta»; los
+      costos de compra no pasan por esta auditoria ni por los movimientos y
+      se consultan en Compras, con su permiso. (4) Los dias de los filtros se
+      interpretan en America/Argentina/Cordoba, cualquiera sea la zona del
+      navegador. (5) Las reservas y los consumos de las Ordenes los registra
+      el sistema sin usuario (la trazabilidad al tecnico es la Ejecucion): se
+      muestran como «Sistema (proceso)» y el filtro por usuario alcanza a los
+      ingresos y ajustes; no se reconstruye un usuario. (6) No se registra
+      nada nuevo, no se duplican registros ni se crea otro sistema de
+      movimientos.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/recepcion-e3 (commits locales de la Entrega 3, identificados por REQ017, REQ020 o REQ007.5): services/inventario_operativo.py historial_movimientos (usuario y periodo); application/inventario.py periodo_del_negocio y cambios_de_catalogo_inventario; api/inventario.py GET /api/inventory/movements (usuario_id, desde, hasta) y GET /api/inventory/catalog-changes (cada entidad con INSUMO_CONSULTAR, CATEGORIA_INSUMO_CONSULTAR o MARCA_CONSULTAR; cada dato economico con el permiso de consulta de su tipo de precio, CAMPOS_ECONOMICOS); movimientosGlobales.ts ZONA_FILTROS y ETIQUETA_CAMPO_CATALOGO; app/frontend MovimientosInventario.tsx, movimientosGlobales.ts, Inventario.tsx; pruebas test_recepcion_e3_inventario.py, tests/postgres/test_recepcion_e3_inventario_postgres.py y test_recepcion_e3_permisos_postgres.py (sesion real), frontend tests/recepcion-e3-req020.test.ts"
+      gap: "commit, integracion en mvp-v2 y despliegue en el UAT segun la autorizacion"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE
@@ -5359,7 +5468,7 @@ open_items:
   - id: ABI-41
     title: Hasta cuando se pueden corregir los datos del ingreso
     impact: POSTERIOR
-    decisions: [DEC-MI-07, DEC-AJ-06, DEC-AJ-81]
+    decisions: [DEC-MI-07, DEC-AJ-06, DEC-AJ-81, DEC-AJ-90]
     rules: [BR-REP-046]
     nodes: [PROC-REP-030, PROC-REP-032]
     features: [FEAT-REP-001]
@@ -5372,8 +5481,10 @@ open_items:
       tambien con la custodia confirmada, con motivo y auditoria. DEC-AJ-81
       (09/12/2026) lo decidio para los datos del equipo (marca, modelo,
       variante, color, IMEI y numero de serie): hasta la entrega, tambien
-      con la recepcion confirmada. Sigue abierto para la falla reportada y
-      los demas datos de la recepcion.
+      con la recepcion confirmada. DEC-AJ-90 (14/12/2026) lo decidio para la
+      falla declarada, el estado fisico y las observaciones: hasta la
+      entrega, con la recepcion confirmada, con motivo. Sigue abierto solo
+      para los accesorios, que ya no se piden al ingresar.
 
   - id: ABI-42
     title: Que dato del catalogo de Ventas de Gestion RT es el Tipo de Equipo
