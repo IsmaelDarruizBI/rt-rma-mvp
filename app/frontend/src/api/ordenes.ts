@@ -1113,6 +1113,24 @@ export function editarEquipo(
   });
 }
 
+/**
+ * REQ017 (F1): corregir la falla declarada, el estado físico y las
+ * observaciones del ingreso con la recepción confirmada, hasta la entrega.
+ * Lo que no viene queda como estaba; el motivo es obligatorio.
+ */
+export function corregirIngreso(
+  ordenId: string,
+  usuarioId: string,
+  datos: { falla_reportada?: string; estado_fisico?: string; observaciones?: string },
+  motivo: string,
+): Promise<Orden> {
+  return put<Orden>(`/api/orders/${ordenId}/reception/correction`, {
+    usuario_id: usuarioId,
+    ...datos,
+    motivo,
+  });
+}
+
 /** REQ005: el cliente de la Orden con sus datos de hoy. */
 export function clienteVigente(ordenId: string): Promise<Cliente> {
   return get<Cliente>(`/api/orders/${ordenId}/client`);

@@ -85,6 +85,7 @@ export const CODIGOS_DE_SECCION = new Set([
   "REGISTRAR_PAGO", // Cobros
   "REGISTRAR_IMEI_REAL", // Cliente y equipo
   "EDITAR_DATOS_EQUIPO", // Cliente y equipo (P-41, REQ005.1)
+  "CORREGIR_DATOS_INGRESO", // Cliente y equipo (REQ017, F1)
   "EMITIR_COMPROBANTE_RECEPCION", // Documentos (Comprobantes)
   // VAL-14: «+ Descuento» en Cobros (descuento o cortesía).
   "APLICAR_DESCUENTO",
@@ -154,6 +155,7 @@ export const FORMULARIOS_DE_CUSTODIA = new Set([
   "REGISTRAR_EQUIPO_NO_RECIBIDO",
   "REGISTRAR_IMEI_REAL",
   "EDITAR_DATOS_EQUIPO",
+  "CORREGIR_DATOS_INGRESO",
   "AGREGAR_OBSERVACION_RECEPCION",
   "EMITIR_COMPROBANTE_RECEPCION",
 ]);

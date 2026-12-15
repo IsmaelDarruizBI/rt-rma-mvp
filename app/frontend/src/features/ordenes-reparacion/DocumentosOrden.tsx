@@ -47,6 +47,7 @@ import type {
   Usuario,
 } from "../../types/api";
 import { nombreEquipo } from "./catalogoEquipos";
+import { avisoOrdenRecepcionDesactualizada } from "./correccionIngreso";
 import { avisoDni, importesPresentados } from "./recepcionUx";
 import {
   conAjustesPorTrabajo,
@@ -455,6 +456,22 @@ export function DocumentosOrden({
         />
       )}
 
+      {/* REQ017 (F5): la emitida no cambia; avisa que hay datos corregidos. */}
+      {avisoOrdenRecepcionDesactualizada(orden) && (
+        <p
+          role="status"
+          style={{
+            margin: "0 0 0.6rem",
+            padding: "0.5rem 0.7rem",
+            borderRadius: 6,
+            border: `1px solid ${colores.alerta}`,
+            background: "#fff8e6",
+            fontSize: "0.8rem",
+          }}
+        >
+          {avisoOrdenRecepcionDesactualizada(orden)}
+        </p>
+      )}
       {/* VAL-05: otra versión del comprobante, desde su sección. */}
       <BotonDeAccion
         accion={emitir}

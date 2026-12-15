@@ -1389,6 +1389,11 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                       ),
                     )
                   }
+                  onCorregirIngreso={(datos, motivo) =>
+                    void ejecutarComando(() =>
+                      api.corregirIngreso(idOrden, idActor, datos, motivo),
+                    )
+                  }
                 />
                 <ChecklistRecepcion
                   orden={orden}

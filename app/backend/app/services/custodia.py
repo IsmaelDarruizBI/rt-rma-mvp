@@ -793,6 +793,160 @@ def editar_datos_equipo(
     )
 
 
+ACCION_CORREGIR_DATOS_INGRESO = "CORREGIR_DATOS_INGRESO"
+
+
+def datos_ingreso_corregibles(orden: OrdenReparacion) -> bool:
+    """REQ017 (F1, cierra ABI-41): la falla declarada, el estado fisico y
+    las observaciones del ingreso se corrigen con la recepcion ya
+    confirmada y hasta la entrega. Antes de confirmar se corrigen con
+    «Corregir los datos del ingreso» (``registrar_datos_recepcion``)."""
+    return (
+        orden.recepcion is not None
+        and orden.recepcion.confirmada
+        and imei_real_registrable(orden)
+    )
+
+
+def corregir_datos_ingreso(
+    orden: OrdenReparacion,
+    *,
+    usuario: Usuario,
+    fecha: datetime,
+    motivo: str,
+    falla_reportada: str | None = None,
+    estado_fisico: str | None = None,
+    observaciones: str | None = None,
+) -> OrdenReparacion:
+    """REQ017 (F1): corrige la falla declarada, el estado fisico y las
+    observaciones del equipo despues de confirmar la recepcion, hasta la
+    entrega.
+
+    ``None`` deja el dato como estaba; un texto vacio lo borra (salvo la
+    falla, que Cliente Externo y Garantia RMA siguen exigiendo, y el estado
+    del equipo, que la custodia confirmada exige descripto). Reutiliza la
+    auditoria de las correcciones del ingreso (DEC-MI-07, como
+    ``editar_datos_equipo``): permiso ``INGRESO_CORREGIR``, motivo
+    obligatorio, una version con los datos anteriores y cada dato con su
+    valor anterior y el nuevo, y el paso en el historial. Los accesorios,
+    las notas, el check-in, la custodia y los comprobantes emitidos no
+    cambian. Sin cambios, no registra nada.
+    """
+    validar_alguno_de(usuario, permisos.INGRESO_CORREGIR)
+    recepcion = orden.recepcion
+    if recepcion is None:
+        raise PrecondicionInvalidaError(
+            "Registra primero los datos del ingreso: la Orden es anterior al "
+            "registro de recepcion."
+        )
+    if not datos_ingreso_corregibles(orden):
+        if recepcion.no_recibido is not None:
+            raise PrecondicionInvalidaError(
+                "El equipo no se recibio: no hay datos del ingreso que "
+                "corregir."
+            )
+        if not recepcion.confirmada:
+            raise PrecondicionInvalidaError(
+                "La recepcion todavia no se confirmo: usa «Corregir los "
+                "datos del ingreso»."
+            )
+        raise PrecondicionInvalidaError(
+            "Los datos del ingreso se corrigen hasta la entrega: el equipo "
+            "ya salio del local o la Orden esta cerrada."
+        )
+
+    if recepcion.datos.observaciones_unificadas and (
+        falla_reportada is not None or observaciones is not None
+    ):
+        # DEC-UX-03: con el texto unico, la falla declarada y las
+        # observaciones son el mismo texto; se corrigen juntas.
+        if (
+            falla_reportada is not None
+            and observaciones is not None
+            and falla_reportada.strip() != observaciones.strip()
+        ):
+            raise PrecondicionInvalidaError(
+                "Con el texto unico del ingreso, la falla declarada y las "
+                "observaciones del equipo son el mismo texto: no pueden "
+                "quedar distintas."
+            )
+        texto = (
+            falla_reportada if falla_reportada is not None else observaciones
+        )
+        falla_reportada = observaciones = texto
+
+    equipo_nuevo = orden.equipo
+    if falla_reportada is not None:
+        falla = falla_reportada.strip()
+        if not falla and orden.origen != OrigenOrden.RT_INTERNO:
+            raise PrecondicionInvalidaError(
+                "El equipo no puede quedar sin falla declarada."
+            )
+        equipo_nuevo = orden.equipo.model_copy(
+            update={"falla_reportada": falla}
+        )
+    cambios_datos: dict = {}
+    if estado_fisico is not None:
+        cambios_datos["estado_fisico"] = _texto(estado_fisico)
+    if observaciones is not None:
+        cambios_datos["observaciones"] = _texto(observaciones)
+    datos_nuevos = recepcion.datos.model_copy(update=cambios_datos)
+    if estado_fisico_registrado(recepcion.datos) and not (
+        estado_fisico_registrado(datos_nuevos)
+    ):
+        raise PrecondicionInvalidaError(
+            "La recepcion confirmada necesita describir como se recibio el "
+            "equipo: "
+            + (
+                "las observaciones del equipo no pueden quedar vacias."
+                if recepcion.datos.observaciones_unificadas
+                else "el estado fisico no puede quedar vacio."
+            )
+        )
+
+    cambios = cambios_del_ingreso(
+        orden.equipo, recepcion.datos, equipo_nuevo, datos_nuevos
+    )
+    if not cambios:
+        return orden
+    motivo = _texto(motivo)
+    if motivo is None:
+        raise PrecondicionInvalidaError(
+            "Corregir los datos del ingreso exige un motivo."
+        )
+
+    nueva_orden = orden.model_copy(deep=True)
+    nueva_orden.recepcion.versiones_anteriores.append(
+        VersionRecepcion(
+            equipo=orden.equipo.model_copy(deep=True),
+            datos=recepcion.datos.model_copy(deep=True),
+            registrado_por=recepcion.registrado_por,
+            registrado_en=recepcion.registrado_en,
+            reemplazado_por=usuario.id,
+            reemplazado_en=fecha,
+            motivo=motivo,
+            cambios=cambios,
+        )
+    )
+    nueva_orden.equipo = equipo_nuevo
+    nueva_orden.recepcion.datos = datos_nuevos
+    detalle = "; ".join(
+        f"{c.campo}: {c.anterior or '(vacio)'} -> {c.nuevo or '(vacio)'}"
+        for c in cambios
+    )
+    return registrar_accion_funcional(
+        nueva_orden,
+        accion_id=ACCION_DATOS_RECEPCION,
+        accion=ACCION_CORREGIR_DATOS_INGRESO,
+        fecha=fecha,
+        usuario_id=usuario.id,
+        observacion=(
+            f"Datos del ingreso corregidos. Motivo: {motivo.rstrip('.')}. "
+            f"{detalle}"
+        ),
+    )
+
+
 def imei_real_registrable(orden: OrdenReparacion) -> bool:
     """La accion «Registrar o corregir el IMEI real» corresponde: el equipo
     todavia no salio del local (DEC-AJ-06). VAL-01: tambien con un IMEI ya

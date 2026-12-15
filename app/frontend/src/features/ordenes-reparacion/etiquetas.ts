@@ -168,6 +168,7 @@ export const NOMBRE_ACCION: Record<string, string> = {
   ANULAR_PAGO: "Anular un pago",
   REGISTRAR_DEVOLUCION_DINERO: "Devolver dinero al cliente",
   REGISTRAR_DATOS_RECEPCION: "Corregir los datos del ingreso",
+  CORREGIR_DATOS_INGRESO: "Corregir falla y observaciones del ingreso",
   CONFIRMAR_RECEPCION: "Confirmar la recepción física",
   REGISTRAR_EQUIPO_NO_RECIBIDO: "Registrar que el equipo no se recibió",
   AGREGAR_OBSERVACION_RECEPCION: "Agregar una observación",

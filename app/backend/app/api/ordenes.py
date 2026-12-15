@@ -111,7 +111,7 @@ from app.application.clientes import (
     cliente_vigente,
     editar_cliente_de_orden,
 )
-from app.application.custodia import editar_equipo
+from app.application.custodia import corregir_ingreso, editar_equipo
 from app.application.evaluacion import (
     PedidoAdicional,
     agregar_trabajo_adicional,
@@ -177,6 +177,7 @@ from .schemas import (
     CompletarEjecucionIn,
     ConfirmarRecepcionIn,
     CorregirAjusteIn,
+    CorregirIngresoIn,
     CrearOrdenIn,
     CrearOrdenRtIn,
     CustodiaOut,
@@ -1618,6 +1619,27 @@ def put_equipo(
         equipo=cuerpo.equipo.a_dominio(),
         motivo=cuerpo.motivo,
         confirmado=cuerpo.confirmado,
+    )
+    return _salida(orden, contexto)
+
+
+@router.put("/{orden_id}/reception/correction")
+def put_corregir_ingreso(
+    orden_id: str, cuerpo: CorregirIngresoIn, contexto: ContextoDep
+) -> OrdenOut:
+    """REQ017 (F1): corregir la falla declarada, el estado fisico y las
+    observaciones del ingreso con la recepcion confirmada, hasta la
+    entrega, con motivo. Queda una version con cada dato anterior y el
+    nuevo, y el paso en el historial. Los comprobantes emitidos no
+    cambian."""
+    orden = corregir_ingreso(
+        contexto,
+        orden_id=orden_id,
+        usuario_id=cuerpo.usuario_id,
+        motivo=cuerpo.motivo,
+        falla_reportada=cuerpo.falla_reportada,
+        estado_fisico=cuerpo.estado_fisico,
+        observaciones=cuerpo.observaciones,
     )
     return _salida(orden, contexto)
 

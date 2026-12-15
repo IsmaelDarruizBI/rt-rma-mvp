@@ -2067,8 +2067,18 @@ class _Guardado:
         if not recepcion.registros_checkin:
             self._checkin_ingreso = recepcion.datos.checkin
         fila = _fila_recepcion(recepcion, self._checkin_ingreso)
-        cambio = previa is None or fila != _fila_recepcion(previa, guardado)
-        if cambio and previa is not None and previa.decidida:
+        fila_previa = (
+            _fila_recepcion(previa, guardado) if previa is not None else None
+        )
+        cambio = previa is None or fila != fila_previa
+        if (
+            cambio
+            and previa is not None
+            and previa.decidida
+            and not _solo_correccion_confirmada(
+                previa, recepcion, fila_previa, fila
+            )
+        ):
             self._inmutable("la recepcion ya decidida")
         if cambio:
             self._ej.ejecutar(
@@ -3239,6 +3249,37 @@ class _Guardado:
             )
         # En orden, en un solo envio: la secuencia sigue al historial.
         self._ej.ejecutar_lote(_INSERTAR_EVENTO, eventos)
+
+
+# REQ017 (F1): lo unico de ``rma.recepcion`` que cambia con la recepcion ya
+# confirmada (migracion 20261215000100). La version anterior queda en
+# ``rma.recepcion_version``; la decision de custodia no cambia.
+_RECEPCION_CORREGIBLE_CONFIRMADA = frozenset(
+    {"estado_fisico", "observaciones"}
+)
+
+
+def _solo_correccion_confirmada(
+    previa: RecepcionEquipo,
+    recepcion: RecepcionEquipo,
+    fila_previa: dict[str, Any],
+    fila: dict[str, Any],
+) -> bool:
+    """La recepcion confirmada cambia solo en lo que se corrige despues de
+    confirmar (``corregir_datos_ingreso``), y solo con la version anterior
+    auditada (motivo y cambios) en la misma escritura: un cambio sin version
+    sigue siendo una alteracion de la recepcion decidida. Una no recibida no
+    cambia."""
+    if not previa.confirmada:
+        return False
+    nuevas = recepcion.versiones_anteriores[len(previa.versiones_anteriores) :]
+    if not any(version.motivo for version in nuevas):
+        return False
+    return all(
+        fila[columna] == fila_previa[columna]
+        for columna in fila
+        if columna not in _RECEPCION_CORREGIBLE_CONFIRMADA
+    )
 
 
 def _fila_recepcion(

@@ -247,6 +247,10 @@ MATRIZ = {
     ("GET", "/api/orders/{orden_id}/client"): API("INGRESO_CORREGIR"),
     ("PUT", "/api/orders/{orden_id}/client"): SERVICIO("INGRESO_CORREGIR"),
     ("PUT", "/api/orders/{orden_id}/equipment"): SERVICIO("INGRESO_CORREGIR"),
+    # REQ017 (F1): falla, estado fisico y observaciones, hasta la entrega.
+    ("PUT", "/api/orders/{orden_id}/reception/correction"): SERVICIO(
+        "INGRESO_CORREGIR"
+    ),
     ("POST", "/api/orders/{orden_id}/reception/not-received"): SERVICIO(
         "CUSTODIA"
     ),
@@ -332,14 +336,14 @@ MATRIZ = {
         "INVENTARIO_CONCILIAR"
     ),
     ("GET", "/api/inventory/movements"): API("INVENTARIO_CONSULTAR"),
-    ("POST", "/api/inventory/revalidate-orders"): API("RECURSOS_REVALIDAR"),
-    ("GET", "/api/inventory/{insumo_id}"): API("INVENTARIO_CONSULTAR"),
-    ("POST", "/api/inventory/{insumo_id}/receipts"): API("STOCK_GESTIONAR"),
-    ("POST", "/api/inventory/{insumo_id}/adjustments"): API("STOCK_GESTIONAR"),
     # REQ020: la auditoria de Productos y Categorias, sin editar.
     ("GET", "/api/inventory/catalog-changes"): API(
         "INSUMO_CONSULTAR", "CATEGORIA_INSUMO_CONSULTAR", "MARCA_CONSULTAR"
     ),
+    ("POST", "/api/inventory/revalidate-orders"): API("RECURSOS_REVALIDAR"),
+    ("GET", "/api/inventory/{insumo_id}"): API("INVENTARIO_CONSULTAR"),
+    ("POST", "/api/inventory/{insumo_id}/receipts"): API("STOCK_GESTIONAR"),
+    ("POST", "/api/inventory/{insumo_id}/adjustments"): API("STOCK_GESTIONAR"),
     ("GET", "/api/inventory/{insumo_id}/lots"): API("INVENTARIO_CONSULTAR"),
     ("GET", "/api/work/inbox"): API("ORDENES_CONSULTAR"),
     ("GET", "/api/work/workshop"): API("ORDENES_CONSULTAR"),

@@ -263,7 +263,14 @@ export interface RegistroCheckin {
   observaciones?: string | null;
 }
 
-/** Datos del ingreso reemplazados por una corrección (antes de confirmar). */
+/** DEC-MI-07: un dato del ingreso que cambió, con su valor anterior y el nuevo. */
+export interface CambioDatoIngreso {
+  campo: string;
+  anterior: string | null;
+  nuevo: string | null;
+}
+
+/** Datos del ingreso reemplazados por una corrección (antes o después de confirmar, REQ017). */
 export interface VersionRecepcion {
   equipo: Equipo;
   datos: DatosRecepcion;
@@ -277,7 +284,7 @@ export interface VersionRecepcion {
    * versiones anteriores.
    */
   motivo?: string | null;
-  cambios?: { campo: string; anterior: string | null; nuevo: string | null }[];
+  cambios?: CambioDatoIngreso[];
 }
 
 export interface Recepcion {
@@ -314,6 +321,12 @@ export interface Custodia {
   /** Otro hecho: no prueba la custodia. */
   comprobante_recepcion_emitido: boolean;
   salida: Devolucion | null;
+  /**
+   * REQ017 (F5): datos corregidos que la Orden de Recepción vigente todavía
+   * muestra con el valor anterior. Vacío: al día. Ausente en un backend
+   * anterior.
+   */
+  orden_recepcion_desactualizada?: string[];
 }
 
 export type TipoDocumento =

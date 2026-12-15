@@ -1191,6 +1191,171 @@ def ultimo_documento(
     return versiones[-1] if versiones else None
 
 
+# REQ017 (F5): lo que la Orden de Recepcion muestra de los datos del ingreso.
+# Solo estos datos disparan el aviso: un pago, un precio o el check-in no
+# son correcciones del ingreso. Se comparan dato por dato (no el modelo
+# entero), asi un documento emitido antes de que el modelo tuviera un dato
+# nuevo no aparece desactualizado por eso.
+_DATOS_CLIENTE_EN_RECEPCION = ("nombre_apellido", "dni", "telefono", "email")
+_DATOS_EQUIPO_EN_RECEPCION = (
+    "marca",
+    "modelo",
+    "variante",
+    "capacidad",
+    "color",
+    "imei",
+    "numero_serie",
+)
+
+
+def orden_de_recepcion_vigente(
+    orden: OrdenReparacion,
+) -> DocumentoEmitido | None:
+    """La version vigente de la Orden de Recepcion (DEC-AJ-84): el
+    comprobante de ingreso si la Orden lo tiene; si no, el de recepcion."""
+    return ultimo_documento(
+        orden, TipoDocumento.COMPROBANTE_INGRESO
+    ) or ultimo_documento(orden, TipoDocumento.COMPROBANTE_RECEPCION)
+
+
+def orden_de_recepcion_reemitible(orden: OrdenReparacion) -> bool:
+    """Si se puede emitir una version nueva de la Orden de Recepcion: con
+    el comprobante de ingreso, solo si quedan trabajos autorizados
+    vigentes (una Orden cancelada, o con todos sus trabajos cancelados, ya
+    no la reemite: ``emitir_comprobante_recepcion`` la rechazaria)."""
+    if ultimo_documento(orden, TipoDocumento.COMPROBANTE_INGRESO) is None:
+        return True
+    return bool(_autorizados(orden))
+
+
+def _texto_comparable(valor) -> str:
+    if isinstance(valor, list):
+        valor = ", ".join(str(v) for v in valor)
+    return " ".join(str(valor or "").split())
+
+
+# El paso de la historia con el que cambian los datos del cliente de la
+# Orden (``clientes.editar_datos_cliente``, ACC-REP-087).
+_CLIENTE_MODIFICADO = "DATOS_CLIENTE_MODIFICADOS"
+
+
+def cambios_sin_reflejar_en_orden_de_recepcion(
+    orden: OrdenReparacion,
+) -> list[str]:
+    """REQ017 (F5): los datos del ingreso que se corrigieron despues de
+    emitir la Orden de Recepcion vigente y que ese documento todavia
+    muestra con el valor anterior (cliente, equipo, falla, estado fisico,
+    observaciones). Vacio si no hay documento, si coincide, o si el equipo
+    ya salio del local o la Orden esta cerrada (ya no se reemite).
+
+    PO, 15/12/2026: solo con evidencia registrada de la modificacion
+    posterior a la emision (la version de la recepcion que la reemplazo,
+    con su fecha, o el paso «datos del cliente modificados» de la
+    historia). Un dato que el documento no tenia (una Orden anterior, un
+    comprobante emitido antes de registrar la recepcion) y que se completo
+    sin una correccion registrada no es una modificacion: no se deduce
+    historia que no existe. Registrar el IMEI real de un equipo que ingreso
+    con «IMEI no disponible» si deja el documento desactualizado.
+
+    Solo informa: el documento emitido, firmado o no, nunca cambia; la
+    version nueva se emite a pedido, con motivo, y no es obligatoria.
+    """
+    if (
+        orden.esta_cerrada
+        or not politica_de(orden.origen).requiere_comprobante_recepcion
+    ):
+        return []
+    if estado_custodia(orden) in (
+        EstadoCustodia.ENTREGADO,
+        EstadoCustodia.DEVUELTO,
+    ):
+        return []
+    vigente = orden_de_recepcion_vigente(orden)
+    if vigente is None:
+        return []
+    emitido = vigente.fecha_emision
+    contenido = vigente.contenido
+    datos = orden.recepcion.datos if orden.recepcion else None
+    # Los estados del ingreso desde la emision: el que reemplazo cada
+    # correccion posterior (su version) y el actual.
+    estados = [
+        (version.equipo, version.datos)
+        for version in (
+            orden.recepcion.versiones_anteriores if orden.recepcion else []
+        )
+        if version.reemplazado_en > emitido
+    ]
+    estados.append((orden.equipo, datos))
+
+    def modificado(valor) -> bool:
+        """Si una correccion posterior a la emision cambio ese dato."""
+        return (
+            len({_texto_comparable(valor(*estado)) for estado in estados}) > 1
+        )
+
+    def distinto(en_documento, actual) -> bool:
+        return _texto_comparable(en_documento) != _texto_comparable(actual)
+
+    cambios: list[str] = []
+    cliente_doc, cliente = contenido.cliente, orden.cliente
+    cliente_modificado = any(
+        paso.accion == _CLIENTE_MODIFICADO and paso.fecha > emitido
+        for paso in orden.historial
+    )
+    if cliente_modificado and (
+        (cliente_doc is None) != (cliente is None)
+        or (
+            cliente is not None
+            and any(
+                distinto(getattr(cliente_doc, campo), getattr(cliente, campo))
+                for campo in _DATOS_CLIENTE_EN_RECEPCION
+            )
+        )
+    ):
+        cambios.append("datos del cliente")
+    if any(
+        modificado(
+            lambda equipo, _d, campo=campo: getattr(equipo, campo, None)
+        )
+        and distinto(
+            getattr(contenido.equipo, campo, None),
+            getattr(orden.equipo, campo, None),
+        )
+        for campo in _DATOS_EQUIPO_EN_RECEPCION
+    ):
+        cambios.append("datos del equipo")
+    falla_cambia = modificado(
+        lambda equipo, _d: equipo.falla_reportada
+    ) and distinto(
+        contenido.equipo.falla_reportada, orden.equipo.falla_reportada
+    )
+    observaciones_cambian = (
+        datos is not None
+        and modificado(lambda _e, d: d.observaciones if d else None)
+        and distinto(
+            getattr(contenido, "observaciones", None), datos.observaciones
+        )
+    )
+    if datos is not None and datos.observaciones_unificadas:
+        # DEC-UX-03: falla y observaciones son el mismo texto.
+        if falla_cambia or observaciones_cambian:
+            cambios.append("observaciones del equipo")
+    else:
+        if falla_cambia:
+            cambios.append("falla declarada")
+        if observaciones_cambian:
+            cambios.append("observaciones del equipo")
+    if (
+        datos is not None
+        and modificado(lambda _e, d: d.estado_fisico if d else None)
+        and distinto(
+            getattr(contenido, "estado_fisico", None), datos.estado_fisico
+        )
+    ):
+        cambios.append("estado fisico")
+    return cambios
+
+
 def documento_emitido(
     orden: OrdenReparacion,
     documento_id: str,

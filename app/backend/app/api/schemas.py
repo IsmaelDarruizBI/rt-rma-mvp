@@ -128,6 +128,7 @@ from app.services import (
     PrecondicionInvalidaError,
     analizar_desistimiento,
     autorizados_en_el_ingreso,
+    cambios_sin_reflejar_en_orden_de_recepcion,
     descripcion_de_descuento,
     devolucion_pendiente,
     devolvible_de,
@@ -1324,6 +1325,19 @@ class EditarEquipoIn(BaseModel):
     confirmado: bool = False
 
 
+class CorregirIngresoIn(BaseModel):
+    """``PUT .../reception/correction`` (REQ017, F1): falla declarada,
+    estado fisico y observaciones del equipo, con la recepcion confirmada y
+    hasta la entrega. ``None`` deja el dato como estaba; el motivo es
+    obligatorio."""
+
+    usuario_id: str = Field(min_length=1)
+    falla_reportada: str | None = Field(default=None, max_length=2000)
+    estado_fisico: str | None = Field(default=None, max_length=2000)
+    observaciones: str | None = Field(default=None, max_length=2000)
+    motivo: str = Field(min_length=1, max_length=500)
+
+
 class EditarClienteIn(BaseModel):
     """``PUT .../client`` (REQ005): nombre, telefono y email. El DNI no."""
 
@@ -2022,6 +2036,10 @@ class CustodiaOut(BaseModel):
     confirmada_en: datetime | None = None
     comprobante_recepcion_emitido: bool = False
     salida: DevolucionOut | None = None
+    # REQ017 (F5): datos corregidos que la Orden de Recepcion vigente
+    # todavia muestra con el valor anterior. Vacio: al dia (o sin
+    # documento, o el equipo ya salio). Solo informa.
+    orden_recepcion_desactualizada: list[str] = Field(default_factory=list)
 
     @classmethod
     def desde_dominio(cls, orden: OrdenReparacion) -> "CustodiaOut":
@@ -2047,6 +2065,9 @@ class CustodiaOut(BaseModel):
                 DevolucionOut(**salida.model_dump())
                 if salida is not None
                 else None
+            ),
+            orden_recepcion_desactualizada=(
+                cambios_sin_reflejar_en_orden_de_recepcion(orden)
             ),
         )
 

@@ -10,6 +10,9 @@
                                    el, hasta la entrega (DEC-AJ-06)
     editar_equipo                  marca, modelo, IMEI y serie, hasta la
                                    entrega (REQ005.1)
+    corregir_ingreso               falla, estado fisico y observaciones,
+                                   confirmada la recepcion y hasta la
+                                   entrega (REQ017, F1)
 
 Acciones transversales (``ACC-REP-023/024/025/027``): no mueven
 ``current_process`` por si mismas. Las reglas viven en
@@ -24,6 +27,7 @@ from app.services import (
     agregar_nota_recepcion,
     cerrar_cancelada_si_corresponde,
     confirmar_recepcion_fisica,
+    corregir_datos_ingreso,
     editar_datos_equipo,
     exigir_fuera_del_ingreso_inicial,
     registrar_datos_recepcion,
@@ -293,5 +297,37 @@ def editar_equipo(
             orden = conciliar(
                 contexto, orden, usuario_id=usuario.id, fecha=fecha
             )
+        contexto.ordenes.guardar(orden)
+    return orden
+
+
+def corregir_ingreso(
+    contexto: ApplicationContext,
+    *,
+    orden_id: str,
+    usuario_id: str,
+    motivo: str,
+    falla_reportada: str | None = None,
+    estado_fisico: str | None = None,
+    observaciones: str | None = None,
+) -> OrdenReparacion:
+    """REQ017 (F1): corrige la falla declarada, el estado fisico y las
+    observaciones del ingreso con la recepcion confirmada, hasta la
+    entrega. No cambia el modelo del equipo: precios y piezas siguen
+    igual. Los comprobantes emitidos no cambian (F5 avisa si la Orden de
+    Recepcion quedo desactualizada)."""
+    usuario = contexto.catalogos.obtener_usuario(usuario_id)
+    fecha = contexto.ahora()
+
+    with orden_para_modificar(contexto, orden_id) as orden:
+        orden = corregir_datos_ingreso(
+            orden,
+            usuario=usuario,
+            fecha=fecha,
+            motivo=motivo,
+            falla_reportada=falla_reportada,
+            estado_fisico=estado_fisico,
+            observaciones=observaciones,
+        )
         contexto.ordenes.guardar(orden)
     return orden

@@ -48,10 +48,12 @@ from app.services import (
     ROLES_OVERRIDE_RECURSOS,
     ROLES_RECEPCION_EQUIPO,
     bloqueo_de_entrega,
+    cambios_sin_reflejar_en_orden_de_recepcion,
     checkin_exigible_para_entrega,
     checkin_registrable,
     comprobante_autorizacion_emitible,
     custodia_por_definir,
+    datos_ingreso_corregibles,
     descuento_editable,
     devolucion_pendiente,
     ejecucion_activa,
@@ -65,6 +67,7 @@ from app.services import (
     garantia_ajustable,
     imei_real_registrable,
     motivo_bloqueo_ejecucion,
+    orden_de_recepcion_reemitible,
     pendiente_de_autorizacion,
     permisos,
     recepcion_con_el_comprobante,
@@ -163,6 +166,8 @@ ACCION_AGREGAR_OBSERVACION_RECEPCION = "AGREGAR_OBSERVACION_RECEPCION"
 # DEC-AJ-06 (BF-05): el IMEI real de un equipo que ingreso sin el.
 ACCION_REGISTRAR_IMEI_REAL = "REGISTRAR_IMEI_REAL"
 ACCION_EDITAR_DATOS_EQUIPO = "EDITAR_DATOS_EQUIPO"
+# REQ017 (F1): falla, estado fisico y observaciones, confirmada la recepcion.
+ACCION_CORREGIR_DATOS_INGRESO = "CORREGIR_DATOS_INGRESO"
 ACCION_EMITIR_COMPROBANTE_RECEPCION = "EMITIR_COMPROBANTE_RECEPCION"
 ACCION_EMITIR_COMPROBANTE_AUTORIZACION = "EMITIR_COMPROBANTE_AUTORIZACION"
 # MVP v2 (iteracion 1 del UAT).
@@ -1227,6 +1232,16 @@ def acciones_de_custodia(orden: OrdenReparacion) -> list[AccionDisponible]:
                 roles=permisos.INGRESO_CORREGIR,
             )
         )
+    # REQ017 (F1): con la recepcion confirmada (antes, la correccion del
+    # ingreso de arriba), hasta la entrega.
+    if datos_ingreso_corregibles(orden):
+        acciones.append(
+            AccionDisponible(
+                codigo=ACCION_CORREGIR_DATOS_INGRESO,
+                etiqueta="Corregir falla y observaciones del ingreso",
+                roles=permisos.INGRESO_CORREGIR,
+            )
+        )
     if recepcion is not None:
         acciones.append(
             AccionDisponible(
@@ -1250,10 +1265,19 @@ def acciones_de_custodia(orden: OrdenReparacion) -> list[AccionDisponible]:
         )
     # Con el comprobante de ingreso (que incluye la recepcion) no se emite
     # otro comprobante de recepcion aparte.
+    # REQ017 (F5): con el comprobante de ingreso, la Orden de Recepcion es
+    # ese documento (DEC-AJ-84); su version nueva se ofrece cuando quedo
+    # desactualizada por una correccion de los datos del ingreso.
     if (
         politica.requiere_comprobante_recepcion
         and orden.documentos.comprobante_recepcion.generado
-        and ultimo_documento(orden, TipoDocumento.COMPROBANTE_INGRESO) is None
+        and (
+            ultimo_documento(orden, TipoDocumento.COMPROBANTE_INGRESO) is None
+            or (
+                cambios_sin_reflejar_en_orden_de_recepcion(orden)
+                and orden_de_recepcion_reemitible(orden)
+            )
+        )
     ):
         acciones.append(
             AccionDisponible(

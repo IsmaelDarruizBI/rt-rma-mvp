@@ -28,6 +28,14 @@ import type {
   Usuario,
 } from "../../types/api";
 import { nombreEquipo } from "./catalogoEquipos";
+import {
+  type ValoresIngreso,
+  avisoOrdenRecepcionDesactualizada,
+  correccionUnificada,
+  cuerpoCorreccion,
+  lineasDeCambios,
+  valoresIniciales,
+} from "./correccionIngreso";
 import { textoModelo } from "./combinacionTrabajo";
 import { nombreDeUsuario } from "./DetalleOrden";
 import { EditarCliente } from "./EditarCliente";
@@ -82,6 +90,11 @@ interface Props {
     equipo: DatosEquipo,
     motivo: string,
     confirmado: boolean,
+  ) => void;
+  /** REQ017 (F1): falla, estado físico y observaciones, hasta la entrega. */
+  onCorregirIngreso: (
+    datos: { falla_reportada?: string; estado_fisico?: string; observaciones?: string },
+    motivo: string,
   ) => void;
 }
 
@@ -175,6 +188,8 @@ export function CustodiaOrden(props: Props) {
   const observar = buscar("AGREGAR_OBSERVACION_RECEPCION");
   const registrarImei = buscar("REGISTRAR_IMEI_REAL");
   const editarEquipo = buscar("EDITAR_DATOS_EQUIPO");
+  const corregirIngreso = buscar("CORREGIR_DATOS_INGRESO");
+  const avisoDesactualizada = avisoOrdenRecepcionDesactualizada(orden);
   // VAL-30: «Registrar Check-in» vive junto al Equipo (la misma ventana que
   // la barra de acciones). Con la reparación lista el backend lo publica en
   // las acciones del proceso; antes, en las del equipo.
@@ -242,6 +257,22 @@ export function CustodiaOrden(props: Props) {
           : descripcionCustodia(orden, usuarios)}
       </p>
       <PendientesDeCierre orden={orden} />
+      {/* REQ017 (F5): la emitida no cambia; la versión nueva, a pedido. */}
+      {avisoDesactualizada && (
+        <p
+          role="status"
+          style={{
+            margin: "0 0 0.75rem",
+            padding: "0.6rem 0.8rem",
+            borderRadius: 6,
+            border: `1px solid ${colores.alerta}`,
+            background: "#fff8e6",
+            fontSize: "0.85rem",
+          }}
+        >
+          {avisoDesactualizada}
+        </p>
+      )}
       <p style={{ margin: "0 0 0.75rem", fontSize: "0.8rem", color: colores.suave }}>
         {/* DEC-AJ-84: los dos comprobantes de ingreso son la Orden de Recepción. */}
         Orden de Recepción:{" "}
@@ -317,6 +348,12 @@ export function CustodiaOrden(props: Props) {
               valor={`${recepcion.datos.notas_internas} (no salen en documentos)`}
             />
           )}
+          {/* REQ017 (F1): con la recepción confirmada, hasta la entrega;
+              el formulario se abre en la ventana de la acción (VAL-05). */}
+          <BotonDeAccion
+            accion={corregirIngreso}
+            etiqueta="Corregir falla y observaciones del ingreso"
+          />
           {orden.origen === "CLIENTE_EXTERNO" && (
             <>
               <Fila etiqueta="Check-in" valor={textoDelCheckin(recepcion, usuarios)} />
@@ -359,7 +396,7 @@ export function CustodiaOrden(props: Props) {
           {recepcion.versiones_anteriores.length > 0 && (
             <details style={{ margin: "0.3rem 0", fontSize: "0.8rem" }}>
               <summary style={{ cursor: "pointer", color: colores.suave }}>
-                Versiones anteriores de los datos del ingreso (
+                Correcciones de los datos del ingreso (
                 {recepcion.versiones_anteriores.length})
               </summary>
               <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.1rem" }}>
@@ -376,11 +413,15 @@ export function CustodiaOrden(props: Props) {
                       <>
                         <br />
                         Motivo: {version.motivo}
-                        {version.cambios?.length
-                          ? ` (${version.cambios.map((cambio) => cambio.campo).join(", ")})`
-                          : ""}
                       </>
                     )}
+                    {/* REQ017 (F9): cada dato con su valor anterior y el
+                        nuevo, a la vista de Recepción (no ve el Historial). */}
+                    {lineasDeCambios(version.cambios).map((linea) => (
+                      <span key={linea} style={{ display: "block" }}>
+                        {linea}
+                      </span>
+                    ))}
                     <br />
                     <span style={{ color: colores.suave }}>
                       Registrado por{" "}
@@ -429,6 +470,13 @@ export function CustodiaOrden(props: Props) {
       {registrar && <FormularioDatosIngreso {...props} accion={registrar} />}
       {registrarImei && (
         <FormularioImeiReal {...props} accion={registrarImei} />
+      )}
+      {corregirIngreso && (
+        <FormularioCorregirIngreso
+          key={`${orden.id}-${orden.historial.length}-ingreso`}
+          {...props}
+          accion={corregirIngreso}
+        />
       )}
       {editarEquipo && (
         <FormularioEditarEquipo
@@ -787,6 +835,90 @@ function FormularioDatosIngreso({
             Cerrar
           </Boton>
         )}
+      </div>
+    </Seccion>
+  );
+}
+
+/**
+ * REQ017 (F1, DEC-AJ-90): con la recepción confirmada y hasta la entrega,
+ * corrige la falla declarada, el estado físico y las observaciones del
+ * ingreso. Motivo obligatorio; queda una versión con cada dato anterior y
+ * el nuevo, y el paso en el historial. Los comprobantes emitidos no cambian.
+ */
+function FormularioCorregirIngreso({
+  orden,
+  actor,
+  ocupado,
+  onCorregirIngreso,
+  accion,
+}: Props & { accion: Accion }) {
+  const [valores, setValores] = useState<ValoresIngreso>(() => valoresIniciales(orden));
+  const [motivo, setMotivo] = useState("");
+  const unificado = correccionUnificada(orden);
+  const deshabilitado = !habilitada(accion, actor) || ocupado;
+  const cuerpo = cuerpoCorreccion(orden, valores);
+  const hayCambios = Object.keys(cuerpo).length > 0;
+  const opcional = fallaObligatoriaAlCorregir(orden.origen) ? "" : " (opcional)";
+  const cambiar = (campo: keyof ValoresIngreso) => (valor: string) =>
+    setValores((actuales) => ({ ...actuales, [campo]: valor }));
+
+  const area = (etiqueta: string, valor: string, onCambiar: (valor: string) => void) => (
+    <Campo etiqueta={etiqueta}>
+      <textarea
+        value={valor}
+        rows={2}
+        disabled={deshabilitado}
+        onChange={(evento) => onCambiar(evento.target.value)}
+        style={{ ...estiloInput, resize: "vertical" }}
+      />
+    </Campo>
+  );
+
+  return (
+    <Seccion titulo="Corregir falla y observaciones del ingreso" accion={accion} actor={actor}>
+      <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
+        Corrige lo registrado al recibir el equipo, hasta la entrega. Queda el
+        valor anterior, el nuevo, quién y cuándo. La Orden de Recepción ya
+        emitida no cambia.
+      </p>
+      {unificado ? (
+        <>
+          {area(
+            `Observaciones del equipo${opcional} (salen en el comprobante)`,
+            valores.observaciones,
+            cambiar("observaciones"),
+          )}
+          {/* Una Orden anterior con texto único y estado físico aparte. */}
+          {valoresIniciales(orden).estado !== "" &&
+            area("Estado físico", valores.estado, cambiar("estado"))}
+        </>
+      ) : (
+        <>
+          {area(`Falla declarada${opcional}`, valores.falla, cambiar("falla"))}
+          {area("Estado físico", valores.estado, cambiar("estado"))}
+          {area(
+            "Observaciones del equipo (salen en el comprobante)",
+            valores.observaciones,
+            cambiar("observaciones"),
+          )}
+        </>
+      )}
+      <Campo etiqueta="Motivo de la corrección (obligatorio)">
+        <input
+          value={motivo}
+          disabled={deshabilitado}
+          onChange={(evento) => setMotivo(evento.target.value)}
+          style={estiloInput}
+        />
+      </Campo>
+      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        <Boton
+          disabled={deshabilitado || !hayCambios || !motivo.trim()}
+          onClick={() => onCorregirIngreso(cuerpo, motivo.trim())}
+        >
+          Guardar corrección
+        </Boton>
       </div>
     </Seccion>
   );
