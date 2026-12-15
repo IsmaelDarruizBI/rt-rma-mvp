@@ -336,6 +336,10 @@ MATRIZ = {
     ("GET", "/api/inventory/{insumo_id}"): API("INVENTARIO_CONSULTAR"),
     ("POST", "/api/inventory/{insumo_id}/receipts"): API("STOCK_GESTIONAR"),
     ("POST", "/api/inventory/{insumo_id}/adjustments"): API("STOCK_GESTIONAR"),
+    # REQ020: la auditoria de Productos y Categorias, sin editar.
+    ("GET", "/api/inventory/catalog-changes"): API(
+        "INSUMO_CONSULTAR", "CATEGORIA_INSUMO_CONSULTAR", "MARCA_CONSULTAR"
+    ),
     ("GET", "/api/inventory/{insumo_id}/lots"): API("INVENTARIO_CONSULTAR"),
     ("GET", "/api/work/inbox"): API("ORDENES_CONSULTAR"),
     ("GET", "/api/work/workshop"): API("ORDENES_CONSULTAR"),

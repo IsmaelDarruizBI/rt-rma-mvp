@@ -12,18 +12,39 @@ devuelve ordenada por numero de Orden ascendente, como ``listar()``.
 """
 
 from collections.abc import Collection
+from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from app.domain.busqueda_clientes import (
     ClienteEncontrado,
     CriterioInterpretado,
 )
-from app.domain.models import Cliente, HistorialWorkflow, OrdenReparacion
+from app.domain.models import (
+    Cliente,
+    HistorialWorkflow,
+    MovimientoInsumo,
+    OrdenReparacion,
+)
 
 # Numero de Orden: ``OR-000001``. Es el que una persona lee y dicta,
 # distinto de los IDs tecnicos de las entidades internas.
 PREFIJO_CODIGO_ORDEN = "OR"
 DIGITOS_CODIGO_ORDEN = 6
+
+
+def movimiento_en(
+    movimiento: MovimientoInsumo,
+    insumo_id: str | None,
+    desde: datetime | None,
+    hasta: datetime | None,
+) -> bool:
+    """El criterio de ``listar_con_movimientos``: del insumo (si se indica)
+    y registrado en ``[desde, hasta)`` (si se indican)."""
+    return (
+        (insumo_id is None or movimiento.insumo_id == insumo_id)
+        and (desde is None or movimiento.fecha >= desde)
+        and (hasta is None or movimiento.fecha < hasta)
+    )
 
 
 @runtime_checkable
@@ -179,11 +200,18 @@ class OrdenReparacionRepository(Protocol):
         ...
 
     def listar_con_movimientos(
-        self, insumo_id: str | None = None
+        self,
+        insumo_id: str | None = None,
+        *,
+        desde: datetime | None = None,
+        hasta: datetime | None = None,
     ) -> list[OrdenReparacion]:
         """Las Ordenes con algun movimiento de insumo (de ese insumo, si
-        se indica). El orden por numero es parte del contrato: el
-        historial desempata fechas iguales por el orden de llegada."""
+        se indica; registrado en ``[desde, hasta)``, si se indica: REQ020,
+        para no cargar las Ordenes sin movimientos en el periodo). Cada
+        Orden se entrega completa, con todos sus movimientos. El orden por
+        numero es parte del contrato: el historial desempata fechas
+        iguales por el orden de llegada."""
         ...
 
     def precargar(

@@ -129,6 +129,7 @@ from app.repositories.exceptions import (
     EntidadPersistidaNoEncontradaError,
     PersistenciaError,
 )
+from app.repositories.ordenes import movimiento_en
 
 from .acciones import accion_del_comando
 from .busqueda_clientes import buscar_clientes
@@ -1244,13 +1245,17 @@ class PostgresOrdenReparacionRepository:
         return self._leer(FILTRO_RESERVAS, {"claves": buscados}, con_reserva)
 
     def listar_con_movimientos(
-        self, insumo_id: str | None = None
+        self,
+        insumo_id: str | None = None,
+        *,
+        desde: datetime | None = None,
+        hasta: datetime | None = None,
     ) -> list[OrdenReparacion]:
         return self._leer(
             FILTRO_MOVIMIENTOS,
-            {"clave": insumo_id},
+            {"clave": insumo_id, "desde": desde, "hasta": hasta},
             lambda o: any(
-                insumo_id is None or m.insumo_id == insumo_id
+                movimiento_en(m, insumo_id, desde, hasta)
                 for m in o.movimientos_insumo
             ),
         )
@@ -1277,7 +1282,12 @@ class PostgresOrdenReparacionRepository:
             pedidos.append((FILTRO_RESERVAS, {"claves": None}))
         if insumo_id is not None:
             pedidos.append((FILTRO_RESERVAS, {"claves": [insumo_id]}))
-            pedidos.append((FILTRO_MOVIMIENTOS, {"clave": insumo_id}))
+            pedidos.append(
+                (
+                    FILTRO_MOVIMIENTOS,
+                    {"clave": insumo_id, "desde": None, "hasta": None},
+                )
+            )
         self._unidad.anticipar(pedidos)
         with self._unidad.lectura() as lector:
             lotes = lector.filas_en_lote(pedidos)

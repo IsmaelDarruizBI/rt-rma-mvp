@@ -16,10 +16,12 @@ que la reserva (185) y el consumo (210). Las reglas viven en
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from app.domain.models import (
+    CambioConfiguracion,
+    EntidadConfiguracion,
     EstadoWorkflow,
     MovimientoStock,
     OrdenReparacion,
@@ -165,18 +167,100 @@ def movimientos_de_inventario(
     *,
     insumo_id: str | None = None,
     tipo: TipoMovimientoInsumo | None = None,
+    usuario_id: str | None = None,
+    desde: date | None = None,
+    hasta: date | None = None,
 ) -> list[MovimientoHistorial]:
-    """Historial de movimientos, opcionalmente de un insumo o un tipo."""
+    """Historial de movimientos, opcionalmente de un insumo, un tipo, un
+    usuario o un periodo (REQ020: dias de la zona horaria del negocio,
+    ``hasta`` incluido)."""
+    inicio, fin = periodo_del_negocio(contexto, desde, hasta)
     with contexto.lectura():
         contexto.catalogos.anticipar(movimientos=True)
-        con_movimientos = contexto.ordenes.listar_con_movimientos(insumo_id)
+        # Solo las Ordenes con movimientos en el periodo (medicion de P-47).
+        con_movimientos = contexto.ordenes.listar_con_movimientos(
+            insumo_id, desde=inicio, hasta=fin
+        )
         movimientos_stock = contexto.catalogos.listar_movimientos_stock()
     return historial_movimientos(
         con_movimientos,
         movimientos_stock,
         insumo_id=insumo_id,
         tipo=tipo,
+        usuario_id=usuario_id,
+        desde=inicio,
+        hasta=fin,
     )
+
+
+def periodo_del_negocio(
+    contexto: ApplicationContext,
+    desde: date | None,
+    hasta: date | None,
+) -> tuple[datetime | None, datetime | None]:
+    """REQ020: los dias ``desde`` y ``hasta`` (incluido) en la zona horaria
+    del negocio, como instantes: ``[desde 00:00, hasta + 1 dia 00:00)``."""
+    zona = contexto.zona_horaria
+    inicio = datetime.combine(desde, time(), zona) if desde else None
+    fin = (
+        datetime.combine(hasta + timedelta(days=1), time(), zona)
+        if hasta
+        else None
+    )
+    return inicio, fin
+
+
+# REQ020: los datos maestros del inventario cuya auditoria se consulta junto
+# con los movimientos (Productos, Categorias y Marcas de repuestos).
+ENTIDADES_CATALOGO_INVENTARIO = (
+    EntidadConfiguracion.INSUMO,
+    EntidadConfiguracion.CATEGORIA_INSUMO,
+    EntidadConfiguracion.FABRICANTE_REPUESTO,
+)
+
+
+def cambios_de_catalogo_inventario(
+    contexto: ApplicationContext,
+    *,
+    entidad: EntidadConfiguracion | None = None,
+    clave: str | None = None,
+    usuario_id: str | None = None,
+    desde: date | None = None,
+    hasta: date | None = None,
+    entidades_visibles: tuple[EntidadConfiguracion, ...] = (
+        ENTIDADES_CATALOGO_INVENTARIO
+    ),
+    campos_ocultos: frozenset[tuple[EntidadConfiguracion, str]] = frozenset(),
+) -> list[CambioConfiguracion]:
+    """REQ020: altas y modificaciones de Productos, Categorias y Marcas,
+    de la auditoria existente (``cambio_configuracion``, campo a campo),
+    sin poder editarlos. La mas reciente primero. Sin PostgreSQL no hay
+    auditoria (como ``historial_de_cambios``).
+
+    ``entidades_visibles``: las que quien consulta puede ver (cada una con
+    su permiso de consulta); ``campos_ocultos``: los datos economicos
+    (entidad, campo) que quien consulta no puede ver, cada uno con el
+    permiso de consulta de su tipo de precio (ver ``CAMPOS_ECONOMICOS``)."""
+    if contexto.configuracion is None:
+        return []
+    inicio, fin = periodo_del_negocio(contexto, desde, hasta)
+    entidades = tuple(
+        una
+        for una in ((entidad,) if entidad else ENTIDADES_CATALOGO_INVENTARIO)
+        if una in entidades_visibles
+    )
+    cambios = [
+        cambio
+        for una in entidades
+        for cambio in contexto.configuracion.listar_cambios(
+            entidad=una, clave=clave
+        )
+        if (usuario_id is None or cambio.usuario_id == usuario_id)
+        and (inicio is None or cambio.fecha >= inicio)
+        and (fin is None or cambio.fecha < fin)
+        and (cambio.entidad, cambio.campo) not in campos_ocultos
+    ]
+    return sorted(cambios, key=lambda cambio: cambio.fecha, reverse=True)
 
 
 # --- Ingresos y ajustes ------------------------------------------------------

@@ -212,6 +212,18 @@ def verificar_permiso(
         )
 
 
+def puede_en_sesion(
+    request: Request, contexto, *permitidos: Sequence[RolUsuario]
+) -> bool:
+    """Si la sesion tiene ALGUNO de esos permisos, sin cortar el pedido:
+    para mostrar u ocultar parte de una respuesta. En modo ``demo`` (sin
+    sesion), si."""
+    usuario = _usuario_del_token(request, contexto)
+    return usuario is None or any(
+        usuario.tiene_alguno(tuple(roles)) for roles in permitidos
+    )
+
+
 router = APIRouter(prefix="/api", tags=["sesion"])
 
 

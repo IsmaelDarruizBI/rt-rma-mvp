@@ -67,6 +67,7 @@ import {
   valoresDeStockCambiado,
 } from "./ajusteConteo";
 import { puedeConciliar } from "./ConciliacionInventario";
+import { MovimientosInventario } from "./MovimientosInventario";
 import type { VistaConciliacion } from "../ordenes-reparacion/rutas";
 
 /** Provisorio, a validar con Rosario Tecno (el backend lo exige igual). */
@@ -136,6 +137,11 @@ export function InventarioPanel({
   const [filtroClasificacion, setFiltroClasificacion] = useState<FiltroInsumos>({});
   const clasificacion = useClasificacionInsumos();
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
+  // REQ020: la vista global de movimientos y cambios, en otra pestaña.
+  const [pestana, setPestana] = useState<"existencias" | "movimientos">("existencias");
+  const verCatalogo =
+    puede(actor, "INSUMO_CONSULTAR", ["RECEPCION", "COORDINADOR_RMA", "ADMINISTRADOR"]) ||
+    puede(actor, "CATEGORIA_INSUMO_CONSULTAR", ["ADMINISTRADOR"]);
   const [detalle, setDetalle] = useState<DetalleInsumo | null>(null);
   const [revalidacion, setRevalidacion] = useState<ResultadoRevalidacion | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -236,8 +242,46 @@ export function InventarioPanel({
     }
   };
 
+  const pestanas = (
+    <div role="tablist" style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+      <Boton
+        variante={pestana === "existencias" ? "primario" : "secundario"}
+        onClick={() => setPestana("existencias")}
+      >
+        Existencias
+      </Boton>
+      <Boton
+        variante={pestana === "movimientos" ? "primario" : "secundario"}
+        onClick={() => setPestana("movimientos")}
+      >
+        Movimientos y cambios
+      </Boton>
+    </div>
+  );
+
+  if (pestana === "movimientos") {
+    return (
+      <div style={{ display: "grid", gap: "0.75rem", gridTemplateColumns: "minmax(0, 1fr)" }}>
+        {pestanas}
+        <Panel titulo="Movimientos de inventario y cambios del catálogo">
+          <MovimientosInventario
+            usuarios={usuarios}
+            insumos={insumos}
+            clasificacion={clasificacion}
+            verCatalogo={verCatalogo}
+            onVerProducto={(insumoId) => {
+              setPestana("existencias");
+              setSeleccionado(insumoId);
+            }}
+          />
+        </Panel>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: "grid", gap: "0.75rem", gridTemplateColumns: "minmax(0, 1fr)" }}>
+      {pestanas}
       <Panel titulo="Inventario">
         <div
           style={{

@@ -6,9 +6,12 @@ ingresos, ajustes y la revalidacion masiva validan el rol en el dominio
 delega en ``app.application``.
 """
 
-from fastapi import APIRouter
+from datetime import date
+
+from fastapi import APIRouter, Request
 
 from app.application import (
+    cambios_de_catalogo_inventario,
     consultar_inventario,
     detalle_de_insumo,
     movimientos_de_inventario,
@@ -16,8 +19,13 @@ from app.application import (
     registrar_ingreso_stock,
     revalidar_ordenes_pendientes,
 )
+from app.application.inventario import ENTIDADES_CATALOGO_INVENTARIO
 from app.application.lotes import saldos_de_insumo
-from app.domain.models import TipoMovimientoInsumo
+from app.domain.models import (
+    CambioConfiguracion,
+    EntidadConfiguracion,
+    TipoMovimientoInsumo,
+)
 from app.domain.models.lotes import SaldosDeInsumo
 from app.services import (
     ROLES_GESTION_STOCK,
@@ -37,7 +45,7 @@ from .schemas_inventario import (
     RevalidacionOut,
     SituacionInsumoOut,
 )
-from .seguridad import exigir_rol
+from .seguridad import exigir_rol, puede_en_sesion
 
 _consulta = [exigir_rol(permisos.INVENTARIO_CONSULTAR)]
 
@@ -74,14 +82,86 @@ def get_movimientos(
     contexto: ContextoDep,
     insumo_id: str | None = None,
     tipo: TipoMovimientoInsumo | None = None,
+    usuario_id: str | None = None,
+    desde: date | None = None,
+    hasta: date | None = None,
 ) -> list[MovimientoInventarioOut]:
-    """Historial de movimientos (de las Ordenes y operativos), por fecha."""
+    """Historial de movimientos (de las Ordenes y operativos), por fecha.
+
+    REQ020: tambien por usuario responsable y por periodo (``desde`` y
+    ``hasta``, dias de la zona horaria del negocio, los dos incluidos).
+    """
     return [
         MovimientoInventarioOut.desde_servicio(movimiento)
         for movimiento in movimientos_de_inventario(
-            contexto, insumo_id=insumo_id, tipo=tipo
+            contexto,
+            insumo_id=insumo_id,
+            tipo=tipo,
+            usuario_id=usuario_id,
+            desde=desde,
+            hasta=hasta,
         )
     ]
+
+
+# REQ020: quien consulta Productos, Categorias o Marcas ve su auditoria,
+# sin editar; cada entidad, con su propio permiso de consulta.
+_PERMISO_CONSULTA_CATALOGO = {
+    EntidadConfiguracion.INSUMO: permisos.INSUMOS.consultar,
+    EntidadConfiguracion.CATEGORIA_INSUMO: (
+        permisos.CATEGORIAS_INSUMO.consultar
+    ),
+    EntidadConfiguracion.FABRICANTE_REPUESTO: permisos.MARCAS.consultar,
+}
+_cambios_catalogo = [exigir_rol(*_PERMISO_CONSULTA_CATALOGO.values())]
+
+# REQ020 (PO, 15/12/2026): cada dato economico de la auditoria se ve con el
+# permiso de consulta existente de su tipo de precio, sin ampliar ninguno.
+# El precio de venta del Producto es el que ya muestra el listado de
+# Productos (consulta de Productos). Los costos de compra no estan en esta
+# auditoria ni en los movimientos: se consultan en Compras
+# (``COMPRAS_CONSULTAR``); si un campo de costo llegara a auditarse aca, se
+# agrega con ese permiso.
+CAMPOS_ECONOMICOS = {
+    (EntidadConfiguracion.INSUMO, "precio"): permisos.INSUMOS.consultar,
+}
+
+
+@router.get("/catalog-changes", dependencies=_cambios_catalogo)
+def get_cambios_catalogo(
+    request: Request,
+    contexto: ContextoDep,
+    entidad: EntidadConfiguracion | None = None,
+    clave: str | None = None,
+    usuario_id: str | None = None,
+    desde: date | None = None,
+    hasta: date | None = None,
+) -> list[CambioConfiguracion]:
+    """REQ020: altas y modificaciones de Productos, Categorias y Marcas de
+    repuestos (la auditoria existente, campo a campo), la mas reciente
+    primero. Separadas de los movimientos de stock. ``entidad`` solo acepta
+    esas tres; cada una se ve con su permiso de consulta, y cada dato
+    economico, con el de su tipo de precio (``CAMPOS_ECONOMICOS``)."""
+    if entidad is not None and entidad not in ENTIDADES_CATALOGO_INVENTARIO:
+        return []
+    return cambios_de_catalogo_inventario(
+        contexto,
+        entidad=entidad,
+        clave=clave,
+        usuario_id=usuario_id,
+        desde=desde,
+        hasta=hasta,
+        entidades_visibles=tuple(
+            una
+            for una, permiso in _PERMISO_CONSULTA_CATALOGO.items()
+            if puede_en_sesion(request, contexto, permiso)
+        ),
+        campos_ocultos=frozenset(
+            campo
+            for campo, permiso in CAMPOS_ECONOMICOS.items()
+            if not puede_en_sesion(request, contexto, permiso)
+        ),
+    )
 
 
 @router.post(

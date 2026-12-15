@@ -13,6 +13,7 @@ import type {
   SituacionInsumo,
   TipoMovimientoInsumo,
 } from "../types/api";
+import type { CambioConfiguracion } from "./configuracion";
 import { get, post } from "./client";
 
 function consulta(parametros: Record<string, string | null | undefined>) {
@@ -47,6 +48,45 @@ export function listarMovimientos(
 ): Promise<MovimientoInventario[]> {
   return get<MovimientoInventario[]>(
     `/api/inventory/movements${consulta({ insumo_id: insumoId, tipo })}`,
+  );
+}
+
+/** REQ020: filtros de la vista global (días `AAAA-MM-DD`, los dos incluidos). */
+export interface FiltrosMovimientos {
+  insumoId?: string | null;
+  tipo?: TipoMovimientoInsumo | null;
+  usuarioId?: string | null;
+  desde?: string | null;
+  hasta?: string | null;
+}
+
+/** REQ020: el libro de movimientos, con filtros (del más antiguo al más reciente). */
+export function consultarMovimientos(filtros: FiltrosMovimientos): Promise<MovimientoInventario[]> {
+  return get<MovimientoInventario[]>(
+    `/api/inventory/movements${consulta({
+      insumo_id: filtros.insumoId,
+      tipo: filtros.tipo,
+      usuario_id: filtros.usuarioId,
+      desde: filtros.desde,
+      hasta: filtros.hasta,
+    })}`,
+  );
+}
+
+/**
+ * REQ020: altas y modificaciones de Productos, Categorías y Marcas (la
+ * auditoría existente), la más reciente primero. Sin edición.
+ */
+export function listarCambiosCatalogo(
+  filtros: Omit<FiltrosMovimientos, "tipo" | "insumoId"> & { clave?: string | null },
+): Promise<CambioConfiguracion[]> {
+  return get<CambioConfiguracion[]>(
+    `/api/inventory/catalog-changes${consulta({
+      clave: filtros.clave,
+      usuario_id: filtros.usuarioId,
+      desde: filtros.desde,
+      hasta: filtros.hasta,
+    })}`,
   );
 }
 

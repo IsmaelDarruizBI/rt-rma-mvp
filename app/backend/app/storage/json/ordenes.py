@@ -34,6 +34,7 @@ transaccion.
 
 import re
 from collections.abc import Callable, Collection
+from datetime import datetime
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -58,6 +59,7 @@ from app.repositories.exceptions import (
 from app.repositories.ordenes import (
     DIGITOS_CODIGO_ORDEN,
     PREFIJO_CODIGO_ORDEN,
+    movimiento_en,
 )
 
 from .base import (
@@ -272,13 +274,17 @@ class JsonOrdenReparacionRepository:
         ]
 
     def listar_con_movimientos(
-        self, insumo_id: str | None = None
+        self,
+        insumo_id: str | None = None,
+        *,
+        desde: datetime | None = None,
+        hasta: datetime | None = None,
     ) -> list[OrdenReparacion]:
         return [
             orden
             for orden in self.listar()
             if any(
-                insumo_id is None or movimiento.insumo_id == insumo_id
+                movimiento_en(movimiento, insumo_id, desde, hasta)
                 for movimiento in orden.movimientos_insumo
             )
         ]

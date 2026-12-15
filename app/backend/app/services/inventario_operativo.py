@@ -245,11 +245,15 @@ def historial_movimientos(
     *,
     insumo_id: str | None = None,
     tipo: TipoMovimientoInsumo | None = None,
+    usuario_id: str | None = None,
+    desde: datetime | None = None,
+    hasta: datetime | None = None,
 ) -> list[MovimientoHistorial]:
     """Todos los movimientos registrados, del mas antiguo al mas reciente.
 
     Union de los movimientos de cada Orden y del historico operativo; sin
-    movimientos ficticios.
+    movimientos ficticios. REQ020: tambien por usuario responsable y por
+    periodo (``desde`` incluido, ``hasta`` excluido).
     """
     historial: list[MovimientoHistorial] = []
     for orden in ordenes:
@@ -296,6 +300,9 @@ def historial_movimientos(
             for movimiento in historial
             if (insumo_id is None or movimiento.insumo_id == insumo_id)
             and (tipo is None or movimiento.tipo is tipo)
+            and (usuario_id is None or movimiento.usuario_id == usuario_id)
+            and (desde is None or movimiento.fecha >= desde)
+            and (hasta is None or movimiento.fecha < hasta)
         ),
         # Orden estable: con la misma fecha (reloj de baja resolucion)
         # se conserva el orden en que cada Orden o el historico los

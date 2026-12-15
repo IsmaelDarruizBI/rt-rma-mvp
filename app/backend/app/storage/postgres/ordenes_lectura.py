@@ -263,6 +263,8 @@ FILTRO_MOVIMIENTOS = consulta(
         JOIN rma.insumo i ON i.id = m.insumo_id
         WHERE m.orden_id = o.id
           AND (%(clave)s::text IS NULL OR i.clave = %(clave)s)
+          AND (%(desde)s::timestamptz IS NULL OR m.registrado_en >= %(desde)s)
+          AND (%(hasta)s::timestamptz IS NULL OR m.registrado_en < %(hasta)s)
     )
     """,
     modo=LECTURA,

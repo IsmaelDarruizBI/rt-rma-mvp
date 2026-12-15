@@ -17,7 +17,7 @@ import ast
 import re
 import shutil
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -108,7 +108,9 @@ class _ComoAntes:
     def listar_con_reservas(self, insumo_ids=None):
         return self._repo.listar()
 
-    def listar_con_movimientos(self, insumo_id=None):
+    def listar_con_movimientos(
+        self, insumo_id=None, *, desde=None, hasta=None
+    ):
         return self._repo.listar()
 
     def claves_de_fotos(self):
@@ -254,6 +256,23 @@ def test_q10_movimientos_iguales_con_y_sin_filtros(corpus):
     filtros += [{"insumo_id": i.id} for i in real.catalogos.listar_insumos()]
     filtros += [{"tipo": tipo} for tipo in TipoMovimientoInsumo]
     filtros += [{"insumo_id": INSUMO_BATERIA, "tipo": "RESERVA"}]
+    # REQ020: con periodo, el repositorio solo trae las Ordenes con algun
+    # movimiento en el; el resultado es el mismo que filtrando todas.
+    dias = sorted(
+        {
+            m.fecha.astimezone(real.zona_horaria).date()
+            for o in real.ordenes.listar()
+            for m in o.movimientos_insumo
+        }
+    )
+    assert dias
+    filtros += [{"desde": dia, "hasta": dia} for dia in dias]
+    filtros += [
+        {"desde": dias[0]},
+        {"hasta": dias[0]},
+        {"desde": dias[-1] + timedelta(days=1)},
+        {"insumo_id": INSUMO_BATERIA, "desde": dias[0], "hasta": dias[-1]},
+    ]
     for filtro in filtros:
         assert movimientos_de_inventario(
             real, **filtro
