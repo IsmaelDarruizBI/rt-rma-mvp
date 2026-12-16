@@ -122,6 +122,9 @@ def test_el_pin_se_guarda_cifrado_y_se_elimina(cliente, base):
     )
 
 
+# D-G15: Orden anterior a REQ015 (garantia por trabajo), como su par en
+# tests/test_uat_entrega2_alta.py.
+@pytest.mark.usefixtures("ordenes_por_detalle")
 def test_el_alta_completa_se_guarda_y_se_relee(cliente):
     creada = f.ok(
         _alta(

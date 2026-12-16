@@ -74,7 +74,8 @@ def _entregar(cliente, orden_id) -> dict:
     return f.ok(
         cliente.post(
             f"/api/orders/{orden_id}/deliver",
-            json={"usuario_id": f.RECEPCION, "checkin": True},
+            # DEC-AJ-94: la Orden nueva exige el resultado explicito.
+            json={"usuario_id": f.RECEPCION, "checkin_resultado": "OK"},
         )
     )
 
