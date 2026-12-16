@@ -4021,7 +4021,31 @@ Cada paso remoto necesita su autorización. **No se crean Órdenes ni datos de p
 
 ### 34.5 Ensayo local de vuelta atrás y nuevo despliegue
 
-PENDIENTE_ENSAYO
+Ensayos del 16/12/2026, **solo en PostgreSQL local y con datos sintéticos**. Cada fase corrió con el código real de su versión: el backend anterior `d0073d0` y el backend nuevo. La base se borró al terminar.
+
+1. **Base como el UAT:** 71 migraciones y 91 tablas. El backend anterior crea cuatro Órdenes históricas: dos entregadas (con check-in, sin check-in y ajuste por trabajo), una en reparación con una corrección del ingreso y una en cola. Se guarda la huella md5 de cada fila (496 filas de las 91 tablas).
+2. **Las dos migraciones:**
+   - 73 migraciones y 92 tablas;
+   - las 496 filas, idénticas; solo aparecen 2 filas nuevas, los parámetros de 90 y 30 días;
+   - todas las Órdenes quedan `POR_DETALLE`.
+3. **Backend nuevo:**
+   - las históricas siguen igual;
+   - se crean Órdenes nuevas: check-in NO OK corregido a OK con motivo, más una corrección del ingreso de la Entrega 3 (A); sin check-in (B); NO OK con falla (C); ajustada a 150 días (D); interna RT (E); y una entregada (G) con su Garantía RMA (F).
+4. **Vuelta atrás al backend anterior:**
+   - lee todas sin errores;
+   - la garantía que calcula por trabajo coincide con la de la Orden (90, 30, 150 y 0, y el mismo vencimiento de la RMA);
+   - opera: registra un check-in «no realizado» en B, ajusta un trabajo de D a 180, agrega un trabajo en A, entrega C y la Garantía RMA, y crea una Orden nueva (H).
+5. **Nuevo despliegue del backend nuevo:**
+   - **B (abierta, check-in del anterior sin resultado):** la garantía queda a definir y el registro no se interpreta como OK. Al registrar NO OK con la versión nueva, toma 30 días; `rma.checkin` conserva el registro anterior sin resultado y agrega el nuevo;
+   - el ajuste por trabajo de D pasa a la Orden con su motivo (150 y luego 180); el trabajo agregado en A recibe la copia; C mantiene su causa NO OK y los 30 días con el vencimiento de su entrega; F conserva el vencimiento original; H sigue `POR_DETALLE`; las históricas devuelven el mismo JSON;
+   - leer no escribe ninguna fila. Después de modificarlas con el backend nuevo, lo reconciliado queda guardado sin duplicar ajustes;
+   - **huellas:** de las 496 filas anteriores al despliegue, 495 iguales y 1 cambiada por la operación (el stock de un insumo), ninguna borrada. De las filas de la fase 3: 751 iguales; 9 cambiadas, todas de las Órdenes operadas a propósito; ninguna borrada.
+
+**Resultados por corrida:**
+- **Primera corrida** (antes de las decisiones del 16/12): 112 verificaciones, 111 OK y 1 defecto real del backend nuevo. Una Garantía RMA entregada por el backend anterior se mostraba «sin garantía», aunque el dato de la base estaba intacto. Se corrigió en la Entrega 4 (32.3), con su prueba.
+- **Segunda corrida,** con la corrección: 118 verificaciones, 117 OK.
+- **Tercera corrida, con el código final** (`feat/reportes-e5`, que incluye las Entregas 3 y 4 y la regla del check-in sin resultado): 120 verificaciones, 119 OK. El único resultado no OK es esperado y es el mismo de la segunda corrida: la Orden RMA ya entregada está cerrada y rechaza escrituras (409 `ORDEN_CERRADA`). Iniciar otra Garantía RMA desde ella funciona y conserva el vencimiento.
+- **Límite:** en una Orden cerrada así, la garantía reconciliada se calcula al leerla y no se guarda en `rma.orden` (P2-41). El dashboard no usa la garantía.
 
 ### 34.6 Lista de control
 
