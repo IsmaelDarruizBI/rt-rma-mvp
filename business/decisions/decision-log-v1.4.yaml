@@ -4804,6 +4804,61 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/garantias-e4 (cambios locales de la Entrega 4, sin commit, identificados por REQ015 o REQ007.3): domain/models/recepcion.py ResultadoCheckin y RegistroCheckin.resultado (realizado solo con OK); services/garantias.py registrar_checkin_de_entrega con resultado y correccion con motivo al cambiar la causa, TEXTO_RESULTADO_CHECKIN; application/alta_recepcion.py check-in del alta con resultado; api/schemas.py resultado en el alta, el check-in y la entrega; migracion 20261216000100 (rma.checkin.resultado, nulo en los registros anteriores); documentos y PDF con resultado_checkin; app/frontend AccionesOrden.tsx CampoCheckin y FormularioCheckin, CustodiaOrden.tsx; pruebas test_garantia_orden*.py, tests/postgres/test_garantia_orden_postgres.py, frontend tests/garantia-orden.test.ts, uat-entrega2-alta.test.ts y entrega.test.ts (la entrega pide el resultado si el vigente no lo tiene); resultado obligatorio y vuelta atras en services/garantias.py (registrar_checkin_de_entrega, checkin_pendiente_para_entrega, exigir_checkin_para_entrega) y services/garantia_orden.py (checkin_sin_resultado, aplicar_checkin, normalizar), pruebas test_garantia_orden_compatibilidad.py"
       gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion; la integracion con la correccion del ingreso de la Entrega 3 (DEC-AJ-90) unifica los avisos de Orden de Recepcion desactualizada"
+  - id: DEC-AJ-95
+    block: AJ
+    title: Dashboard operativo de Reportes con indicadores del dia, situacion actual, evolucion del periodo, pendientes por etapa y antiguedad e historico navegable, de solo lectura
+    status: CONFIRMADA
+    features: [FEAT-REP-004]
+    notes: >
+      Aprobada el 15/12/2026 por el responsable de producto (Entrega 5,
+      REQ022, decisiones D-E5-01 a D-E5-15 de la propuesta
+      docs/reportes-dashboard-propuesta.md de rt-rma-mvp). Cierra en parte
+      ABI-15 y aplica DC29: solo agrega datos ya registrados, sin estados,
+      eventos ni registros nuevos. Reglas comunes: (R1) una Orden se cuenta
+      una sola vez, nunca trabajos, repuestos, ejecuciones ni tecnicos; los
+      filtros por tecnico o tipo seleccionan Ordenes sin multiplicarlas. (R2)
+      Los dias se cortan en America/Argentina/Cordoba, cualquiera sea la zona
+      del navegador. (R3) Cerrada significa fin del proceso (entregada,
+      devuelta a Gestion RT o devuelta tras cancelar): una Orden anulada con
+      el equipo en el local sigue pendiente (D-E5-01). (R4) Tipo de cierre:
+      cancelada; devuelta a Gestion RT (Equipos RT); entregada sin reparacion
+      (con el paso de finalizacion sin reparar); entregada. Cierre exitoso =
+      entregada + devuelta a Gestion RT; la entregada sin reparacion se
+      informa aparte (D-E5-02). (R5) Una Orden cerrada no se reabre; una
+      garantia RMA es una Orden nueva y cuenta como ingreso, filtrable por
+      origen (D-E5-09). (R6) Las cancelaciones no se restan ni se ocultan: se
+      informan como cierre cancelado el dia en que la Orden se cierra, y la
+      anulacion es otro dato, con su propia fecha. Decisiones: (D-E5-03) las
+      canceladas a devolver son pendientes, en la etapa «Cancelada, a
+      devolver»; (D-E5-04) «Listas para entregar» es solo la situacion
+      LISTA_PARA_ENTREGAR, con las que esperan aviso, cobro o verificacion
+      como dato secundario; (D-E5-05) la resolucion se mide desde la creacion
+      de la Orden hasta su cierre exitoso, sin canceladas; (D-E5-06) cada
+      Orden pendiente pertenece a una sola etapa, la de su situacion
+      operativa principal, con la tabla de etapas de la propuesta; (D-E5-07)
+      los numeros del dia se comparan con ayer hasta el mismo horario
+      transcurrido; (D-E5-08) sin umbral de demora: tramos descriptivos de
+      antiguedad 0-2, 3-7, 8-14, 15-30 y mas de 30 dias; (D-E5-10) los
+      pendientes de dias pasados solo se informan en total, reconstruidos
+      con las fechas de creacion y de cierre, sin etapa historica ni foto
+      diaria; (D-E5-11) exportacion CSV del historico sin datos del cliente,
+      IMEI, PIN ni importes, con el permiso de consultar reportes, sin un
+      permiso nuevo; (D-E5-12) vista global para Coordinacion RMA y
+      Administracion; el dashboard usa el permiso existente de consultar
+      reportes, configurable por rol, sin permisos nuevos ni datos
+      financieros; (D-E5-13) Reportes con las pestanas Operativo (por
+      defecto) y Detalle, que conserva todas las tablas actuales; (D-E5-14)
+      el historico muestra el «Tecnico de la ultima ejecucion» y el filtro
+      por tecnico abarca a todos los que tuvieron una ejecucion en la Orden;
+      (D-E5-15) en Equipos RT «lista para entregar» significa lista para
+      devolver a Gestion RT, en la misma barra. Cada numero y su lista en el
+      historico salen de la misma definicion. Sin BigQuery, servicios nuevos
+      ni asistentes de IA.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/reportes-e5 (Entrega 5, sin commit): app/backend repositories/reportes.py (protocolo y tipos), application/reporting/definiciones.py (catalogo de indicadores, tipo de cierre, dias de Cordoba, baldes), etapas.py (D-E5-06), referencia.py (implementacion en memoria del modo JSON y oraculo de las pruebas), dashboard.py (casos de uso, cache de situaciones), storage/postgres/reporting.py (consultas registradas de solo lectura, agregacion en PostgreSQL), api/reportes.py GET /api/reports/dashboard/options, summary, series, stages, orders y orders.csv (REPORTES_CONSULTAR), sin migraciones; app/frontend features/reportes/Reportes.tsx (pestanas), dashboard/DashboardOperativo.tsx, graficos.tsx, modelo.ts, api/reportes.ts; pruebas tests/test_reportes_dashboard.py, tests/postgres/test_reportes_dashboard_postgres.py, tests/test_matriz_permisos.py, frontend tests/reportes-dashboard.test.ts; medicion tests/postgres/medicion_dashboard.py; docs/reportes-diccionario-indicadores.md"
+      gap: "commit, integracion en mvp-v2 y despliegue en el UAT segun la autorizacion; restringir REPORTES_CONSULTAR a Coordinacion RMA y Administracion es configuracion de permisos, si el PO lo pide"
+    open: [ABI-15]
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
@@ -5279,8 +5334,12 @@ open_items:
   - id: ABI-15
     title: Diseno futuro de Reporting
     impact: POSTERIOR
-    decisions: [DC29]
-    needed: Alcance de indicadores y gemelo digital.
+    decisions: [DC29, DEC-AJ-95]
+    needed: >
+      Alcance de indicadores y gemelo digital. Cerrado en parte: DEC-AJ-95
+      (15/12/2026) decidio el dashboard operativo de Reportes (REQ022). Sigue
+      abierto para los indicadores fuera de lo operativo (desempeno por
+      tecnico, umbrales de demora, historia por etapa) y el gemelo digital.
 
   - id: ABI-16
     title: AUD-V14-005 - solicitud de autorizacion ligada a la version de la definicion
