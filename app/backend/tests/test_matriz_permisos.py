@@ -354,6 +354,13 @@ MATRIZ = {
     ("POST", "/api/maintenance/photos/cleanup"): API("FOTOS_ADMINISTRAR"),
     ("GET", "/api/equipment/history"): API("ANTECEDENTES_CONSULTAR"),
     ("GET", "/api/reports/operational"): API("REPORTES_CONSULTAR"),
+    # REQ022 (DEC-AJ-95): dashboard operativo, el mismo permiso.
+    ("GET", "/api/reports/dashboard/options"): API("REPORTES_CONSULTAR"),
+    ("GET", "/api/reports/dashboard/summary"): API("REPORTES_CONSULTAR"),
+    ("GET", "/api/reports/dashboard/series"): API("REPORTES_CONSULTAR"),
+    ("GET", "/api/reports/dashboard/stages"): API("REPORTES_CONSULTAR"),
+    ("GET", "/api/reports/dashboard/orders"): API("REPORTES_CONSULTAR"),
+    ("GET", "/api/reports/dashboard/orders.csv"): API("REPORTES_CONSULTAR"),
     # VAL-11 (DEC-AJ-22): cada catalogo por operacion; la ruta exige la de
     # la operacion (editar o desactivar en una edicion) y el servicio, la
     # de cada campo que cambia.

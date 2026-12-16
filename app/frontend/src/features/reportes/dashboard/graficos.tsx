@@ -1,8 +1,8 @@
 /**
- * PROTOTIPO REQ022 — gráficos en SVG propio, sin librerías.
+ * Dashboard operativo (REQ022): gráficos en SVG propio, sin librerías.
  *
  * Specs: líneas de 2 px, marcadores de 8 px con anillo del color de la
- * superficie, barras de hasta 22 px con el extremo redondeado, grilla
+ * superficie, barras de hasta 18 px con el extremo redondeado, grilla
  * hairline sólida, texto siempre en tinta de texto (nunca del color de la
  * serie). Tooltip por crosshair en líneas y por barra en barras; cada
  * marca es también un botón para profundizar en el histórico.
@@ -90,16 +90,41 @@ export function GraficoLineas({
   };
 
   return (
-    <div ref={ref} className="pr-grafico">
+    <div ref={ref} className="rd-grafico">
       <svg
         width={ancho}
         height={alto}
         viewBox={`0 0 ${ancho} ${alto}`}
-        role="img"
-        aria-label={descripcion}
+        role={onElegir ? "application" : "img"}
+        aria-label={`${descripcion}. Flechas para recorrer las fechas${onElegir ? "; Enter para ver sus Órdenes" : ""}.`}
         onPointerMove={(e) => setFoco(indiceDe(e.clientX, e.currentTarget))}
         onPointerLeave={() => setFoco(null)}
         onClick={(e) => onElegir?.(indiceDe(e.clientX, e.currentTarget), 0)}
+        // Teclado: el gráfico es un control enfocable; las flechas recorren
+        // las fechas (Inicio y Fin, los extremos) y Enter o Espacio elige.
+        tabIndex={n > 0 ? 0 : -1}
+        aria-roledescription="gráfico navegable"
+        onFocus={() => setFoco((f) => (f === null ? n - 1 : f))}
+        onBlur={() => setFoco(null)}
+        onKeyDown={(e) => {
+          if (n === 0) return;
+          const actual = foco ?? n - 1;
+          let siguiente: number | null = null;
+          if (e.key === "ArrowLeft" || e.key === "ArrowDown") siguiente = Math.max(0, actual - 1);
+          else if (e.key === "ArrowRight" || e.key === "ArrowUp") siguiente = Math.min(n - 1, actual + 1);
+          else if (e.key === "Home") siguiente = 0;
+          else if (e.key === "End") siguiente = n - 1;
+          else if ((e.key === "Enter" || e.key === " ") && onElegir) {
+            e.preventDefault();
+            onElegir(actual, 0);
+            return;
+          }
+          if (siguiente !== null) {
+            e.preventDefault();
+            setFoco(siguiente);
+          }
+        }}
+        className="rd-grafico__svg"
         style={{ cursor: onElegir ? "pointer" : "default", touchAction: "pan-y" }}
       >
         {ticks.map((t) => (
@@ -156,23 +181,31 @@ export function GraficoLineas({
       </svg>
       {foco !== null && (
         <div
-          className="pr-tooltip"
+          className="rd-tooltip"
           style={{
             left: Math.min(ancho - 170, Math.max(0, x(foco) + 12)),
             top: 8,
           }}
         >
-          <div className="pr-tooltip__titulo">{etiquetasLargas[foco]}</div>
+          <div className="rd-tooltip__titulo">{etiquetasLargas[foco]}</div>
           {series.map((s) => (
-            <div key={s.nombre} className="pr-tooltip__fila">
-              <span className="pr-clave-linea" style={{ background: s.color }} />
+            <div key={s.nombre} className="rd-tooltip__fila">
+              <span className="rd-clave-linea" style={{ background: s.color }} />
               <strong>{s.valores[foco]}</strong>
               <span>{s.nombre}</span>
             </div>
           ))}
-          {onElegir && <div className="pr-tooltip__pie">Clic para ver las Órdenes</div>}
+          {onElegir && <div className="rd-tooltip__pie">Clic para ver las Órdenes</div>}
         </div>
       )}
+      {/* Lo que muestra el tooltip, también para lectores de pantalla. */}
+      <span className="rd-solo-lector" aria-live="polite">
+        {foco !== null
+          ? `${etiquetasLargas[foco]}: ${series.map((s) => `${s.valores[foco]} ${s.nombre}`).join(", ")}.${
+              onElegir ? " Enter para ver las Órdenes." : ""
+            }`
+          : ""}
+      </span>
       {pie}
     </div>
   );
@@ -201,7 +234,7 @@ export function BarrasHorizontales({
   const maximo = Math.max(1, ...barras.map((b) => b.cantidad));
   const total = barras.reduce((s, b) => s + b.cantidad, 0);
   return (
-    <ul className="pr-barras" aria-label={descripcion}>
+    <ul className="rd-barras" aria-label={descripcion}>
       {barras.map((b) => {
         const pct = (b.cantidad / maximo) * 100;
         const activa = seleccionada === b.clave;
@@ -209,18 +242,18 @@ export function BarrasHorizontales({
           <li key={b.clave}>
             <button
               type="button"
-              className={`pr-barra${activa ? " pr-barra--activa" : ""}`}
+              className={`rd-barra${activa ? " rd-barra--activa" : ""}`}
               onClick={() => onElegir?.(b)}
               disabled={!onElegir || b.cantidad === 0}
               title={`${b.nombre}: ${b.cantidad} Órdenes (${total ? Math.round((b.cantidad / total) * 100) : 0} %)${b.nota ? ` · ${b.nota}` : ""}`}
             >
-              <span className="pr-barra__nombre">{b.nombre}</span>
-              <span className="pr-barra__pista">
+              <span className="rd-barra__nombre">{b.nombre}</span>
+              <span className="rd-barra__pista">
                 <span
-                  className="pr-barra__relleno"
+                  className="rd-barra__relleno"
                   style={{ width: b.cantidad ? `max(${pct}%, 4px)` : 0, background: color }}
                 />
-                <span className="pr-barra__valor">{b.cantidad}</span>
+                <span className="rd-barra__valor">{b.cantidad}</span>
               </span>
             </button>
           </li>

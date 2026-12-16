@@ -53,6 +53,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-45 | Entrega 1 de Recepción: REQ007.1 y 007.2 (orden de los campos), REQ007.4 (sin seña en el alta), REQ002.1 (PIN visible) y REQ016 (WhatsApp de confirmación) | Órdenes y Documentos | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `7a2dc24`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-88 y DEC-AJ-85 modificada. Solo frontend; sin migración |
 | P-46 | Entrega 2 de Recepción: REQ013 con REQ014 (buscador de clientes y equipos por DNI, nombre o IMEI) | Órdenes | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `cae7349`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-89. Backend y frontend; sin migración |
 | P-47 | Entrega 3 de Recepción: REQ017 (corrección de falla, estado físico y observaciones hasta la entrega; aviso de Orden de Recepción desactualizada), REQ007.5 (origen predeterminado) y REQ020 (vista global de movimientos y cambios del catálogo); REQ018 y REQ019 por configuración | Órdenes, Documentos e Inventario | **ALCANCE APROBADO POR EL PO (15/12/2026, con precisiones); COMMITEADO EN LOCAL, SIN PUSH NI PUBLICACIÓN — PENDIENTE DE AUTORIZACIÓN PARA PUBLICAR E INTEGRAR.** Rama `feat/recepcion-e3`: `2ca80ad` (REQ020), `26108c4` (REQ007.5), `fbc2e29` (REQ017). DEC-AJ-90 a 92 (`rt-rma-app` `spec/recepcion-e3` `e98d166`). Migración `20261215000100` (solo reemplaza una función de trigger). Despliegue preparado: `DESPLIEGUE_UAT.md` §31 |
+| P-50 | REQ007.6 — Precio no obligatorio en Nueva Orden | Órdenes y Precios | **REGISTRADO (16/12/2026) PARA LA PRÓXIMA ITERACIÓN — NO IMPLEMENTAR TODAVÍA.** Ver la sección P-50 |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -618,6 +619,76 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 - **Vuelta atrás:** el backend anterior opera las Órdenes nuevas por trabajo con la copia; no ve el ajuste por Orden ni la causa del NO OK (quedan guardados). Si durante la vuelta atrás se ajustan distintos trabajos de una misma Orden con plazos distintos, al volver rige el ajuste más reciente: anotar esas Órdenes.
 - **Integración con la Entrega 3:** dos avisos de Orden de Recepción desactualizada a unificar (§32.6).
 - **WhatsApp:** la plantilla GARANTIA sigue oculta (D-G19).
+## P-49. Entrega 5: dashboard operativo de Reportes (REQ022)
+
+**Aprobado por el PO el 15/12/2026** (propuesta [`reportes-dashboard-propuesta.md`](reportes-dashboard-propuesta.md), decisiones D-E5-01 a 15). Decisión DEC-AJ-95 en `rt-rma-app` `spec/reportes-e5` (`35346ac`, local, sobre DEC-AJ-93 y 94). Rama `feat/reportes-e5`, reubicada sobre la Entrega 4 (orden de integración E3 → E4 → E5, decisión del PO del 16/12/2026).
+
+**Estado: APROBADO Y COMMITEADO EN LOCAL (16/12/2026), SIN PUBLICAR, INTEGRAR NI DESPLEGAR.** Sin migraciones. Qué mide cada número: [`reportes-diccionario-indicadores.md`](reportes-diccionario-indicadores.md). Publicación, cuando se autorice: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 33, y en conjunto con las Entregas 3 y 4, sección 34.
+
+- **Reportes con dos pestañas** (D-E5-13): **Operativo**, por defecto, con el dashboard, y **Detalle**, con las diez tablas de siempre, sin cambios.
+- **Bloques del dashboard:**
+  - filtros de origen, técnico y tipo, que valen para todo, y período 7, 30 o 90 días o rango, solo para la evolución;
+  - **Hoy** (Ingresadas, Cerradas con su desglose y las anuladas del día), comparado con ayer hasta el mismo horario (D-E5-07);
+  - **Situación actual** (Pendientes y Listas para entregar, con las de Equipos RT listas para devolver a Gestión RT, D-E5-15);
+  - evolución del período (ingresadas y cerradas, pendientes al cierre de cada día, semana o mes, y cinco cifras de resumen);
+  - pendientes por etapa (D-E5-06) y por antigüedad, sin umbral (D-E5-08);
+  - histórico paginado en la base, ordenable, con buscador, CSV sin datos personales (D-E5-11), «Técnico de la última ejecución» (D-E5-14) y enlace a la Orden para quien la puede consultar.
+- **Cada número y cada barra son un drill-down** hacia el histórico, con la misma definición: el total listado coincide con el número tocado.
+- **Seis endpoints de solo lectura** bajo `/api/reports/dashboard` (`options`, `summary`, `series`, `stages`, `orders` y `orders.csv`), con el permiso existente `REPORTES_CONSULTAR`. Agregación en PostgreSQL; la situación operativa se calcula solo para las Órdenes abiertas, con `application/situacion.py`. En el modo JSON responde la misma definición en memoria.
+- **Permisos (D-E5-12).** No se crearon permisos ni se amplió la visibilidad de datos financieros: el dashboard no muestra importes. Decisión del PO (15/12/2026): al desplegar, `REPORTES_CONSULTAR` se configura solo para Coordinación RMA y Administración desde Roles y permisos, como acción manual con su autorización ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 33.2, paso 7). Efecto: Recepción y Técnico dejan de ver también la pestaña Detalle.
+- **Rendimiento,** medido en PostgreSQL local con datos sintéticos (100, 1.000 y 3.600 Órdenes; 3.600 son un año a 300 por mes). Con 3.600, la mediana más alta es la serie anual (unos 0,6 s); el resto, por debajo de 0,35 s. Los índices candidatos no mejoraron: sin migración. Criterio para revisarlo: [`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-45.
+- **Pruebas:**
+  - `app/backend/tests/test_reportes_dashboard.py` (23: cortes de Córdoba, baldes, tramos, etapas, KPI igual a su lista, una Orden contada una vez, ayer a la misma hora, filtros, sin datos privados, parámetros inválidos, permisos, fórmulas y tope del CSV, `instante` sin zona y un solo cálculo de situaciones en paralelo);
+  - `tests/postgres/test_reportes_dashboard_postgres.py` (8: SQL contra la implementación en memoria con todos los filtros, ventanas y órdenes del histórico; coherencia por API; cancelaciones y anulaciones; garantía RMA como ingreso; CSV sin datos personales; privilegios de `rma_backend`; 403 con el permiso quitado);
+  - `test_matriz_permisos.py`, con las seis rutas nuevas, y `test_e2_equivalencia.py`, con el recorrido del modo JSON autorizado por el PO el 15/12/2026;
+  - `app/frontend/tests/reportes-dashboard.test.ts` (9).
+  - Medición: `tests/postgres/medicion_dashboard.py` (manual, no corre con la suite).
+- **Revisión independiente (15/12/2026), corregida:** fórmulas neutralizadas en el CSV y tope de 10.000 filas; `instante` sin zona y fechas o páginas fuera de rango responden 422; errores visibles aunque hubiera datos previos; gráficos de líneas navegables con el teclado; texto de la espera de las listas; un solo cálculo de situaciones con pedidos simultáneos; la búsqueda se limpia al tocar un número.
+- **El prototipo** con datos ficticios (`prototipo-reportes.html` y `features/reportes/prototipo/`) se retiró; sus gráficos pasaron a `features/reportes/dashboard/`.
+
+**Riesgos residuales:**
+
+- **Situación con hasta 60 segundos de atraso** solo si cambia algo que no cambia la versión de la Orden, como la configuración: la memoria de situaciones se invalida en cada pedido con la huella de las Órdenes abiertas (P2-46).
+- **`cerrada_en` de las Órdenes heredadas** del MVP JSON es el `updated_at` del cierre.
+- **El CSV incluye el nombre del técnico** (personal de la empresa, no datos del cliente).
+- **Filtros fuera de la URL:** al recargar la pantalla vuelven a los valores por defecto.
+- **Sin etapa histórica:** los pendientes de días pasados solo se informan en total (D-E5-10).
+
+## P-50. REQ007.6 — Precio no obligatorio en Nueva Orden
+
+**Registrado por el PO el 16/12/2026 para la próxima iteración. No se implementa todavía.** Definición corregida por el PO el 16/12/2026: el objetivo no es que un precio manual sustituya al precio de catálogo, sino que el precio deje de ser condición en todo el ingreso. Aclaración del PO del mismo día: el comprobante de recepción tampoco depende de que haya precios.
+
+**Reglas aprobadas:**
+- Se pueden crear Órdenes con reparaciones sin precio configurado.
+- Se pueden crear Órdenes sin cargar ningún precio manual.
+- La creación de la Orden no comprueba que exista un precio.
+- El precio **indefinido** se distingue del precio **cero**.
+- El precio se puede definir después.
+- Se elimina cualquier bloqueo o mensaje de bloqueo por falta de precio durante el ingreso: la creación de la Orden, la emisión y la impresión del comprobante de recepción y la confirmación del ingreso por WhatsApp.
+
+**Cómo se muestra una reparación sin precio:**
+- Con el texto «Precio pendiente de definición».
+- El precio indefinido nunca se toma como cero, ni en la reparación ni en los totales.
+- Si hay reparaciones con precio y otras sin precio, el importe conocido se muestra como total estimado parcial, con la indicación de que hay precios pendientes.
+
+**Lo que no cambia:**
+- DEC-AJ-12 y las reglas vigentes del precio manual: motivo, autorización y registro; se rechaza si hay precio de catálogo o en los tipos de precio único. No se pide que un precio manual reemplace un precio de catálogo.
+- El Ajuste Comercial.
+- Los permisos actuales, incluido `PRECIO_MANUAL`.
+- Los controles comerciales de las etapas posteriores.
+
+**Contexto actual (a confirmar en el discovery):**
+- Hoy un trabajo sin precio queda `PENDIENTE` con precio 0 (`services/precio_trabajo.py`, punto 3 de 11.1 y D-12.1).
+- En Nueva Orden, una reparación sin precio para el modelo solo la carga Coordinación o Administración (`PRECIO_MANUAL`); Recepción la quita para crear la Orden (P-42, REQ007).
+- En las Órdenes de Cliente Externo, ese estado bloquea el comprobante de ingreso y la autorización del trabajo; se resuelve con `definir_precio`. Con REQ007.6 deja de bloquear el comprobante; la autorización del trabajo es una etapa posterior y conserva sus controles.
+
+**Lo que tiene que definir el discovery:**
+- Qué etapa posterior exige el precio definido: autorización del cliente, cobro o entrega.
+- Cómo se guarda el precio indefinido sin confundirlo con cero (hoy `PENDIENTE` con precio 0).
+- Dónde se aplican el texto «Precio pendiente de definición» y el total estimado parcial: Nueva Orden, Orden de Recepción, mensaje de WhatsApp y demás vistas y documentos.
+- Cómo se migran las Órdenes abiertas con precio `PENDIENTE`.
+
+**Pruebas al implementarlo:** regresión de la creación con reparaciones sin precio y sin precio manual; emisión e impresión del comprobante de recepción y confirmación por WhatsApp sin precios; «Precio pendiente de definición» y total estimado parcial con precios mixtos; precio indefinido distinto de cero; definición posterior del precio con las reglas de DEC-AJ-12; los controles de las etapas posteriores siguen activos; la matriz de precios no cambia.
 
 ## Nota técnica: `capacidad` como texto
 

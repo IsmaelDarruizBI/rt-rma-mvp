@@ -1,4 +1,7 @@
 /**
+ * Reportes: pestañas «Operativo» (dashboard REQ022, DEC-AJ-95) y
+ * «Detalle» (el reporte operativo de la macroiteración V1.4, sin cambios).
+ *
  * Reporte operativo, primera versión (macroiteración V1.4, módulo K).
  *
  * Solo métricas calculables con el modelo existente: Órdenes por estado y
@@ -18,6 +21,7 @@ import type { ReporteOperativo } from "../../api/consultas";
 import { colores, fechaCorta, importe } from "../../components/ui";
 import { SOLICITANTE } from "../ordenes-reparacion/cancelacion";
 import { ESTADO_WORKFLOW, ORIGEN } from "../ordenes-reparacion/etiquetas";
+import { DashboardOperativo } from "./dashboard/DashboardOperativo";
 
 function Tabla({
   titulo,
@@ -72,7 +76,41 @@ function Tabla({
   );
 }
 
+type PestanaReportes = "operativo" | "detalle";
+
+const PESTANAS_REPORTES: [PestanaReportes, string][] = [
+  ["operativo", "Operativo"],
+  ["detalle", "Detalle"],
+];
+
 export function ReportesPanel({ actor }: { actor?: Usuario | null }) {
+  const [pestana, setPestana] = useState<PestanaReportes>("operativo");
+  return (
+    <div>
+      <nav className="rd-pestanas" role="tablist" aria-label="Reportes">
+        {PESTANAS_REPORTES.map(([valor, texto]) => (
+          <button
+            key={valor}
+            type="button"
+            role="tab"
+            id={`reportes-pestana-${valor}`}
+            aria-selected={pestana === valor}
+            aria-controls={`reportes-panel-${valor}`}
+            onClick={() => setPestana(valor)}
+          >
+            {texto}
+          </button>
+        ))}
+      </nav>
+      <div role="tabpanel" id={`reportes-panel-${pestana}`} aria-labelledby={`reportes-pestana-${pestana}`}>
+        {pestana === "operativo" ? <DashboardOperativo actor={actor} /> : <ReportesDetalle actor={actor} />}
+      </div>
+    </div>
+  );
+}
+
+/** Pestaña «Detalle»: los reportes que ya existían (cobros, insumos, técnicos…). */
+function ReportesDetalle({ actor }: { actor?: Usuario | null }) {
   const [reporte, setReporte] = useState<ReporteOperativo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reclamos, setReclamos] = useState<ReclamoGarantia[] | null>(null);

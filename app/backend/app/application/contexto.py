@@ -89,6 +89,7 @@ from .concurrencia import UNIDAD_DE_TRABAJO_JSON
 
 if TYPE_CHECKING:
     from app.repositories.conciliaciones import ConciliacionesRepository
+    from app.repositories.reportes import ReportesRepository
 
 # Argentina (UTC-3, sin horario de verano). Se puede cambiar por
 # configuracion (``RMA_UTC_OFFSET_HORAS``).
@@ -155,6 +156,9 @@ class ApplicationContext:
     # DEC-AJ-59 a 67: conciliacion de inventario con un recuento fisico.
     # Solo PostgreSQL (``app.storage.postgres.conciliaciones``).
     conciliaciones: "ConciliacionesRepository | None" = None
+    # REQ022: consultas agregadas del dashboard. Solo PostgreSQL; sin el
+    # (modo JSON) el dashboard usa la referencia en Python.
+    reportes: "ReportesRepository | None" = None
     proveedor_productos_rt: ProveedorProductosRt | None = None
     reglas_productos_rt: ReglasProductosRt = ReglasProductosRt()
     antiguedad_aviso_productos_rt: timedelta = timedelta(hours=24)
@@ -276,6 +280,7 @@ def _contexto_postgres(settings: Settings) -> ApplicationContext:
         PostgresProductosRtRepository,
     )
     from app.storage.postgres.reclamos import PostgresReclamosRepository
+    from app.storage.postgres.reporting import PostgresReportesRepository
     from app.storage.postgres.transaccion import (
         UnidadDeTrabajoPostgres,
         abrir_pool,
@@ -334,6 +339,7 @@ def _contexto_postgres(settings: Settings) -> ApplicationContext:
         lotes=PostgresLotesRepository(unidad),
         compras=PostgresComprasRepository(unidad),
         conciliaciones=PostgresConciliacionesRepository(unidad),
+        reportes=PostgresReportesRepository(unidad),
         # Reparacion RT: la copia de Productos de Gestion RT en la base.
         productos_rt=PostgresProductosRtRepository(unidad),
         equivalencias_modelo=PostgresEquivalenciasModeloRepository(unidad),

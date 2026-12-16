@@ -418,6 +418,9 @@ LISTAR_AUTORIZADO = {
     ("application/consultas.py", "listar_ordenes"),
     ("application/inventario.py", "detalle_de_insumo"),
     ("application/consultas_operativas.py", "reporte_operativo"),
+    # Dashboard operativo (REQ022), solo en modo JSON: la referencia en
+    # memoria; en PostgreSQL agrega con SQL (autorizado por el PO, 15/12).
+    ("application/reporting/dashboard.py", "repositorio"),
 }
 
 

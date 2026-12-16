@@ -1,6 +1,6 @@
 # REQ022, Dashboard operativo RMA: propuesta (Entrega 5)
 
-**Estado: PROPUESTA PENDIENTE DE APROBACIÓN DEL PO.** No hay endpoints, consultas ni migraciones nuevas. El prototipo usa datos ficticios, corre solo en local y no altera la pantalla real de Reportes.
+**Estado: APROBADA POR EL PO EL 15/12/2026 (D-E5-01 a 15, DEC-AJ-95) E IMPLEMENTADA, COMMITEADA EN LOCAL (16/12/2026), SIN PUBLICAR NI DESPLEGAR** ([`pendientes-producto.md`](pendientes-producto.md), P-49). Este documento conserva la propuesta y su análisis; lo implementado, con sus definiciones exactas, está en [`reportes-diccionario-indicadores.md`](reportes-diccionario-indicadores.md). El prototipo con datos ficticios se retiró al implementar (sección 11); las referencias a sus archivos y pruebas quedan como registro histórico.
 
 - Rama: `feat/reportes-e5`, creada desde `origin/mvp-v2` `058b67a`. Propuesta y prototipo commiteados en local (15/12/2026, autorizado por el PO), separados de la implementación definitiva; sin push.
 - Prototipo: `app/frontend/prototipo-reportes.html` y `app/frontend/src/features/reportes/prototipo/`.
