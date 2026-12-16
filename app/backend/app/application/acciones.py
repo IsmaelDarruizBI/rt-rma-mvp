@@ -85,6 +85,9 @@ from app.services.cancelaciones import (
     impedimentos_cancelacion,
     sin_trabajos_vigentes,
 )
+from app.services.documentos import (
+    garantia_en_orden_de_recepcion_desactualizada,
+)
 from app.services.evaluacion_tecnica import requiere_evaluacion
 from app.services.ordenes import ROLES_ENTREGA, ROLES_PRIORIZACION
 from app.services.pagos import (
@@ -1286,14 +1289,19 @@ def acciones_de_custodia(orden: OrdenReparacion) -> list[AccionDisponible]:
     # otro comprobante de recepcion aparte.
     # REQ017 (F5): con el comprobante de ingreso, la Orden de Recepcion es
     # ese documento (DEC-AJ-84); su version nueva se ofrece cuando quedo
-    # desactualizada por una correccion de los datos del ingreso.
+    # desactualizada por una correccion de los datos del ingreso o, en una
+    # Orden con garantia unica (D-G5, DEC-AJ-93 y 94), porque cambiaron la
+    # garantia o el check-in despues de emitirla.
     if (
         politica.requiere_comprobante_recepcion
         and orden.documentos.comprobante_recepcion.generado
         and (
             ultimo_documento(orden, TipoDocumento.COMPROBANTE_INGRESO) is None
             or (
-                cambios_sin_reflejar_en_orden_de_recepcion(orden)
+                (
+                    cambios_sin_reflejar_en_orden_de_recepcion(orden)
+                    or garantia_en_orden_de_recepcion_desactualizada(orden)
+                )
                 and orden_de_recepcion_reemitible(orden)
             )
         )
