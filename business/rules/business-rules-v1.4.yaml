@@ -2072,6 +2072,15 @@ rules:
       condiciones remiten a esos plazos. Que retire otra persona no modifica
       ni anula la garantia. La verificacion de funcionalidades del ingreso es
       informativa y no cambia la garantia ni sus plazos.
+      DEC-AJ-93 (15/12/2026): en las Ordenes nuevas la garantia es de la
+      Orden, no de cada Detalle: cubre sus trabajos y repuestos, la define el
+      check-in con dos plazos generales configurables (OK 90 dias, NO OK 30
+      dias) y se ajusta por Orden con GARANTIA_AJUSTAR, motivo y registro
+      inalterable; cada Detalle guarda una copia sincronizada. Sin check-in
+      queda a definir. La Garantia RMA conserva el vencimiento de la garantia
+      original. El plazo y la politica por Tipo de Reparacion quedan
+      deprecados para las Ordenes nuevas; las Ordenes anteriores y sus
+      documentos siguen con la garantia por Detalle descrita arriba.
     status: approved
 
   - id: BR-REP-042
@@ -2183,6 +2192,14 @@ rules:
       cambian. El alta ya no hace la pregunta informativa de DEC-AJ-07.
       Pendiente de aprobacion: si un check-in registrado antes de que la
       reparacion este lista debe reconfirmarse al entregar (hoy vale).
+      DEC-AJ-94 (15/12/2026): el check-in tiene dos opciones, OK o NO OK; con
+      NO OK la causa es obligatoria (presenta fallas o no se pudo comprobar el
+      funcionamiento) y las dos causas comparten la garantia de NO OK. Se puede
+      registrar en el alta o despues, y se corrige hasta la entrega con motivo,
+      tambien al cambiar solo la causa. Los registros anteriores conservan su
+      significado (realizado o no realizado). DEC-AJ-93: en las Ordenes nuevas
+      una garantia a definir segun el check-in tambien exige registrarlo antes
+      de entregar.
     status: approved
 
   - id: BR-REP-046

@@ -4683,6 +4683,128 @@ decisions:
       evidence: "rt-rma-mvp feat/recepcion-e3 (commits locales de la Entrega 3, identificados por REQ017, REQ020 o REQ007.5): services/inventario_operativo.py historial_movimientos (usuario y periodo); application/inventario.py periodo_del_negocio y cambios_de_catalogo_inventario; api/inventario.py GET /api/inventory/movements (usuario_id, desde, hasta) y GET /api/inventory/catalog-changes (cada entidad con INSUMO_CONSULTAR, CATEGORIA_INSUMO_CONSULTAR o MARCA_CONSULTAR; cada dato economico con el permiso de consulta de su tipo de precio, CAMPOS_ECONOMICOS); movimientosGlobales.ts ZONA_FILTROS y ETIQUETA_CAMPO_CATALOGO; app/frontend MovimientosInventario.tsx, movimientosGlobales.ts, Inventario.tsx; pruebas test_recepcion_e3_inventario.py, tests/postgres/test_recepcion_e3_inventario_postgres.py y test_recepcion_e3_permisos_postgres.py (sesion real), frontend tests/recepcion-e3-req020.test.ts"
       gap: "commit, integracion en mvp-v2 y despliegue en el UAT segun la autorizacion"
 
+  - id: DEC-AJ-93
+    block: AJ
+    title: Garantia unica por Orden, definida por el check-in con plazos generales configurables, ajuste manual por Orden y Ordenes anteriores sin cambios
+    status: CONFIRMADA
+    rules: [BR-REP-041, BR-REP-045, BR-REP-019, BR-REP-040]
+    nodes: [PROC-REP-269, PROC-REP-270, PROC-REP-280, PROC-REP-036]
+    features: [FEAT-REP-008, FEAT-REP-010, FEAT-REP-001]
+    notes: >
+      Aprobada el 15/12/2026 por el responsable de producto (Entrega 4,
+      REQ015, decisiones D-G1 a D-G3, D-G6 a D-G15 y D-G17 a D-G22 de la
+      propuesta de garantias). Reemplaza, para las Ordenes nuevas, la garantia
+      por Detalle de BR-REP-041 y la politica por Tipo de DEC-MI-01. (1) La
+      garantia es de la Orden y cubre los trabajos y repuestos de la Orden
+      (D-G9); la Orden es la unica fuente de verdad y cada trabajo guarda una
+      copia sincronizada de su plazo. (2) Dos parametros generales, editables
+      por Administracion desde Configuracion: check-in OK, 90 dias, y check-in
+      NO OK, 30 dias, compartido por las dos causas (D-G1, D-G2, D-G11). Cada
+      Orden guarda los plazos vigentes al crearse: cambiarlos no modifica las
+      Ordenes creadas ni sus documentos. El plazo por Tipo, variante o modelo
+      queda deprecado: no se muestra ni se aplica a las Ordenes nuevas y se
+      conserva sin borrar para las anteriores. (3) La Orden se crea sin
+      check-in; la garantia queda «Garantia a definir segun check-in» hasta
+      registrarlo (D-G3, D-G18). (4) El control del check-in antes de entregar
+      se conserva: una garantia pendiente cuenta como garantia y no permite
+      saltearlo; Equipos RT y Garantia RMA siguen sin exigirlo (D-G6). (5)
+      Ajuste manual por Orden con el permiso configurable GARANTIA_AJUSTAR, de
+      0 a 730 dias, motivo obligatorio y registro inalterable (dias anteriores
+      y nuevos, usuario y fecha); el check-in posterior no lo pisa (D-G7).
+      Administracion lo recibe solo si se configura desde Permisos con
+      autorizacion del responsable de producto; la migracion no cambia
+      permisos. (6) Corre desde la entrega y vence segun la regla vigente
+      (D-G8). (7) Un trabajo agregado despues hereda la garantia de la Orden;
+      agregar o cancelar trabajos no la cambia (D-G10). (8) Equipos RT no tiene
+      garantia comercial ni check-in (D-G12). (9) En un reclamo de Garantia RMA
+      se siguen eligiendo los trabajos reclamados, con su trazabilidad; un
+      trabajo cancelado o no realizado no tiene garantia y no se puede reclamar
+      (D-G13). (10) La Orden de Garantia RMA conserva el vencimiento de la
+      garantia original, sin extension automatica ni nuevo check-in (D-G14);
+      resuelve ABI-38 para las Ordenes nuevas. (11) Las Ordenes existentes y
+      sus documentos conservan el modelo anterior por trabajo (D-G15). (12)
+      Terminos y condiciones v3: remiten al plazo del comprobante, sin plazos
+      fijos ni un circuito nuevo de aprobacion del cliente; se cargan desde
+      Configuracion al desplegar y no se modifican los del UAT (D-G17). (13)
+      La plantilla de WhatsApp GARANTIA sigue oculta (D-G19). (14) Se
+      conservan los datos para medir reincidencias, sin reporte nuevo (D-G20).
+      (15) La pregunta de DEC-AJ-07 queda solo como dato historico (D-G21).
+      (16) REQ015 y REQ007.3 se implementan juntos (D-G22, DEC-AJ-94).
+      Precisiones aprobadas el 16/12/2026 tras la revision de la Entrega 4:
+      (17) Equipos RT: el ajuste manual se bloquea en la pantalla y en el
+      backend. (18) Garantia RMA: vence el mismo dia que la garantia original
+      (regla inclusiva, tambien entregada el ultimo dia), sin extension
+      automatica; el ajuste manual autorizado (GARANTIA_AJUSTAR, motivo y
+      auditoria) es la unica via para extenderla, como excepcion comercial.
+      (19) La elegibilidad de (9) exige el control aprobado solo en las
+      Ordenes con garantia unica; las anteriores conservan su criterio. (20)
+      Compatibilidad con el backend anterior: con un ajuste manual, la copia
+      de cada trabajo deja los dos plazos y el sugerido en los dias ajustados;
+      al volver a la version nueva, un ajuste por trabajo (el mas reciente) y
+      los trabajos agregados por el backend anterior se incorporan a la
+      Orden, y la entrega nunca sale con la garantia a definir. El check-in
+      sin resultado que deje el backend anterior sigue DEC-AJ-94 (5).
+      (21) Codigos de respuesta, aprobados el 16/12/2026, para el check-in y
+      los ajustes de garantia: 409 para un conflicto con una regla de negocio
+      o con el estado de la Orden (Orden interna RT, Orden entregada o
+      cerrada, Orden con garantia por trabajo, los mismos dias); 422 para
+      datos invalidos o incompletos (dias fuera de 0 a 730, motivo faltante
+      en un ajuste o en una correccion, resultado faltante o contradictorio);
+      403 para la falta del permiso (GARANTIA_AJUSTAR, CHECKIN); 404 para una
+      Orden inexistente.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/garantias-e4 (cambios locales de la Entrega 4, sin commit, identificados por REQ015 o REQ007.3): domain/garantia.py ParametrosGarantia; domain/models/orden_reparacion.py ModeloGarantia, GarantiaOrden y AjusteGarantiaOrden; services/garantia_orden.py (garantia inicial por origen, copia sincronizada a los trabajos, aplicar_checkin, ajustar, aplicar_garantia_rma, vencimiento y normalizar); services/garantias.py ajustar_garantia_de_orden; services/ordenes.py trabajo_con_garantia_elegible; services/documentos.py garantia_orden en la Orden de Recepcion y el comprobante de entrega y garantia_en_orden_de_recepcion_desactualizada; api/ordenes.py GET /api/orders/warranty-parameters y POST /api/orders/{id}/warranty (GARANTIA_AJUSTAR); migracion 20261216000100_req015_garantia_orden (columnas nulas en rma.orden con modelo_garantia POR_DETALLE por defecto, rma.ajuste_garantia_orden inalterable y los parametros GARANTIA_CHECKIN_OK_DIAS y GARANTIA_CHECKIN_NO_OK_DIAS); app/frontend garantiaOrden.ts, SeccionesAlta.tsx, DetalleOrden.tsx, AccionesOrden.tsx, DocumentosOrden.tsx y Configuracion (Garantia de las Ordenes); pruebas test_garantia_orden*.py (incluidas test_garantia_orden_compatibilidad.py y test_garantia_orden_cobertura.py), tests/postgres/test_garantia_orden_postgres.py, frontend tests/garantia-orden.test.ts; codigos 422 y 403 en services/exceptions.py (DatosInvalidosError, PermisoInsuficienteError), api/errores.py y services/autorizacion.py validar_permiso"
+      gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion; el despliegue aplica la migracion 20261216000100 y carga los Terminos v3 desde Configuracion; GARANTIA_AJUSTAR para Administracion solo con autorizacion del responsable de producto"
+
+  - id: DEC-AJ-94
+    block: AJ
+    title: Check-in OK o NO OK con causa obligatoria (presenta fallas o no se pudo comprobar), corregible hasta la entrega con motivo
+    status: CONFIRMADA
+    rules: [BR-REP-045, BR-REP-041]
+    nodes: [PROC-REP-269, PROC-REP-280, PROC-REP-032]
+    features: [FEAT-REP-008, FEAT-REP-001]
+    notes: >
+      Aprobada el 15/12/2026 por el responsable de producto (Entrega 4,
+      REQ007.3, decisiones D-G4, D-G5 y D-G16 de la propuesta de garantias).
+      Amplia DEC-AJ-39 y DEC-MI-05. (1) El check-in tiene dos opciones, «Check-in
+      OK» y «Check-in NO OK»; con NO OK la causa es obligatoria: presenta
+      fallas o no se pudo comprobar el funcionamiento. La distincion se guarda;
+      las dos causas comparten la garantia de NO OK (DEC-AJ-93). Se puede
+      registrar en el alta o despues, desde la Orden. (2) Se corrige hasta la
+      entrega con motivo y queda auditado, tambien al cambiar solo la causa;
+      se conservan los registros anteriores y rige el ultimo. Al corregirlo se
+      recalcula la garantia sugerida sin pisar un ajuste manual; si la Orden
+      de Recepcion emitida muestra otra garantia u otro check-in, la Orden lo
+      avisa para reemitirla (D-G5). (3) Textos: «Check-in OK», «Check-in NO OK:
+      presenta fallas» y «Check-in NO OK: no se pudo comprobar». Los registros
+      y documentos anteriores conservan su significado («Realizado» o «No
+      realizado»): un registro anterior nunca se interpreta como «presenta
+      fallas» (D-G16). (4) Precision aprobada el 16/12/2026 (reemplaza la
+      version anterior de este punto): en una Orden con garantia unica el
+      resultado es obligatorio en el check-in, el alta y la entrega;
+      «realizado» solo (un cliente anterior) nunca se interpreta como Check-in
+      OK y se rechaza con 422 sin registrar nada. Si coincide con un resultado
+      explicito ya vigente es un reintento: no agrega un registro ni borra la
+      causa. Las Ordenes con garantia por trabajo (anteriores a REQ015)
+      conservan el check-in booleano. (5) Vuelta atras, aprobada el
+      16/12/2026: el check-in que registre el backend anterior en una Orden
+      con garantia unica queda como registro anterior, sin resultado, y no se
+      reescribe ni se completa. En una Orden abierta no define la garantia:
+      queda a definir (salvo un ajuste manual, que nunca se pisa) y la
+      entrega exige registrar el resultado, que agrega un registro nuevo y
+      conserva los anteriores; si contradice el «realizado» del registro
+      anterior es una correccion y exige motivo. En una Orden que entrego el
+      backend anterior rige la garantia que ese backend aplico y documento
+      (su regla sobre la copia de la Orden: los dias de OK si registro
+      «realizado», los de NO OK si no; en una Garantia RMA, los dias hasta el
+      vencimiento original), calculada al leerla porque una Orden cerrada no
+      se modifica; sus registros y documentos quedan como estan.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/garantias-e4 (cambios locales de la Entrega 4, sin commit, identificados por REQ015 o REQ007.3): domain/models/recepcion.py ResultadoCheckin y RegistroCheckin.resultado (realizado solo con OK); services/garantias.py registrar_checkin_de_entrega con resultado y correccion con motivo al cambiar la causa, TEXTO_RESULTADO_CHECKIN; application/alta_recepcion.py check-in del alta con resultado; api/schemas.py resultado en el alta, el check-in y la entrega; migracion 20261216000100 (rma.checkin.resultado, nulo en los registros anteriores); documentos y PDF con resultado_checkin; app/frontend AccionesOrden.tsx CampoCheckin y FormularioCheckin, CustodiaOrden.tsx; pruebas test_garantia_orden*.py, tests/postgres/test_garantia_orden_postgres.py, frontend tests/garantia-orden.test.ts, uat-entrega2-alta.test.ts y entrega.test.ts (la entrega pide el resultado si el vigente no lo tiene); resultado obligatorio y vuelta atras en services/garantias.py (registrar_checkin_de_entrega, checkin_pendiente_para_entrega, exigir_checkin_para_entrega) y services/garantia_orden.py (checkin_sin_resultado, aplicar_checkin, normalizar), pruebas test_garantia_orden_compatibilidad.py"
+      gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion; la integracion con la correccion del ingreso de la Entrega 3 (DEC-AJ-90) unifica los avisos de Orden de Recepcion desactualizada"
+
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
     block: BASELINE
