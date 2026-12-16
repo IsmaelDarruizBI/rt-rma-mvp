@@ -30,6 +30,7 @@ from app.domain.models import (
     EstadoCustodia,
     EstadoReparacionDetail,
     EstadoWorkflow,
+    ModeloGarantia,
     OrdenReparacion,
     RolUsuario,
     TipoDocumento,
@@ -65,6 +66,7 @@ from app.services import (
     faltantes_para_recepcion,
     fue_priorizada,
     garantia_ajustable,
+    garantia_orden,
     imei_real_registrable,
     motivo_bloqueo_ejecucion,
     orden_de_recepcion_reemitible,
@@ -177,6 +179,8 @@ ACCION_OTORGAR_CORTESIA = "OTORGAR_CORTESIA"
 ACCION_CAMBIAR_PRIORIDAD = "CAMBIAR_PRIORIDAD"
 ACCION_LIBERAR_ORDEN_AJENA = "LIBERAR_ORDEN_AJENA"
 ACCION_AJUSTAR_GARANTIA = "AJUSTAR_GARANTIA"
+# DEC-AJ-93 (D-G7): la garantia de una Orden POR_ORDEN.
+ACCION_AJUSTAR_GARANTIA_ORDEN = "AJUSTAR_GARANTIA_ORDEN"
 # UAT-009: verificacion de funciones basicas antes de entregar.
 ACCION_REGISTRAR_CHECKIN = "REGISTRAR_CHECKIN"
 # DEC-AJ-12: definir el precio pendiente de un trabajo.
@@ -1125,7 +1129,22 @@ def acciones_complementarias(
                 usuario_excluido_id=toma.usuario_id,
             )
         )
-    if orden.cliente is not None and garantia_ajustable(orden):
+    if (
+        orden.cliente is not None
+        and garantia_ajustable(orden)
+        and orden.modelo_garantia is ModeloGarantia.POR_ORDEN
+    ):
+        # D-G12: una Orden interna RT no tiene garantia comercial; sin la
+        # accion (el servicio tambien lo rechaza).
+        if garantia_orden.garantia_ajustable_por_origen(orden):
+            acciones.append(
+                AccionDisponible(
+                    codigo=ACCION_AJUSTAR_GARANTIA_ORDEN,
+                    etiqueta="Ajustar la garantia de la Orden",
+                    roles=ROLES_AJUSTE_GARANTIA,
+                )
+            )
+    elif orden.cliente is not None and garantia_ajustable(orden):
         acciones.extend(
             AccionDisponible(
                 codigo=ACCION_AJUSTAR_GARANTIA,

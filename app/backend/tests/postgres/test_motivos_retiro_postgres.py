@@ -128,8 +128,11 @@ def test_motivos_y_parametros_administrados_con_auditoria(cliente, base):
             json={"usuario_id": admin, "valor": "10"},
         )
     )
+    # DEC-AJ-93: la migracion REQ015 suma los dias de garantia por check-in.
     assert f.ok(cliente.get("/api/admin/parameters"))["parametros"] == {
-        "PLAZO_RETIRO_DIAS": "10"
+        "PLAZO_RETIRO_DIAS": "10",
+        "GARANTIA_CHECKIN_OK_DIAS": "90",
+        "GARANTIA_CHECKIN_NO_OK_DIAS": "30",
     }
     auditoria = _sql(
         base,

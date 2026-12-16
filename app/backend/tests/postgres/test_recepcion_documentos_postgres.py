@@ -51,6 +51,7 @@ from app.domain.models import (  # noqa: E402
     EstadoWorkflow,
     HistorialWorkflow,
     OrdenReparacion,
+    ResultadoCheckin,
 )
 from app.domain.models.enums import (  # noqa: E402
     TipoDocumento,
@@ -1453,6 +1454,12 @@ def test_a4_el_checkin_real_sobre_postgres(armar, base, corpus):
             orden_id=orden.id,
             usuario_id=f.RECEPCION,
             realizado=realizado,
+            # DEC-AJ-94: una Orden con garantia unica exige el resultado.
+            resultado=(
+                ResultadoCheckin.OK
+                if realizado
+                else ResultadoCheckin.NO_COMPROBABLE
+            ),
             # DEC-MI-05: la segunda es una correccion y exige motivo.
             motivo="Se verifico de nuevo." if realizado else None,
         )

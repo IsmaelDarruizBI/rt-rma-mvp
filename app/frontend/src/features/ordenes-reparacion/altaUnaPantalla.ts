@@ -1,9 +1,13 @@
 /**
  * REQ007 (DEC-AJ-83): el alta de Recepción en una sola pantalla, sin React.
  *
- * Las reparaciones del alta con el precio y la garantía de la
- * configuración, editables (un cambio exige su motivo), el check-in y el
- * total estimado. Arma el cuerpo de `POST /api/orders` con
+ * Las reparaciones del alta con el precio de la configuración, editable
+ * (un cambio exige su motivo), el check-in y el total estimado.
+ *
+ * REQ015 (DEC-AJ-93) y REQ007.3 (DEC-AJ-94): la garantía es de la Orden,
+ * no de cada trabajo. Sale del check-in (OK o NO OK, con su causa) y de los
+ * parámetros generales; sin check-in queda «a definir». Se puede cambiar
+ * con motivo (lo registra la API con GARANTIA_AJUSTAR). Arma el cuerpo de `POST /api/orders` con
  * `ingreso_completo`. La API valida todo de nuevo: esto solo decide qué
  * mostrar y qué enviar.
  *
@@ -25,8 +29,25 @@ export interface TipoDelAlta extends TipoConPrecio {
   garantia_sin_checkin?: number;
 }
 
-/** «SI»: realizado; «NO»: no realizado; «»: sin registrar todavía. */
-export type CheckinDelAlta = "" | "SI" | "NO";
+/**
+ * DEC-AJ-94: «OK»; «FALLA» o «NO_COMPROBABLE» (NO OK con su causa);
+ * «NO_OK»: NO OK sin la causa elegida todavía; «»: sin registrar ahora.
+ */
+export type CheckinDelAlta = "" | "OK" | "NO_OK" | "FALLA" | "NO_COMPROBABLE";
+
+/** Los parámetros generales de garantía (D-G1, D-G2). */
+export interface ParametrosGarantiaAlta {
+  dias_ok: number;
+  dias_no_ok: number;
+}
+
+/** La garantía de la Orden escrita en el alta (vacío: la sugerida). */
+export interface GarantiaOrdenEnAlta {
+  dias: string;
+  motivo: string;
+}
+
+export const GARANTIA_ORDEN_VACIA: GarantiaOrdenEnAlta = { dias: "", motivo: "" };
 
 export interface TrabajoEnAlta {
   /** Clave local de la fila (no es el id del Detalle). */
@@ -37,9 +58,6 @@ export interface TrabajoEnAlta {
   /** El precio que acordó el cliente (vacío: el de la configuración). */
   precio: string;
   motivoPrecio: string;
-  /** Días de garantía (vacío: los de la configuración). */
-  garantia: string;
-  motivoGarantia: string;
 }
 
 export const GARANTIA_MAXIMA = 730;
@@ -53,8 +71,6 @@ export function trabajoNuevo(tipoId: string): TrabajoEnAlta {
     descripcion: "",
     precio: "",
     motivoPrecio: "",
-    garantia: "",
-    motivoGarantia: "",
   };
 }
 
@@ -71,20 +87,34 @@ export function precioConfigurado(
   return precioDelTipo(tipo, modeloId).precio;
 }
 
-/** La garantía de la configuración según el check-in, como el backend
- * (`reaplicar_garantia_sugerida`): la del Tipo para ese caso, o 90 y 30
- * días si el Tipo no la define. */
-export function garantiaConfigurada(
-  tipo: TipoDelAlta | undefined,
+/** El resultado que envía el alta; `null` sin check-in o sin la causa. */
+export function resultadoDelAlta(
   checkin: CheckinDelAlta,
+): "OK" | "FALLA" | "NO_COMPROBABLE" | null {
+  return checkin === "" || checkin === "NO_OK" ? null : checkin;
+}
+
+/**
+ * La garantía sugerida para la Orden: la de check-in OK o la de NO OK (las
+ * dos causas comparten el plazo, D-G4). `null`: a definir según check-in.
+ */
+export function garantiaSugeridaDelAlta(
+  checkin: CheckinDelAlta,
+  parametros: ParametrosGarantiaAlta | null,
 ): number | null {
-  if (!tipo) return null;
-  // «Otros» no es una fila del catálogo: el backend lo arma con los valores
-  // por defecto (90 con check-in, 30 sin él o sin registrar).
-  if (tipo.id === TIPO_REPARACION_OTROS) return checkin === "SI" ? 90 : 30;
-  if (checkin === "SI") return tipo.garantia_con_checkin ?? 90;
-  if (checkin === "NO") return tipo.garantia_sin_checkin ?? 30;
-  return tipo.garantia_dias;
+  const resultado = resultadoDelAlta(checkin);
+  if (!parametros || resultado === null) return null;
+  return resultado === "OK" ? parametros.dias_ok : parametros.dias_no_ok;
+}
+
+/** La garantía escrita difiere de la sugerida (exige motivo). */
+export function cambiaGarantiaOrden(
+  garantia: GarantiaOrdenEnAlta,
+  checkin: CheckinDelAlta,
+  parametros: ParametrosGarantiaAlta | null,
+): boolean {
+  if (garantia.dias.trim() === "") return false;
+  return Number(garantia.dias) !== garantiaSugeridaDelAlta(checkin, parametros);
 }
 
 function mismoImporte(a: string, b: string | null): boolean {
@@ -101,16 +131,6 @@ export function cambiaPrecio(
   const importe = normalizarImporte(trabajo.precio);
   if (importe === null) return false;
   return !mismoImporte(importe, precioConfigurado(tipo, modeloId));
-}
-
-/** La garantía editada difiere de la configurada (exige motivo). */
-export function cambiaGarantia(
-  trabajo: TrabajoEnAlta,
-  tipo: TipoDelAlta | undefined,
-  checkin: CheckinDelAlta,
-): boolean {
-  if (trabajo.garantia.trim() === "") return false;
-  return Number(trabajo.garantia) !== garantiaConfigurada(tipo, checkin);
 }
 
 /** El precio con que figura el trabajo (`null`: pendiente de definir). */
@@ -161,6 +181,8 @@ export function faltantesDelAlta(
   modeloId: string | null | undefined,
   checkin: CheckinDelAlta,
   puedePrecioManual: boolean,
+  garantia: GarantiaOrdenEnAlta = GARANTIA_ORDEN_VACIA,
+  parametros: ParametrosGarantiaAlta | null = null,
 ): string[] {
   const faltan: string[] = [];
   trabajos.forEach((trabajo, indice) => {
@@ -192,16 +214,14 @@ export function faltantesDelAlta(
     ) {
       faltan.push(`el motivo del precio de ${nombre}`);
     }
-    const garantia = trabajo.garantia.trim();
-    if (
-      garantia &&
-      (!/^\d+$/.test(garantia) || Number(garantia) > GARANTIA_MAXIMA)
-    ) {
-      faltan.push(`una garantía válida en ${nombre} (0 a ${GARANTIA_MAXIMA} días)`);
-    } else if (cambiaGarantia(trabajo, tipo, checkin) && !trabajo.motivoGarantia.trim()) {
-      faltan.push(`el motivo de la garantía de ${nombre}`);
-    }
   });
+  if (checkin === "NO_OK") faltan.push("la causa del check-in NO OK");
+  const dias = garantia.dias.trim();
+  if (dias && (!/^\d+$/.test(dias) || Number(dias) > GARANTIA_MAXIMA)) {
+    faltan.push(`una garantía válida (0 a ${GARANTIA_MAXIMA} días)`);
+  } else if (cambiaGarantiaOrden(garantia, checkin, parametros) && !garantia.motivo.trim()) {
+    faltan.push("el motivo del cambio de garantía");
+  }
   return faltan;
 }
 
@@ -210,14 +230,14 @@ export interface TrabajoParaEnviar {
   descripcion?: string;
   precio?: string;
   precio_motivo?: string;
-  garantia_dias?: number;
-  garantia_motivo?: string;
 }
 
 export interface AltaCompleta {
   ingreso_completo: true;
   trabajos: TrabajoParaEnviar[];
-  checkin: { realizado: boolean } | null;
+  checkin: { resultado: "OK" | "FALLA" | "NO_COMPROBABLE" } | null;
+  /** D-G7: solo si cambia la sugerida (con motivo). */
+  garantia?: { dias: number; motivo: string };
 }
 
 /** La parte de `POST /api/orders` del alta completa (sin el PIN: se guarda
@@ -227,8 +247,11 @@ export function cuerpoAltaCompleta(
   tipos: readonly TipoDelAlta[],
   modeloId: string | null | undefined,
   checkin: CheckinDelAlta,
+  garantia: GarantiaOrdenEnAlta = GARANTIA_ORDEN_VACIA,
+  parametros: ParametrosGarantiaAlta | null = null,
 ): AltaCompleta {
-  return {
+  const resultado = resultadoDelAlta(checkin);
+  const alta: AltaCompleta = {
     ingreso_completo: true,
     trabajos: trabajos.map((trabajo) => {
       const tipo = tipos.find((t) => t.id === trabajo.tipoId);
@@ -244,12 +267,12 @@ export function cuerpoAltaCompleta(
         salida.precio = precio;
         salida.precio_motivo = trabajo.motivoPrecio.trim();
       }
-      if (cambiaGarantia(trabajo, tipo, checkin)) {
-        salida.garantia_dias = Number(trabajo.garantia);
-        salida.garantia_motivo = trabajo.motivoGarantia.trim();
-      }
       return salida;
     }),
-    checkin: checkin === "" ? null : { realizado: checkin === "SI" },
+    checkin: resultado === null ? null : { resultado },
   };
+  if (cambiaGarantiaOrden(garantia, checkin, parametros)) {
+    alta.garantia = { dias: Number(garantia.dias), motivo: garantia.motivo.trim() };
+  }
+  return alta;
 }

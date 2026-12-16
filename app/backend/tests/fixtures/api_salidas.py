@@ -167,6 +167,23 @@ def conflicto(respuesta, codigo: str = "PRECONDICION_INVALIDA") -> str:
     return error["mensaje"]
 
 
+def invalido(respuesta, codigo: str = "DATOS_INVALIDOS") -> str:
+    """422 de un dato invalido o incompleto para la regla de negocio (p. ej.
+    un check-in sin resultado o una correccion sin motivo)."""
+    assert respuesta.status_code == 422, respuesta.text
+    error = respuesta.json()["error"]
+    assert error["codigo"] == codigo, error
+    return error["mensaje"]
+
+
+def sin_permiso(respuesta, codigo: str = "PERMISO_INSUFICIENTE") -> str:
+    """403 de una accion de garantia sin el permiso que la habilita."""
+    assert respuesta.status_code == 403, respuesta.text
+    error = respuesta.json()["error"]
+    assert error["codigo"] == codigo, error
+    return error["mensaje"]
+
+
 # --- Recorrido ---------------------------------------------------------------
 
 

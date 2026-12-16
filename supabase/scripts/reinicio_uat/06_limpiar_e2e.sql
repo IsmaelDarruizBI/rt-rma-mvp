@@ -91,7 +91,9 @@ declare
     -- reinicio se vuelven a cargar desde la pantalla, auditadas.
     'inventario_exclusion',
     -- PIN de desbloqueo cifrado de cada Orden (DEC-AJ-85): operativo.
-    'orden_pin_desbloqueo'
+    'orden_pin_desbloqueo',
+    -- Ajustes manuales de la garantía de cada Orden (DEC-AJ-93): operativos.
+    'ajuste_garantia_orden'
   ];
   c_maestras constant text[] := array[
     'empresa', 'equivalencia_historial', 'insumo', 'medio_pago',

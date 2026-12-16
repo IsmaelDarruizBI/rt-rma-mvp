@@ -10,10 +10,12 @@
   una nota; la Orden no cambia de estado.
 """
 
+import re
 from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
 
+from app.domain.garantia import GARANTIA_MAXIMA_DIAS
 from app.domain.models import (
     CambioConfiguracion,
     EntidadConfiguracion,
@@ -24,6 +26,7 @@ from app.domain.models import (
 )
 from app.domain.models.operativa import (
     PARAMETRO_PLAZO_RETIRO,
+    PARAMETROS_GARANTIA,
     MotivoOperativo,
     SeguimientoRetiro,
     TipoMotivo,
@@ -113,6 +116,19 @@ def cambio_de_parametro(
             raise PrecondicionInvalidaError(
                 "El plazo de retiro es una cantidad entera de dias, mayor "
                 "que cero."
+            )
+        nuevo = str(int(nuevo))
+    if clave in PARAMETROS_GARANTIA:
+        # DEC-AJ-93: el mismo tope que un ajuste manual.
+        # Solo digitos ASCII: isdigit() acepta otros (p. ej. 'Â²') que
+        # int() rechaza.
+        if (
+            re.fullmatch(r"\d+", nuevo, re.ASCII) is None
+            or int(nuevo) > GARANTIA_MAXIMA_DIAS
+        ):
+            raise PrecondicionInvalidaError(
+                "La garantia es una cantidad entera de dias, entre 0 y "
+                f"{GARANTIA_MAXIMA_DIAS}."
             )
         nuevo = str(int(nuevo))
     if anterior == nuevo:

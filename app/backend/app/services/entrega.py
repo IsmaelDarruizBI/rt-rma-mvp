@@ -22,7 +22,12 @@ separado. Si algo falla, la capa de aplicacion no guarda nada.
 
 from datetime import datetime, timezone, tzinfo
 
-from app.domain.models import EstadoCustodia, OrdenReparacion, Usuario
+from app.domain.models import (
+    EstadoCustodia,
+    OrdenReparacion,
+    ResultadoCheckin,
+    Usuario,
+)
 from app.domain.politicas import politica_de
 
 from .autorizacion import validar_alguno_de
@@ -35,9 +40,11 @@ from .custodia import (
 from .documentos import marcar_comprobante_final
 from .exceptions import PrecondicionInvalidaError
 from .garantias import (
+    TEXTO_RESULTADO_CHECKIN,
     checkin_pendiente_para_entrega,
     exigir_checkin_para_entrega,
     registrar_checkin_de_entrega,
+    resultado_de,
 )
 from .ordenes import (
     ROLES_ENTREGA,
@@ -89,8 +96,12 @@ def entregar_al_cliente(
     checkin: bool | None = None,
     checkin_motivo: str | None = None,
     zona_horaria: tzinfo = timezone.utc,
+    checkin_resultado: ResultadoCheckin | None = None,
 ) -> OrdenReparacion:
     """La entrega comercial completa: [250] [269] [265] 280 270.
+
+    ``checkin_resultado`` (DEC-AJ-94): OK, FALLA o NO_COMPROBABLE; con el,
+    ``checkin`` se deriva.
 
     ``checkin``: la respuesta del formulario de entrega (si se pudieron
     verificar las funciones basicas). Si el check-in falta, se registra
@@ -119,10 +130,13 @@ def entregar_al_cliente(
     entrega = armar_entrega(orden, usuario=usuario, fecha=fecha, retiro=retiro)
 
     falta_checkin = checkin_pendiente_para_entrega(orden)
+    if checkin_resultado is not None:
+        checkin, _ = resultado_de(checkin, checkin_resultado)
     if checkin is not None:
         orden = registrar_checkin_de_entrega(
             orden,
             realizado=checkin,
+            resultado=checkin_resultado,
             usuario=usuario,
             fecha=fecha,
             motivo=checkin_motivo,
@@ -148,7 +162,9 @@ def entregar_al_cliente(
             fecha=fecha,
             usuario_id=usuario.id,
             observacion=(
-                "Funciones basicas verificadas"
+                TEXTO_RESULTADO_CHECKIN[checkin_resultado]
+                if checkin_resultado is not None
+                else "Funciones basicas verificadas"
                 if checkin
                 else "No se pudieron verificar las funciones basicas"
             ),

@@ -24,7 +24,7 @@ from app.repositories import (
     EntidadPersistidaNoEncontradaError,
     PersistenciaError,
 )
-from app.services import nombre_del_trabajo
+from app.services import garantia_orden, nombre_del_trabajo
 from app.services.inventario import (
     insumos_previstos_del_detalle,
     piezas_vigentes,
@@ -77,8 +77,14 @@ def obtener_orden(
     contexto: ApplicationContext,
     orden_id: str,
 ) -> OrdenReparacion:
-    """La Orden pedida, o ``EntidadPersistidaNoEncontradaError``."""
-    return contexto.ordenes.obtener(orden_id)
+    """La Orden pedida, o ``EntidadPersistidaNoEncontradaError``.
+
+    DEC-AJ-93: una Orden POR_ORDEN se muestra reconciliada con lo que haya
+    escrito un backend anterior (sin guardar: se persiste en el proximo
+    cambio)."""
+    return garantia_orden.normalizar(
+        contexto.ordenes.obtener(orden_id), contexto.zona_horaria
+    )
 
 
 def listar_tipos_reparacion(

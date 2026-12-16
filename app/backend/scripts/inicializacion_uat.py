@@ -105,6 +105,9 @@ TABLAS_DEPENDIENTES = frozenset({
     "conciliacion_inventario_movimiento",
     # DEC-AJ-85 (revisado el 10/12/2026): el PIN cifrado de cada Orden.
     "orden_pin_desbloqueo",
+    # DEC-AJ-93 (revisado el 15/12/2026): los ajustes manuales de la garantia
+    # de cada Orden (REQ015).
+    "ajuste_garantia_orden",
 })
 # En algunas (acciones, eventos, movimientos de stock, auditoria tecnica,
 # comunicaciones) hay filas que no son de ninguna Orden: se conservan. La

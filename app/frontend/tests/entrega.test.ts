@@ -82,6 +82,39 @@ test("DEC-AJ-04: el formulario de entrega pide el check-in solo si falta", () =>
   );
 });
 
+test("DEC-AJ-94: con garantía única, la entrega pide el resultado si el vigente no lo tiene", () => {
+  type Entrada = Parameters<typeof checkinPendiente>[0];
+  const acciones = [
+    { codigo: "ENTREGAR" },
+    { codigo: "REGISTRAR_CHECKIN" },
+  ] as Entrada["acciones_disponibles"];
+  const conRegistros = (
+    ...registros: { realizado: boolean; resultado: "OK" | "FALLA" | null }[]
+  ): Entrada =>
+    ({
+      acciones_disponibles: acciones,
+      modelo_garantia: "POR_ORDEN",
+      recepcion: {
+        datos: { checkin: registros.length ? registros[registros.length - 1].realizado : null },
+        registros_checkin: registros,
+      },
+    }) as unknown as Entrada;
+  // Sin check-in.
+  assert.equal(checkinPendiente(conRegistros()), true);
+  // Con resultado explícito vigente: no se pide.
+  assert.equal(checkinPendiente(conRegistros({ realizado: true, resultado: "OK" })), false);
+  assert.equal(checkinPendiente(conRegistros({ realizado: false, resultado: "FALLA" })), false);
+  // Un registro del backend anterior (vuelta atrás), sin resultado: se pide,
+  // aunque diga «realizado» y aunque antes hubiera un resultado explícito.
+  assert.equal(checkinPendiente(conRegistros({ realizado: true, resultado: null })), true);
+  assert.equal(
+    checkinPendiente(
+      conRegistros({ realizado: true, resultado: "OK" }, { realizado: false, resultado: null }),
+    ),
+    true,
+  );
+});
+
 test("DEC-AJ-09: si retira el titular no se pide nada más", () => {
   assert.deepEqual(
     faltantesDelRetiro({ otraPersona: false, nombre: "", apellido: "", telefono: "" }),

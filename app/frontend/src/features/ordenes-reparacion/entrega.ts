@@ -31,15 +31,27 @@ export function textoRetiro(
  * Falta el check-in y la entrega lo exige: el formulario de entrega lo
  * pregunta. Es la misma condición que ofrece «Registrar el check-in» sin
  * un resultado registrado.
+ *
+ * DEC-AJ-94: en una Orden con garantía única (POR_ORDEN) solo cuenta un
+ * resultado explícito; un registro anterior sin resultado (lo deja el
+ * backend anterior durante una vuelta atrás) también lo pide.
  */
 export function checkinPendiente(
-  orden: Pick<Orden, "acciones_disponibles" | "recepcion">,
+  orden: Pick<Orden, "acciones_disponibles" | "recepcion" | "modelo_garantia">,
 ): boolean {
-  return (
-    orden.acciones_disponibles.some(
+  if (
+    !orden.acciones_disponibles.some(
       (accion) => accion.codigo === "REGISTRAR_CHECKIN",
-    ) && (orden.recepcion?.datos.checkin ?? null) === null
-  );
+    )
+  ) {
+    return false;
+  }
+  if (orden.modelo_garantia === "POR_ORDEN") {
+    const registros = orden.recepcion?.registros_checkin ?? [];
+    const vigente = registros.length ? registros[registros.length - 1] : null;
+    return !vigente?.resultado;
+  }
+  return (orden.recepcion?.datos.checkin ?? null) === null;
 }
 
 /** El título del comprobante de la salida del equipo. */

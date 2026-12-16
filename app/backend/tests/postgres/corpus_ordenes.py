@@ -300,7 +300,12 @@ def _flujos_de_salida_historicos(cliente: TestClient) -> None:
     f.ejecutar(cliente, orden, "DET-001")
     f.ok(f.aprobar(cliente, orden, "DET-001"))
     _tic()
-    f.ok(c.registrar_checkin(cliente, orden, realizado=False))
+    # DEC-AJ-94: el NO OK de una Orden con garantia unica lleva su causa.
+    f.ok(
+        c.registrar_checkin(
+            cliente, orden, realizado=False, resultado="NO_COMPROBABLE"
+        )
+    )
     _tic()
     # DEC-MI-05: corregir el check-in exige motivo.
     f.ok(

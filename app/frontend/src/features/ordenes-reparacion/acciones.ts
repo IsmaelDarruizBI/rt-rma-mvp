@@ -209,6 +209,21 @@ export function registradasParaLaBarra<T extends { accion: Accion }>(
   return registradas.filter((item) => claveDeAccion(item.accion) !== clave);
 }
 
+/**
+ * D-G12 (DEC-AJ-93): una Orden interna RT no tiene garantía comercial; la
+ * pantalla nunca ofrece ajustarla (el backend tampoco la publica ni la
+ * acepta).
+ */
+export function accionPermitidaPorOrigen(
+  accion: Pick<Accion, "codigo">,
+  orden: Pick<Orden, "origen">,
+): boolean {
+  return !(
+    orden.origen === "RT_INTERNO" &&
+    (accion.codigo === "AJUSTAR_GARANTIA_ORDEN" || accion.codigo === "AJUSTAR_GARANTIA")
+  );
+}
+
 /** Todas las acciones que la Orden publica, de todos sus grupos. */
 export function accionesDeLaOrden(orden: Orden): Accion[] {
   return [
@@ -218,7 +233,7 @@ export function accionesDeLaOrden(orden: Orden): Accion[] {
     ...orden.acciones_financieras,
     ...orden.acciones_custodia,
     ...(orden.acciones_complementarias ?? []),
-  ];
+  ].filter((accion) => accionPermitidaPorOrigen(accion, orden));
 }
 
 /** Claves de las acciones que resuelven una tarea, en el orden de las tareas. */

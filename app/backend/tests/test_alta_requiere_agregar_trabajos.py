@@ -263,7 +263,8 @@ def test_val34_el_alta_sin_checkin_crea_recibe_y_genera_el_ingreso(cliente):
             f"/api/orders/{orden_id}/checkin",
             json={
                 "usuario_id": f.RECEPCION,
-                "realizado": True,
+                # DEC-AJ-94: la Orden nueva exige el resultado explicito.
+                "resultado": "OK",
                 "observaciones": "Enciende y carga.",
             },
         )

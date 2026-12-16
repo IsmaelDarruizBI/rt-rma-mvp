@@ -755,6 +755,8 @@ def test_garantia_de_un_subconjunto_vincula_al_unico_origen(cliente_multi):
     ]
 
 
+# D-G15: Orden anterior a REQ015 (garantia por trabajo).
+@pytest.mark.usefixtures("ordenes_por_detalle")
 def test_garantia_toma_el_snapshot_vigente_al_definir_luego_de_revision(
     cliente, tmp_path
 ):

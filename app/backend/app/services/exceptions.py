@@ -69,6 +69,27 @@ class IdentificadorEnUsoError(PrecondicionInvalidaError):
     codigo = "IDENTIFICADOR_EN_USO"
 
 
+class DatosInvalidosError(PrecondicionInvalidaError):
+    """Los datos del pedido son invalidos o estan incompletos para la regla
+    de negocio (por ejemplo, un check-in sin resultado o un ajuste de
+    garantia sin motivo): 422, no 409.
+
+    Especializa ``PrecondicionInvalidaError`` para que el codigo que ya
+    atrapa los rechazos funcionales siga atrapandolo; la API le da su
+    propio status."""
+
+    codigo = "DATOS_INVALIDOS"
+
+
+class PermisoInsuficienteError(PrecondicionInvalidaError):
+    """El usuario no tiene el permiso que habilita la accion: 403.
+
+    Por ahora solo lo usan las acciones de garantia (check-in y ajustes);
+    el resto de los permisos conserva el 409 de siempre."""
+
+    codigo = "PERMISO_INSUFICIENTE"
+
+
 class RecursoNoDisponibleError(DomainError):
     """No hay disponibilidad suficiente para completar la operacion."""
 

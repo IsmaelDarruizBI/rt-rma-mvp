@@ -69,6 +69,7 @@ from .documentos import (
     Documento,
     DocumentoEmitido,
     DocumentosOrden,
+    GarantiaOrdenEnDocumento,
     PagoEnDocumento,
     TrabajoAutorizadoEnDocumento,
     TrabajoCanceladoEnDocumento,
@@ -119,7 +120,10 @@ from .fotos import FotoOrden
 from .inventario import InsumoUtilizado, MovimientoInsumo, MovimientoStock
 from .modelos_equipo import ModeloEquipo
 from .orden_reparacion import (
+    AjusteGarantiaOrden,
     ExcepcionGarantia,
+    GarantiaOrden,
+    ModeloGarantia,
     OrdenReparacion,
     VigenciaGarantiaOrigen,
 )
@@ -145,6 +149,7 @@ from .recepcion import (
     NotaRecepcion,
     RecepcionEquipo,
     RegistroCheckin,
+    ResultadoCheckin,
     VersionRecepcion,
 )
 from .reparacion import (
@@ -234,6 +239,7 @@ __all__ = [
     "NotaRecepcion",
     "RecepcionEquipo",
     "RegistroCheckin",
+    "ResultadoCheckin",
     "VersionRecepcion",
     # Catalogos
     "DATOS_EMPRESA_PREDETERMINADOS",
@@ -270,6 +276,9 @@ __all__ = [
     "EvaluacionTecnica",
     "ExcepcionGarantia",
     "VigenciaGarantiaOrigen",
+    "AjusteGarantiaOrden",
+    "GarantiaOrden",
+    "ModeloGarantia",
     "ClaseAjuste",
     "RegistroControlTecnico",
     "ReparacionDetail",
@@ -315,6 +324,7 @@ __all__ = [
     "TrabajoCanceladoEnDocumento",
     "TrabajoEnDocumento",
     "TrabajoRealizadoEnDocumento",
+    "GarantiaOrdenEnDocumento",
     "UsuarioEnDocumento",
     # Textos legales (DEC-AJ-09)
     "TERMINOS_INICIALES",

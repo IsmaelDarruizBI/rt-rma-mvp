@@ -3739,3 +3739,87 @@ Cada paso remoto necesita su autorización. **No se crean Órdenes ni otros dato
 - [ ] Backend y frontend sin tráfico; humo y permisos verificados por el operador.
 - [ ] Corte sin usuarios operando; etiqueta quitada; escalado verificado.
 - [ ] Validación pública sin escribir; respaldo posterior con su ensayo.
+## 32. Entrega 4: garantía única por Orden y check-in OK / NO OK (REQ015 y REQ007.3) — preparada, sin publicar
+
+**Alcance:** P-48 ([`pendientes-producto.md`](pendientes-producto.md)), con DEC-AJ-93 y DEC-AJ-94 en `rt-rma-app` `spec/garantias-e4` `d7c89c4` (sobre `spec/recepcion-e3` `e98d166`). Rama `feat/garantias-e4`, **commiteada en local sobre la Entrega 3** (`feat/recepcion-e3` `3beca62`, orden definitivo E3 → E4 → E5, aprobado por el PO el 16/12/2026), sin publicar. El despliegue conjunto de las Entregas 3, 4 y 5 está en la sección 34.
+
+**Migración:** `supabase/migrations/20261216000100_req015_garantia_orden.sql`, **aditiva e idempotente**:
+
+- `rma.orden`: `modelo_garantia` (`POR_DETALLE` por omisión, inmutable por trigger) y cinco columnas nulas (`garantia_dias_ok`, `garantia_dias_no_ok`, `garantia_dias_sugeridos`, `garantia_dias`, `garantia_vence_referencia`), con controles de 0 a 730, «POR_DETALLE sin campos de Orden» y «POR_ORDEN siempre con los plazos de OK y NO OK»;
+- `rma.checkin.resultado` nulo (`OK`, `FALLA` o `NO_COMPROBABLE`, coherente con `realizado`);
+- tabla nueva `rma.ajuste_garantia_orden`, inalterable (sin UPDATE ni DELETE), solo con la Orden abierta; `select, insert` para `rma_backend`;
+- parámetros `GARANTIA_CHECKIN_OK_DIAS` = 90 y `GARANTIA_CHECKIN_NO_OK_DIAS` = 30 (`on conflict do nothing`: no pisa un valor ya cargado).
+
+Con la tabla nueva el esquema pasa de 91 a 92 tablas. Quedó registrada como operativa y dependiente de la Orden en `scripts/inicializacion_uat.py` (`TABLAS_DEPENDIENTES`), `supabase/scripts/reinicio_uat/00_exportar.sql`, `01_reiniciar.sql`, `02_restaurar.sql` y `06_limpiar_e2e.sql`, y en `supabase/tests/10_esquema.sql`, igual que `orden_pin_desbloqueo` (DEC-AJ-85).
+
+No borra ni reescribe datos, no cambia permisos ni Términos. Detalle: [`postgresql/diseno-fisico.md`](postgresql/diseno-fisico.md) (sección de REQ015).
+
+### 32.1 Compatibilidad
+
+| Combinación | Resultado |
+|---|---|
+| Migración con el backend anterior (`mvp-v2`) | Compatible. El backend anterior no lee las columnas nuevas (su `UPDATE rma.orden` no las nombra); sus INSERT quedan `POR_DETALLE` y los check-in sin `resultado`. Probado: `test_el_backend_anterior_sigue_escribiendo` |
+| Órdenes existentes con el backend nuevo | Siguen `POR_DETALLE` (D-G15): garantía por trabajo, ajuste por trabajo y documentos de siempre. Repetir la migración, leerlas y operar otras Órdenes no cambia sus huellas (Orden, trabajos, documentos emitidos, check-in y ajustes por trabajo). Probado: `test_una_orden_anterior_conserva_su_modelo_y_sus_documentos` |
+| Órdenes nuevas con el backend anterior (vuelta atrás) | Las lee como Órdenes por trabajo: cada trabajo tiene la copia sincronizada del plazo, así que calcula lo mismo. Sin ajuste: `garantia_dias`, los plazos de OK y NO OK y `PLAZO_RESTANTE` en una Garantía RMA. **Con un ajuste manual** (0 incluido): los dos plazos y el sugerido son los días ajustados y la Garantía RMA queda sin política, para que recalcular el check-in o entregar dé el mismo valor (`test_m3_con_ajuste_el_backend_anterior_recalcula_lo_mismo`). No ve el ajuste por Orden ni el resultado del check-in (quedan guardados) |
+| Nuevo despliegue después de una vuelta atrás | Lo que escribió el backend anterior en una Orden nueva se reconcilia al leerla y queda guardado en el próximo cambio: un ajuste por trabajo pasa a ser un ajuste de la Orden (el más reciente, con su motivo, usuario y fecha); los trabajos que agregó reciben la copia de la Orden. Su check-in sin resultado no se reinterpreta: en una Orden abierta la garantía queda a definir y la entrega pide el resultado; en una que entregó él, rige la garantía que aplicó y documentó. La entrega nunca sale con la garantía a definir ni con un check-in sin resultado. Ver 32.3 |
+| Frontend nuevo con el backend anterior | No se combina: el alta envía `checkin.resultado` y `garantia`, que el backend anterior no conoce. **El backend va primero** |
+| Backend nuevo con el frontend anterior (en caché) | Funciona con límites, probado con sus cuerpos (`test_payloads_del_frontend_anterior` y `test_m1_*`): en una Orden con garantía única, check-in o entrega con `realizado` igual a un resultado explícito vigente: reintento, se conserva la causa; cualquier otro pedido solo con `realizado` (también en el alta, y también `true`): 422 con «Falta el resultado del check-in… Actualizá la página», sin registrar nada (decisión del PO del 16/12/2026); alta con garantía por trabajo: se rechaza con «actualizá la página». En una Orden anterior (por trabajo) el check-in booleano sigue funcionando. Por eso el corte es coordinado |
+| Documentos | `documento_emitido.contenido` no cambia. Los nuevos llevan `garantia_orden` y `resultado_checkin`; los anteriores se muestran con su texto de siempre |
+
+### 32.2 Lista de control del despliegue
+
+Cada paso remoto necesita su autorización. **No se crean Órdenes ni datos de prueba en el UAT.**
+
+1. **Integración:** publicar `rt-rma-app` `spec/garantias-e4` y `feat/garantias-e4`; PR hacia `mvp-v2` con el CI en verde; sincronizar `business/` desde `rt-rma-app` en ese momento (no antes).
+2. **Preflight de solo lectura:** cantidad de migraciones y tablas, última migración, revisión y despliegue actuales, Órdenes abiertas.
+3. **Respaldo previo y su ensayo** (`ENSAYO_RESTAURACION_OK`). Anotar `uat/<marca>`.
+4. **Migración** `20261216000100` en el UAT. Verificar: 72 migraciones (sin la Entrega 3) y 92 tablas, columnas nuevas nulas, todas las Órdenes `POR_DETALLE`, dos parámetros, `rma.ajuste_garantia_orden` vacía, permisos y Términos sin cambios.
+5. **Backend nuevo sin tráfico** (`--no-traffic --tag garantia4`): humo (`/health` 200, `/docs` 404, 401 sin token) y `GET /api/orders/warranty-parameters` con una cuenta (90 y 30).
+6. **Frontend sin dominio** del mismo commit (bundle con la ref de São Paulo y solo `sb_publishable_`).
+7. **Corte coordinado sin usuarios operando:** tráfico y `vercel promote`; quitar la etiqueta; `verificar_escalado_uat.py`.
+8. **Términos v3 (aprobado por el PO el 15/12/2026):** con Administración, publicar desde **Configuración › Términos y condiciones** la versión 3 con el texto de [`terminos-condiciones-v3-propuesta.md`](terminos-condiciones-v3-propuesta.md). No se carga por migración. Hacerlo inmediatamente después del corte, antes de la primera entrega con la versión nueva.
+9. **`GARANTIA_AJUSTAR` para Administración (aprobado por el PO el 15/12/2026):** desde **Configuración › Permisos**, sumar `ADMINISTRADOR` a «Ajustar el plazo de garantía» (quedan Recepción, Coordinación RMA y Administración). No se hace por migración; queda auditado en la configuración. Verificado en local: `test_garantia_ajustar_configurable_para_administracion`.
+10. **Validación en la URL pública, sin escribir:** Nueva Orden muestra «Check-in OK» / «Check-in NO OK» con la causa y «Garantía a definir según check-in»; Configuración › Garantía de las Órdenes muestra 90 y 30; una Orden anterior sigue mostrando la garantía por trabajo.
+11. **Respaldo posterior y su ensayo.**
+
+### 32.3 Vuelta atrás
+
+- **Antes del corte:** no se mueve el tráfico; se borra la etiqueta. La migración puede quedar: es compatible con el backend anterior (32.1).
+- **Después del corte:** tráfico a la revisión anterior y `vercel promote` del despliegue anterior. **No se revierte la migración** (no hace falta y borraría datos de las Órdenes nuevas).
+- **Datos:** las Órdenes creadas con la versión nueva quedan con la copia del plazo en cada trabajo (con un ajuste manual, los dos plazos y el sugerido en los días ajustados) y el backend anterior las opera por trabajo con el mismo resultado. Anotar las Órdenes nuevas que se operen durante la vuelta atrás.
+- **Nuevo despliegue de la versión nueva** (mismo procedimiento de 32.2, pasos 2 a 7 y 10 y 11; la migración ya está aplicada y no se repite): las Órdenes nuevas que tocó el backend anterior se reconcilian solas (`garantia_orden.normalizar`, al leerlas y antes de cada cambio):
+  - un check-in que registró el backend anterior queda como registro anterior, sin resultado: no se reescribe ni se completa, y nunca se interpreta como OK (DEC-AJ-94, punto 5, decisión del PO del 16/12/2026). **Orden abierta:** la garantía queda a definir (salvo un ajuste manual, que no se pisa) y la entrega pide el resultado (409 «registro anterior, sin resultado» si no viene); registrarlo agrega un registro nuevo y conserva los anteriores, y si contradice el «realizado» anterior es una corrección con motivo (422 sin él). **Orden que entregó el backend anterior:** rige la garantía que ese backend aplicó y documentó (los días de OK si registró «realizado», los de NO OK si no), calculada al leerla: una Orden cerrada no se guarda y sus registros y documentos quedan como están (`test_garantia_orden_compatibilidad.py`);
+  - un ajuste por trabajo pasa a ser un ajuste de la Orden: si hubo varios, el más reciente (anotar las Órdenes con ajustes distintos por trabajo para revisarlas);
+  - los trabajos que agregó reciben la copia de la Orden;
+  - una Garantía RMA que entregó el backend anterior (por trabajo, con la garantía de la Orden a definir) toma los días que le quedaban a la garantía original al entregarla (D-G14): no se muestra «sin garantía» ni se extiende. Lo encontró el ensayo con el código real del backend anterior (16/12/2026); lo cubre `test_m4_la_rma_que_entrego_el_backend_anterior_conserva_su_garantia`;
+  - la entrega exige la garantía definida y un resultado explícito vigente.
+- **Resultado del ensayo local** (PostgreSQL, `test_vuelta_atras_y_nuevo_despliegue`): con la migración aplicada, el SQL del backend anterior agregó un check-in «no realizado» sin resultado, un ajuste por trabajo a 200 días y otra copia de plazos en un segundo trabajo. Al leer la Orden con el backend nuevo: primero, garantía a definir (el check-in sin resultado no la define); después, 200 por el ajuste (`dias_anteriores` vacío, su motivo), con todas las copias en 200, sin guardar. Leerla dos veces no duplicó nada. El primer cambio con el backend nuevo (el resultado explícito NO OK) guardó la garantía de la Orden (sugerida 30, definitiva 200), una fila en `rma.ajuste_garantia_orden` y las copias en 200. Un trabajo agregado después heredó los 200 días. En el JSON (`test_m4_*`): entrega y comprobante con la garantía reconciliada, y la entrega rechazada si la garantía siguiera a definir.
+- **Términos v3:** si se vuelve atrás, se puede dejar la v3 (no menciona plazos fijos) o publicar una v4 igual a la v2.
+- **Permiso:** quitar `ADMINISTRADOR` de `GARANTIA_AJUSTAR` desde Permisos si el PO lo pide.
+
+### 32.4 Riesgos y puntos de atención
+
+- **Órdenes abiertas al corte:** siguen por trabajo (D-G15) hasta cerrarse; conviven los dos modelos en la operación por un tiempo.
+- **Frontend en caché:** una pestaña abierta con el frontend anterior no puede dar de alta con garantía por trabajo (mensaje «actualizá la página»). Pedir Ctrl+F5.
+- **Términos:** hasta publicar la v3, el apartado 6 de la v2 contradice la garantía de NO OK (P-08).
+- **Garantía RMA sobre una Orden anterior:** usa la vigencia de siempre de los trabajos originales; el vencimiento de referencia se toma de esa vigencia.
+- **Garantía RMA (D-G14 y D-G7, aprobado por el PO el 16/12/2026):** vence el mismo día que la garantía original, también si se entrega ese último día (`test_b2_la_rma_entregada_vence_con_la_garantia_original`). No se extiende sola. **La única vía para extenderla es el ajuste manual** con `GARANTIA_AJUSTAR`, motivo y auditoría, como excepción comercial; entonces vence a los días ajustados desde la entrega.
+- **Orden interna RT (D-G12):** sin garantía comercial. El ajuste manual no se ofrece en la pantalla y el backend lo rechaza con 409 (conflicto con una regla de negocio; los datos incompletos son 422 y la falta de permiso 403, decisión del PO del 16/12/2026).
+- **Elegibilidad de una Garantía RMA:** en una Orden origen POR_ORDEN, solo los trabajos terminados y aprobados en control (D-G13). En una POR_DETALLE, el criterio de siempre: terminados, sin exigir el control.
+
+### 32.5 Checklist
+
+- [ ] `spec/garantias-e4` y `feat/garantias-e4` publicadas; PR integrado con el CI en verde; `business/` sincronizado.
+- [ ] Preflight; respaldo previo con su ensayo.
+- [ ] Migración `20261216000100` aplicada y verificada.
+- [ ] Backend y frontend sin tráfico; humo.
+- [ ] Corte sin usuarios operando; etiqueta quitada; escalado verificado.
+- [ ] **Términos v3 publicados desde Configuración.**
+- [ ] **`GARANTIA_AJUSTAR` configurado para Administración desde Permisos.**
+- [ ] Validación pública sin escribir; respaldo posterior con su ensayo.
+
+### 32.6 Integración con la Entrega 3
+
+**Hecha el 16/12/2026** al reubicar esta rama sobre `feat/recepcion-e3`: los conflictos fueron solo de documentación, y el aviso de Orden de Recepción desactualizada quedó unificado (la acción de reemitir también se ofrece cuando cambió la garantía o el check-in; commit propio con su prueba, `test_integracion_e3_e4_avisos.py`). Lo que sigue es el análisis previo.
+
+La Entrega 3 (§31, migración `20261215000100`) toca los mismos archivos en: `services/documentos.py` (aviso de Orden de Recepción desactualizada), `CustodiaOrden.tsx`, `DocumentosOrden.tsx`, `api/ordenes.py`, `api/schemas.py` y `ESTADO_PROYECTO.md`. Al integrar la segunda de las dos ramas hay que resolver esos conflictos y **unificar los dos avisos** (`cambios_sin_reflejar_en_orden_de_recepcion` de la E3 y `garantia_en_orden_de_recepcion_desactualizada` de esta entrega) en uno solo. Las migraciones no se pisan (fechas distintas, tablas distintas).

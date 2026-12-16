@@ -40,7 +40,7 @@ from app.domain.models import (
     Usuario,
 )
 
-from . import permisos
+from . import garantia_orden, permisos
 from .autorizacion import validar_actor
 from .autorizacion_cliente import situacion_de_la_orden
 from .compatibilidad import exigir_compatible
@@ -314,6 +314,13 @@ def aplicar_redefinicion(
         )
         redefinido.garantia_dias = dias
         redefinido.garantia_dias_sugerida = dias
+    # DEC-AJ-93: en una Orden POR_ORDEN el trabajo conserva la copia de la
+    # garantia de la Orden; redefinirlo no la cambia (D-G10).
+    if garantia_orden.es_por_orden(nueva_orden):
+        for campo, valor in garantia_orden.copia_para_detalle(
+            nueva_orden
+        ).items():
+            setattr(redefinido, campo, valor)
     redefinido.condicion = CondicionReparacionDetail.SIN_BLOQUEO
     redefinido.origen_diagnostico = OrigenDiagnostico.REVISION_TECNICA
     # DEC-AJ-10 (D-10.4): evidencia de los ajustes vigentes cuyo importe

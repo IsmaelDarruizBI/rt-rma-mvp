@@ -29,7 +29,7 @@ from collections.abc import Iterable
 
 from app.domain.models import RolUsuario, Usuario
 
-from .exceptions import PrecondicionInvalidaError
+from .exceptions import PermisoInsuficienteError, PrecondicionInvalidaError
 from .permisos import Permiso, PermisosCatalogo, anotar_rol_habilitante
 
 
@@ -65,6 +65,8 @@ def validar_actor(
 def validar_alguno_de(
     usuario: Usuario,
     roles_autorizados: Iterable[RolUsuario] | Permiso,
+    *,
+    sin_permiso: type[PrecondicionInvalidaError] = PrecondicionInvalidaError,
 ) -> RolUsuario:
     """Exige que el usuario tenga ALGUNO de los roles que habilitan la accion.
 
@@ -82,12 +84,26 @@ def validar_alguno_de(
     if rol is None:
         esperados = " o ".join(r.value for r in permitidos) or "ninguno"
         propios = ", ".join(r.value for r in usuario.roles)
-        raise PrecondicionInvalidaError(
+        raise sin_permiso(
             f"La operacion requiere el rol {esperados}; "
             f"el usuario {usuario.id} es {propios}."
         )
     anotar_rol_habilitante(usuario.id, rol)
     return rol
+
+
+def validar_permiso(
+    usuario: Usuario,
+    roles_autorizados: Iterable[RolUsuario] | Permiso,
+) -> RolUsuario:
+    """``validar_alguno_de`` que rechaza la falta de permiso con 403
+    (``PermisoInsuficienteError``). Un usuario inactivo sigue siendo 409.
+
+    Lo usan las acciones de garantia (check-in y ajustes); el resto de las
+    acciones conserva el 409 de siempre para no cambiar su contrato."""
+    return validar_alguno_de(
+        usuario, roles_autorizados, sin_permiso=PermisoInsuficienteError
+    )
 
 
 def validar_usuario_activo(usuario: Usuario) -> None:

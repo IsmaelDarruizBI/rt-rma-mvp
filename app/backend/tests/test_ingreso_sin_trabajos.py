@@ -418,13 +418,25 @@ def _entregada(cliente, verificadas: bool, checkin: bool) -> dict:
             f"/api/orders/{orden_id}/deliver",
             json={
                 "usuario_id": f.ADMINISTRADOR,
-                "checkin": checkin,
+                # DEC-AJ-94: una Orden con garantia unica exige el resultado.
+                **(
+                    {
+                        "checkin_resultado": (
+                            "OK" if checkin else "NO_COMPROBABLE"
+                        )
+                    }
+                    if orden.get("modelo_garantia") == "POR_ORDEN"
+                    else {"checkin": checkin}
+                ),
                 **RECEPTOR,
             },
         )
     )
 
 
+# D-G15: con los dos modelos (booleano en la Orden anterior, resultado
+# explicito en la nueva); el plazo es el mismo.
+@pytest.mark.usefixtures("modelo_garantia")
 def test_la_verificacion_no_cambia_la_garantia(cliente):
     garantias = {}
     for verificadas in (True, False):

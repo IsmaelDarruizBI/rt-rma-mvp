@@ -10,7 +10,7 @@
  * el origen y después se muestra solo el formulario de ese origen.
  */
 
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   Boton,
@@ -34,11 +34,15 @@ import type {
 } from "../../types/api";
 import {
   type DatosNuevaOrden,
+  obtenerParametrosGarantia,
   TIPO_REPARACION_OTROS,
 } from "../../api/ordenes";
 import { PinDelAlta, SeccionesAlta } from "./SeccionesAlta";
 import {
   type CheckinDelAlta,
+  GARANTIA_ORDEN_VACIA,
+  type GarantiaOrdenEnAlta,
+  type ParametrosGarantiaAlta,
   type TrabajoEnAlta,
   cuerpoAltaCompleta,
   faltantesDelAlta,
@@ -1246,6 +1250,20 @@ export function FormularioNuevaOrden({
   const [trabajos, setTrabajos] = useState<TrabajoEnAlta[]>([]);
   const [checkin, setCheckin] = useState<CheckinDelAlta>("");
   const [observacionesCheckin, setObservacionesCheckin] = useState("");
+  // REQ015 (DEC-AJ-93): la garantía de la Orden y los parámetros generales.
+  const [garantiaOrden, setGarantiaOrden] = useState<GarantiaOrdenEnAlta>(GARANTIA_ORDEN_VACIA);
+  const [parametrosGarantia, setParametrosGarantia] = useState<ParametrosGarantiaAlta | null>(
+    null,
+  );
+  useEffect(() => {
+    let vigente = true;
+    obtenerParametrosGarantia()
+      .then((leidos) => vigente && setParametrosGarantia(leidos))
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, []);
   const [pin, setPin] = useState("");
 
   // CFG-02 (brecha 18): el permiso configurable ORDEN_CREAR, no el rol.
@@ -1262,6 +1280,8 @@ export function FormularioNuevaOrden({
     modeloId,
     checkin,
     puedePrecioManual(actor),
+    garantiaOrden,
+    parametrosGarantia,
   );
   const puedeCargarPin = puede(actor, "PIN_DESBLOQUEO_GESTIONAR", [
     "RECEPCION",
@@ -1439,7 +1459,14 @@ export function FormularioNuevaOrden({
     if (!datosEquipo) return;
     // REQ007 (DEC-AJ-83): con sus reparaciones y check-in (sin seña,
     // REQ007.4); el PIN se guarda aparte, ya creada la Orden.
-    const alta = cuerpoAltaCompleta(trabajos, tipos, modeloId, checkin);
+    const alta = cuerpoAltaCompleta(
+      trabajos,
+      tipos,
+      modeloId,
+      checkin,
+      garantiaOrden,
+      parametrosGarantia,
+    );
     onCrear(
       {
         ...alta,
@@ -1582,6 +1609,9 @@ export function FormularioNuevaOrden({
         trabajos={trabajos}
         checkin={checkin}
         observacionesCheckin={observacionesCheckin}
+        garantia={garantiaOrden}
+        parametrosGarantia={parametrosGarantia}
+        onGarantia={setGarantiaOrden}
         onTrabajos={setTrabajos}
         onCheckin={setCheckin}
         onObservacionesCheckin={setObservacionesCheckin}

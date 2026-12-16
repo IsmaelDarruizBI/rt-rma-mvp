@@ -250,9 +250,9 @@ _INSERTAR_CHECKIN = consulta(
     """
     INSERT INTO rma.checkin
         (orden_id, realizado, usuario_id, registrado_en, posicion, motivo,
-         observaciones)
+         observaciones, resultado)
     VALUES (%(orden)s, %(realizado)s, %(usuario)s, %(fecha)s, %(posicion)s,
-            %(motivo)s, %(observaciones)s)
+            %(motivo)s, %(observaciones)s, %(resultado)s)
     """,
     modo=ESCRITURA,
 )
@@ -649,7 +649,9 @@ _INSERTAR_ORDEN = consulta(
          equipo_variante, equipo_capacidad_texto, equipo_color, equipo_imei,
          equipo_numero_serie, equipo_tipo_producto_id, falla_reportada,
          comprobante_recepcion_generado_en, comprobante_final_generado_en,
-         garantia_generada_en, actualizado_en, producto_rt_id)
+         garantia_generada_en, actualizado_en, producto_rt_id,
+         modelo_garantia, garantia_dias_ok, garantia_dias_no_ok,
+         garantia_dias_sugeridos, garantia_dias, garantia_vence_referencia)
     VALUES
         (%(codigo)s, %(origen)s, %(orden_origen_id)s, %(creada_en)s,
          %(estado_workflow)s, %(posicion_proceso)s, %(prioridad)s,
@@ -663,7 +665,10 @@ _INSERTAR_ORDEN = consulta(
          %(equipo_tipo_producto_id)s, %(falla_reportada)s,
          %(comprobante_recepcion_generado_en)s,
          %(comprobante_final_generado_en)s, %(garantia_generada_en)s,
-         %(actualizado_en)s, %(producto_rt_id)s)
+         %(actualizado_en)s, %(producto_rt_id)s, %(modelo_garantia)s,
+         %(garantia_dias_ok)s, %(garantia_dias_no_ok)s,
+         %(garantia_dias_sugeridos)s, %(garantia_dias)s,
+         %(garantia_vence_referencia)s)
     RETURNING id, version
     """,
     modo=ESCRITURA,
@@ -694,6 +699,11 @@ _ACTUALIZAR_ORDEN = consulta(
             %(comprobante_recepcion_generado_en)s,
         comprobante_final_generado_en = %(comprobante_final_generado_en)s,
         garantia_generada_en = %(garantia_generada_en)s,
+        garantia_dias_ok = %(garantia_dias_ok)s,
+        garantia_dias_no_ok = %(garantia_dias_no_ok)s,
+        garantia_dias_sugeridos = %(garantia_dias_sugeridos)s,
+        garantia_dias = %(garantia_dias)s,
+        garantia_vence_referencia = %(garantia_vence_referencia)s,
         actualizado_en = %(actualizado_en)s,
         cerrada_en = %(cerrada_en)s,
         version = version + 1
@@ -854,6 +864,18 @@ _INSERTAR_AJUSTE = consulta(
         (detalle_id, dias_anteriores, dias_nuevos, motivo, usuario_id,
          registrado_en, posicion)
     VALUES (%(detalle)s, %(dias_anteriores)s, %(dias_nuevos)s, %(motivo)s,
+            %(usuario)s, %(fecha)s, %(posicion)s)
+    """,
+    modo=ESCRITURA,
+)
+# DEC-AJ-93 (D-G7): ajustes de la garantia de la Orden (append-only).
+_INSERTAR_AJUSTE_ORDEN = consulta(
+    "ordenes.insertar_ajuste_garantia_orden",
+    """
+    INSERT INTO rma.ajuste_garantia_orden
+        (orden_id, dias_anteriores, dias_nuevos, motivo, usuario_id,
+         registrado_en, posicion)
+    VALUES (%(orden)s, %(dias_anteriores)s, %(dias_nuevos)s, %(motivo)s,
             %(usuario)s, %(fecha)s, %(posicion)s)
     """,
     modo=ESCRITURA,
@@ -1585,7 +1607,10 @@ class _Guardado:
                 self._inmutable("la validacion de la garantia")
             if orden.created_at != previa.orden.created_at:
                 self._inmutable("la fecha de alta")
+            if orden.modelo_garantia != previa.orden.modelo_garantia:
+                self._inmutable("el modelo de garantia")
         self._recepcion(orden_id)
+        self._ajustes_garantia_orden(orden_id)
         self._todos_los_detalles(orden_id)
         self._todas_las_tomas(orden_id)
         self._todas_las_ejecuciones(orden_id)
@@ -1700,6 +1725,8 @@ class _Guardado:
                 )
             usuarios.update(n.usuario_id for n in recepcion.notas)
             usuarios.update(c.usuario_id for c in recepcion.registros_checkin)
+        if orden.garantia:
+            usuarios.update(a.usuario_id for a in orden.garantia.ajustes)
         usuarios.update(f.usuario_id for f in orden.fotos)
         usuarios.update(
             d.usuario_id for d in orden.documentos.emitidos if d.usuario_id
@@ -1944,6 +1971,7 @@ class _Guardado:
             orden.equipo,
             orden.documentos,
         )
+        garantia = orden.garantia
         return {
             "estado_workflow": orden.estado_workflow.value,
             "posicion_proceso": orden.current_process,
@@ -1983,6 +2011,17 @@ class _Guardado:
                 documentos.garantia_reparacion.fecha_generacion
             ),
             "actualizado_en": orden.updated_at,
+            # DEC-AJ-93: el modelo solo en el alta (un trigger lo fija).
+            "modelo_garantia": orden.modelo_garantia.value,
+            "garantia_dias_ok": garantia.dias_ok if garantia else None,
+            "garantia_dias_no_ok": garantia.dias_no_ok if garantia else None,
+            "garantia_dias_sugeridos": (
+                garantia.dias_sugeridos if garantia else None
+            ),
+            "garantia_dias": garantia.dias if garantia else None,
+            "garantia_vence_referencia": (
+                garantia.vence_referencia if garantia else None
+            ),
         }
 
     def _detalles_origen(self, orden_id: UUID) -> None:
@@ -2166,6 +2205,33 @@ class _Guardado:
                     "posicion": posicion,
                     "motivo": registro.motivo,
                     "observaciones": registro.observaciones,
+                    "resultado": (
+                        registro.resultado.value
+                        if registro.resultado
+                        else None
+                    ),
+                },
+            )
+
+    def _ajustes_garantia_orden(self, orden_id: UUID) -> None:
+        """DEC-AJ-93: los ajustes nuevos de la garantia de la Orden."""
+        previa = self._previa.orden.garantia if self._previa else None
+        garantia = self._orden.garantia
+        for posicion, ajuste in self._con_posicion(
+            "los ajustes de la garantia de la Orden",
+            previa.ajustes if previa else [],
+            garantia.ajustes if garantia else [],
+        ):
+            self._ej.ejecutar(
+                _INSERTAR_AJUSTE_ORDEN,
+                {
+                    "orden": orden_id,
+                    "dias_anteriores": ajuste.dias_anteriores,
+                    "dias_nuevos": ajuste.dias_nuevos,
+                    "motivo": ajuste.motivo,
+                    "usuario": self._id("usuario", ajuste.usuario_id),
+                    "fecha": ajuste.fecha,
+                    "posicion": posicion,
                 },
             )
 

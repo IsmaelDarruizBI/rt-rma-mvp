@@ -25,7 +25,7 @@ import { ChecklistAdmin } from "./Checklist";
 import { DatosEmpresaAdmin, TerminosCondicionesAdmin } from "./Comprobantes";
 import { CategoriasInsumoAdmin, FabricantesRepuestoAdmin } from "./ClasificacionInsumos";
 import { ProductosAdmin } from "./Productos";
-import { MotivosOperativos, RecargosMedioPago } from "./Operativa";
+import { MotivosOperativos, ParametrosGarantia, RecargosMedioPago } from "./Operativa";
 import { PlantillasMensaje } from "./Plantillas";
 import { ProveedoresAdmin } from "./Proveedores";
 import {
@@ -277,6 +277,7 @@ export function ConfiguracionPanel({
             />
           )}
           {actual === "recargos" && <RecargosMedioPago actor={actor} />}
+          {actual === "garantias" && <ParametrosGarantia actor={actor} />}
           {actual === "auditoria" && <AuditoriaCompleta />}
           {entidad && <Historial key={entidad} entidad={entidad} />}
         </div>

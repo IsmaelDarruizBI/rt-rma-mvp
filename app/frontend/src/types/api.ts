@@ -252,9 +252,17 @@ export interface DatosRecepcion {
   checkin?: boolean | null;
 }
 
+/**
+ * DEC-AJ-94 (REQ007.3): el resultado del check-in. «NO OK» siempre con su
+ * causa: FALLA (presenta fallas) o NO_COMPROBABLE (no se pudo comprobar).
+ */
+export type ResultadoCheckin = "OK" | "FALLA" | "NO_COMPROBABLE";
+
 /** Un registro del check-in antes de la entrega: resultado, quién y cuándo. */
 export interface RegistroCheckin {
   realizado: boolean;
+  /** DEC-AJ-94: vacío en un registro anterior (solo `realizado`). */
+  resultado?: ResultadoCheckin | null;
   usuario_id: string;
   fecha: string;
   /** DEC-MI-05: motivo de una corrección. */
@@ -429,6 +437,26 @@ interface ConAjustesPorTrabajo {
   ajustes_por_trabajo?: boolean;
 }
 
+/**
+ * DEC-AJ-93: la garantía de la Orden en un documento. `pendiente`: a definir
+ * según el check-in. Vacía en los emitidos antes y en una Orden con garantía
+ * por trabajo (se presentan como siempre).
+ */
+export interface GarantiaOrdenEnDocumento {
+  pendiente: boolean;
+  dias?: number | null;
+  vence?: string | null;
+  vence_referencia?: string | null;
+  /** Garantía RMA (sin check-in, D-G14). */
+  rma?: boolean;
+}
+
+/** DEC-AJ-93 y 94: lo que agregan los documentos del modelo nuevo. */
+interface ConGarantiaOrden {
+  garantia_orden?: GarantiaOrdenEnDocumento | null;
+  resultado_checkin?: ResultadoCheckin | null;
+}
+
 interface ContenidoBase {
   empresa: EmpresaEnDocumento;
   orden_id: string;
@@ -446,7 +474,7 @@ interface ContenidoBase {
   formato?: string | null;
 }
 
-export interface ContenidoRecepcion extends ContenidoBase {
+export interface ContenidoRecepcion extends ContenidoBase, ConGarantiaOrden {
   tipo: "COMPROBANTE_RECEPCION";
   estado_fisico: string | null;
   accesorios: string[];
@@ -471,7 +499,10 @@ export interface ContenidoRecepcion extends ContenidoBase {
   saldo?: string | null;
 }
 
-export interface ContenidoEntrega extends ContenidoBase, ConAjustesPorTrabajo {
+export interface ContenidoEntrega
+  extends ContenidoBase,
+    ConAjustesPorTrabajo,
+    ConGarantiaOrden {
   tipo: "COMPROBANTE_ENTREGA";
   estado_final: EstadoWorkflow;
   tipo_entrega: TipoEntrega;
@@ -598,7 +629,10 @@ export interface ContenidoAutorizacion
  * Externo): la recepción del equipo y los trabajos autorizados con su
  * precio, el descuento y el total. Nunca incluye notas internas.
  */
-export interface ContenidoIngreso extends ContenidoBase, ConAjustesPorTrabajo {
+export interface ContenidoIngreso
+  extends ContenidoBase,
+    ConAjustesPorTrabajo,
+    ConGarantiaOrden {
   tipo: "COMPROBANTE_INGRESO";
   estado_fisico: string | null;
   accesorios: string[];
@@ -1647,6 +1681,38 @@ export interface SeguimientoRetiro {
   canal: string | null;
 }
 
+/** DEC-AJ-93: ajuste manual de la garantía de la Orden (append-only). */
+export interface AjusteGarantiaOrden {
+  /** `null`: la garantía estaba a definir según el check-in. */
+  dias_anteriores: number | null;
+  dias_nuevos: number;
+  motivo: string;
+  usuario_id: string;
+  fecha: string;
+}
+
+/**
+ * DEC-AJ-93 (REQ015): la garantía única de la Orden. `pendiente`: a definir
+ * según el check-in. `vence`: con la Orden entregada. `vence_referencia`:
+ * en una Garantía RMA, el vencimiento de la garantía original.
+ */
+export interface GarantiaOrden {
+  dias_ok: number;
+  dias_no_ok: number;
+  dias_sugeridos: number | null;
+  dias: number | null;
+  pendiente: boolean;
+  vence?: string | null;
+  vence_referencia?: string | null;
+  /** Garantía RMA (sin check-in, D-G14). */
+  rma?: boolean;
+  ajustes: AjusteGarantiaOrden[];
+  /** D-G5: la Orden de Recepción emitida muestra otra garantía o check-in. */
+  documento_desactualizado: boolean;
+}
+
+export type ModeloGarantia = "POR_DETALLE" | "POR_ORDEN";
+
 export interface Orden {
   id: string;
   origen: OrigenOrden;
@@ -1685,6 +1751,12 @@ export interface Orden {
    * solo puede consultarse. Lo deriva el backend.
    */
   cerrada: boolean;
+  /**
+   * DEC-AJ-93: POR_DETALLE (garantía por trabajo, Órdenes anteriores) o
+   * POR_ORDEN (una garantía de la Orden, en `garantia`).
+   */
+  modelo_garantia?: ModeloGarantia;
+  garantia?: GarantiaOrden | null;
   reparaciones_detail: Detalle[];
   tomas: Toma[];
   /** E2: toma vigente (técnico, estación, inicio), o `null`. */

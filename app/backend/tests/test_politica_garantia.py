@@ -26,6 +26,11 @@ from tests.test_api_hp_rep_002 import (
     _sembrar_catalogos,
 )
 
+# D-G15 (DEC-AJ-93): el modelo anterior, garantia por trabajo, que sigue
+# vigente para las Ordenes creadas antes de REQ015. La garantia por Orden se
+# prueba en test_garantia_orden.py.
+pytestmark = pytest.mark.usefixtures("ordenes_por_detalle")
+
 
 def _cliente(directorio, **politica):
     _sembrar_catalogos(directorio)
@@ -127,7 +132,7 @@ def test_corregir_el_checkin_exige_motivo(tmp_path):
         hp3._circuito_tecnico(cliente, orden_id)
         assert registrar_checkin(cliente, orden_id, False).status_code == 200
         sin_motivo = registrar_checkin(cliente, orden_id, True)
-        assert sin_motivo.status_code == 409
+        assert sin_motivo.status_code == 422
         assert "motivo" in sin_motivo.json()["error"]["mensaje"]
         corregido = registrar_checkin(
             cliente, orden_id, True, motivo="Se probo con otro cargador."

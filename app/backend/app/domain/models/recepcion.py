@@ -16,8 +16,9 @@ confirmado.
 """
 
 from datetime import datetime
+from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .enums import RegistroRecepcion
 from .equipos import Equipo
@@ -86,17 +87,48 @@ def estado_fisico_registrado(datos: DatosRecepcion | None) -> bool:
     )
 
 
+class ResultadoCheckin(str, Enum):
+    """REQ007.3 (DEC-AJ-94): el resultado del check-in.
+
+    Dos opciones principales, «Check-in OK» y «Check-in NO OK»; con NO OK,
+    la causa es obligatoria y se conserva: FALLA (presenta fallas) o
+    NO_COMPROBABLE (no se pudo comprobar el funcionamiento). Las dos causas
+    comparten la politica de garantia de NO OK (D-G2).
+    """
+
+    OK = "OK"
+    FALLA = "FALLA"
+    NO_COMPROBABLE = "NO_COMPROBABLE"
+
+
 class RegistroCheckin(BaseModel):
     """Un registro del check-in antes de la entrega: resultado, quien y
-    cuando. El vigente es el ultimo (``DatosRecepcion.checkin``)."""
+    cuando. El vigente es el ultimo (``DatosRecepcion.checkin``).
+
+    ``resultado`` (DEC-AJ-94) solo en los registros nuevos; ``realizado``
+    se deriva de el (verdadero solo con OK). Un registro anterior no tiene
+    ``resultado``: no se reinterpreta (se muestra como «registro
+    anterior»)."""
 
     realizado: bool
+    resultado: ResultadoCheckin | None = None
     usuario_id: str
     fecha: datetime
     # DEC-MI-05: motivo de una correccion (vacio en el primer registro).
     motivo: str | None = None
     # VAL-30: observacion opcional del registro.
     observaciones: str | None = None
+
+    @model_validator(mode="after")
+    def _realizado_derivado(self) -> "RegistroCheckin":
+        if self.resultado is not None and self.realizado is not (
+            self.resultado is ResultadoCheckin.OK
+        ):
+            raise ValueError(
+                "El check-in con resultado deriva «realizado»: verdadero "
+                "solo con OK."
+            )
+        return self
 
 
 class CambioDatoIngreso(BaseModel):

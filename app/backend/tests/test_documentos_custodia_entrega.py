@@ -906,6 +906,8 @@ def test_16_comprobante_final(cliente, reloj):
 # --- 18/19/20. Garantia ------------------------------------------------------
 
 
+# D-G15: Orden anterior a REQ015 (garantia por trabajo).
+@pytest.mark.usefixtures("ordenes_por_detalle")
 def test_18_19_cada_trabajo_con_su_plazo(cliente):
     orden_id = _lista_y_cobrada(cliente, BATERIA, PANTALLA)
     # Con check-in ambos sugieren 90 dias; la pantalla se ajusta a 60.

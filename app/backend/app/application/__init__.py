@@ -132,7 +132,7 @@ from .fotos import (
     foto_de_orden,
     limpiar_fotos_huerfanas,
 )
-from .garantias import ajustar_garantia
+from .garantias import ajustar_garantia, ajustar_garantia_orden
 from .identificadores import siguiente_detalle_id, siguiente_orden_id
 from .ingreso import (
     crear_orden,
@@ -331,6 +331,7 @@ __all__ = [
     # MVP v2: iteracion 1 del UAT
     "acciones_complementarias",
     "ajustar_garantia",
+    "ajustar_garantia_orden",
     "BusquedaCliente",
     "EstadoBusqueda",
     "buscar_cliente_por_dni",

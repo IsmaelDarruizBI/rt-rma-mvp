@@ -36,10 +36,12 @@ from tests.fixtures.api_salidas import (
     conflicto,
     detalle,
     ejecutar,
+    invalido,
     notificar_pagar_entregar,
     ok,
     repo_ordenes,
     sembrar,
+    sin_permiso,
     tomar,
 )
 from tests.fixtures.custodia import RECEPTOR, registrar_checkin
@@ -53,6 +55,12 @@ from tests.fixtures.ingreso_inicial import (
 )
 from tests.test_api_hp_rep_002 import _crear_orden_rt
 from tests.test_documentos_custodia_entrega import INICIO, Reloj
+
+# D-G15 (DEC-AJ-93): el modelo anterior, garantia por trabajo, que sigue
+# vigente para las Ordenes creadas antes de REQ015. La garantia por Orden se
+# prueba en test_garantia_orden.py.
+pytestmark = pytest.mark.usefixtures("ordenes_por_detalle")
+
 
 MOTIVO = "Garantia extendida por convenio."
 
@@ -240,6 +248,8 @@ def test_el_checkin_antes_de_entregar_asigna_la_garantia(
     assert orden["recepcion"]["registros_checkin"] == [
         {
             "realizado": realizado,
+            # DEC-AJ-94: sin resultado (cliente anterior, solo realizado).
+            "resultado": None,
             "usuario_id": RECEPCION,
             "fecha": "2026-10-01T15:00:00Z",
             # DEC-MI-05: el primer registro no lleva motivo.
@@ -314,8 +324,9 @@ def test_el_checkin_se_registra_desde_la_orden_y_por_quien_entrega(
     antes = archivo(tmp_path, orden_id)
 
     # Un tecnico o Coordinacion no lo registran.
-    conflicto(registrar_checkin(cliente, orden_id, usuario=TECNICO))
-    conflicto(registrar_checkin(cliente, orden_id, usuario=COORDINADOR))
+    # Sin el permiso de check-in: 403 (decision del PO del 16/12/2026).
+    sin_permiso(registrar_checkin(cliente, orden_id, usuario=TECNICO))
+    sin_permiso(registrar_checkin(cliente, orden_id, usuario=COORDINADOR))
     assert archivo(tmp_path, orden_id) == antes
     # Administracion si: No verificable, con su observacion.
     orden = ok(
@@ -334,8 +345,9 @@ def test_el_checkin_se_registra_desde_la_orden_y_por_quien_entrega(
     assert _garantias(orden) == {"DET-001": (30, 30), "DET-002": (30, 30)}
     assert orden["estado_workflow"] == "EN_COLA"
 
-    # Corregirlo exige motivo y conserva el registro anterior (DEC-MI-05).
-    conflicto(registrar_checkin(cliente, orden_id, True))
+    # Corregirlo exige motivo y conserva el registro anterior (DEC-MI-05);
+    # sin motivo es un dato incompleto: 422.
+    invalido(registrar_checkin(cliente, orden_id, True))
     orden = ok(
         registrar_checkin(
             cliente,
@@ -458,11 +470,11 @@ def test_ajuste_manual_autorizado(cliente, tmp_path, reloj):
     # Coordinacion tambien; un tecnico no.
     ok(_ajustar(cliente, orden_id, "DET-002", 75, usuario=COORDINADOR))
     antes = archivo(tmp_path, orden_id)
-    conflicto(_ajustar(cliente, orden_id, "DET-002", 15, usuario=TECNICO))
+    sin_permiso(_ajustar(cliente, orden_id, "DET-002", 15, usuario=TECNICO))
     assert "ya tiene 75" in conflicto(
         _ajustar(cliente, orden_id, "DET-002", 75)
     )
-    conflicto(_ajustar(cliente, orden_id, "DET-002", 15, motivo="  "))
+    invalido(_ajustar(cliente, orden_id, "DET-002", 15, motivo="  "))
     assert _ajustar(cliente, orden_id, "DET-002", 731).status_code == 422
     assert archivo(tmp_path, orden_id) == antes
 

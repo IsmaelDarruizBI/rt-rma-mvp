@@ -46,14 +46,17 @@ from typing import Any
 from uuid import UUID
 
 from app.domain.models import (
+    AjusteGarantiaOrden,
     Cliente,
     DocumentosOrden,
     Equipo,
     EstadoWorkflow,
     EvaluacionTecnica,
     ExcepcionGarantia,
+    GarantiaOrden,
     HistorialWorkflow,
     InsumoUtilizado,
+    ModeloGarantia,
     MovimientoInsumo,
     OrdenReparacion,
     SolicitudDesistimiento,
@@ -153,7 +156,10 @@ _ORDENES = consulta(
            o.equipo_tipo_producto_id, me.codigo AS modelo_tecnico,
            o.falla_reportada, o.comprobante_recepcion_generado_en,
            o.comprobante_final_generado_en, o.garantia_generada_en,
-           o.version, o.creada_en, o.actualizado_en
+           o.version, o.creada_en, o.actualizado_en, o.modelo_garantia,
+           o.garantia_dias_ok, o.garantia_dias_no_ok,
+           o.garantia_dias_sugeridos, o.garantia_dias,
+           o.garantia_vence_referencia
     FROM rma.orden o
     JOIN rma.equipo e ON e.id = o.equipo_id
     LEFT JOIN rma.orden oo ON oo.id = o.orden_origen_id
@@ -539,13 +545,28 @@ _CHECKINS = consulta(
     "ordenes.checkins",
     """
     SELECT c.orden_id, c.realizado, u.codigo AS usuario, c.registrado_en,
-           c.motivo, c.observaciones
+           c.motivo, c.observaciones, c.resultado
     FROM rma.checkin c
     JOIN rma.usuario u ON u.id = c.usuario_id
     WHERE c.orden_id = ANY(ARRAY(
         SELECT id FROM rma.orden WHERE codigo = ANY(%(codigos)s)
     ))
     ORDER BY c.orden_id, c.posicion NULLS FIRST, c.registrado_en, c.id
+    """,
+    modo=LECTURA,
+)
+# DEC-AJ-93: los ajustes de la garantia de la Orden, en orden.
+_AJUSTES_ORDEN = consulta(
+    "ordenes.ajustes_garantia_orden",
+    """
+    SELECT a.orden_id, a.dias_anteriores, a.dias_nuevos, a.motivo,
+           u.codigo AS usuario, a.registrado_en
+    FROM rma.ajuste_garantia_orden a
+    JOIN rma.usuario u ON u.id = a.usuario_id
+    WHERE a.orden_id = ANY(ARRAY(
+        SELECT id FROM rma.orden WHERE codigo = ANY(%(codigos)s)
+    ))
+    ORDER BY a.orden_id, a.posicion, a.registrado_en, a.id
     """,
     modo=LECTURA,
 )
@@ -818,6 +839,7 @@ _HIJAS = (
     _Hija("versiones_recepcion", _VERSIONES_RECEPCION),
     _Hija("notas", _NOTAS_RECEPCION),
     _Hija("checkins", _CHECKINS),
+    _Hija("ajustes_garantia_orden", _AJUSTES_ORDEN),
     _Hija("fotos", _FOTOS),
     _Hija("documentos", _DOCUMENTOS),
     _Hija("salidas", _SALIDAS, unica=True),
@@ -1055,6 +1077,8 @@ def _armar(raiz: Any, hijas: dict[str, Any]) -> Instantanea:
         movimientos_insumo=[_movimiento(fila) for fila in filas_movimiento],
         devolucion=None if entregada else salida,
         entrega=salida if entregada else None,
+        modelo_garantia=raiz.modelo_garantia,
+        garantia=_garantia_orden(raiz, hijas),
         created_at=utc(raiz.creada_en),
         updated_at=utc(raiz.actualizado_en or raiz.creada_en),
     )
@@ -1098,6 +1122,29 @@ def _documento(generado_en: datetime | None) -> Documento:
     return Documento(generado=True, fecha_generacion=utc(generado_en))
 
 
+def _garantia_orden(raiz: Any, hijas: dict[str, Any]) -> GarantiaOrden | None:
+    """DEC-AJ-93: la garantia de una Orden POR_ORDEN y sus ajustes."""
+    if raiz.modelo_garantia != ModeloGarantia.POR_ORDEN.value:
+        return None
+    return GarantiaOrden(
+        dias_ok=raiz.garantia_dias_ok,
+        dias_no_ok=raiz.garantia_dias_no_ok,
+        dias_sugeridos=raiz.garantia_dias_sugeridos,
+        dias=raiz.garantia_dias,
+        vence_referencia=raiz.garantia_vence_referencia,
+        ajustes=[
+            AjusteGarantiaOrden(
+                dias_anteriores=fila.dias_anteriores,
+                dias_nuevos=fila.dias_nuevos,
+                motivo=fila.motivo,
+                usuario_id=fila.usuario,
+                fecha=utc(fila.registrado_en),
+            )
+            for fila in hijas["ajustes_garantia_orden"].get(raiz.id, [])
+        ],
+    )
+
+
 def _recepcion(
     fila: Any, orden_id: UUID, hijas: dict[str, Any]
 ) -> RecepcionEquipo | None:
@@ -1110,6 +1157,7 @@ def _recepcion(
             fecha=utc(checkin.registrado_en),
             motivo=checkin.motivo,
             observaciones=checkin.observaciones,
+            resultado=checkin.resultado,
         )
         for checkin in hijas["checkins"].get(orden_id, [])
     ]

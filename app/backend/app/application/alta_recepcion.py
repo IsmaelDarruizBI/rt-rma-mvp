@@ -28,9 +28,11 @@ from app.domain.models import (
     DatosRecepcion,
     Equipo,
     OrdenReparacion,
+    ResultadoCheckin,
 )
 from app.services import (
     PrecondicionInvalidaError,
+    ajustar_garantia_de_orden,
     ajustar_garantia_detalle,
     definir_reparacion_detail,
     exigir_imei_coherente,
@@ -39,6 +41,7 @@ from app.services import (
     registrar_pago,
     validar_actor,
 )
+from app.services.garantia_orden import es_por_orden
 from app.services.precio_trabajo import modificar_precio
 
 from .catalogo_equipos import equipo_desde_catalogo
@@ -71,8 +74,21 @@ class TrabajoDelAlta:
 
 @dataclass(frozen=True)
 class CheckinDelAlta:
-    realizado: bool
+    """DEC-AJ-94: ``resultado`` OK, FALLA o NO_COMPROBABLE; ``realizado``
+    (un cliente anterior) se deriva de el."""
+
+    realizado: bool | None = None
     observaciones: str | None = None
+    resultado: ResultadoCheckin | None = None
+
+
+@dataclass(frozen=True)
+class GarantiaDelAlta:
+    """D-G7 (DEC-AJ-93): la garantia de la Orden distinta de la sugerida,
+    con su motivo (ajuste manual con ``GARANTIA_AJUSTAR``)."""
+
+    dias: int
+    motivo: str | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +109,7 @@ def ingresar_orden(
     trabajos: list[TrabajoDelAlta] = (),
     checkin: CheckinDelAlta | None = None,
     sena: SenaDelAlta | None = None,
+    garantia: GarantiaDelAlta | None = None,
 ) -> OrdenReparacion:
     """La Orden ingresada, con su Orden de Recepcion emitida."""
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
@@ -125,9 +142,20 @@ def ingresar_orden(
             orden = registrar_checkin_de_entrega(
                 orden,
                 realizado=checkin.realizado,
+                resultado=checkin.resultado,
                 usuario=usuario,
                 fecha=fecha,
                 observaciones=checkin.observaciones,
+            )
+        if garantia is not None and (
+            orden.garantia is None or garantia.dias != orden.garantia.dias
+        ):
+            orden = ajustar_garantia_de_orden(
+                orden,
+                dias=garantia.dias,
+                motivo=garantia.motivo or "",
+                usuario=usuario,
+                fecha=fecha,
             )
         for detalle_id, trabajo in agregados:
             orden = _con_garantia(
@@ -202,6 +230,13 @@ def _con_garantia(
 ) -> OrdenReparacion:
     if trabajo.garantia_dias is None:
         return orden
+    if es_por_orden(orden):
+        # DEC-AJ-93: la garantia es de la Orden; un cliente anterior que la
+        # manda por trabajo tiene que actualizarse (no se descarta).
+        raise PrecondicionInvalidaError(
+            "La garantia ahora es de la Orden: actualiza la pagina y cargala "
+            "en «Garantia de la Orden»."
+        )
     if _detalle(orden, detalle_id).garantia_dias == trabajo.garantia_dias:
         return orden
     return ajustar_garantia_detalle(

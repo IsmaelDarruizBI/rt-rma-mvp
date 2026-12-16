@@ -34,8 +34,10 @@ from app.domain.models import (
     ContenidoComprobanteRecepcion,
     DescuentoEnDocumento,
     DocumentoEmitido,
+    GarantiaOrdenEnDocumento,
 )
 from app.services import PrecondicionInvalidaError
+from app.services.garantias import TEXTO_RESULTADO_CHECKIN
 
 MARGEN = 48
 DERECHA = ANCHO_A4 - MARGEN
@@ -590,12 +592,31 @@ def _recepcion(
         if contenido.observaciones_verificacion:
             respuesta += f". {contenido.observaciones_verificacion}"
         _dato(hoja, "Funcionalidades verificadas al ingresar", respuesta)
-    if contenido.checkin is not None:
+    # DEC-AJ-94 (D-G16): el resultado nuevo con su texto; un documento
+    # anterior, como siempre.
+    resultado = getattr(contenido, "resultado_checkin", None)
+    if resultado is not None:
+        _dato(hoja, "Check-in", TEXTO_RESULTADO_CHECKIN[resultado])
+    elif contenido.checkin is not None:
         _dato(
             hoja,
             "Check-in",
             "Realizado" if contenido.checkin else "No realizado",
         )
+    garantia_orden = getattr(contenido, "garantia_orden", None)
+    if garantia_orden is not None:
+        _dato(
+            hoja,
+            "Garantía de la Orden",
+            texto_garantia_orden(garantia_orden),
+        )
+        if garantia_orden.vence_referencia is not None:
+            _dato(
+                hoja,
+                "Garantía RMA",
+                "Vencimiento de la garantía original: "
+                f"{garantia_orden.vence_referencia.strftime('%d/%m/%Y')}",
+            )
     if contenido.observaciones and not unificadas:
         _dato(hoja, "Observaciones", contenido.observaciones)
     for nota in contenido.notas:
@@ -716,6 +737,33 @@ def _como_se_autorizo(trabajo) -> str:
     return NOMBRE_CANAL.get(canal, canal.value)
 
 
+def texto_garantia_orden(garantia: GarantiaOrdenEnDocumento) -> str:
+    """REQ015 (DEC-AJ-93): la garantia unica de la Orden en una linea."""
+    if garantia.pendiente or garantia.dias is None:
+        if garantia.vence_referencia is not None:
+            # D-G14: Garantia RMA, sin check-in.
+            return (
+                "Hasta el vencimiento de la garantía original ("
+                f"{garantia.vence_referencia.strftime('%d/%m/%Y')})"
+            )
+        if garantia.rma:
+            # Una Garantia RMA no tiene check-in.
+            return "Sin garantía de referencia"
+        return "Garantía a definir según check-in"
+    if garantia.dias == 0:
+        if garantia.vence is not None:
+            # D-G14: Garantia RMA entregada el ultimo dia de la original.
+            return (
+                f"Hasta el {garantia.vence.strftime('%d/%m/%Y')} "
+                "(vencimiento de la garantía original)"
+            )
+        return "Sin garantía"
+    dias = f"{garantia.dias} día{'s' if garantia.dias != 1 else ''}"
+    if garantia.vence is not None:
+        return f"{dias} (vence {garantia.vence.strftime('%d/%m/%Y')})"
+    return f"{dias} desde la entrega · trabajos y repuestos de esta Orden"
+
+
 def _garantia(trabajo) -> str:
     dias = getattr(trabajo, "garantia_dias", None)
     if dias is None:
@@ -747,7 +795,11 @@ def _trabajos(hoja: _Hoja, contenido, zona: tzinfo) -> None:
     for numero, trabajo in enumerate(contenido.trabajos, start=1):
         nombre = cortar(f"{numero}. {trabajo.nombre}", ANCHO_TRABAJO, 9.5)
         autorizacion = cortar(
-            _garantia(trabajo)
+            # DEC-AJ-93: la garantia es de la Orden (figura arriba).
+            "La de la Orden"
+            if orden_recepcion
+            and getattr(contenido, "garantia_orden", None) is not None
+            else _garantia(trabajo)
             if orden_recepcion
             else f"{fecha_hora(trabajo.autorizado_en, zona)} · "
             f"{_como_se_autorizo(trabajo)}",

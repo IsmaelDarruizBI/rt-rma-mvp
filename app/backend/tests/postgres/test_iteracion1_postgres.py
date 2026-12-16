@@ -186,6 +186,8 @@ def test_it1_un_ajuste_reintentado_se_registra_una_vez(api, base):
     ]
 
 
+# DEC-AJ-93: la garantia por trabajo queda para las Ordenes anteriores.
+@pytest.mark.usefixtures("ordenes_por_detalle")
 def test_it1_garantia_por_trabajo_se_guarda_y_se_relee(api, base):
     """DEC-IT1-03 en PostgreSQL: tres trabajos, solo DET-002 vencido y
     admitido con su excepcion; cada uno conserva su evaluacion y la

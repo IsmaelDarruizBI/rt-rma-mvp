@@ -35,6 +35,7 @@ from .enums import (
 )
 from .equipos import Equipo
 from .personas import Cliente
+from .recepcion import ResultadoCheckin
 from .textos_legales import TextoLegal
 
 
@@ -199,6 +200,23 @@ class _ContenidoBase(BaseModel):
     formato: str | None = None
 
 
+class GarantiaOrdenEnDocumento(BaseModel):
+    """DEC-AJ-93: la garantia de la Orden en un documento.
+
+    ``pendiente``: a definir segun el check-in (D-G18), sin ``dias``.
+    ``vence``: solo en la entrega (la entrega mas los dias).
+    ``vence_referencia``: en una Garantia RMA, el vencimiento de la garantia
+    original (D-G14). ``rma``: es una Garantia RMA (sin check-in): sin
+    referencia no se muestra «a definir segun check-in».
+    """
+
+    pendiente: bool
+    dias: int | None = Field(default=None, ge=0)
+    vence: date | None = None
+    vence_referencia: date | None = None
+    rma: bool = False
+
+
 class ContenidoComprobanteRecepcion(_ContenidoBase):
     """Comprobante de recepcion (PROC-REP-060, FEAT-REP-001).
 
@@ -233,6 +251,11 @@ class ContenidoComprobanteRecepcion(_ContenidoBase):
     checkin: bool | None = None
     pagado: Decimal | None = None
     saldo: Decimal | None = None
+    # DEC-AJ-93 y 94: la garantia de la Orden (POR_ORDEN) y el resultado
+    # del check-in con su causa. Vacios en los emitidos antes y en una
+    # Orden con garantia por trabajo: se presentan como siempre.
+    garantia_orden: GarantiaOrdenEnDocumento | None = None
+    resultado_checkin: ResultadoCheckin | None = None
 
 
 class ContenidoComprobanteEntrega(_ContenidoBase):
@@ -303,6 +326,11 @@ class ContenidoComprobanteEntrega(_ContenidoBase):
     devoluciones_dinero: list[DevolucionDineroEnDocumento] = Field(
         default_factory=list
     )
+    # DEC-AJ-93 y 94: la garantia de la Orden (POR_ORDEN) y el resultado
+    # del check-in con su causa. Vacios en los emitidos antes y en una
+    # Orden con garantia por trabajo: se presentan como siempre.
+    garantia_orden: GarantiaOrdenEnDocumento | None = None
+    resultado_checkin: ResultadoCheckin | None = None
 
 
 class ContenidoGarantia(_ContenidoBase):
@@ -422,6 +450,11 @@ class ContenidoComprobanteIngreso(_ContenidoBase):
     # Vacios en los emitidos antes.
     pagado: Decimal | None = None
     saldo: Decimal | None = None
+    # DEC-AJ-93 y 94: la garantia de la Orden (POR_ORDEN) y el resultado
+    # del check-in con su causa. Vacios en los emitidos antes y en una
+    # Orden con garantia por trabajo: se presentan como siempre.
+    garantia_orden: GarantiaOrdenEnDocumento | None = None
+    resultado_checkin: ResultadoCheckin | None = None
 
 
 ContenidoDocumento = Annotated[

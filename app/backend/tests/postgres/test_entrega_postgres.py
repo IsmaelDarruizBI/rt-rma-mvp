@@ -55,7 +55,8 @@ def test_checkin_en_la_entrega_y_otra_persona_se_guardan(api, base):
             f"/api/orders/{orden_id}/deliver",
             json={
                 "usuario_id": f.RECEPCION,
-                "checkin": True,
+                # DEC-AJ-94: la Orden nueva exige el resultado explicito.
+                "checkin_resultado": "OK",
                 "retira_otra_persona": True,
                 "retira_nombre": "Ana",
                 "retira_apellido": "Lopez",
@@ -104,7 +105,11 @@ def test_retira_el_titular_se_guarda(api, base):
     f.ok(
         cliente.post(
             f"/api/orders/{orden_id}/deliver",
-            json={"usuario_id": f.ADMINISTRADOR, "checkin": False},
+            # DEC-AJ-94: la Orden nueva exige el resultado explicito.
+            json={
+                "usuario_id": f.ADMINISTRADOR,
+                "checkin_resultado": "NO_COMPROBABLE",
+            },
         )
     )
 

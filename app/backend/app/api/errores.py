@@ -11,6 +11,9 @@ Correspondencia:
     EntidadPersistidaNoEncontradaError -> 404  (no existe lo pedido)
     EntidadNoEncontradaError           -> 404  (no existe dentro de la Orden)
     PrecondicionInvalidaError          -> 409  (la Orden no admite esto ahora)
+    DatosInvalidosError                -> 422  (datos invalidos o incompletos
+                                               para la regla de negocio)
+    PermisoInsuficienteError           -> 403  (sin el permiso de la accion)
     RecursoNoDisponibleError           -> 409  (no alcanza el stock)
     RequestValidationError             -> 422  (el request esta mal formado)
     ConflictoDeEscrituraError          -> 409  (la Orden cambio: recargar)
@@ -63,9 +66,11 @@ from app.repositories import (
     RepositoryError,
 )
 from app.services import (
+    DatosInvalidosError,
     DomainError,
     EntidadNoEncontradaError,
     GarantiaVencidaError,
+    PermisoInsuficienteError,
     PrecondicionInvalidaError,
     RecursoNoDisponibleError,
 )
@@ -185,6 +190,22 @@ def registrar_manejadores_de_error(application: FastAPI) -> None:
         return _respuesta(
             error.codigo, str(error), status.HTTP_429_TOO_MANY_REQUESTS
         )
+
+    @application.exception_handler(DatosInvalidosError)
+    async def _datos_invalidos(
+        _: Request,
+        error: DatosInvalidosError,
+    ) -> JSONResponse:
+        return _respuesta(
+            error.codigo, str(error), status.HTTP_422_UNPROCESSABLE_ENTITY
+        )
+
+    @application.exception_handler(PermisoInsuficienteError)
+    async def _permiso_insuficiente(
+        _: Request,
+        error: PermisoInsuficienteError,
+    ) -> JSONResponse:
+        return _respuesta(error.codigo, str(error), status.HTTP_403_FORBIDDEN)
 
     @application.exception_handler(PrecondicionInvalidaError)
     async def _precondicion(

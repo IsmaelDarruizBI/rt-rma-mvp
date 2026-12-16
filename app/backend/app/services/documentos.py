@@ -50,6 +50,7 @@ from app.domain.models import (
     EstadoCustodia,
     EstadoReparacionDetail,
     EstadoWorkflow,
+    GarantiaOrdenEnDocumento,
     OrdenReparacion,
     OrigenAutorizacion,
     OrigenOrden,
@@ -71,7 +72,7 @@ from app.domain.models import (
 )
 from app.domain.politicas import CondicionComercial, politica_de
 
-from . import permisos
+from . import garantia_orden, permisos
 from .autorizacion import validar_alguno_de
 from .autorizacion_cliente import (
     decision_vigente,
@@ -205,6 +206,12 @@ def aplicar_politica_garantia_rma(
     """
     if orden.origen is not OrigenOrden.RMA_GARANTIA_REPARACION:
         return orden
+    if garantia_orden.es_por_orden(orden):
+        # D-G14 (DEC-AJ-93): la garantia de la Orden RMA es el plazo que le
+        # queda a la garantia original; no se extiende.
+        return garantia_orden.aplicar_garantia_rma(
+            orden, fecha.astimezone(zona_horaria).date()
+        )
     vencimientos = {
         v.detalle_id: v.vence for v in orden.vigencia_garantia_origen
     }
@@ -419,6 +426,35 @@ def contenido_comprobante_recepcion(
         # DEC-AJ-84: sin trabajos todavia no hay total; solo la sena.
         checkin=checkin_de(orden),
         pagado=_pagado(orden),
+        garantia_orden=_garantia_orden_en_documento(orden, contexto),
+        resultado_checkin=garantia_orden.resultado_vigente(orden),
+    )
+
+
+def _garantia_orden_en_documento(
+    orden: OrdenReparacion,
+    contexto: ContextoDocumentos,
+    *,
+    con_vencimiento: bool = False,
+) -> GarantiaOrdenEnDocumento | None:
+    """DEC-AJ-93: la garantia de la Orden POR_ORDEN para un documento;
+    ``None`` en una Orden con garantia por trabajo (formato de siempre).
+    ``con_vencimiento``: en la entrega, el ultimo dia de la garantia."""
+    garantia = orden.garantia
+    if not garantia_orden.es_por_orden(orden) or garantia is None:
+        return None
+    return GarantiaOrdenEnDocumento(
+        pendiente=garantia.dias is None,
+        dias=garantia.dias,
+        vence=(
+            garantia_orden.vencimiento(
+                orden, fecha_de_entrega(orden), contexto.zona_horaria
+            )
+            if con_vencimiento
+            else None
+        ),
+        vence_referencia=garantia.vence_referencia,
+        rma=orden.origen is OrigenOrden.RMA_GARANTIA_REPARACION,
     )
 
 
@@ -651,9 +687,10 @@ def contenido_comprobante_entrega(
                     # BF-17: la misma fecha de entrega que el reclamo RMA y
                     # {garantia_hasta} (con el historial de una Orden
                     # anterior).
-                    garantia_vence=vencimiento_garantia(
+                    garantia_vence=vence_del_trabajo(
+                        orden,
+                        detalle,
                         fecha_de_entrega(orden),
-                        detalle.garantia_dias,
                         contexto.zona_horaria,
                     ),
                 ),
@@ -720,7 +757,24 @@ def contenido_comprobante_entrega(
             for devolucion in resumen.devoluciones
             if cobrable
         ],
+        garantia_orden=(
+            _garantia_orden_en_documento(
+                orden, contexto, con_vencimiento=True
+            )
+            if reparada
+            else None
+        ),
+        resultado_checkin=garantia_orden.resultado_vigente(orden),
     )
+
+
+def vence_del_trabajo(orden, detalle, entrega, zona_horaria):
+    """El ultimo dia de garantia de un trabajo: el de su plazo o, en una
+    Orden POR_ORDEN, el de la Orden (D-G14: una Garantia RMA vence con la
+    original, tambien entregada el ultimo dia)."""
+    if garantia_orden.es_por_orden(orden):
+        return garantia_orden.vencimiento(orden, entrega, zona_horaria)
+    return vencimiento_garantia(entrega, detalle.garantia_dias, zona_horaria)
 
 
 def contenido_garantia(
@@ -745,8 +799,8 @@ def contenido_garantia(
                 tipo_reparacion_id=detalle.tipo_reparacion_id,
                 nombre=nombre_del_trabajo(detalle, contexto.tipos),
                 garantia_dias=detalle.garantia_dias,
-                vence=vencimiento_garantia(
-                    fecha_inicio, detalle.garantia_dias, contexto.zona_horaria
+                vence=vence_del_trabajo(
+                    orden, detalle, fecha_inicio, contexto.zona_horaria
                 ),
                 detalle_origen_id=detalle.detalle_origen_id,
                 observaciones=detalle.observaciones,
@@ -890,6 +944,8 @@ def contenido_comprobante_ingreso(
         checkin=checkin_de(orden),
         pagado=pagado,
         saldo=total - (pagado or 0),
+        garantia_orden=_garantia_orden_en_documento(orden, contexto),
+        resultado_checkin=garantia_orden.resultado_vigente(orden),
     )
 
 
@@ -1376,6 +1432,40 @@ _TIPOS_ORDEN_RECEPCION = (
 )
 
 
+def garantia_en_orden_de_recepcion_desactualizada(
+    orden: OrdenReparacion,
+) -> bool:
+    """D-G5 (DEC-AJ-93 y 94): la ultima Orden de Recepcion emitida muestra
+    otra garantia u otro resultado del check-in que los vigentes (se
+    corrigio el check-in o se ajusto la garantia despues de emitirla).
+
+    Solo con evidencia: un documento emitido sin la garantia de la Orden
+    (anterior, o de una Orden con garantia por trabajo) no se compara. El
+    documento emitido no cambia: se sugiere emitir una version nueva."""
+    emitidos = [
+        d
+        for d in orden.documentos.emitidos
+        if d.tipo in _TIPOS_ORDEN_RECEPCION
+    ]
+    if not emitidos or not garantia_orden.es_por_orden(orden):
+        return False
+    # Hasta la entrega (D-G5): entregada o cerrada, rige el comprobante de
+    # entrega y ya no se sugiere reemitir la Orden de Recepcion.
+    if orden.entrega is not None or orden.esta_cerrada:
+        return False
+    contenido = emitidos[-1].contenido
+    documento = getattr(contenido, "garantia_orden", None)
+    if documento is None:
+        return False
+    garantia = orden.garantia
+    return (
+        documento.pendiente != (garantia.dias is None)
+        or documento.dias != garantia.dias
+        or contenido.resultado_checkin
+        != garantia_orden.resultado_vigente(orden)
+    )
+
+
 def mismo_contenido(
     anterior: ContenidoDocumento, nuevo: ContenidoDocumento
 ) -> bool:
@@ -1388,17 +1478,28 @@ def mismo_contenido(
     anterior_sin_formato = (
         anterior.tipo in _TIPOS_ORDEN_RECEPCION and anterior.formato is None
     )
-    return _comparable(anterior, anterior_sin_formato) == _comparable(
-        nuevo, anterior_sin_formato
+    # DEC-AJ-93 y 94: un documento emitido sin la garantia de la Orden ni el
+    # resultado del check-in no los guardaba: no pasa a ser distinto por eso.
+    anterior_sin_garantia = (
+        getattr(anterior, "garantia_orden", None) is None
+        and getattr(anterior, "resultado_checkin", None) is None
+        and hasattr(nuevo, "garantia_orden")
     )
+    return _comparable(
+        anterior, anterior_sin_formato, anterior_sin_garantia
+    ) == _comparable(nuevo, anterior_sin_formato, anterior_sin_garantia)
 
 
 def _comparable(
-    contenido: ContenidoDocumento, sin_agregados: bool
+    contenido: ContenidoDocumento,
+    sin_agregados: bool,
+    sin_garantia_orden: bool = False,
 ) -> ContenidoDocumento:
     """El contenido sin las marcas de presentacion y, si ``sin_agregados``,
     sin lo que agrego la Orden de Recepcion (DEC-AJ-84)."""
     cambios: dict = {"plantilla": None, "formato": None}
+    if sin_garantia_orden:
+        cambios.update(garantia_orden=None, resultado_checkin=None)
     if sin_agregados:
         cambios.update(checkin=None, pagado=None, saldo=None)
         if contenido.tipo is TipoDocumento.COMPROBANTE_INGRESO:

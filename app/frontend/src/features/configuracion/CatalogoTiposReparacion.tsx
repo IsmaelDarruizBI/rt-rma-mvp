@@ -677,23 +677,14 @@ function DetalleTipo({
       </Seccion>
 
       <Seccion numero={8} titulo="Garantías">
-        <TablaPorVariante
-          tipos={tipos}
-          valor={(tipo) => `Con check-in ${tipo.garantia_con_checkin ?? 90} días · sin check-in ${tipo.garantia_sin_checkin ?? 30} días`}
-          accion={(tipo) =>
-            editable && permitidas.editar ? (
-              <Boton
-                variante="secundario"
-                disabled={ocupado}
-                onClick={() =>
-                  setEdicion({ que: "garantias", tipo, con: tipo.garantia_con_checkin ?? 90, sin: tipo.garantia_sin_checkin ?? 30 })
-                }
-              >
-                Editar
-              </Boton>
-            ) : null
-          }
-        />
+        {/* REQ015 (DEC-AJ-93, D-G11): la garantía ya no se configura por
+            Tipo, variante o modelo. Los valores anteriores se conservan para
+            las Órdenes ya creadas (no se borran ni se editan desde aquí). */}
+        <p style={{ margin: 0, fontSize: "0.85rem", color: colores.suave }}>
+          La garantía es de la Orden y se define con el check-in, con los plazos
+          generales de Configuración › Garantía de las Órdenes. Las Órdenes
+          creadas antes conservan la garantía de cada trabajo.
+        </p>
       </Seccion>
 
       {edicion?.que === "clase" && (

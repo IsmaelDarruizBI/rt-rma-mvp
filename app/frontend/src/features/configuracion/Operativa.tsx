@@ -299,3 +299,95 @@ export function RecargosMedioPago({ actor }: { actor: Usuario }) {
     </section>
   );
 }
+
+/** Claves de `rma.parametro` (las mismas que la API). */
+const PARAMETRO_GARANTIA_OK = "GARANTIA_CHECKIN_OK_DIAS";
+const PARAMETRO_GARANTIA_NO_OK = "GARANTIA_CHECKIN_NO_OK_DIAS";
+
+/**
+ * REQ015 (DEC-AJ-93, D-G1, D-G2, D-G11): los plazos generales de garantía
+ * de las Órdenes nuevas según el check-in. Cada Orden guarda los vigentes
+ * al crearse: cambiarlos no toca las Órdenes ya creadas ni sus documentos.
+ * Las dos causas de NO OK comparten el plazo.
+ */
+export function ParametrosGarantia({ actor }: { actor: Usuario }) {
+  const [datos, setDatos] = useState<api.ParametrosAdmin | null>(null);
+  const [valores, setValores] = useState<Record<string, string>>({});
+  const { error, setError, aviso, ocupado, ejecutar: ejecutarComando } = useComando();
+
+  const cargar = useCallback(() => {
+    api
+      .leerParametros()
+      .then((leidos) => {
+        setDatos(leidos);
+        setValores({
+          [PARAMETRO_GARANTIA_OK]: leidos.parametros[PARAMETRO_GARANTIA_OK] ?? "90",
+          [PARAMETRO_GARANTIA_NO_OK]: leidos.parametros[PARAMETRO_GARANTIA_NO_OK] ?? "30",
+        });
+      })
+      .catch((causa: unknown) => setError(mensajeDe(causa)));
+  }, [setError]);
+  useEffect(cargar, [cargar]);
+
+  if (!datos) return <Mensajes error={error} aviso={aviso} />;
+  const bloqueado = ocupado || !datos.editable;
+  const filas: { clave: string; etiqueta: string }[] = [
+    { clave: PARAMETRO_GARANTIA_OK, etiqueta: "Check-in OK (días)" },
+    {
+      clave: PARAMETRO_GARANTIA_NO_OK,
+      etiqueta: "Check-in NO OK: presenta fallas o no se pudo comprobar (días)",
+    },
+  ];
+
+  return (
+    <section style={{ maxWidth: 520 }}>
+      <h3 style={{ margin: "0 0 0.3rem" }}>Garantía de las Órdenes</h3>
+      <p style={{ margin: "0 0 0.6rem", fontSize: "0.8rem", color: colores.suave }}>
+        La garantía es de la Orden: cubre sus trabajos y repuestos y corre
+        desde la entrega. Se define con el check-in. Cada Orden nueva toma los
+        plazos vigentes al crearse; cambiarlos no modifica las Órdenes ya
+        creadas ni sus documentos. Un ajuste puntual se hace en la Orden, con
+        motivo (permiso «Ajustar garantía»).
+      </p>
+      <Mensajes error={error} aviso={aviso} />
+      {filas.map(({ clave, etiqueta }) => {
+        const actual = datos.parametros[clave] ?? "";
+        const valor = valores[clave] ?? "";
+        const valido = /^\d+$/.test(valor.trim()) && Number(valor) <= 730;
+        return (
+          <div key={clave} style={{ display: "flex", alignItems: "flex-end", gap: "0.5rem" }}>
+            <div style={{ flex: 1 }}>
+              <Campo etiqueta={etiqueta}>
+                <input
+                  value={valor}
+                  inputMode="numeric"
+                  onChange={(evento) => setValores({ ...valores, [clave]: evento.target.value })}
+                  disabled={bloqueado}
+                  style={estiloInput}
+                />
+              </Campo>
+            </div>
+            <div style={{ marginBottom: "0.6rem" }}>
+              <Boton
+                disabled={bloqueado || !valido || Number(valor) === Number(actual)}
+                onClick={() =>
+                  void ejecutarComando(
+                    () => api.guardarParametro(actor.id, clave, String(Number(valor))),
+                    "Se guardó el plazo de garantía.",
+                  ).then((r) => r !== undefined && cargar())
+                }
+              >
+                Guardar
+              </Boton>
+            </div>
+          </div>
+        );
+      })}
+      {!datos.editable && (
+        <p style={{ fontSize: "0.8rem", color: colores.suave }}>
+          Se configura sobre la base PostgreSQL.
+        </p>
+      )}
+    </section>
+  );
+}

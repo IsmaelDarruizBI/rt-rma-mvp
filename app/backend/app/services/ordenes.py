@@ -15,14 +15,16 @@ modifica.
 from collections.abc import Mapping, Sequence
 from datetime import datetime, tzinfo
 
-from app.domain.garantia import vencimiento_garantia
+from app.domain.garantia import ParametrosGarantia, vencimiento_garantia
 from app.domain.models import (
     Cliente,
     DatosRecepcion,
     DocumentosOrden,
     EntregaEquipo,
     Equipo,
+    EstadoControl,
     EstadoEjecucion,
+    EstadoReparacionDetail,
     EstadoTomaOrden,
     EstadoWorkflow,
     ExcepcionGarantia,
@@ -41,7 +43,7 @@ from app.domain.prioridad import (
     nombre_de_prioridad,
 )
 
-from . import permisos
+from . import garantia_orden, permisos
 from .autorizacion import validar_actor, validar_alguno_de
 from .autorizacion_cliente import (
     marcar_pendiente_autorizacion,
@@ -261,8 +263,13 @@ def crear_orden_cliente_externo(
     usuario: Usuario,
     fecha: datetime,
     datos_recepcion: DatosRecepcion | None = None,
+    parametros_garantia: ParametrosGarantia | None = None,
 ) -> OrdenReparacion:
     """PROC-REP-010 -> PROC-REP-030 -> PROC-REP-040 (FEAT-REP-001).
+
+    DEC-AJ-93: con ``parametros_garantia`` nace en el modelo de garantia
+    unica por Orden (a definir segun el check-in); sin ellos, en el
+    anterior (por trabajo).
 
     La Orden nace en REQUERIMIENTO con cero Detalles (BR-REP-013): el
     estado inicial es un hito de workflow fijado por este evento, no
@@ -280,6 +287,9 @@ def crear_orden_cliente_externo(
         current_process="PROC-REP-010",
         cliente=cliente,
         equipo=equipo,
+        **garantia_orden.campos_por_orden(
+            OrigenOrden.CLIENTE_EXTERNO, parametros_garantia
+        ),
         resumen_pago=ResumenPago(),
         documentos=DocumentosOrden(),
         recepcion=recepcion_inicial(
@@ -321,8 +331,12 @@ def crear_orden_rt_interno(
     usuario: Usuario,
     fecha: datetime,
     datos_recepcion: DatosRecepcion | None = None,
+    parametros_garantia: ParametrosGarantia | None = None,
 ) -> OrdenReparacion:
     """PROC-REP-010 -> PROC-REP-020 -> PROC-REP-040 (HP-REP-002).
+
+    DEC-AJ-93 (D-G12): con ``parametros_garantia``, garantia de la Orden
+    sin plazo comercial (0 dias): no se entrega a un cliente.
 
     Origen RT_INTERNO: no hay Cliente (BR-REP-016 / politica RT), el
     equipo es de Rosario Tecno. PROC-REP-020 sustituye a PROC-REP-030
@@ -345,6 +359,9 @@ def crear_orden_rt_interno(
         cliente=None,
         equipo=equipo,
         referencia_rt=referencia_rt,
+        **garantia_orden.campos_por_orden(
+            OrigenOrden.RT_INTERNO, parametros_garantia
+        ),
         resumen_pago=ResumenPago(),
         documentos=DocumentosOrden(),
         recepcion=recepcion_inicial(
@@ -400,6 +417,19 @@ def fecha_de_entrega(orden: OrdenReparacion) -> datetime | None:
     return max(pasos) if pasos else None
 
 
+def trabajo_con_garantia_elegible(orden: OrdenReparacion, detalle) -> bool:
+    """D-G13 (DEC-AJ-93): en una Orden POR_ORDEN, un trabajo realizado
+    (terminado y aprobado en control) puede reclamarse en garantia; uno
+    cancelado o no realizado, no. En una POR_DETALLE (D-G15), el criterio de
+    siempre: terminado (sin exigir el control)."""
+    if not garantia_orden.es_por_orden(orden):
+        return detalle.estado is EstadoReparacionDetail.COMPLETO
+    return (
+        detalle.estado is EstadoReparacionDetail.COMPLETO
+        and detalle.control_estado is EstadoControl.APROBADO
+    )
+
+
 def evaluar_vigencia_garantia(
     orden_origen: OrdenReparacion,
     detalle_origen_ids: Sequence[str],
@@ -418,15 +448,30 @@ def evaluar_vigencia_garantia(
     hoy = fecha.astimezone(zona_horaria).date()
     detalles = {d.id: d for d in orden_origen.reparaciones_detail}
     resultado = []
+    # DEC-AJ-93: en una Orden POR_ORDEN el plazo es el de la Orden (la
+    # copia de cada trabajo es el mismo valor).
+    dias_orden = (
+        orden_origen.garantia.dias
+        if garantia_orden.es_por_orden(orden_origen)
+        and orden_origen.garantia.dias is not None
+        else None
+    )
     for detalle_id in detalle_origen_ids:
         detalle = detalles[detalle_id]
-        vence = vencimiento_garantia(
-            entrega, detalle.garantia_dias, zona_horaria
+        dias = detalle.garantia_dias if dias_orden is None else dias_orden
+        vence = (
+            vencimiento_garantia(entrega, dias, zona_horaria)
+            if dias_orden is None
+            # D-G14: una Garantia RMA vence con la garantia original.
+            else garantia_orden.vencimiento(
+                orden_origen, entrega, zona_horaria
+            )
         )
+
         resultado.append(
             VigenciaGarantiaOrigen(
                 detalle_id=detalle_id,
-                garantia_dias=detalle.garantia_dias,
+                garantia_dias=dias,
                 vence=vence,
                 vigente=vence is not None and hoy <= vence,
             )
@@ -459,8 +504,13 @@ def crear_orden_garantia_rma(
     datos_recepcion: DatosRecepcion | None = None,
     zona_horaria: tzinfo | None = None,
     excepciones: Mapping[str, str] | None = None,
+    parametros_garantia: ParametrosGarantia | None = None,
 ) -> OrdenReparacion:
     """PROC-REP-035 -> PROC-REP-040 (HP-REP-003, BR-REP-019).
+
+    DEC-AJ-93: con ``parametros_garantia`` la Orden RMA nace POR_ORDEN, con
+    el vencimiento de la garantia original como referencia (D-G14). D-G13:
+    un trabajo cancelado o no realizado no es elegible.
 
     Crea UNA NUEVA Orden de garantia RMA a partir de una Orden origen
     ENTREGADA y de uno o mas de sus Detalles (1..N): no una Orden por
@@ -523,6 +573,23 @@ def crear_orden_garantia_rma(
         raise EntidadNoEncontradaError(
             f"La Orden {orden_origen.id} no tiene los Detalles "
             f"{', '.join(ajenos)}."
+        )
+
+    # D-G13 (DEC-AJ-93): en una Orden origen POR_ORDEN solo un trabajo
+    # realizado (terminado y aprobado) tiene garantia; uno cancelado o no
+    # realizado no la genera. Una POR_DETALLE conserva el control de siempre
+    # (la vigencia de cada trabajo).
+    detalles = {d.id: d for d in orden_origen.reparaciones_detail}
+    no_realizados = [
+        d
+        for d in detalle_origen_ids
+        if garantia_orden.es_por_orden(orden_origen)
+        and not trabajo_con_garantia_elegible(orden_origen, detalles[d])
+    ]
+    if no_realizados:
+        raise PrecondicionInvalidaError(
+            "Un trabajo cancelado o no realizado no tiene garantia: "
+            f"{', '.join(no_realizados)} no se puede reclamar."
         )
 
     no_pedidos = sorted(set(motivos) - set(detalle_origen_ids))
@@ -604,6 +671,11 @@ def crear_orden_garantia_rma(
         orden_origen_id=orden_origen.id,
         detalles_origen_ids=list(detalle_origen_ids),
         vigencia_garantia_origen=vigencia,
+        **garantia_orden.campos_por_orden(
+            OrigenOrden.RMA_GARANTIA_REPARACION,
+            parametros_garantia,
+            vigencia,
+        ),
         resumen_pago=ResumenPago(),
         documentos=DocumentosOrden(),
         recepcion=recepcion_inicial(

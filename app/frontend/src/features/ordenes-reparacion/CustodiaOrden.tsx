@@ -45,6 +45,7 @@ import { CUSTODIA, descripcionCheckin, etiqueta } from "./etiquetas";
 import { Confirmacion, Seccion, habilitada } from "./PagosOrden";
 import { BotonDeAccion, UbicacionAccion } from "./presentacion";
 import { cambiaElModelo, datosDelEquipo, equipoElegidoDe } from "./modelosEquipo";
+import { TEXTO_RESULTADO_CHECKIN } from "./garantiaOrden";
 import { SelectorEquipo, useModelosEquipo } from "./SelectorEquipo";
 import {
   estadoFisicoRegistrado,
@@ -104,9 +105,13 @@ interface Props {
  */
 function textoDelCheckin(recepcion: Recepcion, usuarios: Usuario[]): string {
   const { checkin } = recepcion.datos;
-  const texto = descripcionCheckin(checkin);
   const registros = recepcion.registros_checkin ?? [];
   const ultimo = registros[registros.length - 1];
+  // DEC-AJ-94 (D-G16): el resultado nuevo con su texto; un registro anterior
+  // conserva su significado («Verificado» / «No verificable»).
+  const texto = ultimo?.resultado
+    ? TEXTO_RESULTADO_CHECKIN[ultimo.resultado]
+    : descripcionCheckin(checkin);
   if (ultimo) {
     const observacion = ultimo.observaciones ? ` · «${ultimo.observaciones}»` : "";
     return `${texto} · ${nombreDeUsuario(usuarios, ultimo.usuario_id)} · ${fechaCorta(ultimo.fecha)}${observacion}`;
@@ -373,7 +378,10 @@ export function CustodiaOrden(props: Props) {
                   <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.1rem" }}>
                     {registrosCheckin.slice(0, -1).map((registro) => (
                       <li key={registro.fecha}>
-                        {descripcionCheckin(registro.realizado)} ·{" "}
+                        {registro.resultado
+                          ? TEXTO_RESULTADO_CHECKIN[registro.resultado]
+                          : descripcionCheckin(registro.realizado)}{" "}
+                        ·{" "}
                         {nombreDeUsuario(usuarios, registro.usuario_id)} ·{" "}
                         {fechaCorta(registro.fecha)}
                         {registro.observaciones ? ` · «${registro.observaciones}»` : ""}

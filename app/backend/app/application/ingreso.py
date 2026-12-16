@@ -96,6 +96,7 @@ from .documentos import (
 from .identidad import validar_equipo_del_ingreso
 from .identificadores import siguiente_detalle_id, siguiente_orden_id
 from .modificacion import orden_para_modificar
+from .operativa import parametros_garantia
 from .piezas import conciliar, requisitos_de_insumo
 
 
@@ -189,6 +190,7 @@ def nueva_orden_cliente_externo(
         usuario=usuario,
         fecha=fecha,
         datos_recepcion=datos_recepcion,
+        parametros_garantia=parametros_garantia(contexto),
     )
     # DEC-AJ-14: la pieza de los requisitos con una sola compatible.
     orden = conciliar(contexto, orden, usuario_id=usuario.id, fecha=fecha)
@@ -284,6 +286,7 @@ def crear_orden_rt(
             usuario=usuario,
             fecha=fecha,
             datos_recepcion=datos_recepcion,
+            parametros_garantia=parametros_garantia(contexto),
         )
         if producto_rt_id is not None:
             orden = orden.model_copy(update={"producto_rt_id": producto_rt_id})
@@ -825,6 +828,7 @@ def iniciar_garantia_rma(
                 datos_recepcion=datos_recepcion,
                 zona_horaria=contexto.zona_horaria,
                 excepciones=excepciones,
+                parametros_garantia=parametros_garantia(contexto),
             )
             # REQ005: con los datos de hoy del cliente, no los de la copia de
             # la Orden original (al guardar volverian al registro).

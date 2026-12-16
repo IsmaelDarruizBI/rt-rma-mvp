@@ -39,6 +39,7 @@ import type {
   ResultadoEvaluacionTecnica,
   Orden,
   Prioridad,
+  ResultadoCheckin,
   SolicitudDesistimiento,
   TipoReparacion,
   Usuario,
@@ -47,6 +48,16 @@ import type {
 import { avisoRecalculo } from "./ajusteComercial";
 import { nombreDeUsuario } from "./DetalleOrden";
 import { checkinPendiente, faltantesDelRetiro } from "./entrega";
+import {
+  CAUSAS_NO_OK,
+  type CausaNoOk,
+  type EleccionCheckin,
+  eleccionDeResultado,
+  esPorOrden,
+  resultadoDeEleccion,
+  textoGarantia,
+  textoRegistroCheckin,
+} from "./garantiaOrden";
 import { referenciaParaCheckin } from "./ingresoAjustes";
 import {
   SOLICITANTE,
@@ -70,7 +81,11 @@ import {
   nombreAccion,
   nombreTrabajo,
 } from "./etiquetas";
-import { accionesConFormularioDelFlujo, trabajosDeLaAccion } from "./acciones";
+import {
+  accionPermitidaPorOrigen,
+  accionesConFormularioDelFlujo,
+  trabajosDeLaAccion,
+} from "./acciones";
 import { avisoDeCompatibilidad, nombreCompletoDeTipo, tiposParaElEquipo } from "./compatibilidad";
 import { Confirmacion } from "./PagosOrden";
 import {
@@ -201,10 +216,12 @@ export interface EjecutorAcciones {
   /** La Orden de OTRO técnico: con motivo; ya confirmado en el formulario. */
   liberarOrdenAjena: (motivo: string, insumosUtilizados: InsumoUtilizado[]) => void;
   ajustarGarantia: (detalleId: string, dias: number, motivo: string) => void;
-  /** Antes de entregar: si se pudieron verificar las funciones básicas. */
+  /** D-G7 (DEC-AJ-93): la garantía de la Orden, con motivo. */
+  ajustarGarantiaOrden: (dias: number, motivo: string) => void;
+  /** Antes de entregar: el resultado del check-in (DEC-AJ-94). */
   /** DEC-MI-05: `motivo` al corregir un check-in ya registrado. */
   registrarCheckin: (
-    realizado: boolean,
+    resultado: ResultadoCheckin,
     motivo?: string | null,
     observaciones?: string | null,
   ) => void;
@@ -277,13 +294,15 @@ export function CancelacionesOrden(props: Props) {
 export function ComplementariasOrden(props: Props) {
   return (
     <>
-      {props.orden.acciones_complementarias.map((accion) => (
-        <AccionUnica
-          key={accion.codigo + (accion.detalle_id ?? "")}
-          accion={accion}
-          {...props}
-        />
-      ))}
+      {props.orden.acciones_complementarias
+        .filter((accion) => accionPermitidaPorOrigen(accion, props.orden))
+        .map((accion) => (
+          <AccionUnica
+            key={accion.codigo + (accion.detalle_id ?? "")}
+            accion={accion}
+            {...props}
+          />
+        ))}
     </>
   );
 }
@@ -930,6 +949,15 @@ function FormularioAccion({
         />
       );
 
+    case "AJUSTAR_GARANTIA_ORDEN":
+      return (
+        <FormularioGarantiaOrden
+          orden={orden}
+          deshabilitado={deshabilitado}
+          onConfirmar={ejecutar.ajustarGarantiaOrden}
+        />
+      );
+
     case "AJUSTAR_GARANTIA":
       // VAL-13: una sola acción en el menú; el formulario elige el trabajo.
       return (
@@ -1199,7 +1227,9 @@ function FormularioEntrega({
   const [apellido, setApellido] = useState("");
   const [telefono, setTelefono] = useState("");
   const [observaciones, setObservaciones] = useState("");
-  const [checkin, setCheckin] = useState<"" | "si" | "no">("");
+  const [eleccion, setEleccion] = useState<EleccionCheckin>("");
+  const [causa, setCausa] = useState<CausaNoOk>("");
+  const checkin = resultadoDeEleccion(eleccion, causa);
   const [confirmando, setConfirmando] = useState(false);
   const grupo = useId();
   const bloqueado = deshabilitado || bloqueo !== null;
@@ -1305,9 +1335,11 @@ function FormularioEntrega({
       )}
       {pideCheckin && (
         <CampoCheckin
-          valor={checkin}
+          eleccion={eleccion}
+          causa={causa}
           deshabilitado={bloqueado}
-          onCambiar={setCheckin}
+          onEleccion={setEleccion}
+          onCausa={setCausa}
           referencia={referenciaParaCheckin(orden.recepcion?.datos)}
         />
       )}
@@ -1322,7 +1354,7 @@ function FormularioEntrega({
       {!confirmando ? (
         <Boton
           disabled={
-            bloqueado || faltantes.length > 0 || (pideCheckin && checkin === "")
+            bloqueado || faltantes.length > 0 || (pideCheckin && checkin === null)
           }
           onClick={() => setConfirmando(true)}
         >
@@ -1346,7 +1378,7 @@ function FormularioEntrega({
               retira_apellido: otraPersona ? apellido.trim() : null,
               retira_telefono: otraPersona ? telefono.trim() : null,
               observaciones: observaciones.trim() || null,
-              checkin: pideCheckin ? checkin === "si" : null,
+              checkin_resultado: pideCheckin ? checkin : null,
             })
           }
         />
@@ -1356,18 +1388,23 @@ function FormularioEntrega({
 }
 
 /**
- * ¿Se pudieron verificar las funciones básicas del equipo? (check-in).
- * Define la garantía sugerida de cada trabajo: 90 días si sí, 30 si no.
+ * REQ007.3 (DEC-AJ-94): «Check-in OK» o «Check-in NO OK»; con NO OK, la
+ * causa es obligatoria (presenta fallas o no se pudo comprobar). Las dos
+ * causas comparten la garantía de NO OK.
  */
 function CampoCheckin({
-  valor,
+  eleccion,
+  causa,
   deshabilitado = false,
-  onCambiar,
+  onEleccion,
+  onCausa,
   referencia = null,
 }: {
-  valor: "" | "si" | "no";
+  eleccion: EleccionCheckin;
+  causa: CausaNoOk;
   deshabilitado?: boolean;
-  onCambiar: (valor: "si" | "no") => void;
+  onEleccion: (valor: EleccionCheckin) => void;
+  onCausa: (valor: CausaNoOk) => void;
   /**
    * DEC-AJ-07: la respuesta del ingreso sobre las funcionalidades, como
    * referencia. Es informativa: no reemplaza ni cambia este check-in.
@@ -1376,6 +1413,15 @@ function CampoCheckin({
 }) {
   // Un grupo de radios por formulario: puede haber dos en la misma pantalla.
   const grupo = useId();
+  const estiloOpcion = (activa: boolean) => ({
+    padding: "0.45rem 0.9rem",
+    borderRadius: 6,
+    border: `1px solid ${activa ? colores.acento : colores.borde}`,
+    background: activa ? colores.acento : "#fff",
+    color: activa ? "#fff" : colores.texto,
+    fontWeight: 600,
+    cursor: deshabilitado ? "default" : "pointer",
+  });
   return (
     <fieldset
       style={{
@@ -1385,33 +1431,54 @@ function CampoCheckin({
         padding: "0.4rem 0.7rem 0.5rem",
       }}
     >
-      <legend style={{ fontSize: "0.85rem", padding: "0 0.3rem" }}>
-        ¿Se pudieron verificar las funcionalidades del equipo?
-      </legend>
-      <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
+      <legend style={{ fontSize: "0.85rem", padding: "0 0.3rem" }}>Check-in</legend>
+      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
         {(
           [
-            ["si", "Verificado — se pudieron comprobar"],
-            ["no", "No verificable — no fue posible comprobarlas"],
+            ["OK", "Check-in OK"],
+            ["NO_OK", "Check-in NO OK"],
           ] as const
         ).map(([opcion, texto]) => (
-          <label
+          <button
             key={opcion}
-            style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}
+            type="button"
+            aria-pressed={eleccion === opcion}
+            disabled={deshabilitado}
+            onClick={() => {
+              onEleccion(opcion);
+              if (opcion === "OK") onCausa("");
+            }}
+            style={estiloOpcion(eleccion === opcion)}
           >
-            <input
-              type="radio"
-              name={`checkin-${grupo}`}
-              checked={valor === opcion}
-              disabled={deshabilitado}
-              onChange={() => onCambiar(opcion)}
-            />
             {texto}
-          </label>
+          </button>
         ))}
       </div>
+      {eleccion === "NO_OK" && (
+        <div role="radiogroup" aria-label="Causa del NO OK" style={{ marginTop: "0.5rem" }}>
+          <div style={{ fontSize: "0.8rem", marginBottom: "0.2rem" }}>Causa (obligatoria):</div>
+          <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
+            {CAUSAS_NO_OK.map((opcion) => (
+              <label
+                key={opcion.valor}
+                style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}
+              >
+                <input
+                  type="radio"
+                  name={`causa-${grupo}`}
+                  checked={causa === opcion.valor}
+                  disabled={deshabilitado}
+                  onChange={() => onCausa(opcion.valor)}
+                />
+                {opcion.texto}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       <p style={{ margin: "0.4rem 0 0", fontSize: "0.8rem", color: colores.suave }}>
-        Define la garantía de cada trabajo: el plazo con check-in o sin check-in de su Tipo.
+        Define la garantía: la de check-in OK o la de NO OK (las dos causas comparten
+        el plazo).
       </p>
       {referencia && (
         <p style={{ margin: "0.4rem 0 0", fontSize: "0.8rem", color: colores.suave }}>
@@ -1424,10 +1491,11 @@ function CampoCheckin({
 
 /**
  * VAL-30 (DEC-AJ-39): «Registrar Check-in» desde la Orden, después del alta
- * y antes de la entrega: Verificado o No verificable, con observación
- * opcional. Define la garantía de cada trabajo sin pisar los plazos
- * ajustados a mano. Corregirlo exige motivo y conserva el registro
- * anterior; en Cliente Externo la entrega lo exige.
+ * y antes de la entrega, con observación opcional. DEC-AJ-94: OK / NO OK con
+ * su causa. Define la garantía (de la Orden o, en una Orden anterior, de
+ * cada trabajo) sin pisar los ajustes manuales. Corregirlo (también cambiar
+ * la causa) exige motivo y conserva el registro anterior; en Cliente Externo
+ * la entrega lo exige (D-G5, D-G6).
  */
 function FormularioCheckin({
   orden,
@@ -1439,19 +1507,21 @@ function FormularioCheckin({
   usuarios: Usuario[];
   deshabilitado: boolean;
   onConfirmar: (
-    realizado: boolean,
+    resultado: ResultadoCheckin,
     motivo?: string | null,
     observaciones?: string | null,
   ) => void;
 }) {
   const actual = orden.recepcion?.datos.checkin ?? null;
-  const [motivo, setMotivo] = useState("");
-  const [observaciones, setObservaciones] = useState("");
-  const [valor, setValor] = useState<"" | "si" | "no">(
-    actual === true ? "si" : actual === false ? "no" : "",
-  );
   const registros = orden.recepcion?.registros_checkin ?? [];
   const ultimo = registros.length ? registros[registros.length - 1] : null;
+  const vigente = ultimo?.resultado ?? null;
+  const [motivo, setMotivo] = useState("");
+  const [observaciones, setObservaciones] = useState("");
+  const [eleccion, setEleccion] = useState<EleccionCheckin>(
+    eleccionDeResultado(vigente).eleccion,
+  );
+  const [causa, setCausa] = useState<CausaNoOk>(eleccionDeResultado(vigente).causa);
   // VAL-36: el formulario queda montado entre aperturas; con un registro
   // nuevo (guardado) se limpian la observación y el motivo, para que la
   // próxima corrección no repita los del anterior. Si el envío falla, lo
@@ -1459,21 +1529,31 @@ function FormularioCheckin({
   useEffect(() => {
     setObservaciones("");
     setMotivo("");
-    setValor(actual === true ? "si" : actual === false ? "no" : "");
+    setEleccion(eleccionDeResultado(vigente).eleccion);
+    setCausa(eleccionDeResultado(vigente).causa);
   }, [registros.length]);
-  const ajustados = orden.reparaciones_detail.filter(
-    (detalle) =>
-      detalle.estado !== "CANCELADO" && (detalle.ajustes_garantia ?? []).length > 0,
-  );
+  const resultado = resultadoDeEleccion(eleccion, causa);
+  const porOrden = esPorOrden(orden);
+  const ajustados = porOrden
+    ? []
+    : orden.reparaciones_detail.filter(
+        (detalle) =>
+          detalle.estado !== "CANCELADO" && (detalle.ajustes_garantia ?? []).length > 0,
+      );
+  const ajusteOrden = porOrden && (orden.garantia?.ajustes ?? []).length > 0;
   // Repetir el mismo resultado sin observación nueva no registra nada.
   const sinCambios =
-    valor === "" || ((valor === "si") === actual && observaciones.trim() === "");
-  const corrige = actual !== null && valor !== "" && (valor === "si") !== actual;
+    resultado === null || (resultado === vigente && observaciones.trim() === "");
+  const corrige =
+    actual !== null &&
+    resultado !== null &&
+    ((resultado === "OK") !== actual || (vigente !== null && resultado !== vigente));
   return (
     <div>
       {actual !== null && (
         <p style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: colores.suave }}>
-          Registrado: {descripcionCheckin(actual)}
+          Registrado:{" "}
+          {ultimo ? textoRegistroCheckin(ultimo) : descripcionCheckin(actual)}
           {ultimo
             ? ` · ${nombreDeUsuario(usuarios, ultimo.usuario_id)}`
             : " · en el ingreso"}
@@ -1482,9 +1562,11 @@ function FormularioCheckin({
         </p>
       )}
       <CampoCheckin
-        valor={valor}
+        eleccion={eleccion}
+        causa={causa}
         deshabilitado={deshabilitado}
-        onCambiar={setValor}
+        onEleccion={setEleccion}
+        onCausa={setCausa}
         referencia={referenciaParaCheckin(orden.recepcion?.datos)}
       />
       {ajustados.length > 0 && (
@@ -1494,6 +1576,12 @@ function FormularioCheckin({
             .map((detalle) => `${detalle.tipo_reparacion_nombre} (${detalle.garantia_dias} días)`)
             .join(", ")}
           .
+        </p>
+      )}
+      {ajusteOrden && (
+        <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
+          La garantía de la Orden se ajustó a mano ({orden.garantia?.dias} días): el
+          check-in no la cambia.
         </p>
       )}
       <Campo etiqueta="Observación (opcional)">
@@ -1516,14 +1604,78 @@ function FormularioCheckin({
       <Boton
         disabled={deshabilitado || sinCambios || (corrige && motivo.trim() === "")}
         onClick={() =>
+          resultado !== null &&
           onConfirmar(
-            valor === "si",
+            resultado,
             corrige ? motivo.trim() : null,
             observaciones.trim() || null,
           )
         }
       >
         Registrar Check-in
+      </Boton>
+    </div>
+  );
+}
+
+/**
+ * D-G7 (DEC-AJ-93): ajustar la garantía de la Orden, con motivo. Se copia a
+ * todos sus trabajos; el check-in posterior no la pisa. De 0 a 730 días.
+ */
+function FormularioGarantiaOrden({
+  orden,
+  deshabilitado,
+  onConfirmar,
+}: {
+  orden: Orden;
+  deshabilitado: boolean;
+  onConfirmar: (dias: number, motivo: string) => void;
+}) {
+  const garantia = orden.garantia;
+  const [dias, setDias] = useState(
+    garantia?.dias === null || garantia?.dias === undefined ? "" : String(garantia.dias),
+  );
+  const [motivo, setMotivo] = useState("");
+  if (!garantia) return null;
+  const valor = Number(dias);
+  const valido = /^\d+$/.test(dias.trim()) && valor <= 730 && valor !== garantia.dias;
+  return (
+    <div>
+      <p style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: colores.suave }}>
+        Hoy: {textoGarantia(garantia)}
+        {garantia.dias_sugeridos !== null && garantia.dias_sugeridos !== garantia.dias
+          ? ` (sugerida por el check-in: ${garantia.dias_sugeridos} días)`
+          : ""}
+        . Vale para todos los trabajos de la Orden y corre desde la entrega.
+      </p>
+      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div style={{ width: 140 }}>
+          <Campo etiqueta="Días de garantía">
+            <input
+              value={dias}
+              onChange={(evento) => setDias(evento.target.value)}
+              disabled={deshabilitado}
+              inputMode="numeric"
+              style={estiloInput}
+            />
+          </Campo>
+        </div>
+        <div style={{ flex: "1 1 12rem" }}>
+          <Campo etiqueta="Motivo (obligatorio)">
+            <input
+              value={motivo}
+              onChange={(evento) => setMotivo(evento.target.value)}
+              disabled={deshabilitado}
+              style={estiloInput}
+            />
+          </Campo>
+        </div>
+      </div>
+      <Boton
+        disabled={deshabilitado || !valido || motivo.trim() === ""}
+        onClick={() => onConfirmar(valor, motivo.trim())}
+      >
+        Ajustar la garantía de la Orden
       </Boton>
     </div>
   );
@@ -1887,7 +2039,11 @@ function FormularioGarantiaRma({
       <p style={{ margin: "0 0 0.3rem", fontSize: "0.85rem" }}>
         Detalles cubiertos por la garantía (al menos uno):
       </p>
-      {orden.reparaciones_detail.map((detalle) => (
+      {/* D-G13 (DEC-AJ-93): un trabajo cancelado o no realizado no tiene
+          garantía; el backend solo publica la vigencia de los elegibles. */}
+      {orden.reparaciones_detail
+        .filter((detalle) => !orden.garantia_por_detalle || vigenciaDe(detalle.id))
+        .map((detalle) => (
         <label
           key={detalle.id}
           style={{

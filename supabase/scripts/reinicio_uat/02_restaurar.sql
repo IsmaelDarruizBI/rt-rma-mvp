@@ -50,7 +50,10 @@ declare
     'conciliacion_inventario', 'conciliacion_inventario_linea',
     'conciliacion_inventario_movimiento',
     -- PIN de desbloqueo cifrado (DEC-AJ-85): después de orden y usuario.
-    'orden_pin_desbloqueo'
+    'orden_pin_desbloqueo',
+    -- Ajustes manuales de la garantía de cada Orden (DEC-AJ-93): después de
+    -- orden y usuario.
+    'ajuste_garantia_orden'
   ];
   v_tabla text;
   v_columnas text;

@@ -69,6 +69,10 @@ def _accion(orden, codigo) -> dict | None:
 # --- Check-in dentro de la entrega -------------------------------------------
 
 
+# D-G15 (DEC-AJ-93 y 94): el check-in booleano de la entrega es el de una
+# Orden anterior (garantia por trabajo); en una con garantia unica el NO OK
+# lleva su causa (test_garantia_orden_revision.py).
+@pytest.mark.usefixtures("ordenes_por_detalle")
 def test_checkin_y_entrega_en_una_sola_confirmacion(cliente):
     orden_id = _lista_y_pagada(cliente)
     orden = _orden(cliente, orden_id)
@@ -114,7 +118,7 @@ def test_checkin_en_la_entrega_despues_del_aviso_revalida_265(cliente):
         )
     )
 
-    orden = f.ok(_entregar(cliente, orden_id, checkin=True))
+    orden = f.ok(_entregar(cliente, orden_id, checkin_resultado="OK"))
 
     # Ya estaba en 265: el check-in (269) obliga a revalidarlo.
     assert f.ids(orden)[-4:] == [
@@ -144,7 +148,7 @@ def test_saldo_distinto_de_cero_no_registra_el_checkin(cliente, tmp_path):
     it.pagar(cliente, orden_id, "30000")
     antes = f.archivo(tmp_path, orden_id)
 
-    mensaje = f.conflicto(_entregar(cliente, orden_id, checkin=True))
+    mensaje = f.conflicto(_entregar(cliente, orden_id, checkin_resultado="OK"))
 
     assert "saldo pendiente" in mensaje
     assert f.archivo(tmp_path, orden_id) == antes
@@ -153,12 +157,13 @@ def test_saldo_distinto_de_cero_no_registra_el_checkin(cliente, tmp_path):
     assert "ENTREGAR" not in f.codigos(orden)
 
 
+@pytest.mark.usefixtures("ordenes_por_detalle")
 def test_la_correccion_del_checkin_en_la_entrega_exige_motivo(cliente):
     orden_id = _lista_y_pagada(cliente)
     f.ok(registrar_checkin(cliente, orden_id, realizado=True))
 
-    # Mismo valor: nada que corregir.
-    assert "motivo" in f.conflicto(_entregar(cliente, orden_id, checkin=False))
+    # Otro valor sin motivo: dato incompleto (422, DEC-AJ-93 y 94).
+    assert "motivo" in f.invalido(_entregar(cliente, orden_id, checkin=False))
     orden = f.ok(
         _entregar(
             cliente,
@@ -179,13 +184,12 @@ def test_solo_entregan_los_roles_de_entrega(cliente, tmp_path):
     orden_id = _lista_y_pagada(cliente)
     antes = f.archivo(tmp_path, orden_id)
 
-    f.conflicto(_entregar(cliente, orden_id, usuario=f.TECNICO, checkin=True))
-    f.conflicto(
-        _entregar(cliente, orden_id, usuario=f.COORDINADOR, checkin=True)
-    )
+    ok_ = {"checkin_resultado": "OK"}
+    f.conflicto(_entregar(cliente, orden_id, usuario=f.TECNICO, **ok_))
+    f.conflicto(_entregar(cliente, orden_id, usuario=f.COORDINADOR, **ok_))
 
     assert f.archivo(tmp_path, orden_id) == antes
-    f.ok(_entregar(cliente, orden_id, usuario=f.RECEPCION, checkin=True))
+    f.ok(_entregar(cliente, orden_id, usuario=f.RECEPCION, **ok_))
 
 
 # --- Custodia como bloqueo ---------------------------------------------------
@@ -236,7 +240,7 @@ def test_un_solo_comprobante_de_entrega_y_garantia(cliente):
     )["contenido"]
     assert previa["entrega_y_garantia"] is True
 
-    orden = f.ok(_entregar(cliente, orden_id, checkin=True))
+    orden = f.ok(_entregar(cliente, orden_id, checkin_resultado="OK"))
 
     documentos = _documentos(cliente, orden_id)["emitidos"]
     assert [d["tipo"] for d in documentos] == [
@@ -288,7 +292,7 @@ def test_sin_reparacion_es_un_comprobante_de_devolucion(cliente):
 def test_un_certificado_ya_emitido_se_sigue_leyendo(cliente, tmp_path):
     """Los certificados de garantia anteriores son inmutables y legibles."""
     orden_id = _lista_y_pagada(cliente)
-    f.ok(_entregar(cliente, orden_id, checkin=True))
+    f.ok(_entregar(cliente, orden_id, checkin_resultado="OK"))
     repo = f.repo_ordenes(tmp_path)
     orden = repo.obtener(orden_id)
     contenido = contenido_garantia(

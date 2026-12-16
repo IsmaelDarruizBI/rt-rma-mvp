@@ -242,6 +242,17 @@ Con ellas el esquema `rma` tiene 71 tablas y 8 vistas (`tests/postgres/test_base
 
 Con ella el esquema `rma` tiene 72 tablas y 8 vistas.
 
+**`20261216000100_req015_garantia_orden.sql`** (Entrega 4, REQ015 y REQ007.3; DEC-AJ-93 y 94). Sin commit ni aplicar en ningún entorno remoto. Aditiva e idempotente:
+- **`rma.orden`:** `modelo_garantia text not null default 'POR_DETALLE'` (`POR_DETALLE` o `POR_ORDEN`; el trigger `orden_modelo_garantia_fijo` impide cambiarlo), y `garantia_dias_ok`, `garantia_dias_no_ok`, `garantia_dias_sugeridos`, `garantia_dias` (enteros nulos, 0 a 730) y `garantia_vence_referencia` (fecha nula, la de la garantía original en una Garantía RMA). `orden_garantia_por_detalle_check`: una Orden `POR_DETALLE` tiene las cinco nulas. `orden_garantia_por_orden_check`: una Orden `POR_ORDEN` siempre tiene `garantia_dias_ok` y `garantia_dias_no_ok`.
+- **`rma.checkin.resultado`:** nulo, o `OK`, `FALLA` o `NO_COMPROBABLE`, con `realizado = (resultado = 'OK')`. Los registros anteriores quedan nulos y conservan su significado.
+- **`rma.ajuste_garantia_orden`** (nueva): `orden_id`, `dias_anteriores` (nulo si estaba a definir), `dias_nuevos` (0 a 730), `motivo` (no vacío), `usuario_id`, `registrado_en`, `posicion` (única por Orden). Inalterable (`impedir_modificacion`) y solo con la Orden abierta (`exigir_orden_abierta`). Sin acceso para `anon`, `authenticated` ni `service_role`; `select, insert` para `rma_backend`.
+- **Parámetros:** `GARANTIA_CHECKIN_OK_DIAS` = `90` y `GARANTIA_CHECKIN_NO_OK_DIAS` = `30`, con `on conflict do nothing`.
+- **Sin cambios** de permisos, Términos, documentos emitidos ni datos de las Órdenes existentes.
+- **Compatibilidad:** el backend anterior inserta Órdenes `POR_DETALLE` y check-in sin resultado. Las Órdenes `POR_ORDEN` guardan en cada `rma.detalle` la copia del plazo (`garantia_dias`, `garantia_con_checkin`, `garantia_sin_checkin` y `politica_garantia_rma`), para que una vuelta atrás calcule lo mismo.
+- **Pruebas:** `app/backend/tests/postgres/test_garantia_orden_postgres.py`.
+
+Con ella el esquema `rma` tiene una tabla más.
+
 Las dos se aplicaron en São Paulo el 12/11/2026, con 23 migraciones y 47 tablas ([`ESTADO_PROYECTO.md`](../ESTADO_PROYECTO.md), sección B).
 
 **Datos de referencia (en las migraciones):** iguales en todos los entornos.

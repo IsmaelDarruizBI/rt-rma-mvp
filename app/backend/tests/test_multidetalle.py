@@ -173,7 +173,10 @@ def _crear_orden(cliente: TestClient) -> str:
     return respuesta.json()["id"]
 
 
-def test_multidetalle_dos_detalles_end_to_end_por_http(cliente, tmp_path):
+# D-G15: con los dos modelos de garantia.
+def test_multidetalle_dos_detalles_end_to_end_por_http(
+    cliente, tmp_path, modelo_garantia
+):
     """Recorre HP-REP-001 con 2 Detalles, entero por HTTP."""
     orden_id = _crear_orden(cliente)
 
@@ -220,11 +223,17 @@ def test_multidetalle_dos_detalles_end_to_end_por_http(cliente, tmp_path):
     d2 = next(d for d in orden["reparaciones_detail"] if d["id"] == det2)
     assert d1["precio"] == "80000"
     assert d1["puntaje"] == 10
-    assert d1["garantia_dias"] == 90
     assert d2["precio"] == "50000"
     assert d2["puntaje"] == 5
-    # Sin check-in todavia (se registra antes de la entrega): el catalogo.
-    assert d2["garantia_dias"] == 60
+    if modelo_garantia == "POR_DETALLE":
+        # Sin check-in todavia (se registra antes de la entrega): el
+        # catalogo de cada trabajo.
+        assert d1["garantia_dias"] == 90
+        assert d2["garantia_dias"] == 60
+    else:
+        # Una garantia para la Orden, a definir: los dos trabajos copian 0.
+        assert orden["garantia"]["pendiente"] is True
+        assert (d1["garantia_dias"], d2["garantia_dias"]) == (0, 0)
     assert orden["resumen"]["total"] == "130000"
 
     # Un unico comprobante de recepcion, aunque hubo 2 Detalles agregados.

@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
+from enum import Enum
 
 from pydantic import BaseModel, Field, computed_field, model_validator
 
@@ -44,6 +45,59 @@ class ExcepcionGarantia(BaseModel):
     usuario_id: str
     fecha: datetime
     motivo: str
+
+
+class ModeloGarantia(str, Enum):
+    """DEC-AJ-93 (REQ015): de donde sale el plazo de garantia de la Orden.
+
+    POR_DETALLE: las Ordenes anteriores a REQ015 (y las que crea un backend
+    anterior): cada trabajo tiene su plazo (BR-REP-041 original), sin
+    cambios. POR_ORDEN: una sola garantia de la Orden (``GarantiaOrden``);
+    el plazo de cada trabajo es su copia sincronizada, no una
+    configuracion propia. No cambia despues del alta (D-G15).
+    """
+
+    POR_DETALLE = "POR_DETALLE"
+    POR_ORDEN = "POR_ORDEN"
+
+
+class AjusteGarantiaOrden(BaseModel):
+    """Cambio manual de la garantia de la Orden (D-G7, append-only).
+
+    ``dias_anteriores`` en ``None``: la garantia estaba a definir segun el
+    check-in."""
+
+    dias_anteriores: int | None = Field(default=None, ge=0)
+    dias_nuevos: int = Field(ge=0)
+    motivo: str
+    usuario_id: str
+    fecha: datetime
+
+
+class GarantiaOrden(BaseModel):
+    """La garantia de una Orden POR_ORDEN (DEC-AJ-93).
+
+    ``dias_ok`` y ``dias_no_ok``: la copia de los parametros generales al
+    crear la Orden (D-G1, D-G2, D-G11; un cambio posterior de la
+    configuracion no altera una Orden ya creada). ``dias_sugeridos``: los
+    del check-in vigente; ``dias``: los definitivos (los sugeridos o el
+    ultimo ajuste manual). Sin check-in ni ajuste los dos quedan en
+    ``None``: la garantia esta a definir segun el check-in (D-G3, D-G18).
+    ``vence_referencia``: en una Garantia RMA, el vencimiento de la
+    garantia original (D-G14).
+    """
+
+    dias_ok: int = Field(ge=0)
+    dias_no_ok: int = Field(ge=0)
+    dias_sugeridos: int | None = Field(default=None, ge=0)
+    dias: int | None = Field(default=None, ge=0)
+    vence_referencia: date | None = None
+    ajustes: list[AjusteGarantiaOrden] = Field(default_factory=list)
+
+    @property
+    def pendiente(self) -> bool:
+        """A definir segun el check-in: sin check-in ni ajuste manual."""
+        return self.dias is None
 
 
 class VigenciaGarantiaOrigen(BaseModel):
@@ -174,6 +228,12 @@ class OrdenReparacion(BaseModel):
     # ``None`` en una Orden entregada antes de este registro.
     entrega: EntregaEquipo | None = None
 
+    # DEC-AJ-93 (REQ015): POR_DETALLE en una Orden anterior (default: un
+    # JSON anterior carga igual y conserva su modelo, D-G15); POR_ORDEN con
+    # ``garantia``.
+    modelo_garantia: ModeloGarantia = ModeloGarantia.POR_DETALLE
+    garantia: GarantiaOrden | None = None
+
     created_at: datetime
     updated_at: datetime
 
@@ -204,6 +264,16 @@ class OrdenReparacion(BaseModel):
         for posicion, registro in enumerate(self.descuentos, 1):
             if registro.id is None:
                 registro.id = f"AJ-{posicion:03d}"
+        return self
+
+    @model_validator(mode="after")
+    def _garantia_del_modelo(self) -> "OrdenReparacion":
+        """DEC-AJ-93: solo POR_ORDEN tiene garantia de la Orden."""
+        por_orden = self.modelo_garantia is ModeloGarantia.POR_ORDEN
+        if por_orden != (self.garantia is not None):
+            raise ValueError(
+                "La garantia de la Orden existe solo en el modelo POR_ORDEN."
+            )
         return self
 
     def ultimo_registro_de(

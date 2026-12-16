@@ -28,6 +28,7 @@ export type SeccionConfiguracion =
   | "plantillas"
   | "empresa"
   | "terminos"
+  | "garantias"
   | "usuarios"
   | "permisos"
   | "recargos"
@@ -144,6 +145,8 @@ export const SECCIONES_CONFIGURACION: readonly DefinicionSeccion[] = [
   // DEC-AJ-09: Administración, con el permiso no configurable del sistema.
   { id: "empresa", grupo: "Comprobantes", titulo: "Datos de la empresa", permisos: ["CONFIGURACION_ADMINISTRAR"] },
   { id: "terminos", grupo: "Comprobantes", titulo: "Términos y condiciones", permisos: ["CONFIGURACION_ADMINISTRAR"] },
+  // REQ015 (DEC-AJ-93, D-G1/D-G2): los plazos generales de garantía.
+  { id: "garantias", grupo: "Comprobantes", titulo: "Garantía de las Órdenes", permisos: ["CONFIGURACION_ADMINISTRAR"] },
   // VAL-11: los permisos por rol también se configuran desde «Usuarios y
   // roles» (pestaña «Permisos por rol»); esta ruta abre esa pestaña.
   { id: "usuarios", grupo: "Sistema", titulo: "Usuarios y roles", permisos: ["ROLES_ADMINISTRAR"] },

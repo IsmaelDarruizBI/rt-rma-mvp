@@ -142,8 +142,8 @@ function CamposTipo({
           )}
         </>
       {numero("puntaje", "Puntaje")}
-      {numero("garantia_con_checkin", "Garantía con check-in (días)")}
-      {numero("garantia_sin_checkin", "Garantía sin check-in (días)")}
+      {/* REQ015 (D-G11): la garantía es de la Orden; los valores del Tipo se
+          conservan sin cambios (datosDe los reenvía tal cual). */}
     </>
   );
 }

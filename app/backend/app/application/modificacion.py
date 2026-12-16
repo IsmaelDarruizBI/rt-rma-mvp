@@ -31,7 +31,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from app.domain.models import OrdenReparacion
-from app.services import exigir_orden_abierta
+from app.services import exigir_orden_abierta, garantia_orden
 
 from .contexto import ApplicationContext
 
@@ -50,4 +50,7 @@ def orden_para_modificar(
     with contexto.transaccion():
         orden = contexto.ordenes.obtener_para_modificar(orden_id)
         exigir_orden_abierta(orden)
-        yield orden
+        # DEC-AJ-93: lo que haya escrito un backend anterior (vuelta atras)
+        # en una Orden POR_ORDEN se reconcilia antes de modificarla; al
+        # guardarla queda persistido.
+        yield garantia_orden.normalizar(orden, contexto.zona_horaria)

@@ -33,7 +33,7 @@ from app.domain.models.comunicaciones import (
     PlantillaMensaje,
 )
 
-from . import permisos
+from . import garantia_orden, permisos
 from .autorizacion import validar_alguno_de
 from .configuracion import texto
 from .exceptions import PrecondicionInvalidaError
@@ -80,8 +80,12 @@ def variables_de_la_orden(
         for detalle in orden.reparaciones_detail
         if detalle.control_estado is EstadoControl.APROBADO
         and (
-            vence := vencimiento_garantia(
-                entrega, detalle.garantia_dias, zona_horaria
+            vence := (
+                garantia_orden.vencimiento(orden, entrega, zona_horaria)
+                if garantia_orden.es_por_orden(orden)
+                else vencimiento_garantia(
+                    entrega, detalle.garantia_dias, zona_horaria
+                )
             )
         )
         is not None

@@ -1,6 +1,8 @@
 /**
  * Entrega 2, D5 (REQ007, DEC-AJ-83): el alta en una sola pantalla.
  * REQ007.4 (D-8): sin seña; el resumen es el total estimado.
+ * REQ015/REQ007.3 (DEC-AJ-93/94): la garantía es de la Orden y sale del
+ * check-in OK / NO OK (con causa); ya no se edita por reparación.
  *
  * Se ejecuta con `npm test` (node --test, sin dependencias extra).
  */
@@ -9,11 +11,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  cambiaGarantia,
+  cambiaGarantiaOrden,
   cambiaPrecio,
   cuerpoAltaCompleta,
   faltantesDelAlta,
-  garantiaConfigurada,
+  garantiaSugeridaDelAlta,
+  resultadoDelAlta,
   resumenEconomico,
   trabajoNuevo,
   type TipoDelAlta,
@@ -37,7 +40,9 @@ const PANTALLA: TipoDelAlta = {
 };
 const TIPOS = [BATERIA, PANTALLA];
 
-describe("precio y garantía de la configuración, editables", () => {
+const PARAMETROS = { dias_ok: 90, dias_no_ok: 30 };
+
+describe("precio de la configuración, editable", () => {
   test("sin editar no hay cambio ni motivo", () => {
     const t = trabajoNuevo("TR-001");
     assert.equal(cambiaPrecio(t, BATERIA, null), false);
@@ -64,30 +69,6 @@ describe("precio y garantía de la configuración, editables", () => {
     assert.equal(cambiaPrecio(t, BATERIA, null), false);
   });
 
-  test("la garantía configurada sigue al check-in", () => {
-    assert.equal(garantiaConfigurada(BATERIA, "SI"), 90);
-    assert.equal(garantiaConfigurada(BATERIA, "NO"), 30);
-    assert.equal(garantiaConfigurada(BATERIA, ""), 60);
-    assert.equal(garantiaConfigurada(PANTALLA, "NO"), 30);
-  });
-
-  test("una garantía distinta exige motivo", () => {
-    const t = { ...trabajoNuevo("TR-001"), garantia: "180" };
-    assert.equal(cambiaGarantia(t, BATERIA, "SI"), true);
-    assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "SI", false), [
-      "el motivo de la garantía de la reparación 1",
-    ]);
-    const ok = { ...t, motivoGarantia: "Original" };
-    assert.deepEqual(cuerpoAltaCompleta([ok], TIPOS, null, "SI").trabajos, [
-      { tipo_reparacion_id: "TR-001", garantia_dias: 180, garantia_motivo: "Original" },
-    ]);
-    const fuera = { ...t, garantia: "999" };
-    assert.match(
-      faltantesDelAlta([fuera], TIPOS, null, "SI", false)[0],
-      /garantía válida/,
-    );
-  });
-
   test("sin precio para el modelo, Recepción no puede crear la Orden con ese trabajo", () => {
     // La Orden de Recepción sale con el precio de cada reparación: el
     // backend rechaza un trabajo con el precio pendiente (revisión
@@ -110,13 +91,6 @@ describe("precio y garantía de la configuración, editables", () => {
     assert.deepEqual(faltantesDelAlta([conPrecio], TIPOS, "OTRO", "", true), [
       "el motivo del precio de la reparación 1",
     ]);
-  });
-
-  test("«Otros» sugiere la garantía con que lo arma el backend", () => {
-    const otros: TipoDelAlta = { id: "TR-OTROS", nombre: "Otros", precio: "0", garantia_dias: 15 };
-    assert.equal(garantiaConfigurada(otros, "SI"), 90);
-    assert.equal(garantiaConfigurada(otros, "NO"), 30);
-    assert.equal(garantiaConfigurada(otros, ""), 30);
   });
 
   test("«Otros» lleva descripción y precio", () => {
@@ -153,16 +127,63 @@ describe("REQ007.4: check-in y total estimado, sin seña", () => {
   });
 
   test("el cuerpo: sin reparaciones y con check-in; nunca la seña ni el PIN", () => {
-    const cuerpo = cuerpoAltaCompleta([], TIPOS, null, "NO");
+    const cuerpo = cuerpoAltaCompleta([], TIPOS, null, "NO_COMPROBABLE");
     assert.deepEqual(cuerpo, {
       ingreso_completo: true,
       trabajos: [],
-      checkin: { realizado: false },
+      checkin: { resultado: "NO_COMPROBABLE" },
     });
     assert.equal("sena" in cuerpo, false);
     assert.equal(JSON.stringify(cuerpo).toLowerCase().includes("pin"), false);
     const conTrabajo = cuerpoAltaCompleta([trabajoNuevo("TR-001")], TIPOS, null, "");
     assert.equal("sena" in conTrabajo, false);
     assert.equal(conTrabajo.checkin, null);
+  });
+});
+
+describe("REQ015/REQ007.3: garantía de la Orden según el check-in", () => {
+  test("OK / NO OK con causa; sin check-in, a definir", () => {
+    assert.equal(garantiaSugeridaDelAlta("OK", PARAMETROS), 90);
+    assert.equal(garantiaSugeridaDelAlta("FALLA", PARAMETROS), 30);
+    assert.equal(garantiaSugeridaDelAlta("NO_COMPROBABLE", PARAMETROS), 30);
+    assert.equal(garantiaSugeridaDelAlta("NO_OK", PARAMETROS), null);
+    assert.equal(garantiaSugeridaDelAlta("", PARAMETROS), null);
+    assert.equal(garantiaSugeridaDelAlta("OK", null), null);
+    assert.equal(resultadoDelAlta("NO_OK"), null);
+    assert.equal(resultadoDelAlta("FALLA"), "FALLA");
+  });
+
+  test("NO OK exige la causa", () => {
+    assert.deepEqual(faltantesDelAlta([], TIPOS, null, "NO_OK", false), [
+      "la causa del check-in NO OK",
+    ]);
+    assert.equal(cuerpoAltaCompleta([], TIPOS, null, "NO_OK").checkin, null);
+  });
+
+  test("las reparaciones ya no llevan garantía", () => {
+    const cuerpo = cuerpoAltaCompleta([trabajoNuevo("TR-001")], TIPOS, null, "OK");
+    assert.deepEqual(cuerpo.trabajos, [{ tipo_reparacion_id: "TR-001" }]);
+    assert.equal("garantia" in cuerpo, false);
+  });
+
+  test("otra garantía para la Orden exige motivo y viaja con él", () => {
+    const garantia = { dias: "180", motivo: "" };
+    assert.equal(cambiaGarantiaOrden(garantia, "OK", PARAMETROS), true);
+    assert.deepEqual(faltantesDelAlta([], TIPOS, null, "OK", false, garantia, PARAMETROS), [
+      "el motivo del cambio de garantía",
+    ]);
+    const conMotivo = { dias: "180", motivo: "Acuerdo comercial" };
+    assert.deepEqual(cuerpoAltaCompleta([], TIPOS, null, "OK", conMotivo, PARAMETROS).garantia, {
+      dias: 180,
+      motivo: "Acuerdo comercial",
+    });
+    // La misma que la sugerida no es un cambio.
+    assert.equal(cambiaGarantiaOrden({ dias: "90", motivo: "" }, "OK", PARAMETROS), false);
+    // Sin check-in (a definir) cualquier valor es un cambio.
+    assert.equal(cambiaGarantiaOrden({ dias: "90", motivo: "" }, "", PARAMETROS), true);
+    assert.match(
+      faltantesDelAlta([], TIPOS, null, "OK", false, { dias: "999", motivo: "x" }, PARAMETROS)[0],
+      /garantía válida/,
+    );
   });
 });

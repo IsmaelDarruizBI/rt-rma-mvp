@@ -74,6 +74,8 @@ MATRIZ = {
     ("GET", "/api/clients/search"): API("CLIENTE_BUSCAR"),
     ("GET", "/api/orders"): API("ORDENES_CONSULTAR"),
     ("GET", "/api/orders/authorizations/pending"): API("ORDENES_CONSULTAR"),
+    # REQ015 (D-G1, D-G2): los plazos generales para el alta.
+    ("GET", "/api/orders/warranty-parameters"): API("ORDENES_CONSULTAR"),
     ("GET", "/api/orders/{orden_id}"): API("ORDENES_CONSULTAR"),
     ("GET", "/api/orders/{orden_id}/finances"): API("ORDENES_CONSULTAR"),
     ("GET", "/api/orders/{orden_id}/custody"): API("ORDENES_CONSULTAR"),
@@ -275,6 +277,8 @@ MATRIZ = {
     ("POST", "/api/orders/{orden_id}/details/{detalle_id}/warranty"): SERVICIO(
         "GARANTIA_AJUSTAR"
     ),
+    # REQ015 (DEC-AJ-93, D-G7): la garantia de la Orden.
+    ("POST", "/api/orders/{orden_id}/warranty"): SERVICIO("GARANTIA_AJUSTAR"),
     ("POST", "/api/orders/{orden_id}/notify"): SERVICIO("CLIENTE_NOTIFICAR"),
     ("POST", "/api/orders/{orden_id}/payments"): SERVICIO("PAGO_REGISTRAR"),
     # DEC-AJ-10: revertir exige AJUSTE_REVERTIR; corregir, ademas, el

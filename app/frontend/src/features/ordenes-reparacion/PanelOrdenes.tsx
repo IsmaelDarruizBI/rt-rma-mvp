@@ -724,12 +724,16 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
       void ejecutarComando(() =>
         api.ajustarGarantia(idOrden, detalleId, idActor, dias, motivo),
       ),
-    registrarCheckin: (realizado, motivo, observaciones) =>
+    ajustarGarantiaOrden: (dias, motivo) =>
+      void ejecutarComando(() =>
+        api.ajustarGarantiaOrden(idOrden, idActor, dias, motivo),
+      ),
+    registrarCheckin: (resultado, motivo, observaciones) =>
       void ejecutarComando(() =>
         api.registrarCheckin(
           idOrden,
           idActor,
-          realizado,
+          resultado,
           motivo ?? null,
           observaciones ?? null,
         ),

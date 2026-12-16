@@ -31,6 +31,7 @@ import {
   importe,
 } from "../../components/ui";
 import type {
+  GarantiaOrdenEnDocumento,
   Accion,
   CanalComunicacion,
   ContenidoAutorizacion,
@@ -46,6 +47,11 @@ import type {
   TipoDocumento,
   Usuario,
 } from "../../types/api";
+import {
+  TEXTO_RESULTADO_CHECKIN,
+  textoGarantia as textoGarantiaOrden,
+  textoVencimientoOriginal,
+} from "./garantiaOrden";
 import { nombreEquipo } from "./catalogoEquipos";
 import { avisoOrdenRecepcionDesactualizada } from "./correccionIngreso";
 import { avisoDni, importesPresentados } from "./recepcionUx";
@@ -1407,11 +1413,22 @@ function CuerpoRecepcion({ contenido }: { contenido: ContenidoRecepcion }) {
       />
       {esOrdenDeRecepcion(contenido) && (
         <>
-          {contenido.checkin !== null && contenido.checkin !== undefined && (
+          {contenido.resultado_checkin ? (
             <Dato
               etiqueta="Check-in"
-              valor={contenido.checkin ? "Realizado" : "No realizado"}
+              valor={TEXTO_RESULTADO_CHECKIN[contenido.resultado_checkin]}
             />
+          ) : (
+            contenido.checkin !== null &&
+            contenido.checkin !== undefined && (
+              <Dato
+                etiqueta="Check-in"
+                valor={contenido.checkin ? "Realizado" : "No realizado"}
+              />
+            )
+          )}
+          {contenido.garantia_orden && (
+            <DatoGarantiaOrden garantia={contenido.garantia_orden} />
           )}
           <Titulo>Reparaciones</Titulo>
           <p style={{ margin: "0.2rem 0", fontSize: "9.5pt" }}>
@@ -1547,11 +1564,18 @@ function CuerpoIngreso({ contenido }: { contenido: ContenidoIngreso }) {
       <DatosDelEquipoRecibido contenido={contenido} />
       <Accesorios accesorios={contenido.accesorios} />
       {/* Solo en un comprobante anterior a UAT-009: hoy el check-in es del cierre. */}
-      {contenido.checkin !== null && (
+      {contenido.resultado_checkin ? (
         <Dato
           etiqueta="Check-in"
-          valor={contenido.checkin ? "Realizado" : "No realizado"}
+          valor={TEXTO_RESULTADO_CHECKIN[contenido.resultado_checkin]}
         />
+      ) : (
+        contenido.checkin !== null && (
+          <Dato
+            etiqueta="Check-in"
+            valor={contenido.checkin ? "Realizado" : "No realizado"}
+          />
+        )
       )}
       {!contenido.observaciones_unificadas && (
         <Dato etiqueta="Observaciones" valor={contenido.observaciones ?? "—"} />
@@ -1568,14 +1592,28 @@ function CuerpoIngreso({ contenido }: { contenido: ContenidoIngreso }) {
       {orden ? (
         <>
           <Titulo>Reparaciones</Titulo>
-          <Tabla
-            columnas={["Reparación", "Garantía", "Precio"]}
-            filas={contenido.trabajos.map((trabajo) => [
-              trabajo.nombre,
-              textoDiasGarantia(trabajo.garantia_dias),
-              importe(trabajo.precio_final ?? trabajo.precio),
-            ])}
-          />
+          {contenido.garantia_orden ? (
+            // DEC-AJ-93: la garantía es de la Orden, no de cada reparación.
+            <>
+              <Tabla
+                columnas={["Reparación", "Precio"]}
+                filas={contenido.trabajos.map((trabajo) => [
+                  trabajo.nombre,
+                  importe(trabajo.precio_final ?? trabajo.precio),
+                ])}
+              />
+              <DatoGarantiaOrden garantia={contenido.garantia_orden} />
+            </>
+          ) : (
+            <Tabla
+              columnas={["Reparación", "Garantía", "Precio"]}
+              filas={contenido.trabajos.map((trabajo) => [
+                trabajo.nombre,
+                textoDiasGarantia(trabajo.garantia_dias),
+                importe(trabajo.precio_final ?? trabajo.precio),
+              ])}
+            />
+          )}
         </>
       ) : (
         <>
@@ -1688,6 +1726,25 @@ function textoGarantia(trabajo: {
 
 const GARANTIA_POR_CONFIRMAR = "A confirmar con el check-in";
 
+/**
+ * REQ015 (DEC-AJ-93): la garantía única de la Orden en el documento. Cubre
+ * los trabajos y repuestos de la Orden; corre desde la entrega.
+ */
+function DatoGarantiaOrden({ garantia }: { garantia: GarantiaOrdenEnDocumento }) {
+  const original = textoVencimientoOriginal(garantia.vence_referencia);
+  return (
+    <>
+      <Dato
+        etiqueta="Garantía de la Orden"
+        valor={`${textoGarantiaOrden(garantia)}${
+          garantia.pendiente || !garantia.dias ? "" : " · trabajos y repuestos de esta Orden"
+        }`}
+      />
+      {original && <Dato etiqueta="Garantía RMA" valor={original} />}
+    </>
+  );
+}
+
 /** Aviso de una vista previa anterior al check-in. */
 function AvisoGarantiaPorConfirmar() {
   return (
@@ -1713,9 +1770,13 @@ function CuerpoEntrega({
   const conRecargo = (monto: string, recargo?: string) =>
     importe(String(Math.round((Number(monto) + Number(recargo ?? "0")) * 100) / 100));
   // Un comprobante anterior no trae la garantía de cada trabajo.
-  const conGarantia = contenido.trabajos_realizados.some(
-    (trabajo) => trabajo.garantia_dias !== undefined && trabajo.garantia_dias !== null,
-  );
+  // DEC-AJ-93: con la garantía de la Orden, una sola línea (no por trabajo).
+  const garantiaOrden = contenido.garantia_orden ?? null;
+  const conGarantia =
+    !garantiaOrden &&
+    contenido.trabajos_realizados.some(
+      (trabajo) => trabajo.garantia_dias !== undefined && trabajo.garantia_dias !== null,
+    );
   // DEC-AJ-10: precio, ajuste y precio final por trabajo (con el recargo
   // incorporado a los dos precios, como siempre).
   const conAjuste =
@@ -1735,15 +1796,23 @@ function CuerpoEntrega({
       {contenido.observaciones_entrega && (
         <Dato etiqueta="Observaciones" valor={contenido.observaciones_entrega} />
       )}
-      {contenido.checkin !== null && contenido.checkin !== undefined && (
+      {contenido.resultado_checkin ? (
         <Dato
           etiqueta="Check-in"
-          valor={
-            contenido.checkin
-              ? "Funciones básicas verificadas"
-              : "No se pudieron verificar las funciones básicas"
-          }
+          valor={TEXTO_RESULTADO_CHECKIN[contenido.resultado_checkin]}
         />
+      ) : (
+        contenido.checkin !== null &&
+        contenido.checkin !== undefined && (
+          <Dato
+            etiqueta="Check-in"
+            valor={
+              contenido.checkin
+                ? "Funciones básicas verificadas"
+                : "No se pudieron verificar las funciones básicas"
+            }
+          />
+        )
       )}
 
       <Titulo>Trabajos realizados</Titulo>
@@ -1783,6 +1852,16 @@ function CuerpoEntrega({
       )}
       {porConfirmar && contenido.trabajos_realizados.length > 0 && (
         <AvisoGarantiaPorConfirmar />
+      )}
+      {garantiaOrden && contenido.trabajos_realizados.length > 0 && (
+        <>
+          <DatoGarantiaOrden garantia={garantiaOrden} />
+          <p style={{ margin: "0.3rem 0 0", fontSize: "9pt" }}>
+            La garantía cubre los trabajos y repuestos de esta Orden y corre
+            desde la fecha de entrega, por el plazo indicado, según los
+            términos y condiciones de este comprobante.
+          </p>
+        </>
       )}
       {contenido.entrega_y_garantia && conGarantia && (
         <p style={{ margin: "0.3rem 0 0", fontSize: "9pt" }}>

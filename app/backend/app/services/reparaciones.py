@@ -46,7 +46,7 @@ from app.domain.models.recepcion import (
 )
 from app.domain.politicas import politica_de
 
-from . import permisos
+from . import garantia_orden, permisos
 from .autorizacion import validar_actor
 from .autorizacion_cliente import (
     NODO_ESPERA_AUTORIZACION,
@@ -408,6 +408,7 @@ def definir_reparacion_detail(
             observaciones=observaciones,
             detalle_origen_id=None,
             checkin=checkin_de(orden),
+            orden=orden,
             descripcion=descripcion,
         )
     )
@@ -431,6 +432,7 @@ def _detalle_con_snapshot(
     checkin: bool | None = None,
     descripcion: str | None = None,
     origen_diagnostico: OrigenDiagnostico = OrigenDiagnostico.RECEPCION,
+    orden: OrdenReparacion | None = None,
 ) -> ReparacionDetail:
     """Detalle DEFINIDO con el snapshot del Tipo (BR-REP-015).
 
@@ -440,6 +442,9 @@ def _detalle_con_snapshot(
     anterior con el check-in del ingreso, la que este sugiere: sugerida y
     definitiva nacen iguales. El precio y su copia (nombre, modelo, origen)
     los determina ``precio_trabajo.resolver_precio`` (DEC-AJ-12).
+
+    DEC-AJ-93 (D-G10): en una Orden POR_ORDEN el trabajo nace con la copia
+    de la garantia de la Orden, no con la de su Tipo.
     """
     dias = garantia_sugerida(
         checkin,
@@ -447,7 +452,7 @@ def _detalle_con_snapshot(
         tipo_reparacion.garantia_con_checkin,
         tipo_reparacion.garantia_sin_checkin,
     )
-    return ReparacionDetail(
+    detalle = ReparacionDetail(
         id=detalle_id,
         tipo_reparacion_id=tipo_reparacion.id,
         descripcion=descripcion,
@@ -464,6 +469,11 @@ def _detalle_con_snapshot(
         detalle_origen_id=detalle_origen_id,
         origen_diagnostico=origen_diagnostico,
     )
+    if orden is not None and garantia_orden.es_por_orden(orden):
+        return detalle.model_copy(
+            update=garantia_orden.copia_para_detalle(orden)
+        )
+    return detalle
 
 
 def reaplicar_garantia_sugerida(orden: OrdenReparacion) -> OrdenReparacion:
@@ -591,6 +601,7 @@ def definir_reparacion_detail_luego_revision(
             observaciones=observaciones,
             detalle_origen_id=origen_del_detalle,
             checkin=checkin_de(orden),
+            orden=orden,
             descripcion=descripcion,
             # 075: lo diagnostico el tecnico en la revision (BR-REP-035).
             origen_diagnostico=OrigenDiagnostico.REVISION_TECNICA,
@@ -687,6 +698,7 @@ def agregar_detalle_adicional(
             observaciones=observaciones,
             detalle_origen_id=origen_del_detalle,
             checkin=checkin_de(orden),
+            orden=orden,
             origen_diagnostico=OrigenDiagnostico.REVISION_TECNICA,
         )
     )
@@ -830,6 +842,7 @@ def agregar_trabajo_recepcion(
             observaciones=observaciones,
             detalle_origen_id=None,
             checkin=checkin_de(orden),
+            orden=orden,
             descripcion=descripcion,
             origen_diagnostico=OrigenDiagnostico.RECEPCION,
         )

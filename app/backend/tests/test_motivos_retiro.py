@@ -72,7 +72,12 @@ def test_la_configuracion_operativa_es_de_solo_lectura_en_json(cliente):
     datos = f.ok(cliente.get("/api/admin/parameters"))
     assert datos == {
         "editable": False,
-        "parametros": {"PLAZO_RETIRO_DIAS": "30"},
+        # REQ015 (DEC-AJ-93): + los plazos generales de garantia.
+        "parametros": {
+            "PLAZO_RETIRO_DIAS": "30",
+            "GARANTIA_CHECKIN_OK_DIAS": "90",
+            "GARANTIA_CHECKIN_NO_OK_DIAS": "30",
+        },
     }
     assert "PostgreSQL" in f.conflicto(
         cliente.put(

@@ -12,12 +12,25 @@ Sin check-in registrado (todavia no se hizo, RT interno o garantia RMA)
 rige el plazo del Tipo de Reparacion, como hasta ahora.
 """
 
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 
 GARANTIA_CON_CHECKIN_DIAS = 90
 GARANTIA_SIN_CHECKIN_DIAS = 30
 # Tope de un ajuste manual: evita un plazo cargado por error (dias de mas).
 GARANTIA_MAXIMA_DIAS = 730
+
+
+@dataclass(frozen=True)
+class ParametrosGarantia:
+    """DEC-AJ-93 (D-G1, D-G2, D-G11): los parametros generales de garantia
+    segun el resultado del check-in. Valores iniciales aprobados por el PO:
+    OK 90 dias, NO OK 30 dias (las dos causas de NO OK comparten el plazo).
+    Se configuran en Configuracion; cada Orden nueva copia los vigentes al
+    crearse."""
+
+    dias_ok: int = GARANTIA_CON_CHECKIN_DIAS
+    dias_no_ok: int = GARANTIA_SIN_CHECKIN_DIAS
 
 
 def garantia_sugerida(

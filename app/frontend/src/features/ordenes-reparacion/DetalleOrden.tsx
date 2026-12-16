@@ -16,6 +16,13 @@ import {
   importe,
 } from "../../components/ui";
 import type { Detalle, Estacion, Orden, Usuario } from "../../types/api";
+import {
+  TEXTO_RESULTADO_CHECKIN,
+  esPorOrden,
+  resultadoVigente,
+  textoGarantia,
+  textoVencimientoOriginal,
+} from "./garantiaOrden";
 import { descripcionEquipo } from "./catalogoEquipos";
 import { EtapasNegocio } from "./ProximoPaso";
 import { CombinacionDelTrabajo, MarcaPrecio } from "./PrecioTrabajo";
@@ -312,6 +319,70 @@ function Linea({ children }: { children: ReactNode }) {
 }
 
 /**
+ * REQ015 (DEC-AJ-93): la garantía única de la Orden. Cubre los trabajos y
+ * repuestos de la Orden (D-G9) y corre desde la entrega (D-G8). Sin check-in,
+ * «Garantía a definir según check-in» (D-G18). En una Garantía RMA, el
+ * vencimiento de la garantía original (D-G14).
+ */
+export function GarantiaDeLaOrden({
+  orden,
+  usuarios,
+}: {
+  orden: Orden;
+  usuarios: Usuario[];
+}) {
+  const garantia = orden.garantia;
+  if (!garantia || !esPorOrden(orden)) return null;
+  const sinCheckinComercial = orden.origen === "RT_INTERNO";
+  const resultado = resultadoVigente(orden);
+  const original = textoVencimientoOriginal(garantia.vence_referencia);
+  return (
+    <div
+      data-testid="garantia-orden"
+      style={{
+        border: `1px solid ${colores.borde}`,
+        borderRadius: 6,
+        padding: "0.5rem 0.7rem",
+        marginBottom: "0.6rem",
+        fontSize: "0.85rem",
+      }}
+    >
+      <strong>Garantía de la Orden:</strong>{" "}
+      {sinCheckinComercial ? "sin garantía comercial (Equipo RT)" : textoGarantia(garantia)}
+      {!sinCheckinComercial && orden.origen === "CLIENTE_EXTERNO" && (
+        <Linea>
+          {resultado
+            ? `${TEXTO_RESULTADO_CHECKIN[resultado]} · `
+            : "Se define con el check-in, antes de entregar · "}
+          check-in OK: {garantia.dias_ok} días; NO OK: {garantia.dias_no_ok} días
+          {garantia.dias_sugeridos !== null && garantia.dias_sugeridos !== garantia.dias
+            ? ` · sugerida: ${garantia.dias_sugeridos} días`
+            : ""}
+        </Linea>
+      )}
+      {original && <Linea>{original} (sin extensión automática)</Linea>}
+      {!sinCheckinComercial && (
+        <Linea>Cubre los trabajos y repuestos de esta Orden.</Linea>
+      )}
+      {garantia.ajustes.map((ajuste) => (
+        <Linea key={ajuste.fecha}>
+          Ajustada de{" "}
+          {ajuste.dias_anteriores === null ? "«a definir»" : `${ajuste.dias_anteriores}`} a{" "}
+          {ajuste.dias_nuevos} días por {nombreDeUsuario(usuarios, ajuste.usuario_id)} el{" "}
+          {fechaCorta(ajuste.fecha)} · {ajuste.motivo}
+        </Linea>
+      ))}
+      {garantia.documento_desactualizado && (
+        <p style={{ margin: "0.3rem 0 0", fontSize: "0.8rem", color: colores.alerta }}>
+          La Orden de Recepción emitida muestra otra garantía o check-in: reemitila desde
+          Documentos para entregarle al cliente la versión vigente.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
  * Los trabajos de la Orden: definición, autorización, ejecución y control
  * de cada uno, en un solo lugar.
  */
@@ -355,6 +426,7 @@ export function TrabajosOrden({
       : undefined;
     return (
       <div style={{ fontSize: "0.9rem", color: colores.suave }}>
+        <GarantiaDeLaOrden orden={orden} usuarios={usuarios} />
         {orden.finalizada_sin_reparacion
           ? "La revisión concluyó sin reparación."
           : "Todavía no se definió ningún trabajo."}
@@ -367,6 +439,8 @@ export function TrabajosOrden({
     );
   }
   return (
+    <>
+    <GarantiaDeLaOrden orden={orden} usuarios={usuarios} />
     <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
       {orden.reparaciones_detail.map((detalle) => (
         <Trabajo
@@ -385,6 +459,7 @@ export function TrabajosOrden({
         />
       ))}
     </ul>
+    </>
   );
 }
 
@@ -659,7 +734,7 @@ function Trabajo({
           está en los datos técnicos)
         </Linea>
       )}
-      {!cancelado && (
+      {!cancelado && !esPorOrden(orden) && (
         <Linea>
           Garantía: {detalle.garantia_dias} días desde la entrega
           {detalle.garantia_dias_sugerida !== null &&

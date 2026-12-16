@@ -1,7 +1,9 @@
 /**
  * REQ007 (DEC-AJ-83): las secciones que el alta en una sola pantalla suma
- * a «Nueva Orden»: reparaciones (precio y garantía de la configuración,
- * editables con motivo), check-in y el total estimado. El estado vive en
+ * a «Nueva Orden»: reparaciones (precio de la configuración, editable con
+ * motivo), check-in, la garantía de la Orden y el total estimado.
+ * REQ015/REQ007.3 (DEC-AJ-93/94): check-in OK o NO OK con su causa; la
+ * garantía es de la Orden (sin check-in, «a definir según check-in»). El estado vive en
  * el formulario; la lógica, en `altaUnaPantalla.ts`.
  *
  * REQ007.2: el PIN de desbloqueo (REQ002) va con los datos del equipo,
@@ -14,15 +16,18 @@ import type { TipoReparacion } from "../../types/api";
 import {
   GARANTIA_MAXIMA,
   type CheckinDelAlta,
+  type GarantiaOrdenEnAlta,
+  type ParametrosGarantiaAlta,
   type TrabajoEnAlta,
-  cambiaGarantia,
+  cambiaGarantiaOrden,
   cambiaPrecio,
   esOtros,
-  garantiaConfigurada,
+  garantiaSugeridaDelAlta,
   precioConfigurado,
   resumenEconomico,
   trabajoNuevo,
 } from "./altaUnaPantalla";
+import { CAUSAS_NO_OK, GARANTIA_A_DEFINIR } from "./garantiaOrden";
 import { opcionDeTipo } from "./PrecioTrabajo";
 import { SIN_PRECIO_PARA_EL_MODELO } from "./precioModelo";
 import { ATRIBUTOS_CAMPO_PIN } from "./reglasPin";
@@ -65,9 +70,12 @@ export function SeccionesAlta({
   trabajos,
   checkin,
   observacionesCheckin,
+  garantia,
+  parametrosGarantia,
   onTrabajos,
   onCheckin,
   onObservacionesCheckin,
+  onGarantia,
 }: {
   tipos: TipoReparacion[];
   /** Los Tipos compatibles con el equipo elegido (y «Otros»). */
@@ -79,23 +87,27 @@ export function SeccionesAlta({
   onTrabajos: (trabajos: TrabajoEnAlta[]) => void;
   onCheckin: (checkin: CheckinDelAlta) => void;
   onObservacionesCheckin: (texto: string) => void;
+  garantia: GarantiaOrdenEnAlta;
+  /** `null`: todavía no se leyeron (la garantía se ve «a definir»). */
+  parametrosGarantia: ParametrosGarantiaAlta | null;
+  onGarantia: (garantia: GarantiaOrdenEnAlta) => void;
 }) {
   const cambiar = (clave: number, cambios: Partial<TrabajoEnAlta>) =>
     onTrabajos(trabajos.map((t) => (t.clave === clave ? { ...t, ...cambios } : t)));
   const resumen = resumenEconomico(trabajos, tipos, modeloId);
+  const sugerida = garantiaSugeridaDelAlta(checkin, parametrosGarantia);
 
   return (
     <div>
       <h4 style={estiloSubtitulo}>Reparaciones</h4>
       <p style={estiloAyuda}>
         Opcional: sin reparaciones, la Orden queda para el diagnóstico técnico.
-        El precio y la garantía son los de la configuración; si se cambian,
-        se indica el motivo.
+        El precio es el de la configuración; si se cambia, se indica el
+        motivo. La garantía es de la Orden (más abajo).
       </p>
       {trabajos.map((trabajo, indice) => {
         const tipo = tipos.find((t) => t.id === trabajo.tipoId);
         const configurado = precioConfigurado(tipo, modeloId);
-        const garantia = garantiaConfigurada(tipo, checkin);
         return (
           <div
             key={trabajo.clave}
@@ -115,8 +127,6 @@ export function SeccionesAlta({
                     tipoId: e.target.value,
                     precio: "",
                     motivoPrecio: "",
-                    garantia: "",
-                    motivoGarantia: "",
                   })
                 }
                 style={estiloInput}
@@ -151,16 +161,6 @@ export function SeccionesAlta({
                     style={{ ...estiloInput, width: "11rem" }}
                   />
                 </Campo>
-                <Campo etiqueta="Garantía (días)">
-                  <input
-                    inputMode="numeric"
-                    value={trabajo.garantia}
-                    placeholder={garantia === null ? "" : String(garantia)}
-                    onChange={(e) => cambiar(trabajo.clave, { garantia: e.target.value })}
-                    style={{ ...estiloInput, width: "8rem" }}
-                    max={GARANTIA_MAXIMA}
-                  />
-                </Campo>
               </div>
             )}
             {trabajo.tipoId && !esOtros(trabajo) && configurado === null && (
@@ -175,15 +175,6 @@ export function SeccionesAlta({
                 <input
                   value={trabajo.motivoPrecio}
                   onChange={(e) => cambiar(trabajo.clave, { motivoPrecio: e.target.value })}
-                  style={estiloInput}
-                />
-              </Campo>
-            )}
-            {cambiaGarantia(trabajo, tipo, checkin) && (
-              <Campo etiqueta="Motivo del cambio de garantía">
-                <input
-                  value={trabajo.motivoGarantia}
-                  onChange={(e) => cambiar(trabajo.clave, { motivoGarantia: e.target.value })}
                   style={estiloInput}
                 />
               </Campo>
@@ -203,28 +194,66 @@ export function SeccionesAlta({
 
       <h4 style={estiloSubtitulo}>Check-in</h4>
       <p style={estiloAyuda}>
-        Si se pudieron verificar las funciones del equipo. Define la garantía
-        sugerida (con check-in o sin él).
+        Si el equipo funciona al recibirlo. Define la garantía de la Orden. Se
+        puede registrar ahora o después, antes de entregar.
       </p>
-      <div style={{ display: "flex", gap: "1rem", marginBottom: "0.4rem" }}>
+      <div
+        role="group"
+        aria-label="Check-in"
+        style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.4rem" }}
+      >
         {(
           [
-            ["SI", "Realizado"],
-            ["NO", "No realizado"],
-            ["", "Sin registrar ahora"],
+            ["OK", "Check-in OK"],
+            ["NO_OK", "Check-in NO OK"],
+            ["", "Registrar después"],
           ] as const
-        ).map(([valor, texto]) => (
-          <label key={valor} style={{ fontSize: "0.85rem" }}>
-            <input
-              type="radio"
-              name="checkin-alta"
-              checked={checkin === valor}
-              onChange={() => onCheckin(valor)}
-            />{" "}
-            {texto}
-          </label>
-        ))}
+        ).map(([valor, texto]) => {
+          const activo =
+            valor === "NO_OK"
+              ? checkin === "NO_OK" || checkin === "FALLA" || checkin === "NO_COMPROBABLE"
+              : checkin === valor;
+          return (
+            <button
+              key={valor}
+              type="button"
+              aria-pressed={activo}
+              onClick={() => {
+                if (valor !== "NO_OK" || !activo) onCheckin(valor);
+              }}
+              style={{
+                padding: "0.4rem 0.8rem",
+                borderRadius: 6,
+                border: `1px solid ${activo ? colores.acento : colores.borde}`,
+                background: activo ? colores.acento : "#fff",
+                color: activo ? "#fff" : colores.texto,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              {texto}
+            </button>
+          );
+        })}
       </div>
+      {(checkin === "NO_OK" || checkin === "FALLA" || checkin === "NO_COMPROBABLE") && (
+        <div role="radiogroup" aria-label="Causa del NO OK" style={{ marginBottom: "0.4rem" }}>
+          <div style={{ fontSize: "0.8rem", marginBottom: "0.2rem" }}>Causa (obligatoria):</div>
+          <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
+            {CAUSAS_NO_OK.map((causa) => (
+              <label key={causa.valor} style={{ fontSize: "0.85rem" }}>
+                <input
+                  type="radio"
+                  name="causa-checkin-alta"
+                  checked={checkin === causa.valor}
+                  onChange={() => onCheckin(causa.valor)}
+                />{" "}
+                {causa.texto}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       {checkin !== "" && (
         <Campo etiqueta="Observaciones del check-in (opcional)">
           <input
@@ -234,6 +263,38 @@ export function SeccionesAlta({
           />
         </Campo>
       )}
+
+      <h4 style={estiloSubtitulo}>Garantía de la Orden</h4>
+      <p data-testid="garantia-alta" style={{ margin: "0 0 0.4rem", fontSize: "0.85rem" }}>
+        {sugerida === null ? GARANTIA_A_DEFINIR : `${sugerida} días desde la entrega`}
+        <span style={{ color: colores.suave }}>
+          {" "}
+          · cubre los trabajos y repuestos de la Orden
+        </span>
+      </p>
+      <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+        <Campo etiqueta="Otra garantía (días, opcional)">
+          <input
+            inputMode="numeric"
+            value={garantia.dias}
+            placeholder={sugerida === null ? "" : String(sugerida)}
+            onChange={(e) => onGarantia({ ...garantia, dias: e.target.value })}
+            style={{ ...estiloInput, width: "8rem" }}
+            max={GARANTIA_MAXIMA}
+          />
+        </Campo>
+        {cambiaGarantiaOrden(garantia, checkin, parametrosGarantia) && (
+          <div style={{ flex: "1 1 14rem" }}>
+            <Campo etiqueta="Motivo del cambio de garantía">
+              <input
+                value={garantia.motivo}
+                onChange={(e) => onGarantia({ ...garantia, motivo: e.target.value })}
+                style={estiloInput}
+              />
+            </Campo>
+          </div>
+        )}
+      </div>
 
       <h4 style={estiloSubtitulo}>Resumen</h4>
       <table data-testid="resumen-alta" style={{ fontSize: "0.85rem", marginBottom: "0.6rem" }}>

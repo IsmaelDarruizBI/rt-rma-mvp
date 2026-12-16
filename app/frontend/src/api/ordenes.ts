@@ -10,6 +10,7 @@ import type {
   CanalComunicacion,
   ClaseAjuste,
   Cliente,
+  ResultadoCheckin,
   ResultadoEvaluacionTecnica,
   ExcepcionPedida,
   DatosRecepcion,
@@ -129,8 +130,16 @@ export interface DatosNuevaOrden {
     garantia_dias?: number;
     garantia_motivo?: string;
   }[];
-  checkin?: { realizado: boolean; observaciones?: string | null } | null;
+  /** DEC-AJ-94: el resultado OK / NO OK con su causa. */
+  checkin?: { resultado: ResultadoCheckin; observaciones?: string | null } | null;
   sena?: { monto: string; metodo: string; referencia: string | null } | null;
+  /** D-G7 (DEC-AJ-93): la garantía de la Orden distinta de la sugerida. */
+  garantia?: { dias: number; motivo: string } | null;
+}
+
+/** DEC-AJ-93: los días de garantía de check-in OK y NO OK vigentes. */
+export function obtenerParametrosGarantia(): Promise<{ dias_ok: number; dias_no_ok: number }> {
+  return get("/api/orders/warranty-parameters");
 }
 
 /** PROC-REP-010 -> 030 -> 040 (Recepción). */
@@ -368,6 +377,23 @@ export function corregirAjuste(
     tipo,
     valor,
     clase,
+    motivo,
+  });
+}
+
+/**
+ * D-G7 (DEC-AJ-93): ajustar la garantía de la Orden (antes de la entrega),
+ * con motivo. Se copia a sus trabajos; el check-in posterior no la pisa.
+ */
+export function ajustarGarantiaOrden(
+  ordenId: string,
+  usuarioId: string,
+  dias: number,
+  motivo: string,
+): Promise<Orden> {
+  return post<Orden>(`/api/orders/${ordenId}/warranty`, {
+    usuario_id: usuarioId,
+    dias,
     motivo,
   });
 }
@@ -716,6 +742,8 @@ export interface DatosEntrega {
   retira_telefono: string | null;
   observaciones: string | null;
   checkin?: boolean | null;
+  /** DEC-AJ-94: el resultado con su causa (con él, `checkin` se deriva). */
+  checkin_resultado?: ResultadoCheckin | null;
 }
 
 /**
@@ -750,13 +778,13 @@ export function descargarFoto(ordenId: string, fotoId: string): Promise<Blob> {
 export function registrarCheckin(
   ordenId: string,
   usuarioId: string,
-  realizado: boolean,
+  resultado: ResultadoCheckin,
   motivo: string | null = null,
   observaciones: string | null = null,
 ): Promise<Orden> {
   return post<Orden>(`/api/orders/${ordenId}/checkin`, {
     usuario_id: usuarioId,
-    realizado,
+    resultado,
     motivo,
     observaciones,
   });

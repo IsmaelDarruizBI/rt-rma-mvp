@@ -17,7 +17,7 @@ frontend los convierte a numero solo para mostrarlos.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import (
@@ -55,6 +55,7 @@ from app.application.piezas import (
 from app.domain.garantia import GARANTIA_MAXIMA_DIAS
 from app.domain.models import (
     AjusteGarantia,
+    AjusteGarantiaOrden,
     CambioDatoIngreso,
     CanalComunicacion,
     CausaEleccionPieza,
@@ -79,6 +80,7 @@ from app.domain.models import (
     HistorialWorkflow,
     InsumoUtilizado,
     MedioPago,
+    ModeloGarantia,
     OrdenReparacion,
     OrigenAutorizacion,
     OrigenCancelacion,
@@ -92,6 +94,7 @@ from app.domain.models import (
     RegistroRecepcion,
     ReparacionDetail,
     ResultadoAutorizacion,
+    ResultadoCheckin,
     ResultadoControl,
     ResultadoEvaluacionTecnica,
     RolUsuario,
@@ -455,10 +458,23 @@ class TrabajoAltaIn(BaseModel):
 
 
 class CheckinAltaIn(BaseModel):
-    """El check-in hecho en el mostrador al recibir el equipo."""
+    """El check-in hecho en el mostrador al recibir el equipo.
 
-    realizado: bool
+    DEC-AJ-94: ``resultado`` OK, FALLA (NO OK: presenta fallas) o
+    NO_COMPROBABLE (NO OK: no se pudo comprobar); ``realizado`` se deriva.
+    Un cliente anterior manda solo ``realizado``."""
+
+    realizado: bool | None = None
+    resultado: ResultadoCheckin | None = None
     observaciones: str | None = None
+
+
+class GarantiaAltaIn(BaseModel):
+    """D-G7 (DEC-AJ-93): la garantia de la Orden distinta de la sugerida
+    en el alta, con su motivo."""
+
+    dias: int = Field(ge=0, le=730)
+    motivo: str | None = None
 
 
 class SenaAltaIn(BaseModel):
@@ -497,6 +513,7 @@ class CrearOrdenIn(BaseModel):
     trabajos: list[TrabajoAltaIn] = Field(default_factory=list)
     checkin: CheckinAltaIn | None = None
     sena: SenaAltaIn | None = None
+    garantia: GarantiaAltaIn | None = None
 
 
 class CrearOrdenRtIn(BaseModel):
@@ -987,7 +1004,10 @@ class RegistrarCheckinIn(BaseModel):
     """
 
     usuario_id: str = Field(min_length=1)
-    realizado: bool
+    # DEC-AJ-94: ``resultado`` OK / NO OK con causa; ``realizado`` (de un
+    # cliente anterior) se deriva de el.
+    realizado: bool | None = None
+    resultado: ResultadoCheckin | None = None
     # DEC-MI-05: obligatorio al corregir un check-in ya registrado.
     motivo: str | None = None
     # VAL-30: observacion opcional.
@@ -1059,6 +1079,19 @@ class EntregarIn(BaseModel):
     # para corregir uno ya registrado (DEC-MI-05).
     checkin: bool | None = None
     checkin_motivo: str | None = None
+    # DEC-AJ-94: el resultado con su causa (con el, ``checkin`` se deriva).
+    checkin_resultado: ResultadoCheckin | None = None
+
+
+class AjustarGarantiaOrdenIn(BaseModel):
+    """``POST /api/orders/{id}/warranty`` (DEC-AJ-93, D-G7).
+
+    Garantia definitiva de la Orden, en dias desde la entrega, con motivo.
+    Se copia a sus trabajos; la sugerida por el check-in se conserva."""
+
+    usuario_id: str = Field(min_length=1)
+    dias: int = Field(ge=0, le=GARANTIA_MAXIMA_DIAS)
+    motivo: str = Field(min_length=1)
 
 
 class ExcepcionGarantiaIn(BaseModel):
@@ -1990,6 +2023,8 @@ class RegistroCheckinOut(BaseModel):
     """Un registro del check-in antes de la entrega."""
 
     realizado: bool
+    # DEC-AJ-94: OK, FALLA o NO_COMPROBABLE (vacio en un registro anterior).
+    resultado: ResultadoCheckin | None = None
     usuario_id: str
     fecha: datetime
     # DEC-MI-05: motivo de la correccion (vacio en el primer registro).
@@ -2710,6 +2745,28 @@ class TipoEquipoOrdenOut(BaseModel):
     descripcion: str
 
 
+class GarantiaOrdenOut(BaseModel):
+    """DEC-AJ-93: la garantia de una Orden POR_ORDEN.
+
+    ``pendiente``: a definir segun el check-in. ``vence``: con la Orden
+    entregada, su ultimo dia. ``vence_referencia``: en una Garantia RMA, el
+    vencimiento de la garantia original. ``documento_desactualizado``: la
+    ultima Orden de Recepcion emitida muestra otra garantia u otro check-in
+    (D-G5)."""
+
+    dias_ok: int
+    dias_no_ok: int
+    dias_sugeridos: int | None = None
+    dias: int | None = None
+    pendiente: bool
+    vence: date | None = None
+    vence_referencia: date | None = None
+    # Garantia RMA (sin check-in, D-G14).
+    rma: bool = False
+    ajustes: list[AjusteGarantiaOrden] = Field(default_factory=list)
+    documento_desactualizado: bool = False
+
+
 class OrdenOut(BaseModel):
     """La Orden completa tal como la consume el frontend."""
 
@@ -2745,6 +2802,10 @@ class OrdenOut(BaseModel):
     # E1: la Orden termino su proceso (entregada o devuelta a Gestion RT)
     # y solo puede consultarse. Derivado, no se persiste.
     cerrada: bool = False
+    # DEC-AJ-93: POR_DETALLE (garantia por trabajo, Ordenes anteriores) o
+    # POR_ORDEN (una garantia de la Orden, ``garantia``).
+    modelo_garantia: ModeloGarantia = ModeloGarantia.POR_DETALLE
+    garantia: GarantiaOrdenOut | None = None
     reparaciones_detail: list[DetalleOut]
     tomas: list[TomaOut]
     # E2: la toma vigente (tecnico, estacion, inicio), si la hay. Derivada
@@ -2896,6 +2957,7 @@ class OrdenOut(BaseModel):
             ],
             finalizada_sin_reparacion=finalizada_sin_reparacion(orden),
             cerrada=orden.esta_cerrada,
+            modelo_garantia=orden.modelo_garantia,
             reparaciones_detail=[
                 DetalleOut.desde_dominio(
                     detalle,

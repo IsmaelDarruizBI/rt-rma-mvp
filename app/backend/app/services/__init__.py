@@ -19,6 +19,7 @@ from .autorizacion import (
     actor_valido,
     validar_actor,
     validar_alguno_de,
+    validar_permiso,
     validar_usuario_activo,
 )
 from .autorizacion_cliente import (
@@ -161,10 +162,12 @@ from .entrega import bloqueo_de_entrega, entregar_al_cliente
 from .exceptions import (
     CodigoDuplicadoError,
     ConfirmacionRequeridaError,
+    DatosInvalidosError,
     DomainError,
     EntidadNoEncontradaError,
     GarantiaVencidaError,
     OrdenCerradaError,
+    PermisoInsuficienteError,
     PrecondicionInvalidaError,
     RecursoNoDisponibleError,
     TomaDeOtroTecnicoError,
@@ -184,6 +187,7 @@ from .fotos import (
 from .garantias import (
     ROLES_AJUSTE_GARANTIA,
     ROLES_CHECKIN,
+    ajustar_garantia_de_orden,
     ajustar_garantia_detalle,
     checkin_exigible_para_entrega,
     checkin_pendiente_para_entrega,
@@ -404,13 +408,16 @@ __all__ = [
     "actor_valido",
     "validar_actor",
     "validar_alguno_de",
+    "validar_permiso",
     "validar_usuario_activo",
     # Errores de dominio
     "ConfirmacionRequeridaError",
+    "DatosInvalidosError",
     "DomainError",
     "EntidadNoEncontradaError",
     "OrdenCerradaError",
     "GarantiaVencidaError",
+    "PermisoInsuficienteError",
     "PrecondicionInvalidaError",
     "CodigoDuplicadoError",
     "RecursoNoDisponibleError",
@@ -661,6 +668,7 @@ __all__ = [
     "revertir_ajuste",
     "ROLES_AJUSTE_GARANTIA",
     "ROLES_CHECKIN",
+    "ajustar_garantia_de_orden",
     "ajustar_garantia_detalle",
     "checkin_exigible_para_entrega",
     "checkin_pendiente_para_entrega",

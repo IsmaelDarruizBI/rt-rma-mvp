@@ -64,7 +64,8 @@ describe("Configuración por permisos (CFG-05)", () => {
     ]);
     // DEC-AJ-09: + «Datos de la empresa» y «Términos y condiciones».
     // DEC-AJ-14: + «Categorías de insumos» y «Fabricantes de repuestos».
-    assert.equal(seccionesPermitidas(admin).length, 15);
+    // REQ015 (DEC-AJ-93): + «Garantía de las Órdenes».
+    assert.equal(seccionesPermitidas(admin).length, 16);
     assert.deepEqual(
       gruposDe(seccionesPermitidas(admin)).map((g) => g.grupo),
       ["Taller", "Inventario y compras", "Comunicación", "Comprobantes", "Sistema"],

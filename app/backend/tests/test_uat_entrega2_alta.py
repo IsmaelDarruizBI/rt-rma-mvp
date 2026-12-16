@@ -60,6 +60,8 @@ def _precio_configurado(cliente, tipo) -> Decimal:
     return Decimal(orden["reparaciones_detail"][0]["precio"])
 
 
+# D-G15: Orden anterior a REQ015 (garantia por trabajo).
+@pytest.mark.usefixtures("ordenes_por_detalle")
 def test_alta_completa_con_reparaciones_checkin_y_sena(cliente):
     configurado = _precio_configurado(cliente, BATERIA)
     acordado = configurado - Decimal("500")
@@ -122,18 +124,33 @@ def test_sin_reparaciones_queda_recibida_para_el_diagnostico(cliente):
     assert b"Sin reparaciones definidas" in pdf.content
 
 
+# D-G15: Orden anterior a REQ015 (garantia por trabajo).
+@pytest.mark.usefixtures("ordenes_por_detalle")
 @pytest.mark.parametrize(
-    "trabajo",
+    ("trabajo", "status", "codigo"),
     [
-        {"tipo_reparacion_id": BATERIA, "precio": "1"},
-        {"tipo_reparacion_id": BATERIA, "garantia_dias": 10},
+        (
+            {"tipo_reparacion_id": BATERIA, "precio": "1"},
+            409,
+            "PRECONDICION_INVALIDA",
+        ),
+        # El ajuste de garantia sin motivo es un dato incompleto: 422
+        # (decision del PO del 16/12/2026).
+        (
+            {"tipo_reparacion_id": BATERIA, "garantia_dias": 10},
+            422,
+            "DATOS_INVALIDOS",
+        ),
     ],
     ids=["precio-sin-motivo", "garantia-sin-motivo"],
 )
-def test_un_cambio_sin_motivo_no_crea_nada(cliente, trabajo):
+def test_un_cambio_sin_motivo_no_crea_nada(cliente, trabajo, status, codigo):
     respuesta = _alta(cliente, trabajos=[trabajo])
 
-    assert "motivo" in conflicto(respuesta).lower()
+    assert respuesta.status_code == status, respuesta.text
+    error = respuesta.json()["error"]
+    assert error["codigo"] == codigo, error
+    assert "motivo" in error["mensaje"].lower()
     # La numeracion no avanzo: no quedo ninguna Orden.
     orden = ok(_alta(cliente))
     assert orden["id"].endswith("0001")

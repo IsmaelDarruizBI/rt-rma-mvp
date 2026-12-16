@@ -232,6 +232,8 @@ def test_var_rep_039_una_excepcion_por_trabajo_y_solo_de_lo_pedido(
 # --- DEC-IT1-03: vigencia y excepcion por trabajo --------------------------
 
 
+# D-G15: Orden anterior a REQ015 (garantia por trabajo).
+@pytest.mark.usefixtures("ordenes_por_detalle")
 def test_dec_it1_03_vigencia_individual_por_trabajo(cliente, reloj, tmp_path):
     origen = it.entregada_con_vigencias_distintas(cliente, reloj)
     disponibles = {

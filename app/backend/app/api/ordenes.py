@@ -31,6 +31,7 @@ from app.application import (
     agregar_foto,
     agregar_observacion_recepcion,
     ajustar_garantia,
+    ajustar_garantia_orden,
     anular_pago_de_orden,
     aplicar_descuento_de_orden,
     aprobar_control,
@@ -100,6 +101,7 @@ from app.application import (
 from app.application.acciones import ACCION_INICIAR_GARANTIA_RMA
 from app.application.alta_recepcion import (
     CheckinDelAlta,
+    GarantiaDelAlta,
     SenaDelAlta,
     ingresar_orden,
 )
@@ -120,6 +122,7 @@ from app.application.evaluacion import (
 from app.application.ingreso import agregar_trabajo_por_recepcion
 from app.application.lotes import registrar_devolucion_insumo
 from app.application.operativa import (
+    parametros_garantia,
     plazo_retiro_dias,
     registrar_seguimiento,
 )
@@ -136,7 +139,6 @@ from app.application.precio_trabajo import (
     modificar_precio_trabajo,
 )
 from app.domain.models import (
-    EstadoReparacionDetail,
     EstadoWorkflow,
     OrdenReparacion,
     OrigenOrden,
@@ -158,6 +160,14 @@ from app.services import (
     DecisionDetalle,
     PrecondicionInvalidaError,
     evaluar_vigencia_garantia,
+    garantia_orden,
+)
+from app.services.documentos import (
+    garantia_en_orden_de_recepcion_desactualizada,
+)
+from app.services.ordenes import (
+    fecha_de_entrega,
+    trabajo_con_garantia_elegible,
 )
 from app.services.permisos import INGRESO_CORREGIR, ORDENES_CONSULTAR
 
@@ -167,6 +177,7 @@ from .schemas import (
     AgregarPiezaIn,
     AgregarTrabajoAdicionalIn,
     AjustarGarantiaIn,
+    AjustarGarantiaOrdenIn,
     AnularPagoIn,
     AprobarControlIn,
     AutorizacionesOrdenOut,
@@ -205,6 +216,7 @@ from .schemas import (
     FinalizarDefinicionIn,
     FinalizarSinReparacionIn,
     FinanzasOrdenOut,
+    GarantiaOrdenOut,
     GenerarComprobanteIngresoIn,
     ImpactoOverrideOut,
     IniciarDetalleIn,
@@ -309,7 +321,35 @@ def _salida(orden: OrdenReparacion, contexto: ApplicationContext) -> OrdenOut:
     )
     salida.lista_para_retirar_desde = fecha_lista_para_retirar(orden)
     salida.fecha_aviso = fecha_aviso_listo(orden)
+    salida.garantia = _garantia_de_la_orden(orden, contexto)
     return salida
+
+
+def _garantia_de_la_orden(
+    orden: OrdenReparacion, contexto: ApplicationContext
+) -> GarantiaOrdenOut | None:
+    """DEC-AJ-93: la garantia de una Orden POR_ORDEN, con su vencimiento si
+    ya se entrego y si la Orden de Recepcion emitida quedo desactualizada."""
+    garantia = orden.garantia
+    if garantia is None:
+        return None
+    return GarantiaOrdenOut(
+        dias_ok=garantia.dias_ok,
+        dias_no_ok=garantia.dias_no_ok,
+        dias_sugeridos=garantia.dias_sugeridos,
+        dias=garantia.dias,
+        pendiente=garantia.pendiente,
+        vence=garantia_orden.vencimiento(
+            orden, fecha_de_entrega(orden), contexto.zona_horaria
+        ),
+
+        vence_referencia=garantia.vence_referencia,
+        rma=orden.origen is OrigenOrden.RMA_GARANTIA_REPARACION,
+        ajustes=list(garantia.ajustes),
+        documento_desactualizado=(
+            garantia_en_orden_de_recepcion_desactualizada(orden)
+        ),
+    )
 
 
 def _con_excepcion_de_garantia(
@@ -347,10 +387,11 @@ def _garantia_por_detalle(
         or orden.cliente is None
     ):
         return []
+    # D-G13: solo los trabajos realizados (terminados y aprobados).
     realizados = [
         detalle.id
         for detalle in orden.reparaciones_detail
-        if detalle.estado is EstadoReparacionDetail.COMPLETO
+        if trabajo_con_garantia_elegible(orden, detalle)
     ]
     return evaluar_vigencia_garantia(
         orden,
@@ -413,6 +454,14 @@ def get_pendientes_de_autorizacion(
         PendienteAutorizacionOut.desde_aplicacion(pendiente)
         for pendiente in pendientes_de_autorizacion(contexto)
     ]
+
+
+@router.get("/warranty-parameters", dependencies=_consulta)
+def get_parametros_garantia(contexto: ContextoDep) -> dict[str, int]:
+    """DEC-AJ-93: los dias de garantia de check-in OK y NO OK vigentes
+    (los que copia una Orden nueva). Solo lectura, para la Nueva Orden."""
+    parametros = parametros_garantia(contexto)
+    return {"dias_ok": parametros.dias_ok, "dias_no_ok": parametros.dias_no_ok}
 
 
 @router.get("/{orden_id}", dependencies=_consulta)
@@ -608,9 +657,14 @@ def post_crear_orden(
                 if cuerpo.sena
                 else None
             ),
+            garantia=(
+                GarantiaDelAlta(**cuerpo.garantia.model_dump())
+                if cuerpo.garantia
+                else None
+            ),
         )
         return _salida(orden, contexto)
-    if cuerpo.trabajos or cuerpo.checkin or cuerpo.sena:
+    if cuerpo.trabajos or cuerpo.checkin or cuerpo.sena or cuerpo.garantia:
         raise PrecondicionInvalidaError(
             "Las reparaciones, el check-in y la sena del alta van con "
             "«ingreso_completo»."
@@ -1915,6 +1969,28 @@ def post_corregir_ajuste(
     return _salida_con_entrega(orden, contexto, puede_entregar)
 
 
+@router.post("/{orden_id}/warranty")
+def post_ajustar_garantia_orden(
+    orden_id: str,
+    cuerpo: AjustarGarantiaOrdenIn,
+    contexto: ContextoDep,
+) -> OrdenOut:
+    """Ajustar la garantia de la Orden (DEC-AJ-93, D-G7).
+
+    Con ``GARANTIA_AJUSTAR``, antes de la entrega, de 0 a 730 dias y con
+    motivo. Queda auditado, se copia a los trabajos y el check-in posterior
+    no lo pisa. Solo en una Orden con garantia unica (POR_ORDEN).
+    """
+    orden = ajustar_garantia_orden(
+        contexto,
+        orden_id=orden_id,
+        usuario_id=cuerpo.usuario_id,
+        dias=cuerpo.dias,
+        motivo=cuerpo.motivo,
+    )
+    return _salida(orden, contexto)
+
+
 @router.post("/{orden_id}/details/{detalle_id}/warranty")
 def post_ajustar_garantia(
     orden_id: str,
@@ -2127,6 +2203,7 @@ def post_registrar_checkin(
         orden_id=orden_id,
         usuario_id=cuerpo.usuario_id,
         realizado=cuerpo.realizado,
+        resultado=cuerpo.resultado,
         motivo=cuerpo.motivo,
         observaciones=cuerpo.observaciones,
     )
@@ -2160,6 +2237,7 @@ def post_entregar(
         ),
         checkin=cuerpo.checkin,
         checkin_motivo=cuerpo.checkin_motivo,
+        checkin_resultado=cuerpo.checkin_resultado,
     )
     return _salida(orden, contexto)
 

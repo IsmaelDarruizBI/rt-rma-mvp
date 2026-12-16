@@ -9,9 +9,12 @@ import re
 from collections.abc import Callable, Sequence
 from decimal import Decimal
 
+from app.domain.garantia import ParametrosGarantia
 from app.domain.models import ClaseProducto, Insumo, MedioPago, OrdenReparacion
 from app.domain.models.lotes import ControlInsumo
 from app.domain.models.operativa import (
+    PARAMETRO_GARANTIA_NO_OK,
+    PARAMETRO_GARANTIA_OK,
     PARAMETRO_PLAZO_RETIRO,
     PARAMETROS_INICIALES,
     PREFIJO_MOTIVO,
@@ -147,6 +150,22 @@ def guardar_motivo(
 def parametros(contexto: ApplicationContext) -> dict[str, str]:
     with contexto.lectura():
         return {**PARAMETROS_INICIALES, **contexto.operativa.parametros()}
+
+
+def parametros_garantia(contexto: ApplicationContext) -> ParametrosGarantia:
+    """DEC-AJ-93: los dias de garantia de check-in OK y NO OK vigentes, que
+    copia cada Orden nueva. Un valor ilegible rige como el inicial."""
+    valores = parametros(contexto)
+
+    def dias(clave: str) -> int:
+        inicial = PARAMETROS_INICIALES[clave]
+        valor = valores.get(clave, inicial)
+        return int(valor) if valor.isdigit() else int(inicial)
+
+    return ParametrosGarantia(
+        dias_ok=dias(PARAMETRO_GARANTIA_OK),
+        dias_no_ok=dias(PARAMETRO_GARANTIA_NO_OK),
+    )
 
 
 def plazo_retiro_dias(contexto: ApplicationContext) -> int:

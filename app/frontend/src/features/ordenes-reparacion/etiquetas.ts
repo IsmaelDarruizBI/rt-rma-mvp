@@ -180,6 +180,8 @@ export const NOMBRE_ACCION: Record<string, string> = {
   CAMBIAR_PRIORIDAD: "Cambiar la prioridad",
   LIBERAR_ORDEN_AJENA: "Liberar la Orden de otro técnico",
   AJUSTAR_GARANTIA: "Ajustar el plazo de garantía",
+  // REQ015 (DEC-AJ-93): la garantía única de la Orden, con motivo.
+  AJUSTAR_GARANTIA_ORDEN: "Ajustar la garantía de la Orden",
   REGISTRAR_CHECKIN: "Registrar Check-in",
   // DEC-AJ-12: trabajo con el precio pendiente de definir.
   DEFINIR_PRECIO: "Definir el precio del trabajo",

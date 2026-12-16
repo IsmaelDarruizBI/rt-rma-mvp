@@ -102,7 +102,10 @@ def _codigos(orden: dict) -> list[str]:
 # --- VAR-REP-001: CLIENTE_EXTERNO --------------------------------------
 
 
-def test_var_rep_001_cliente_externo_de_punta_a_punta(cliente):
+# D-G15: con los dos modelos de garantia.
+def test_var_rep_001_cliente_externo_de_punta_a_punta(
+    cliente, modelo_garantia
+):
     orden_id = _crear_orden(cliente)
     assert _codigos(cliente.get(f"/api/orders/{orden_id}").json()) == [
         "AGREGAR_DETALLE",
@@ -174,7 +177,13 @@ def test_var_rep_001_cliente_externo_de_punta_a_punta(cliente):
     assert detalle["estado"] == "DEFINIDO"
     assert Decimal(detalle["precio"]) == Decimal("80000")
     assert detalle["puntaje"] == 10
-    assert detalle["garantia_dias"] == 90
+    if modelo_garantia == "POR_DETALLE":
+        assert detalle["garantia_dias"] == 90
+    else:
+        # Garantia de la Orden a definir segun el check-in; la copia es 0.
+        assert orden["modelo_garantia"] == "POR_ORDEN"
+        assert orden["garantia"]["pendiente"] is True
+        assert detalle["garantia_dias"] == 0
     assert detalle["detalle_origen_id"] is None
     assert "ENCOLAR" in _codigos(orden)
 

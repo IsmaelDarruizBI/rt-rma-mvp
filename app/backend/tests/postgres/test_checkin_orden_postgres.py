@@ -74,6 +74,9 @@ def _registrar(cliente, orden_id, realizado, **datos):
     )
 
 
+# D-G15 (DEC-AJ-93 y 94): el check-in booleano es el de una Orden anterior;
+# el de una Orden con garantia unica: test_garantia_orden_postgres.py.
+@pytest.mark.usefixtures("ordenes_por_detalle")
 def test_el_checkin_se_registra_desde_la_orden_y_se_conserva(api, base):
     _, cliente = api
     orden_id = _crear(cliente)
@@ -86,7 +89,8 @@ def test_el_checkin_se_registra_desde_la_orden_y_se_conserva(api, base):
         )
     )
     assert orden["recepcion"]["datos"]["checkin"] is False
-    f.conflicto(_registrar(cliente, orden_id, True))  # sin motivo
+    # Sin motivo: dato incompleto, 422 (decision del PO del 16/12/2026).
+    f.invalido(_registrar(cliente, orden_id, True))
     orden = f.ok(
         _registrar(
             cliente, orden_id, True, motivo="Con otro cargador enciende."

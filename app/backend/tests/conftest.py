@@ -43,3 +43,28 @@ def comprobante_autorizacion_historico(monkeypatch):
     from app.application import documentos
 
     monkeypatch.setattr(documentos, "EMISION_COMPROBANTE_AUTORIZACION", True)
+
+
+@pytest.fixture
+def ordenes_por_detalle(monkeypatch):
+    """REQ015 (DEC-AJ-93, D-G15): las Ordenes se crean con el modelo
+    anterior, la garantia por trabajo (POR_DETALLE), como las que ya
+    existen al desplegar. Lo usan las pruebas de ese modelo, que sigue
+    vigente para ellas."""
+    from app.application import ingreso
+
+    monkeypatch.setattr(ingreso, "parametros_garantia", lambda contexto: None)
+
+
+@pytest.fixture(params=["POR_DETALLE", "POR_ORDEN"])
+def modelo_garantia(request, monkeypatch) -> str:
+    """Corre la prueba con los dos modelos de garantia (D-G15): las
+    Ordenes anteriores (POR_DETALLE) y las nuevas (POR_ORDEN). Para los
+    recorridos que no tratan la garantia salvo en algun control."""
+    if request.param == "POR_DETALLE":
+        from app.application import ingreso
+
+        monkeypatch.setattr(
+            ingreso, "parametros_garantia", lambda contexto: None
+        )
+    return request.param

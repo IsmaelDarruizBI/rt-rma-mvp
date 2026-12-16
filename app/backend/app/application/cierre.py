@@ -26,7 +26,7 @@ documento, el Comprobante de entrega y garantia.
 
 from decimal import Decimal
 
-from app.domain.models import OrdenReparacion
+from app.domain.models import OrdenReparacion, ResultadoCheckin
 from app.services import (
     DatosRetiro,
     aprobar_control_tecnico,
@@ -260,11 +260,15 @@ def registrar_checkin(
     *,
     orden_id: str,
     usuario_id: str,
-    realizado: bool,
+    realizado: bool | None = None,
     motivo: str | None = None,
     observaciones: str | None = None,
+    resultado: ResultadoCheckin | None = None,
 ) -> OrdenReparacion:
     """Recepcion (o Administracion) registra el check-in (VAL-30).
+
+    DEC-AJ-94: ``resultado`` OK / NO OK con su causa; DEC-AJ-93: en una
+    Orden POR_ORDEN define la garantia de la Orden (sin pisar un ajuste).
 
     Despues del alta y antes de la entrega: si se pudieron verificar las
     funcionalidades del equipo. Reasigna la garantia de cada Detalle (90 o
@@ -278,6 +282,7 @@ def registrar_checkin(
         orden = registrar_checkin_de_entrega(
             orden,
             realizado=realizado,
+            resultado=resultado,
             usuario=usuario,
             fecha=fecha,
             motivo=motivo,
@@ -295,6 +300,7 @@ def entregar(
     retiro: DatosRetiro,
     checkin: bool | None = None,
     checkin_motivo: str | None = None,
+    checkin_resultado: ResultadoCheckin | None = None,
 ) -> OrdenReparacion:
     """Recepcion o Administracion entregan el equipo al cliente.
 
@@ -317,6 +323,7 @@ def entregar(
             retiro=retiro,
             checkin=checkin,
             checkin_motivo=checkin_motivo,
+            checkin_resultado=checkin_resultado,
             zona_horaria=contexto.zona_horaria,
         )
         orden = emitir_documentos_de_salida(

@@ -43,10 +43,17 @@ def _orden(cliente, orden_id) -> dict:
 
 
 def _checkin(cliente, orden_id, realizado=True):
+    # DEC-AJ-94: una Orden con garantia unica exige el resultado explicito.
+    orden = ok(cliente.get(f"/api/orders/{orden_id}"))
+    cuerpo = (
+        {"resultado": "OK" if realizado else "NO_COMPROBABLE"}
+        if orden.get("modelo_garantia") == "POR_ORDEN"
+        else {"realizado": realizado}
+    )
     return ok(
         cliente.post(
             f"/api/orders/{orden_id}/checkin",
-            json={"usuario_id": RECEPCION, "realizado": realizado},
+            json={"usuario_id": RECEPCION, **cuerpo},
         )
     )
 

@@ -30,6 +30,8 @@ select jsonb_build_object(
          'evento_negocio', 'foto', 'movimiento_inventario', 'orden',
          'orden_detalle_origen', 'override_insumo', 'override_recursos', 'pago',
          'recepcion', 'recepcion_nota', 'recepcion_version', 'salida', 'toma',
-         'insumo')
+         'insumo',
+         -- Ajustes manuales de la garantía de cada Orden (DEC-AJ-93).
+         'ajuste_garantia_orden')
   )
 ) as respaldo;

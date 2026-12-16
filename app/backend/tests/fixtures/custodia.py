@@ -106,11 +106,23 @@ def registrar_checkin(
     usuario=RECEPCION,
     motivo: str | None = None,
     observaciones: str | None = None,
+    resultado: str | None = None,
+    como_cliente_anterior: bool = False,
 ):
     """``POST .../checkin``: si se pudieron verificar las funciones.
 
     ``motivo``: el de una correccion (DEC-MI-05). ``observaciones``: la
-    observacion opcional del registro (VAL-30)."""
+    observacion opcional del registro (VAL-30). ``resultado``
+    (DEC-AJ-94): el resultado explicito, que una Orden con garantia unica
+    (POR_ORDEN) exige. Sin el, en una POR_ORDEN se manda el equivalente de
+    ``realizado`` (OK, o NO OK: no se pudo comprobar); en una POR_DETALLE,
+    el booleano de siempre. ``como_cliente_anterior`` manda solo
+    ``realizado``, como un frontend anterior (una POR_ORDEN lo rechaza con
+    422)."""
+    if resultado is None and not como_cliente_anterior:
+        orden = cliente.get(f"/api/orders/{orden_id}").json()
+        if orden.get("modelo_garantia") == "POR_ORDEN":
+            resultado = "OK" if realizado else "NO_COMPROBABLE"
     return cliente.post(
         f"/api/orders/{orden_id}/checkin",
         json={
@@ -118,6 +130,7 @@ def registrar_checkin(
             "realizado": realizado,
             "motivo": motivo,
             "observaciones": observaciones,
+            **({"resultado": resultado} if resultado else {}),
         },
     )
 
@@ -127,6 +140,10 @@ def checkin_si_falta(cliente, orden_id: str, usuario=RECEPCION) -> dict:
 
     VAL-30: la Orden lo ofrece desde el alta; ``entregar`` lo usa solo
     cuando la entrega lo exige (trabajos realizados con garantia).
+
+    DEC-AJ-94: una Orden con garantia unica (POR_ORDEN) exige el resultado
+    explicito; se registra «Check-in OK». Una POR_DETALLE, el booleano de
+    siempre.
     """
     orden = cliente.get(f"/api/orders/{orden_id}").json()
     ofrecido = any(

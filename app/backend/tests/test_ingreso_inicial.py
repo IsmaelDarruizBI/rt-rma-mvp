@@ -447,6 +447,8 @@ def test_despues_del_comprobante_no_se_duplica_nada(cliente, tmp_path):
     ]
 
 
+# D-G15: Orden anterior a REQ015 (garantia por trabajo).
+@pytest.mark.usefixtures("ordenes_por_detalle")
 def test_sin_check_in_se_genera_el_comprobante(cliente):
     """UAT-009: el ingreso no pide el check-in; hasta registrarlo, antes
     de la entrega, rige el plazo del Tipo."""
@@ -702,7 +704,10 @@ def test_una_orden_anterior_confirmada_sin_checkin_genera_el_comprobante(
     assert "ACC-REP-024" not in ids(orden)
 
 
-def test_el_comprobante_no_registra_un_checkin_enviado(cliente):
+# D-G15: con los dos modelos de garantia.
+def test_el_comprobante_no_registra_un_checkin_enviado(
+    cliente, modelo_garantia
+):
     """Un cliente viejo que todavia lo manda: se ignora."""
     orden_id = crear_con_recepcion(cliente)
     agregar(cliente, orden_id)
@@ -711,7 +716,13 @@ def test_el_comprobante_no_registra_un_checkin_enviado(cliente):
 
     assert orden["estado_workflow"] == "EN_COLA"
     assert orden["recepcion"]["datos"]["checkin"] is None
-    assert orden["reparaciones_detail"][0]["garantia_dias"] == 90
+    assert orden["recepcion"]["registros_checkin"] == []
+    if modelo_garantia == "POR_DETALLE":
+        assert orden["reparaciones_detail"][0]["garantia_dias"] == 90
+    else:
+        # La garantia de la Orden sigue a definir (la copia es 0).
+        assert orden["garantia"]["pendiente"] is True
+        assert orden["reparaciones_detail"][0]["garantia_dias"] == 0
 
 
 def test_si_falta_otro_dato_no_queda_nada_a_medias(cliente, tmp_path):
