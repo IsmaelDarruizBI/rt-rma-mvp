@@ -4098,3 +4098,72 @@ No se crearon datos de prueba en el UAT ni se modificaron Órdenes reales, docum
 **Mejora menor para las próximas validaciones (aceptada por el PO el 17/12/2026, sin repetir este despliegue ni sus validaciones):** el script de validación pública del paso 12 lee la cabecera del CSV de Reportes como una sola columna, porque el CSV usa `;` como separador. El control de este despliegue es válido igual: busca las columnas prohibidas en el texto completo de la cabecera, y la cabecera se revisó a mano. Para la próxima, el script tiene que separar las columnas por `;`.
 
 **Falta:** la validación funcional del PO en el UAT (33.5 y el recorrido de las Entregas 3 y 4). P-47, P-48 y P-49 quedan pendientes de su aprobación.
+
+## 35. P-50, REQ007.6: precio no obligatorio en Nueva Orden (preparado, sin publicar)
+
+Commit local autorizado por el PO el 17/12/2026 (validaciones finales). **Sin push, integración, migración remota ni despliegue:** cada paso remoto necesita su autorización. Decisiones: DEC-AJ-96 y DEC-AJ-97 ([`pendientes-producto.md`](pendientes-producto.md), P-50).
+
+### 35.1 Compatibilidad
+
+- **Una migración:** `20261217000100_p50_precio_pendiente.sql`, la 74. Reemplaza la vista `rma.v_orden_saldo` y actualiza dos comentarios ([`postgresql/diseno-fisico.md`](postgresql/diseno-fisico.md)).
+  - No agrega tablas ni columnas y no cambia datos: siguen 92 tablas. Es idempotente.
+  - La vista conserva columnas, orden, tipos, dueño, permisos y comentarios.
+  - Solo cambia `estado_pago` de las Órdenes de Cliente Externo con trabajos vigentes de precio pendiente y saldo 0: deja de decir `PAGADO`.
+- **Backend desplegado (`00077-tuz`, `3dba549`) con la migración:** no consulta `v_orden_saldo`, así que funciona igual. La migración se puede aplicar antes del corte y no se revierte en una vuelta atrás del backend.
+- **Backend nuevo con datos existentes:** no cambia el almacenamiento: el precio pendiente sigue siendo `origen_precio = 'PENDIENTE'` con importe 0. Las Órdenes abiertas no se modifican ni se migran, y los documentos emitidos no cambian.
+- **Cambios de comportamiento que ven los usuarios:**
+  - el ingreso no exige precio y la Orden de Recepción muestra «Precio pendiente de definición»;
+  - un trabajo incorporado sin precio, cuando se le define el precio, espera la autorización del cliente (DEC-AJ-97);
+  - con precios pendientes, Cobros muestra «saldo parcial» y no «cuenta saldada».
+- **Frontend:** los textos y el formulario «+ Trabajo» cambian. Con el backend anterior, el frontend nuevo dejaría crear una Orden sin precio y el backend la rechazaría: se publican juntos.
+
+### 35.2 Procedimiento
+
+1. **Integración** en `mvp-v2` (rama `feat/p50-precio-pendiente`), con el CI en verde. Antes, `business/` sincronizado desde el commit de `spec/p50-precio-pendiente` integrado en `rt-rma-app`.
+2. **Preflight de solo lectura:**
+   - 73 migraciones (la última, `20261216000100`) y 92 tablas;
+   - la revisión actual;
+   - la definición, el dueño y los permisos actuales de `rma.v_orden_saldo`: `pg_get_viewdef`, `relacl` y `has_table_privilege('rma_backend', 'rma.v_orden_saldo', 'SELECT')`;
+   - el conteo de `estado_pago` de la vista;
+   - huellas md5 de `orden`, `detalle`, `detalle_version`, `pago`, `devolucion_dinero` y `documento_emitido`;
+   - `verificar_integridad()` vacío.
+3. **Respaldo previo y su ensayo de restauración** ([`RESPALDOS.md`](RESPALDOS.md)): `ENSAYO_RESTAURACION_OK` con 73 migraciones. Anotar `uat/<marca>`. `restaurar.sh` exige las mismas migraciones que el manifiesto, así que este respaldo se restaura sobre una base sin la 74.
+4. **Migración 74:**
+
+   ```bash
+   npx -y supabase@3.1.0 db push --dry-run --remote=pcdnmhzwhzymznojndrn   # SOLO 20261217000100
+   npx -y supabase@3.1.0 db push --remote=pcdnmhzwhzymznojndrn
+   gcloud storage cp supabase/migrations/20261217000100_p50_precio_pendiente.sql gs://rt-rma-uat-respaldos/_herramientas/migraciones/
+   ```
+
+   Verificación:
+   - 74 migraciones y 92 tablas;
+   - columnas, tipos, dueño y `relacl` de la vista, iguales al paso 2;
+   - `rma_backend` conserva el `SELECT`;
+   - las huellas del paso 2, idénticas;
+   - `estado_pago` solo puede pasar de `PAGADO` a `PARCIAL` o `PENDIENTE` en Órdenes con trabajos vigentes de precio pendiente; anotar cuáles;
+   - `verificar_integridad()` vacío;
+   - `00077-tuz` sigue atendiendo.
+5. **Backend nuevo sin tráfico,** desde el commit integrado, con la plantilla de la revisión actual y `--no-traffic --tag p50`.
+6. **Frontend sin dominio:** `vercel deploy --prod --skip-domain` del mismo commit.
+7. **Validaciones antes del corte,** contra la URL etiquetada y sin escribir. Con las cuentas del operador, el mismo `GET /api/orders/{id}` sobre una muestra de Órdenes reales abiertas y entregadas: totales, saldos y autorizaciones tienen que coincidir. Las que tengan precios pendientes muestran el total parcial y no «cuenta saldada».
+8. **Corte coordinado,** sin usuarios operando: `update-traffic` y `vercel promote`, se quita la etiqueta y se pide Ctrl+F5.
+9. **Validación en la URL pública, sin crear ni modificar Órdenes reales:**
+   - Nueva Orden deja continuar sin precio y se cierra sin guardar;
+   - en una Orden con precios pendientes, Cobros muestra el saldo parcial;
+   - Reportes muestra la cantidad de Órdenes abiertas con precios pendientes.
+10. **Respaldo posterior y su ensayo de restauración:** `ENSAYO_RESTAURACION_OK` con 74 migraciones.
+
+### 35.3 Vuelta atrás
+
+- **Falla antes del corte:** no se mueve el tráfico y se borra la etiqueta. La migración queda, porque el backend anterior no lee la vista.
+- **Problema después del corte:**
+  - `update-traffic` a la revisión anterior y `vercel promote` del despliegue anterior;
+  - **la migración no se revierte:** el backend anterior no la usa.
+- **Lo que cambia al volver:**
+  - con el backend anterior, el ingreso vuelve a pedir el precio;
+  - una Orden creada con precios pendientes sigue abierta y se completa con «Definir precio», como cualquier Orden anterior con precio pendiente;
+  - un trabajo que se incorporó sin precio vuelve a quedar autorizado al definirse si lo agregó Recepción (DEC-AJ-23 anterior); se anotan las Órdenes en las que pase durante la vuelta atrás;
+  - las Órdenes de Recepción emitidas con precios pendientes se leen igual, porque la lista nueva es opcional en el JSON.
+- **Revertir solo la vista:** solo si se pide expresamente y con autorización. Se ejecuta el bloque `create or replace view rma.v_orden_saldo` de `20261124000100_ajuste_comercial_reversion.sql`. No toca datos ni permisos y está probado en `tests/postgres/test_p50_precio_pendiente_postgres.py`. La fila de la migración queda en `supabase_migrations.schema_migrations`; el próximo despliegue vuelve a aplicar la definición nueva con `psql` (la migración es idempotente).
+- **Restaurar el respaldo del paso 3:** solo como último recurso y con autorización, porque pierde todo lo operado después. Exige un destino sin la migración 74.

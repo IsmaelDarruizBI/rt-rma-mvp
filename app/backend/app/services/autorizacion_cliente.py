@@ -38,6 +38,7 @@ from app.domain.models import (
     OrdenReparacion,
     OrigenAutorizacion,
     OrigenDiagnostico,
+    OrigenPrecio,
     RegistroAutorizacionCliente,
     ReparacionDetail,
     ResultadoAutorizacion,
@@ -241,6 +242,22 @@ def definicion_cerrada(orden: OrdenReparacion) -> bool:
     )
 
 
+def se_incorporo_sin_precio(detalle: ReparacionDetail) -> bool:
+    """P-50 y P-19 (DEC-AJ-97): el trabajo se incorporo sin precio, en el
+    ingreso o despues, con «+ Trabajo». Lo dice su primera definicion (la
+    mas antigua de ``definiciones_anteriores`` o, si nunca se reemplazo, la
+    vigente): definir o modificar el precio despues no la cambia. Un
+    trabajo que se incorporo con precio y lo perdio por un cambio de modelo
+    no cuenta: conserva DEC-AJ-23.
+    """
+    primera = (
+        detalle.definiciones_anteriores[0]
+        if detalle.definiciones_anteriores
+        else detalle
+    )
+    return primera.origen_precio is OrigenPrecio.PENDIENTE
+
+
 def es_trabajo_de_recepcion(detalle: ReparacionDetail) -> bool:
     """La definicion vigente del trabajo la cargo Recepcion (PROC-REP-070 o
     ACC-REP-085). Una redefinicion del tecnico (127) la pasa al Taller."""
@@ -265,11 +282,14 @@ def se_autoriza_al_definirse(
     que agrego Recepcion, con precio (el cliente no acepta un precio que
     todavia no existe, DEC-AJ-12) y que espera la decision sobre su
     definicion vigente. Una decision ya registrada nunca se reemplaza.
+    P-50 y P-19 (DEC-AJ-97): un trabajo que se incorporo sin precio nunca
+    se autoriza solo; con el precio definido, lo autoriza el cliente.
     """
     return (
         requiere_autorizacion_cliente(orden)
         and es_trabajo_de_recepcion(detalle)
         and not detalle.precio_pendiente
+        and not se_incorporo_sin_precio(detalle)
         and estado_autorizacion(orden, detalle) is EstadoAutorizacion.PENDIENTE
     )
 

@@ -69,35 +69,35 @@ describe("precio de la configuración, editable", () => {
     assert.equal(cambiaPrecio(t, BATERIA, null), false);
   });
 
-  test("sin precio para el modelo, Recepción no puede crear la Orden con ese trabajo", () => {
-    // La Orden de Recepción sale con el precio de cada reparación: el
-    // backend rechaza un trabajo con el precio pendiente (revisión
-    // independiente, hallazgo 1).
-    for (const precio of ["100", ""]) {
-      const t = { ...trabajoNuevo("TR-002"), precio };
-      assert.match(
-        faltantesDelAlta([t], TIPOS, "OTRO", "", false)[0],
-        /quitar la reparación 1: no tiene precio para este modelo/,
-      );
-    }
+  test("P-50: sin precio para el modelo, Recepción crea la Orden con el precio pendiente", () => {
+    // REQ007.6: el precio no es condición del ingreso. Sin precio escrito
+    // no falta nada; un precio manual sin PRECIO_MANUAL no se envía.
+    const pendiente = trabajoNuevo("TR-002");
+    assert.deepEqual(faltantesDelAlta([pendiente], TIPOS, "OTRO", "", false), []);
+    assert.deepEqual(cuerpoAltaCompleta([pendiente], TIPOS, "OTRO", "").trabajos, [
+      { tipo_reparacion_id: "TR-002" },
+    ]);
+    const conPrecio = { ...pendiente, precio: "100" };
+    assert.match(
+      faltantesDelAlta([conPrecio], TIPOS, "OTRO", "", false)[0],
+      /borrar el precio de la reparación 1: sin precio para este modelo queda pendiente/,
+    );
   });
 
-  test("con PRECIO_MANUAL, sin precio configurado hay que cargarlo (con motivo)", () => {
+  test("con PRECIO_MANUAL, sin precio configurado se puede dejar pendiente o cargarlo (con motivo)", () => {
     const pendiente = trabajoNuevo("TR-002");
-    assert.deepEqual(faltantesDelAlta([pendiente], TIPOS, "OTRO", "", true), [
-      "el precio de la reparación 1 (no tiene precio para este modelo)",
-    ]);
+    // P-50: ya no hay que cargarlo para crear la Orden.
+    assert.deepEqual(faltantesDelAlta([pendiente], TIPOS, "OTRO", "", true), []);
     const conPrecio = { ...pendiente, precio: "120000" };
     assert.deepEqual(faltantesDelAlta([conPrecio], TIPOS, "OTRO", "", true), [
       "el motivo del precio de la reparación 1",
     ]);
   });
 
-  test("«Otros» lleva descripción y precio", () => {
+  test("«Otros» lleva descripción; el precio puede quedar pendiente (P-50)", () => {
     const t = trabajoNuevo("TR-OTROS");
     assert.deepEqual(faltantesDelAlta([t], TIPOS, null, "", false), [
       "la descripción de la reparación 1",
-      "el precio de la reparación 1",
     ]);
   });
 });
@@ -108,13 +108,22 @@ describe("REQ007.4: check-in y total estimado, sin seña", () => {
     assert.deepEqual(resumenEconomico(trabajos, TIPOS, "IPH-14"), {
       total: 210000,
       conPendientes: false,
+      definidos: 2,
+      pendientes: 0,
     });
-    // Sin precio para el modelo, el total no es definitivo.
+    // Sin precio para el modelo, el total no es definitivo (P-50: parcial).
     assert.deepEqual(resumenEconomico(trabajos, TIPOS, "OTRO"), {
       total: 60000,
       conPendientes: true,
+      definidos: 1,
+      pendientes: 1,
     });
-    assert.deepEqual(resumenEconomico([], TIPOS, null), { total: 0, conPendientes: false });
+    assert.deepEqual(resumenEconomico([], TIPOS, null), {
+      total: 0,
+      conPendientes: false,
+      definidos: 0,
+      pendientes: 0,
+    });
   });
 
   test("faltantes: ninguno habla de la seña", () => {

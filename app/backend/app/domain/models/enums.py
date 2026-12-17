@@ -154,8 +154,9 @@ class OrigenAutorizacion(str, Enum):
     con el canal; tambien es la confirmacion operativa de Recepcion sobre un
     trabajo que agrego el Taller. ``TRABAJO_DE_RECEPCION``: el trabajo lo
     agrego Recepcion, asi que queda autorizado al definirse, sin canal
-    (ACC-REP-086). Default ``DECISION_REGISTRADA``: toda decision anterior
-    se registro asi.
+    (ACC-REP-086), salvo que se haya incorporado sin precio (DEC-AJ-97).
+    Default ``DECISION_REGISTRADA``: toda decision anterior se registro
+    asi.
     """
 
     DECISION_REGISTRADA = "DECISION_REGISTRADA"

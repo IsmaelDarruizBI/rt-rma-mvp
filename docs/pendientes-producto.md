@@ -24,7 +24,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-16 | Precios multimarca en la importación | Precios | Fuera por D-13.2 |
 | P-17 | Clasificación de la reparación (Simple, Intermedia o Compleja) en Gestión RT | Equipos RT | Confirmar con el negocio |
 | P-18 | Identificador provisional en la continuación de un reclamo de garantía | Ingreso | Sin decidir |
-| P-19 | Autorización de un trabajo de Recepción cuyo precio define otro rol | Autorización | Confirmar con el negocio |
+| P-19 | Autorización de un trabajo de Recepción cuyo precio define otro rol | Autorización | **Resuelto por el PO el 17/12/2026 (DEC-AJ-97, ampliada en las validaciones finales), con P-50:** un trabajo que se incorpora sin precio, en el ingreso o después, al definirse queda pendiente de la autorización del cliente. Ver la sección P-50 |
 | P-20 | Canal de la aceptación de un trabajo que Recepción agrega después de crear la Orden | Autorización | Sin decidir |
 | P-21 | Cambios posteriores a la finalización: comprobante de autorización o versión nueva del comprobante de ingreso, y cola tras autorizar trabajos del Taller | Documentos | Sin decidir |
 | P-22 | Listado de origen aprobado de las variantes de cada Tipo de Reparación | Catálogo de reparaciones | Resuelto: matriz aprobada (iteración 2, 18 combinaciones) |
@@ -53,7 +53,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-45 | Entrega 1 de Recepción: REQ007.1 y 007.2 (orden de los campos), REQ007.4 (sin seña en el alta), REQ002.1 (PIN visible) y REQ016 (WhatsApp de confirmación) | Órdenes y Documentos | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `7a2dc24`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-88 y DEC-AJ-85 modificada. Solo frontend; sin migración |
 | P-46 | Entrega 2 de Recepción: REQ013 con REQ014 (buscador de clientes y equipos por DNI, nombre o IMEI) | Órdenes | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `cae7349`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-89. Backend y frontend; sin migración |
 | P-47 | Entrega 3 de Recepción: REQ017 (corrección de falla, estado físico y observaciones hasta la entrega; aviso de Orden de Recepción desactualizada), REQ007.5 (origen predeterminado) y REQ020 (vista global de movimientos y cambios del catálogo); REQ018 y REQ019 por configuración | Órdenes, Documentos e Inventario | **ALCANCE APROBADO POR EL PO (15/12/2026, con precisiones); COMMITEADO EN LOCAL, SIN PUSH NI PUBLICACIÓN — PENDIENTE DE AUTORIZACIÓN PARA PUBLICAR E INTEGRAR.** Rama `feat/recepcion-e3`: `2ca80ad` (REQ020), `26108c4` (REQ007.5), `fbc2e29` (REQ017). DEC-AJ-90 a 92 (`rt-rma-app` `spec/recepcion-e3` `e98d166`). Migración `20261215000100` (solo reemplaza una función de trigger). Despliegue preparado: `DESPLIEGUE_UAT.md` §31 |
-| P-50 | REQ007.6 — Precio no obligatorio en Nueva Orden | Órdenes y Precios | **REGISTRADO (16/12/2026) PARA LA PRÓXIMA ITERACIÓN — NO IMPLEMENTAR TODAVÍA.** Ver la sección P-50 |
+| P-50 | REQ007.6 — Precio no obligatorio en Nueva Orden | Órdenes y Precios | **IMPLEMENTADO Y COMMITEADO EN LOCAL (17/12/2026), SIN PUSH.** Rama `feat/p50-precio-pendiente`; DEC-AJ-96 y DEC-AJ-97 (resuelve P-19); migración `20261217000100`, aplicada solo en PostgreSQL local. Pendiente: push, integración en `mvp-v2`, migración remota y despliegue, con autorización. Ver la sección P-50 |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -179,7 +179,7 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 
 ## P-19 y P-20. Seguimiento de las correcciones VAL-12 a VAL-16
 
-- **P-19. Precio definido por otro rol:** un trabajo de Recepción sin precio queda autorizado cuando se define su precio (DEC-AJ-23), aunque lo defina Coordinación o Administración con un precio manual. Confirmar si el negocio quiere que, en ese caso, Recepción confirme el precio con el cliente antes de autorizar.
+- **P-19. Precio definido por otro rol:** un trabajo de Recepción sin precio quedaba autorizado cuando se definía su precio (DEC-AJ-23), aunque lo definiera Coordinación o Administración con un precio manual. **Resuelto el 17/12/2026 (DEC-AJ-97, con P-50):** si el trabajo se incorporó sin precio, definirlo lo deja pendiente de la autorización del cliente, sea cual sea el rol y el momento en que se agregó (en el ingreso, con la carga abierta o con «+ Trabajo» después de cerrarla). Ampliada en las validaciones finales del PO del mismo día. Un trabajo que se incorporó con precio conserva DEC-AJ-23.
 - **P-20. Canal de la aceptación:** la autorización automática de un trabajo de Recepción no guarda canal (no hubo una respuesta aparte). Si se quiere saber por dónde aceptó el cliente un trabajo agregado después de crear la Orden (por ejemplo, por WhatsApp), habría que pedirlo al agregarlo.
 
 ## P-21. Seguimiento del flujo de ingreso (VAL-17 y VAL-18)
@@ -656,7 +656,7 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 
 ## P-50. REQ007.6 — Precio no obligatorio en Nueva Orden
 
-**Registrado por el PO el 16/12/2026 para la próxima iteración. No se implementa todavía.** Definición corregida por el PO el 16/12/2026: el objetivo no es que un precio manual sustituya al precio de catálogo, sino que el precio deje de ser condición en todo el ingreso. Aclaración del PO del mismo día: el comprobante de recepción tampoco depende de que haya precios.
+**Registrado por el PO el 16/12/2026. Desarrollo local autorizado por el PO el 16/12/2026: implementado en la rama `feat/p50-precio-pendiente` (desde `mvp-v2` `3dba549`). Validaciones finales del PO del 17/12/2026: commit local autorizado, sin push, sin integrar y sin publicar. Decisiones funcionales: DEC-AJ-96 y DEC-AJ-97 (`rt-rma-app`, rama `spec/p50-precio-pendiente`).** Definición corregida por el PO el 16/12/2026: el objetivo no es que un precio manual sustituya al precio de catálogo, sino que el precio deje de ser condición en todo el ingreso. Aclaración del PO del mismo día: el comprobante de recepción tampoco depende de que haya precios.
 
 **Reglas aprobadas:**
 - Se pueden crear Órdenes con reparaciones sin precio configurado.
@@ -677,18 +677,93 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 - Los permisos actuales, incluido `PRECIO_MANUAL`.
 - Los controles comerciales de las etapas posteriores.
 
-**Contexto actual (a confirmar en el discovery):**
-- Hoy un trabajo sin precio queda `PENDIENTE` con precio 0 (`services/precio_trabajo.py`, punto 3 de 11.1 y D-12.1).
-- En Nueva Orden, una reparación sin precio para el modelo solo la carga Coordinación o Administración (`PRECIO_MANUAL`); Recepción la quita para crear la Orden (P-42, REQ007).
-- En las Órdenes de Cliente Externo, ese estado bloquea el comprobante de ingreso y la autorización del trabajo; se resuelve con `definir_precio`. Con REQ007.6 deja de bloquear el comprobante; la autorización del trabajo es una etapa posterior y conserva sus controles.
+**Implementación (16/12/2026, local, sin commit):**
 
-**Lo que tiene que definir el discovery:**
-- Qué etapa posterior exige el precio definido: autorización del cliente, cobro o entrega.
-- Cómo se guarda el precio indefinido sin confundirlo con cero (hoy `PENDIENTE` con precio 0).
-- Dónde se aplican el texto «Precio pendiente de definición» y el total estimado parcial: Nueva Orden, Orden de Recepción, mensaje de WhatsApp y demás vistas y documentos.
-- Cómo se migran las Órdenes abiertas con precio `PENDIENTE`.
+- **Causa raíz.** El precio frenaba el ingreso en dos capas:
+  - Nueva Orden (`altaUnaPantalla.ts`, `faltantesDelAlta`) pedía quitar la reparación sin precio o cargarle un precio.
+  - El backend (`services/reparaciones.py`, `faltantes_para_ingreso`) no completaba el ingreso con un precio `PENDIENTE`.
+  - Además, la autorización inicial chocaba con `exigir_precio_definido`, y la Orden de Recepción solo listaba trabajos autorizados. Sin ninguno autorizado, no se emitía.
+- **Validaciones corregidas.**
+  - `faltantes_para_ingreso` ya no mira el precio.
+  - `completar_ingreso_inicial` no registra la autorización inicial de un trabajo sin precio.
+  - `emitir_comprobante_ingreso`, `completar_ingreso` y la reemisión aceptan una Orden de Recepción que solo tiene trabajos con precio pendiente.
+  - En Nueva Orden, sin `PRECIO_MANUAL` el campo de precio de una reparación sin precio configurado queda deshabilitado. La Orden se crea igual.
+- **Almacenamiento: el modelo de datos no cambia.** La única migración, `20261217000100_p50_precio_pendiente.sql`, corrige una vista (ver «Consistencia financiera»). Se reutiliza el modelo existente:
+  - Precio indefinido: origen `PENDIENTE` con importe 0, que no es un precio.
+  - Precio definido en cero: cualquier otro origen con 0.
+  - Precio mayor que cero: el importe.
+  - El `CHECK` de `rma.detalle_version` ya garantiza que `PENDIENTE` vaya con 0.
+  - La Orden de Recepción suma una lista aparte, `trabajos_precio_pendiente`, en el JSON del documento. Vacía por defecto, así que los documentos anteriores se leen igual.
+- **Primera etapa posterior que exige el precio:** la autorización del trabajo por el cliente (DEC-AJ-12, sin cambios).
+  - El trabajo sin precio espera en PROC-REP-129, no cuenta para la factibilidad y no se ejecuta.
+  - Se define con «Definir precio», tomando el precio de la configuración o un precio manual con `PRECIO_MANUAL` y motivo.
+  - **Revisión del PO del 17/12/2026 (P-19, DEC-AJ-97), ampliada en las validaciones finales:** definir el precio no es la aceptación del cliente. Un trabajo que se incorporó sin precio, en cualquier momento (en el ingreso, con la carga abierta o con «+ Trabajo» después de cerrarla), al definirse queda pendiente de la autorización del cliente. Da igual el rol que defina el precio y si es el de la configuración, uno manual o el de «Otros». También aplica cuando el precio se redetermina por un cambio de modelo o se modifica después (REQ011).
+  - Si el precio se define antes de emitir la Orden de Recepción (flujo por pasos), figura en ella y el cliente lo autoriza al aceptarla: es su decisión (registrada con el canal), no la autorización de Recepción.
+  - Lo decide la primera definición del trabajo (`se_incorporo_sin_precio`), dentro de la condición común de la autorización automática (`se_autoriza_al_definirse`): vale para todos los caminos sin duplicar la regla.
+  - El cliente lo autoriza o rechaza con el circuito existente («Autorizar o rechazar trabajos»). Autorizado, sigue a factibilidad, recursos y ejecución.
+  - Un trabajo que se incorporó con precio conserva DEC-AJ-23: el de Recepción queda autorizado al agregarlo, y también si un cambio de modelo le quita el precio y después se lo devuelve o se define.
+- **Visualización** en Nueva Orden, el detalle, Cobros, el panel, la Orden de Recepción (vista y PDF) y las variables `{total}`/`{saldo}` de WhatsApp:
 
-**Pruebas al implementarlo:** regresión de la creación con reparaciones sin precio y sin precio manual; emisión e impresión del comprobante de recepción y confirmación por WhatsApp sin precios; «Precio pendiente de definición» y total estimado parcial con precios mixtos; precio indefinido distinto de cero; definición posterior del precio con las reglas de DEC-AJ-12; los controles de las etapas posteriores siguen activos; la matriz de precios no cambia.
+  | Caso | Se muestra |
+  |---|---|
+  | Todos los precios definidos | El total habitual |
+  | Algunos definidos | «Total estimado parcial», que suma solo los definidos, con el aviso «Hay precios pendientes de definición». El saldo también es parcial. |
+  | Ninguno definido | «Pendiente de definición», nunca $0 |
+  | Precio definido en cero | $0 |
+
+  - Una Orden con precios pendientes no figura «Pagada» ni «Cuenta saldada».
+- **«Otros» sin precio (revisión del PO del 17/12/2026):**
+  - En Nueva Orden y al agregarlo, «Otros» puede quedar con «Precio pendiente de definición». La descripción sigue siendo obligatoria.
+  - Su precio se carga después con «Definir el precio del trabajo»: solo el importe, sin motivo, como al agregarlo (BR-REP-047). Pedir un motivo o no informar el precio se rechaza.
+  - Lo cargan Recepción, quien registra la decisión del cliente o quien tiene `PRECIO_MANUAL`. El técnico no, igual que no carga «Otros».
+  - Definido el precio, lo autoriza el cliente (DEC-AJ-97).
+- **Consistencia financiera (revisión del PO del 17/12/2026):** la situación financiera distingue cuatro casos.
+
+  | Caso | Situación financiera | Estado de pago |
+  |---|---|---|
+  | Sin movimientos | `SIN_MOVIMIENTOS` | Pendiente |
+  | Saldo pendiente, con o sin pagos | `SALDO_PENDIENTE` | Parcial o Pendiente |
+  | Saldo parcial en cero con precios pendientes | `SALDO_PARCIAL_CERO`, con el aviso «Lo definido está pagado…, la cuenta no está saldada» | Parcial |
+  | Cuenta saldada (sin precios pendientes) | `SALDADA` | Pagado |
+
+  - La vista de conciliación `v_orden_saldo` aplica la misma regla (migración `20261217000100`, [`postgresql/diseno-fisico.md`](postgresql/diseno-fisico.md)).
+  - El reporte operativo informa cuántas Órdenes abiertas tienen precios pendientes y muestra el saldo como «Saldo pendiente parcial».
+  - No se modifican datos históricos.
+- **Cierre financiero y entrega (validaciones finales del PO del 17/12/2026), verificados de punta a punta:**
+  - Con trabajos vigentes de precio pendiente la Orden no llega a la entrega: el control técnico (PROC-REP-220) exige que todos los trabajos vigentes estén terminados y REPARACION_LISTA exige su control. Un trabajo sin precio no se autoriza ni se ejecuta. No es un bloqueo nuevo.
+  - Se destraba con los recorridos existentes: definir el precio (y el cliente lo autoriza), rechazarlo o cancelarlo.
+  - Como defensa explícita, `cierre_financiero_resuelto` y `condicion_entrega_cumplida` no aceptan un saldo parcial de cero con precios pendientes, y el motivo lo dice.
+  - Con lo definido pagado no se registran más pagos (restricción sin cambios); el mensaje dice «lo definido está pagado; falta definir precios» en lugar de «la cuenta está saldada».
+  - Cancelación, desistimiento y devolución del equipo y del dinero no cambian.
+
+  | Recorrido | Resultado |
+  |---|---|
+  | Saldo parcial cero con precios pendientes | Estado Parcial; sin control, sin REPARACION_LISTA y sin entrega; no es cierre financiero |
+  | Pagos con precios pendientes | Saldo pendiente, estado Parcial |
+  | Saldo a favor provisorio (seña antes de los trabajos) | Saldo a favor, sin cierre; al definir el precio el saldo cambia de signo; si el cliente rechaza, el crédito es definitivo y se devuelve |
+  | Todos los precios definidos y saldo cero | Pagado, Saldada y se entrega, como siempre |
+  | Definición posterior de un precio | Espera al cliente; autorizado, se ejecuta, se cobra y se entrega |
+  | Cancelación del trabajo sin precio | Saldada; control, REPARACION_LISTA y entrega |
+  | Rechazo del presupuesto | El trabajo se cancela y se entrega lo hecho |
+  | Desistimiento y devolución | Orden anulada, trabajo cancelado, equipo devuelto, seña devuelta y cierre (EVT-REP-999) |
+
+- **Impacto.**
+  - Los Reportes de la Entrega 5 no muestran importes (D-E5-11).
+  - Los pagos conservan su tope de saldo.
+  - Las garantías y el check-in no cambian.
+  - La matriz de precios y los permisos no cambian.
+  - Las Órdenes abiertas no se modifican. Completan los precios con las funciones existentes y, si su ingreso estaba trabado por el precio, ahora pueden completarlo.
+  - Los documentos ya emitidos no cambian.
+- **Pruebas:** `tests/test_p50_precio_pendiente.py`, `tests/test_p50_cierre_y_entrega.py`, `tests/test_autorizacion_segun_quien_agrega.py` (expectativa cambiada por DEC-AJ-97), `tests/postgres/test_p50_precio_pendiente_postgres.py` (incluye la firma de la vista, sus permisos, la vuelta atrás y la idempotencia) y `app/frontend/tests/p50-precio-pendiente.test.ts`. Resultados en [`ESTADO_PROYECTO.md`](ESTADO_PROYECTO.md).
+
+**Riesgos y decisiones abiertas:**
+- **Seña con precios pendientes.** Una seña cobrada antes de cargar trabajos sin precio deja el saldo negativo: la Orden figura con saldo a favor y la devolución queda habilitada. En Cobros el aviso dice «provisorio: hay precios pendientes de definición». No se cambiaron las reglas de pagos ni de devolución (decisión del PO). El caso solo se da por la API o por el flujo por pasos.
+- **Órdenes en curso al desplegar.** Una Orden abierta con un trabajo incorporado sin precio que todavía no lo tiene, cuando se le defina el precio con la versión nueva, va a esperar al cliente (antes quedaba autorizada sola). Las decisiones ya registradas no cambian.
+- **Pago anticipado de un trabajo sin precio.** Con lo definido pagado, el cliente no puede adelantar dinero para un trabajo de precio pendiente hasta que se defina (restricción de pagos sin cambios).
+- **Trabajos del Taller con precio pendiente.** No se listan en la Orden de Recepción, igual que antes. No se agregan a un comprobante ya emitido (decisión del PO).
+- **Sin reemisión automática.** La Orden de Recepción no se vuelve a emitir sola al definir un precio; la reemisión manual sigue disponible (decisión del PO).
+- **Seña por API.** Con todos los precios pendientes, el alta falla y se revierte porque el pago supera el saldo. Se mantienen las restricciones de señas y pagos (decisión del PO). El frontend no envía seña.
+- **Migración pendiente.** `20261217000100` está probada solo en local. Aplicarla en la UAT o en producción requiere autorización. Procedimiento y vuelta atrás en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md). Un respaldo tomado antes de aplicarla solo se restaura sobre una base sin ella (`restaurar.sh` exige las mismas migraciones).
 
 ## Nota técnica: `capacidad` como texto
 

@@ -335,16 +335,13 @@ def tipo_para_detalle(
 ) -> tuple[TipoReparacion, PrecioManual | None]:
     """El Tipo del catalogo, o el de "Otros" con su precio manual.
 
-    El precio manual es obligatorio en "Otros". En un Tipo de catalogo
+    En "Otros" el precio es el que carga Recepcion; sin precio queda
+    pendiente de definicion (P-50, DEC-AJ-96). En un Tipo de catalogo
     (DEC-AJ-12) un precio informado es un pedido de precio manual con
     motivo: ``resolver_precio`` lo admite solo si falta el precio de
     catalogo para el modelo y el actor tiene ``PRECIO_MANUAL``.
     """
     if tipo_reparacion_id == TIPO_REPARACION_OTROS:
-        if precio is None:
-            raise PrecondicionInvalidaError(
-                "Una reparacion «Otros» necesita su precio."
-            )
         if (motivo or "").strip():
             raise PrecondicionInvalidaError(
                 "Una reparacion «Otros» lleva su descripcion, no un motivo "
@@ -566,7 +563,9 @@ def completar_ingreso(
     contenido = contenido_comprobante_ingreso(
         orden, contexto_documentos(contexto, orden)
     )
-    if contenido.trabajos:
+    # P-50 (REQ007.6): tambien con trabajos de Recepcion de precio
+    # pendiente (figuran con «Precio pendiente de definicion»).
+    if contenido.trabajos or contenido.trabajos_precio_pendiente:
         orden, _, _ = emitir_comprobante_ingreso(
             orden,
             usuario=usuario,

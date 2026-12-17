@@ -86,7 +86,14 @@ import {
 import { descripcionQuienRetira, tituloComprobanteEntrega } from "./entrega";
 import { pieDeComprobante, renglonesDeEmpresa } from "./empresaEnComprobante";
 import { llevaTerminos, terminosParaImprimir } from "./terminosCondiciones";
-import { textoPrecioDelDetalle } from "./precioModelo";
+import {
+  AVISO_PRECIOS_PENDIENTES,
+  PRECIO_PENDIENTE,
+  TOTAL_PENDIENTE,
+  conteoDePrecios,
+  presentacionTotal,
+  textoPrecioDelDetalle,
+} from "./precioModelo";
 import { autorizacionEnComprobante } from "./trabajoRecepcion";
 import {
   TITULO_ORDEN_RECEPCION,
@@ -657,12 +664,19 @@ function FormularioComprobanteIngreso({
           {resumen.descuento.descripcion} (−{importe(resumen.descuento.importe)})
         </p>
       )}
-      <p style={{ margin: "0 0 0.4rem", fontSize: "0.85rem" }}>
-        Total: <strong>{importe(resumen.total)}</strong>
-      </p>
+      <TotalConPendientes
+        total={resumen.total}
+        etiqueta="Total"
+        {...conteoDePrecios(trabajos)}
+      />
       {/* VAL-15: los trabajos de Recepción ya están autorizados; el canal
           solo se pide si queda alguno pendiente (Orden anterior). */}
-      {trabajos.some((detalle) => detalle.estado_autorizacion === "PENDIENTE") && (
+      {/* P-50: un trabajo con el precio pendiente no se autoriza todavía
+          (DEC-AJ-12), así que no pide el canal. */}
+      {trabajos.some(
+        (detalle) =>
+          detalle.estado_autorizacion === "PENDIENTE" && !detalle.precio_pendiente,
+      ) && (
         <Campo etiqueta="El cliente autorizó">
           <select
             value={canal}
@@ -1467,6 +1481,42 @@ function CuerpoRecepcion({ contenido }: { contenido: ContenidoRecepcion }) {
  * ajustes de los trabajos (ya detallados en cada renglón) y el de la Orden
  * en una línea aparte, con su clase y sin el motivo.
  */
+/**
+ * P-50 (REQ007.6): el total de los trabajos de la Orden con precios
+ * pendientes: parcial (con el aviso) o «Pendiente de definición».
+ */
+function TotalConPendientes({
+  total,
+  etiqueta,
+  definidos,
+  pendientes,
+}: {
+  total: string;
+  etiqueta: string;
+  definidos: number;
+  pendientes: number;
+}) {
+  const presentado = presentacionTotal(total, definidos, pendientes, etiqueta);
+  return (
+    <>
+      <p style={{ margin: "0 0 0.4rem", fontSize: "0.85rem" }}>
+        {presentado.etiqueta}:{" "}
+        <strong>
+          {presentado.importe === null ? TOTAL_PENDIENTE : importe(presentado.importe)}
+        </strong>
+      </p>
+      {presentado.aviso && (
+        <p
+          data-testid="aviso-precios-pendientes"
+          style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: colores.alerta }}
+        >
+          {presentado.aviso}
+        </p>
+      )}
+    </>
+  );
+}
+
 function Totales({
   subtotal,
   descuento,
@@ -1557,6 +1607,9 @@ function CuerpoIngreso({ contenido }: { contenido: ContenidoIngreso }) {
   // DEC-AJ-84: la Orden de Recepción (reparaciones con garantía, seña,
   // saldo y firmas); los emitidos antes, como siempre.
   const orden = esOrdenDeRecepcion(contenido);
+  // P-50 (REQ007.6): las reparaciones con el precio pendiente de definición.
+  const pendientes = orden ? (contenido.trabajos_precio_pendiente ?? []) : [];
+  const sinTotal = pendientes.length > 0 && contenido.trabajos.length === 0;
   return (
     <>
       <Titulo>Recepción del equipo</Titulo>
@@ -1597,21 +1650,32 @@ function CuerpoIngreso({ contenido }: { contenido: ContenidoIngreso }) {
             <>
               <Tabla
                 columnas={["Reparación", "Precio"]}
-                filas={contenido.trabajos.map((trabajo) => [
-                  trabajo.nombre,
-                  importe(trabajo.precio_final ?? trabajo.precio),
-                ])}
+                filas={[
+                  ...contenido.trabajos.map((trabajo) => [
+                    trabajo.nombre,
+                    importe(trabajo.precio_final ?? trabajo.precio),
+                  ]),
+                  // P-50: sin precio todavía, nunca $0.
+                  ...pendientes.map((trabajo) => [trabajo.nombre, PRECIO_PENDIENTE]),
+                ]}
               />
               <DatoGarantiaOrden garantia={contenido.garantia_orden} />
             </>
           ) : (
             <Tabla
               columnas={["Reparación", "Garantía", "Precio"]}
-              filas={contenido.trabajos.map((trabajo) => [
-                trabajo.nombre,
-                textoDiasGarantia(trabajo.garantia_dias),
-                importe(trabajo.precio_final ?? trabajo.precio),
-              ])}
+              filas={[
+                ...contenido.trabajos.map((trabajo) => [
+                  trabajo.nombre,
+                  textoDiasGarantia(trabajo.garantia_dias),
+                  importe(trabajo.precio_final ?? trabajo.precio),
+                ]),
+                ...pendientes.map((trabajo) => [
+                  trabajo.nombre,
+                  textoDiasGarantia(trabajo.garantia_dias),
+                  PRECIO_PENDIENTE,
+                ]),
+              ]}
             />
           )}
         </>
@@ -1621,22 +1685,39 @@ function CuerpoIngreso({ contenido }: { contenido: ContenidoIngreso }) {
           <TablaAutorizados contenido={contenido} />
         </>
       )}
-      <Totales
-        subtotal={contenido.subtotal}
-        descuento={contenido.descuento}
-        total={contenido.total}
-        etiquetaTotal={orden ? "Total" : "Total autorizado"}
-        ajustes={
-          conAjustesPorTrabajo(contenido)
-            ? lineasDeAjustes(contenido, contenido.trabajos)
-            : null
-        }
-      />
+      {sinTotal ? (
+        // P-50: ningún precio definido todavía: no hay total (nunca $0).
+        <Dato etiqueta="Total estimado" valor={<strong>{TOTAL_PENDIENTE}</strong>} />
+      ) : (
+        <Totales
+          subtotal={contenido.subtotal}
+          descuento={contenido.descuento}
+          total={contenido.total}
+          etiquetaTotal={
+            pendientes.length > 0
+              ? "Total estimado parcial"
+              : orden
+                ? "Total"
+                : "Total autorizado"
+          }
+          ajustes={
+            conAjustesPorTrabajo(contenido)
+              ? lineasDeAjustes(contenido, contenido.trabajos)
+              : null
+          }
+        />
+      )}
+      {pendientes.length > 0 && !sinTotal && (
+        <Dato etiqueta="Precios pendientes" valor={AVISO_PRECIOS_PENDIENTES} />
+      )}
       {orden && contenido.pagado && (
         <Dato etiqueta="Seña" valor={`− ${importe(contenido.pagado)}`} />
       )}
       {orden && contenido.saldo !== null && contenido.saldo !== undefined && (
-        <Dato etiqueta="Saldo" valor={<strong>{importe(contenido.saldo)}</strong>} />
+        <Dato
+          etiqueta={pendientes.length > 0 && !sinTotal ? "Saldo parcial" : "Saldo"}
+          valor={<strong>{sinTotal ? TOTAL_PENDIENTE : importe(contenido.saldo)}</strong>}
+        />
       )}
       <p
         style={{

@@ -1615,6 +1615,7 @@ export function FormularioNuevaOrden({
         onTrabajos={setTrabajos}
         onCheckin={setCheckin}
         onObservacionesCheckin={setObservacionesCheckin}
+        puedePrecioManual={puedePrecioManual(actor)}
       />
       {faltanDelAlta.length > 0 && (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>

@@ -273,7 +273,7 @@ def test_070_toma_el_precio_del_modelo_y_guarda_la_copia(cliente):
     f.ok(_ingreso(cliente, orden_id))
 
 
-def test_sin_precio_queda_pendiente_y_bloquea_el_comprobante(cliente):
+def test_sin_precio_queda_pendiente_y_no_bloquea_el_comprobante(cliente):
     orden_id = f.ok(_crear(cliente, SIN_PRECIO))["id"]
     orden = f.ok(_agregar(cliente, orden_id))
 
@@ -286,7 +286,11 @@ def test_sin_precio_queda_pendiente_y_bloquea_el_comprobante(cliente):
     assert ("DEFINIR_PRECIO", "DET-001") in [
         (a["codigo"], a["detalle_id"]) for a in acciones
     ]
-    assert "precio pendiente" in f.conflicto(_ingreso(cliente, orden_id))
+    # P-50 (REQ007.6): el precio ya no es condicion del ingreso. La Orden
+    # de Recepcion sale con el trabajo «Precio pendiente de definicion», sin
+    # autorizarlo (eso exige el precio, DEC-AJ-12).
+    orden = f.ok(_ingreso(cliente, orden_id))
+    assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "PENDIENTE"
 
 
 def test_recepcion_no_fija_precios_al_agregar(cliente):

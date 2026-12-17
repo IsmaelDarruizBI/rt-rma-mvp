@@ -18,6 +18,11 @@ el comprobante ya emitido devuelve la Orden tal como esta.
 
 Las autorizaciones posteriores (trabajos nuevos o una redefinicion)
 siguen el circuito explicito de la decision del cliente.
+
+P-50 (REQ007.6): el precio no es condicion del ingreso. Un trabajo con el
+precio pendiente figura en la Orden de Recepcion como «Precio pendiente de
+definicion», no se autoriza y no cuenta para la factibilidad: espera a
+que se defina su precio («Definir precio», DEC-AJ-12).
 """
 
 from app.domain.models import (
@@ -118,6 +123,12 @@ def completar_ingreso_inicial(
         orden = generar_comprobante_recepcion(orden, fecha=fecha)
     orden = _validar_y_habilitar(contexto, orden, fecha=fecha)
 
+    # P-50 (REQ007.6): un trabajo con el precio pendiente no se autoriza en
+    # el ingreso (el cliente no acepta un precio que no existe, DEC-AJ-12):
+    # sigue esperando; definido el precio, lo autoriza el cliente (P-19,
+    # DEC-AJ-97). Si el precio se definio antes de emitir la Orden de
+    # Recepcion, figura en ella y el cliente lo autoriza ahi: es su
+    # decision (DECISION_REGISTRADA, con el canal), no la de Recepcion.
     decisiones = [
         DecisionDetalle(
             detalle_id=detalle.id,
@@ -126,6 +137,7 @@ def completar_ingreso_inicial(
         )
         for detalle in orden.reparaciones_detail
         if detalle.id in detalles_pendientes_de_autorizacion(orden)
+        and not detalle.precio_pendiente
     ]
     # VAL-15 (DEC-AJ-23): los trabajos que cargo Recepcion ya quedaron
     # autorizados al agregarlos; solo quedan los de una Orden anterior.

@@ -22,6 +22,7 @@ from app.services.autorizacion_cliente import (
     detalles_pendientes_de_autorizacion,
     situacion_de_la_orden,
 )
+from app.services.exceptions import PrecondicionInvalidaError
 from app.services.precio_trabajo import (
     ORIGENES_POR_MODELO,
     definir_precio,
@@ -32,7 +33,7 @@ from app.services.resolucion import ResultadoEvaluacionOrden
 
 from .autorizacion_cliente import continuar_si_autorizo_trabajos_de_recepcion
 from .contexto import ApplicationContext
-from .ingreso import precio_manual_de
+from .ingreso import precio_manual_de, tipo_para_detalle
 from .modificacion import orden_para_modificar
 
 
@@ -48,7 +49,6 @@ def definir_precio_trabajo(
     """Sin ``precio``, toma el precio de catalogo que ahora existe para el
     modelo de la Orden; con ``precio`` y ``motivo``, un precio manual."""
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
-    manual = precio_manual_de(precio, motivo)
     fecha = contexto.ahora()
 
     with (
@@ -59,13 +59,25 @@ def definir_precio_trabajo(
         detalle = next(
             (d for d in orden.reparaciones_detail if d.id == detalle_id), None
         )
-        tipo = (
-            contexto.catalogos.obtener_tipo_reparacion(
-                detalle.tipo_reparacion_id
+        if detalle is not None and detalle.es_otros:
+            # P-50 (DEC-AJ-96): el precio de «Otros» lo carga Recepcion,
+            # sin motivo, como al agregarlo (BR-REP-047).
+            if precio is None:
+                raise PrecondicionInvalidaError(
+                    "Una reparacion «Otros» se define con su precio."
+                )
+            tipo, manual = tipo_para_detalle(
+                contexto, detalle.tipo_reparacion_id, precio, motivo
             )
-            if detalle is not None and not detalle.es_otros
-            else None
-        )
+        else:
+            manual = precio_manual_de(precio, motivo)
+            tipo = (
+                contexto.catalogos.obtener_tipo_reparacion(
+                    detalle.tipo_reparacion_id
+                )
+                if detalle is not None
+                else None
+            )
         orden = definir_precio(
             orden,
             detalle_id=detalle_id,
@@ -74,8 +86,11 @@ def definir_precio_trabajo(
             fecha=fecha,
             manual=manual,
         )
-        # VAL-15: el trabajo de Recepcion queda autorizado con su precio; con
-        # la carga cerrada sigue a su factibilidad.
+        # VAL-15: el trabajo de Recepcion que se incorporo con precio y lo
+        # perdio por un cambio de modelo queda autorizado con su precio y,
+        # con la carga cerrada, sigue a su factibilidad. El que se incorporo
+        # sin precio espera al cliente (DEC-AJ-97): no hay nada que
+        # continuar.
         orden = continuar_si_autorizo_trabajos_de_recepcion(
             contexto, anterior, orden, usuario_id=usuario.id, fecha=fecha
         )

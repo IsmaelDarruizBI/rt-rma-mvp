@@ -253,6 +253,21 @@ Con ella el esquema `rma` tiene 72 tablas y 8 vistas.
 
 Con ella el esquema `rma` tiene una tabla más.
 
+**`20261217000100_p50_precio_pendiente.sql`** (P-50, REQ007.6; DEC-AJ-96). Aprobada por el PO el 17/12/2026; aplicada solo en PostgreSQL local, no en la UAT ni en producción. Idempotente, sin tablas ni columnas nuevas y sin cambiar datos:
+- **Por qué hace falta:** el precio indefinido se sigue guardando como siempre (`origen_precio = 'PENDIENTE'` con `precio = 0`, que exige el `CHECK` de `detalle_version`). Pero la vista de conciliación `v_orden_saldo` informaba `PAGADO` cuando el saldo daba 0, aunque faltaran precios. El backend ya no lo hace, así que la vista y la aplicación daban estados distintos.
+- **`v_orden_saldo`:**
+  - Aplica la regla de `OrdenReparacion.estado_pago`. En Cliente Externo, si algún trabajo no cancelado tiene en su versión vigente el precio pendiente, un saldo 0 es parcial: la Orden queda `PARCIAL` si hubo pagos y `PENDIENTE` si no.
+  - Las columnas, su orden y sus tipos no cambian. El backend desplegado (`3dba549`) no consulta esta vista: solo la usan las pruebas y las consultas de conciliación.
+  - `create or replace view` conserva el dueño, los permisos (el `SELECT` de `rma_backend`, que viene del `GRANT` general del esquema) y los comentarios.
+  - Sin precios pendientes, el resultado es el mismo de antes.
+- **Comentarios:** el de `detalle_version.origen_precio` deja de decir que un precio pendiente bloquea el comprobante de ingreso; el de `v_orden_saldo.estado_pago` explica el saldo parcial.
+- **Vuelta atrás:** ejecutar el bloque `create or replace view rma.v_orden_saldo` de `20261124000100_ajuste_comercial_reversion.sql`. No toca datos ni permisos.
+- **Respaldos:** el respaldo lleva solo datos (`--data-only`) y la vista no tiene datos. `restaurar.sh` exige que el destino tenga las mismas migraciones que el manifiesto: un respaldo previo a esta migración se restaura sobre una base sin ella, y uno posterior, con ella.
+- **Sin cambios** de datos, permisos ni documentos emitidos.
+- **Pruebas:** `app/backend/tests/postgres/test_p50_precio_pendiente_postgres.py`. Cubren la vista frente a la aplicación, la idempotencia, que la migración no cambia los datos, los comentarios y la firma de la vista (columnas, orden, tipos, dueño, permisos, opciones y comentarios iguales a la definición anterior), con la vuelta atrás y el `SELECT` de `rma_backend`.
+
+Con ella quedan 74 migraciones; las tablas siguen siendo 92.
+
 Las dos se aplicaron en São Paulo el 12/11/2026, con 23 migraciones y 47 tablas ([`ESTADO_PROYECTO.md`](../ESTADO_PROYECTO.md), sección B).
 
 **Datos de referencia (en las migraciones):** iguales en todos los entornos.

@@ -3,7 +3,8 @@ trabajo y Recepcion finaliza la definicion. Modo JSON, por HTTP.
 
 - El trabajo que agrega Recepcion en Cliente Externo queda autorizado al
   agregarlo, al crear la Orden o despues, con su origen, usuario y fecha
-  (ACC-REP-086). Sin precio no: queda autorizado al definirse el precio.
+  (ACC-REP-086). Sin precio no: P-19 (DEC-AJ-97), definido el precio, lo
+  autoriza el cliente.
 - El trabajo que agrega el Taller queda pendiente de la autorizacion de
   Recepcion, que lo autoriza o rechaza una sola vez; mientras tanto no se
   inicia.
@@ -267,7 +268,10 @@ def test_rt_interno_no_registra_autorizaciones(cliente):
     assert AUTOMATICA not in f.ids(orden)
 
 
-def test_sin_precio_no_se_autoriza_hasta_definirlo(cliente_precios):
+def test_sin_precio_lo_autoriza_el_cliente_al_definirlo(cliente_precios):
+    """Antes de P-19 se autorizaba al definirse el precio. DEC-AJ-97
+    (validaciones finales del PO, 17/12/2026): definido el precio, espera la
+    decision del cliente."""
     cliente = cliente_precios
     orden_id = f.ok(_crear_con_modelo(cliente, SIN_PRECIO))["id"]
     orden = f.ok(
@@ -291,7 +295,7 @@ def test_sin_precio_no_se_autoriza_hasta_definirlo(cliente_precios):
     )
 
     detalle = f.detalle(orden, "DET-001")
-    assert detalle["estado_autorizacion"] == "AUTORIZADO"
-    registro = _autorizacion(detalle)
-    assert registro["origen"] == "TRABAJO_DE_RECEPCION"
-    assert registro["version_definicion"] == detalle["version_definicion"] == 2
+    assert detalle["version_definicion"] == 2
+    assert detalle["estado_autorizacion"] == "PENDIENTE"
+    assert detalle["autorizaciones"] == []
+    assert AUTOMATICA not in f.ids(orden)

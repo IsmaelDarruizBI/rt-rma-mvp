@@ -79,7 +79,6 @@ def test_conviven_con_los_tipos_del_catalogo(cliente):
 @pytest.mark.parametrize(
     ("cuerpo", "texto"),
     [
-        ({"tipo_reparacion_id": "TR-OTROS", "descripcion": "x"}, "precio"),
         (
             {"tipo_reparacion_id": "TR-OTROS", "precio": "1000"},
             "descripcion",
@@ -101,6 +100,27 @@ def test_reglas_de_descripcion_y_precio(cliente, tmp_path, cuerpo, texto):
 
     assert texto.lower() in mensaje.lower()
     assert archivo(tmp_path, orden_id) == antes
+
+
+def test_otros_sin_precio_queda_pendiente_de_definicion(cliente):
+    """P-50 (DEC-AJ-96): el precio no es condicion del ingreso, tampoco en
+    «Otros». La descripcion sigue siendo obligatoria (caso de arriba)."""
+    orden_id = crear_con_recepcion(cliente)
+    orden = ok(
+        cliente.post(
+            f"/api/orders/{orden_id}/details",
+            json={
+                "usuario_id": RECEPCION,
+                "tipo_reparacion_id": "TR-OTROS",
+                "descripcion": "Cambio de tornillos",
+            },
+        )
+    )
+    (detalle,) = orden["reparaciones_detail"]
+    assert detalle["origen_precio"] == "PENDIENTE"
+    assert detalle["precio_pendiente"] is True
+    assert detalle["precio"] == "0"
+    assert detalle["descripcion"] == "Cambio de tornillos"
 
 
 def test_precio_negativo_o_con_mas_de_dos_decimales(cliente):

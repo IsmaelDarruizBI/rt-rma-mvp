@@ -62,9 +62,7 @@ from .precio_trabajo import (
     PrecioManual,
     PrecioResuelto,
     copia_de_precio,
-    detalles_con_precio_pendiente,
     modelo_de,
-    precio_pendiente_bloquea,
     resolver_precio,
 )
 from .recursos import (
@@ -237,12 +235,10 @@ def faltantes_para_ingreso(orden: OrdenReparacion) -> list[str]:
         for detalle in orden.reparaciones_detail
     ):
         faltan.append("cargar al menos un trabajo")
-    # DEC-AJ-12: el cliente autoriza trabajos con precio (punto 3 de 11.1).
-    pendientes = detalles_con_precio_pendiente(orden)
-    if pendientes and precio_pendiente_bloquea(orden):
-        faltan.append(
-            "definir el precio pendiente de " + ", ".join(pendientes)
-        )
+    # P-50 (REQ007.6): el precio no es condicion del ingreso. Un trabajo
+    # con el precio pendiente entra en la Orden de Recepcion como «Precio
+    # pendiente de definicion»; lo que exige el precio es su autorizacion
+    # (DEC-AJ-12, punto 3 de 11.1), que queda para cuando se defina.
     return faltan + faltantes_para_recepcion(orden)
 
 
@@ -279,13 +275,26 @@ def nombre_del_trabajo(
     )
 
 
-def tipo_reparacion_otros(precio: Decimal) -> TipoReparacion:
+def tipo_reparacion_otros(precio: Decimal | None) -> TipoReparacion:
     """El tipo del sistema para una reparacion no tipificada.
 
     No es una fila del catalogo: lleva el precio manual que carga
     Recepcion, puntaje 0 y, sin check-in, la garantia reducida. No prevé
     insumos ni restringe estaciones.
     """
+    if precio is None:
+        # P-50 (DEC-AJ-96): «Otros» sin precio. Se marca como un Tipo sin
+        # precio para ningun modelo: ``resolver_precio`` lo deja pendiente
+        # de definicion (nunca $ 0).
+        return TipoReparacion(
+            id=TIPO_REPARACION_OTROS,
+            nombre=NOMBRE_TIPO_REPARACION_OTROS,
+            precio=Decimal("0"),
+            precio_por_modelo=True,
+            precios_modelo={},
+            puntaje=0,
+            garantia_dias=GARANTIA_SIN_CHECKIN_DIAS,
+        )
     return TipoReparacion(
         id=TIPO_REPARACION_OTROS,
         nombre=NOMBRE_TIPO_REPARACION_OTROS,

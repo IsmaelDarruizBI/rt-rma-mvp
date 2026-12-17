@@ -7,15 +7,22 @@
  *   nunca muestra el precio único como si fuera el del modelo.
  * - Quien tiene PRECIO_MANUAL puede cargar un precio con motivo; si no, el
  *   trabajo queda con el precio pendiente de definir.
- * - Un trabajo pendiente se muestra «Precio pendiente de definir», nunca
- *   como $0.
+ * - Un trabajo pendiente se muestra «Precio pendiente de definición»,
+ *   nunca como $0.
+ * - P-50 (REQ007.6): el precio no es condición del ingreso. Los totales
+ *   suman solo los precios definidos (`presentacionTotal`): con pendientes
+ *   son parciales y, sin ninguno definido, «Pendiente de definición».
  *
  * La API valida todo de nuevo: esto solo decide qué mostrar y qué enviar.
  */
 
 export const PERMISO_PRECIO_MANUAL = "PRECIO_MANUAL";
 export const SIN_PRECIO_PARA_EL_MODELO = "Sin precio para este modelo";
-export const PRECIO_PENDIENTE = "Precio pendiente de definir";
+export const PRECIO_PENDIENTE = "Precio pendiente de definición";
+/** P-50: el total sin ningún precio definido (nunca «$0»). */
+export const TOTAL_PENDIENTE = "Pendiente de definición";
+export const AVISO_PRECIOS_PENDIENTES =
+  "Hay precios pendientes de definición: el total suma solo los precios definidos.";
 
 export type OrigenPrecio =
   | "CATALOGO"
@@ -130,6 +137,53 @@ export function etiquetaOrigenPrecio(origen: OrigenPrecio | null | undefined): s
 /** Suma de los precios ignorando los pendientes (no son importes). */
 export function hayPreciosPendientes(detalles: readonly DetalleConPrecio[]): boolean {
   return detalles.some(esPrecioPendiente);
+}
+
+/**
+ * P-50 (REQ007.6): cómo se presenta un total con precios definidos y
+ * pendientes. `total`: la suma de los definidos (lo que calcula la API).
+ *
+ * - Todos definidos: «Total estimado» (o el rótulo de siempre) con el importe.
+ * - Algunos definidos: «Total estimado parcial» con el importe y el aviso.
+ * - Ninguno definido: «Pendiente de definición», nunca $0.
+ * - Un precio definido en cero es un precio: se muestra $0.
+ */
+export interface PresentacionTotal {
+  etiqueta: string;
+  /** `null`: no hay importe (ningún precio definido). */
+  importe: string | null;
+  aviso: string | null;
+}
+
+export function presentacionTotal(
+  total: string | number,
+  definidos: number,
+  pendientes: number,
+  etiqueta = "Total estimado",
+): PresentacionTotal {
+  if (pendientes === 0) return { etiqueta, importe: String(total), aviso: null };
+  if (definidos === 0) {
+    return { etiqueta, importe: null, aviso: AVISO_PRECIOS_PENDIENTES };
+  }
+  return {
+    etiqueta: `${etiqueta} parcial`,
+    importe: String(total),
+    aviso: AVISO_PRECIOS_PENDIENTES,
+  };
+}
+
+/** Los trabajos no cancelados de una Orden, definidos y pendientes. */
+export function conteoDePrecios(
+  detalles: readonly (DetalleConPrecio & { estado?: string })[],
+): { definidos: number; pendientes: number } {
+  let definidos = 0;
+  let pendientes = 0;
+  for (const detalle of detalles) {
+    if (detalle.estado === "CANCELADO") continue;
+    if (esPrecioPendiente(detalle)) pendientes += 1;
+    else definidos += 1;
+  }
+  return { definidos, pendientes };
 }
 
 // --- Configuración: grilla de precios por modelo ----------------------------

@@ -2,6 +2,8 @@
  * VAL-07 (DEC-AJ-19): Recepción agrega un trabajo a una Orden ya creada.
  * VAL-15 (DEC-AJ-23): el trabajo que agrega Recepción queda autorizado al
  * agregarlo; el que agrega el Taller espera la autorización de Recepción.
+ * P-19 (DEC-AJ-97): el que se agrega sin precio lo autoriza el cliente
+ * cuando se define el precio.
  * VAL-16 (DEC-AJ-24): Recepción también cierra la carga de trabajos.
  *
  * Cuándo se puede lo decide el backend (la acción AGREGAR_TRABAJO_RECEPCION
@@ -34,7 +36,7 @@ export function definicionCerrada(orden: Orden): boolean {
 export function explicacionTrabajoRecepcion(orden: Orden): string {
   const autorizado =
     orden.origen === "CLIENTE_EXTERNO"
-      ? "Queda autorizado al agregarlo (lo agrega Recepción). "
+      ? "Queda autorizado al agregarlo (lo agrega Recepción) si tiene precio; sin precio, queda pendiente de definición y, cuando se define, lo autoriza el cliente. "
       : "";
   const evaluacion =
     "El técnico lo evalúa antes de iniciarlo; no se reserva nada hasta entonces.";

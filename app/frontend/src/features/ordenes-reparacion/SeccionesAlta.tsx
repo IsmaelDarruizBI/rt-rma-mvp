@@ -9,6 +9,10 @@
  * REQ007.2: el PIN de desbloqueo (REQ002) va con los datos del equipo,
  * después del color (`PinDelAlta`). REQ007.4 (D-8): sin seña; el resumen
  * muestra solo el total estimado de las reparaciones.
+ *
+ * P-50 (REQ007.6): una reparación sin precio para el modelo no impide crear
+ * la Orden: se ve «Precio pendiente de definición» y el total es parcial (o
+ * «Pendiente de definición» si no hay ningún precio definido).
  */
 
 import { Boton, Campo, colores, estiloInput, importe } from "../../components/ui";
@@ -29,7 +33,11 @@ import {
 } from "./altaUnaPantalla";
 import { CAUSAS_NO_OK, GARANTIA_A_DEFINIR } from "./garantiaOrden";
 import { opcionDeTipo } from "./PrecioTrabajo";
-import { SIN_PRECIO_PARA_EL_MODELO } from "./precioModelo";
+import {
+  PRECIO_PENDIENTE,
+  TOTAL_PENDIENTE,
+  presentacionTotal,
+} from "./precioModelo";
 import { ATRIBUTOS_CAMPO_PIN } from "./reglasPin";
 
 const estiloSubtitulo = {
@@ -76,6 +84,7 @@ export function SeccionesAlta({
   onCheckin,
   onObservacionesCheckin,
   onGarantia,
+  puedePrecioManual = false,
 }: {
   tipos: TipoReparacion[];
   /** Los Tipos compatibles con el equipo elegido (y «Otros»). */
@@ -91,10 +100,18 @@ export function SeccionesAlta({
   /** `null`: todavía no se leyeron (la garantía se ve «a definir»). */
   parametrosGarantia: ParametrosGarantiaAlta | null;
   onGarantia: (garantia: GarantiaOrdenEnAlta) => void;
+  /** PRECIO_MANUAL: sin precio configurado puede cargar uno, con motivo. */
+  puedePrecioManual?: boolean;
 }) {
   const cambiar = (clave: number, cambios: Partial<TrabajoEnAlta>) =>
     onTrabajos(trabajos.map((t) => (t.clave === clave ? { ...t, ...cambios } : t)));
   const resumen = resumenEconomico(trabajos, tipos, modeloId);
+  const total = presentacionTotal(
+    resumen.total,
+    resumen.definidos,
+    resumen.pendientes,
+    "Total estimado",
+  );
   const sugerida = garantiaSugeridaDelAlta(checkin, parametrosGarantia);
 
   return (
@@ -108,6 +125,9 @@ export function SeccionesAlta({
       {trabajos.map((trabajo, indice) => {
         const tipo = tipos.find((t) => t.id === trabajo.tipoId);
         const configurado = precioConfigurado(tipo, modeloId);
+        // P-50: sin precio para el modelo queda pendiente; solo quien tiene
+        // PRECIO_MANUAL carga uno ahora.
+        const sinPrecio = !esOtros(trabajo) && configurado === null;
         return (
           <div
             key={trabajo.clave}
@@ -154,19 +174,27 @@ export function SeccionesAlta({
                   <input
                     inputMode="decimal"
                     value={trabajo.precio}
-                    placeholder={
-                      esOtros(trabajo) ? "" : (configurado ?? SIN_PRECIO_PARA_EL_MODELO)
-                    }
+                    placeholder={esOtros(trabajo) ? PRECIO_PENDIENTE : (configurado ?? PRECIO_PENDIENTE)}
+                    disabled={sinPrecio && !puedePrecioManual && trabajo.precio.trim() === ""}
                     onChange={(e) => cambiar(trabajo.clave, { precio: e.target.value })}
                     style={{ ...estiloInput, width: "11rem" }}
                   />
                 </Campo>
               </div>
             )}
-            {trabajo.tipoId && !esOtros(trabajo) && configurado === null && (
-              <p style={{ ...estiloAyuda, color: colores.alerta }}>
-                {SIN_PRECIO_PARA_EL_MODELO}: lo carga Coordinación o Administración.
-                Sin precio no se puede crear la Orden con esta reparación.
+            {trabajo.tipoId && sinPrecio && trabajo.precio.trim() === "" && (
+              <p data-testid="precio-pendiente-alta" style={{ ...estiloAyuda, color: colores.alerta }}>
+                {PRECIO_PENDIENTE}. La Orden se crea igual; el precio se define
+                después
+                {puedePrecioManual
+                  ? " o se puede cargar ahora un precio manual, con su motivo."
+                  : " (lo carga Coordinación o Administración, o se toma de la configuración cuando exista)."}
+              </p>
+            )}
+            {trabajo.tipoId && esOtros(trabajo) && trabajo.precio.trim() === "" && (
+              <p data-testid="precio-pendiente-otros" style={{ ...estiloAyuda, color: colores.alerta }}>
+                {PRECIO_PENDIENTE}. La Orden se crea igual; el precio de «Otros» se carga
+                después con «Definir el precio del trabajo».
               </p>
             )}
             {(cambiaPrecio(trabajo, tipo, modeloId) ||
@@ -301,15 +329,19 @@ export function SeccionesAlta({
         <tbody>
           <tr>
             <td style={{ paddingRight: "1.5rem" }}>
-              <strong>Total estimado</strong>
+              <strong>{total.etiqueta}</strong>
             </td>
             <td style={{ textAlign: "right" }}>
-              <strong>{importe(String(resumen.total))}</strong>
-              {resumen.conPendientes ? " + pendientes" : ""}
+              <strong>{total.importe === null ? TOTAL_PENDIENTE : importe(total.importe)}</strong>
             </td>
           </tr>
         </tbody>
       </table>
+      {total.aviso && (
+        <p data-testid="aviso-precios-pendientes" style={{ ...estiloAyuda, color: colores.alerta }}>
+          {total.aviso}
+        </p>
+      )}
     </div>
   );
 }

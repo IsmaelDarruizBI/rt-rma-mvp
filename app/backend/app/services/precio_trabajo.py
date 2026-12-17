@@ -15,8 +15,10 @@ Unica fuente de la regla. Todos los caminos que crean o redefinen un Detalle
   precio 0, que no es un precio (punto 3 de 11.1).
 
 Un precio ``PENDIENTE`` bloquea, en los Origenes con autorizacion del
-cliente (Cliente Externo), el comprobante de ingreso y la autorizacion del
-trabajo. En los no cobrables (RT_INTERNO, garantias) no bloquea. Se resuelve
+cliente (Cliente Externo), la autorizacion del trabajo. Desde P-50
+(REQ007.6) no bloquea el ingreso ni la Orden de Recepcion, donde figura
+como «Precio pendiente de definicion». En los no cobrables (RT_INTERNO,
+garantias) no bloquea. Se resuelve
 con ``definir_precio``: un precio manual de quien tiene ``PRECIO_MANUAL`` o
 el de catalogo, cuando Administracion lo carga. Cada definicion de precio es
 una version nueva del Detalle marcada ``solo_precio``: la anterior no se
@@ -173,6 +175,11 @@ def resolver_precio(
                 "Una reparacion «Otros» lleva su propio precio: no admite "
                 "ademas un precio manual con motivo."
             )
+        if tipo.precio_por_modelo:
+            # P-50 (DEC-AJ-96): «Otros» ingresado sin precio.
+            return PrecioResuelto(
+                precio=Decimal("0"), origen=OrigenPrecio.PENDIENTE, **base
+            )
         return PrecioResuelto(
             precio=tipo.precio, origen=OrigenPrecio.OTROS, **base
         )
@@ -206,7 +213,7 @@ def resolver_precio(
             "Fijar un precio manual cuando falta el de catalogo requiere el "
             "permiso «Autorizar un precio manual cuando falta el precio de "
             "catalogo». Sin precio, el trabajo queda con el precio "
-            "pendiente de definir."
+            "pendiente de definicion."
         )
     motivo = (manual.motivo or "").strip()
     if not motivo:
@@ -288,8 +295,24 @@ def exigir_precio_definido(
     if pendientes:
         raise PrecioPendienteError(
             f"No se puede {accion}: falta definir el precio de "
-            f"{', '.join(pendientes)} («Precio pendiente de definir»)."
+            f"{', '.join(pendientes)} («Precio pendiente de definición»)."
         )
+
+
+def roles_para_precio_de_otros():
+    """P-50 (DEC-AJ-96): quien carga despues el precio de «Otros», que es un
+    importe libre: Recepcion (lo carga al agregarlo, BR-REP-047), quien
+    gestiona la autorizacion del cliente y quien tiene ``PRECIO_MANUAL``.
+    El tecnico no: tampoco carga «Otros» (128)."""
+    return tuple(
+        dict.fromkeys(
+            [
+                *permisos.DETALLE_DEFINIR_RECEPCION,
+                *permisos.DECISION_CLIENTE,
+                *permisos.PRECIO_MANUAL,
+            ]
+        )
+    )
 
 
 def roles_para_tomar_precio_de_catalogo():
@@ -397,7 +420,9 @@ def definir_precio(
         raise PrecondicionInvalidaError(
             "El Tipo no es el del trabajo: el precio se define para su Tipo."
         )
-    if manual is None:
+    if detalle.es_otros:
+        validar_alguno_de(usuario, roles_para_precio_de_otros())
+    elif manual is None:
         validar_alguno_de(usuario, roles_para_tomar_precio_de_catalogo())
     else:
         validar_alguno_de(usuario, permisos.PRECIO_MANUAL)
@@ -439,7 +464,9 @@ def definir_precio(
         fecha=fecha,
     )
     # VAL-15 (DEC-AJ-23): un trabajo de Recepcion queda autorizado cuando
-    # tiene precio; uno del Taller sigue esperando a Recepcion.
+    # tiene precio; uno del Taller sigue esperando a Recepcion. P-50 y P-19
+    # (DEC-AJ-97): el que se incorporo sin precio queda pendiente de la
+    # autorizacion del cliente (``se_autoriza_al_definirse``).
     return autorizar_trabajos_de_recepcion(
         nueva, detalle_ids={detalle_id}, usuario_id=usuario.id, fecha=fecha
     )
@@ -733,6 +760,8 @@ def redeterminar_por_cambio_de_modelo(
     )
     # VAL-15: el trabajo de Recepcion con su precio nuevo sigue autorizado
     # (si el modelo nuevo no tiene precio, queda pendiente del precio).
+    # P-50 y P-19 (DEC-AJ-97): salvo el que se incorporo sin precio, que
+    # espera la autorizacion del cliente (``se_autoriza_al_definirse``).
     return autorizar_trabajos_de_recepcion(
         nueva,
         detalle_ids={d.id for d in orden.reparaciones_detail},

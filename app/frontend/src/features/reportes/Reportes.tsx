@@ -239,7 +239,9 @@ function ReportesDetalle({ actor }: { actor?: Usuario | null }) {
           ["Cobrado", importe(reporte.cobros.cobrado)],
           ["Devuelto", importe(reporte.cobros.devuelto)],
           [
-            "Saldo pendiente (Órdenes abiertas)",
+            Number(reporte.cobros.ordenes_abiertas_con_precios_pendientes ?? "0") > 0
+              ? `Saldo pendiente parcial (Órdenes abiertas; ${reporte.cobros.ordenes_abiertas_con_precios_pendientes} con precios pendientes de definición)`
+              : "Saldo pendiente (Órdenes abiertas)",
             importe(reporte.cobros.saldo_pendiente_ordenes_abiertas),
           ],
           [

@@ -34,6 +34,7 @@ import * as api from "../../api/ordenes";
 import * as apiEntrega2 from "../../api/entrega2";
 import { ApiError } from "../../api/client";
 import { Boton, Panel, colores, importe } from "../../components/ui";
+import { TOTAL_PENDIENTE, conteoDePrecios } from "./precioModelo";
 import type {
   Accion,
   Estacion,
@@ -1813,9 +1814,18 @@ function resumenCobros(orden: Orden): string {
     return "No se cobra al cliente";
   }
   const saldo = Number(resumen.saldo);
+  // P-50 (REQ007.6): con precios pendientes el saldo es parcial.
+  // Sin ningún precio definido el saldo no es $0: está pendiente.
+  const { definidos, pendientes } = conteoDePrecios(orden.reparaciones_detail);
+  const textoSaldo =
+    pendientes === 0
+      ? importe(resumen.saldo)
+      : definidos === 0
+        ? TOTAL_PENDIENTE.toLowerCase()
+        : `${importe(resumen.saldo)} (parcial: hay precios pendientes de definición)`;
   return saldo < 0
     ? `Crédito a favor del cliente: ${importe(resumen.credito_a_favor)}`
-    : `Saldo ${importe(resumen.saldo)} · pagado ${importe(resumen.pagado)} · ${etiqueta(
+    : `Saldo ${textoSaldo} · pagado ${importe(resumen.pagado)} · ${etiqueta(
         ESTADO_PAGO,
         resumen.estado_pago,
       ).toLowerCase()}`;

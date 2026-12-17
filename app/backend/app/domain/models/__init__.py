@@ -74,6 +74,7 @@ from .documentos import (
     TrabajoAutorizadoEnDocumento,
     TrabajoCanceladoEnDocumento,
     TrabajoEnDocumento,
+    TrabajoPrecioPendienteEnDocumento,
     TrabajoRealizadoEnDocumento,
     UsuarioEnDocumento,
 )
@@ -321,6 +322,7 @@ __all__ = [
     "DocumentosOrden",
     "PagoEnDocumento",
     "TrabajoAutorizadoEnDocumento",
+    "TrabajoPrecioPendienteEnDocumento",
     "TrabajoCanceladoEnDocumento",
     "TrabajoEnDocumento",
     "TrabajoRealizadoEnDocumento",
