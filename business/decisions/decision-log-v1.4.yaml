@@ -2524,9 +2524,11 @@ decisions:
       autorizacion se registra sobre la definicion vigente con origen
       TRABAJO_DE_RECEPCION, el usuario y la fecha, sin canal, y en el historial
       como la accion transversal ACC-REP-086 (sin mover la posicion). (2) Sin
-      precio (DEC-AJ-12) no se autoriza: queda autorizado cuando se define su
-      precio; un cambio de modelo con la carga abierta vuelve a determinar el
-      precio y conserva la autorizacion. (3) Trabajo agregado por el Taller
+      precio (DEC-AJ-12) no se autoriza, y cuando se define su precio lo
+      autoriza el cliente (DEC-AJ-97, 17/12/2026, sea cual sea el momento en
+      que se agrego); un cambio de modelo con la carga abierta vuelve a
+      determinar el precio y conserva la autorizacion de un trabajo que se
+      agrego con precio. (3) Trabajo agregado por el Taller
       (075, 128 o una redefinicion 127): queda pendiente de la autorizacion de
       Recepcion, que lo autoriza o rechaza en su bandeja (PROC-REP-046/047);
       esa autorizacion es la confirmacion operativa de la aceptacion del
@@ -4860,6 +4862,111 @@ decisions:
       evidence: "rt-rma-mvp feat/reportes-e5 (Entrega 5, integrada en mvp-v2): app/backend repositories/reportes.py (protocolo y tipos), application/reporting/definiciones.py (catalogo de indicadores, tipo de cierre, dias de Cordoba, baldes), etapas.py (D-E5-06), referencia.py (implementacion en memoria del modo JSON y oraculo de las pruebas), dashboard.py (casos de uso, cache de situaciones), storage/postgres/reporting.py (consultas registradas de solo lectura, agregacion en PostgreSQL), api/reportes.py GET /api/reports/dashboard/options, summary, series, stages, orders y orders.csv (REPORTES_CONSULTAR), sin migraciones; app/frontend features/reportes/Reportes.tsx (pestanas), dashboard/DashboardOperativo.tsx, graficos.tsx, modelo.ts, api/reportes.ts; pruebas tests/test_reportes_dashboard.py, tests/postgres/test_reportes_dashboard_postgres.py, tests/test_matriz_permisos.py, frontend tests/reportes-dashboard.test.ts; medicion tests/postgres/medicion_dashboard.py; docs/reportes-diccionario-indicadores.md"
       gap: "Integrada en mvp-v2 (ab14c1d) y publicada en el UAT el 17/12/2026 (rt-rma-mvp docs/DESPLIEGUE_UAT.md seccion 34); REPORTES_CONSULTAR configurado desde Permisos para Coordinacion RMA, Administracion y Recepcion (D-E5-12). Pendiente: la validacion funcional del PO en el UAT"
     open: [ABI-15]
+
+  - id: DEC-AJ-96
+    block: AJ
+    title: El precio no es condicion del ingreso; la Orden se crea y la Orden de Recepcion se emite con reparaciones de precio pendiente de definicion, y la autorizacion del trabajo sigue exigiendo el precio
+    status: CONFIRMADA
+    rules: [BR-REP-015, BR-REP-016, BR-REP-028, BR-REP-038]
+    nodes: [PROC-REP-040, PROC-REP-060, PROC-REP-070, PROC-REP-129]
+    features: [FEAT-REP-001, FEAT-REP-002, FEAT-REP-008]
+    notes: >
+      Aprobada por el responsable de producto el 16/12/2026 (P-50, REQ007.6
+      «Precio no obligatorio en Nueva Orden», con la aclaracion del mismo dia
+      sobre el comprobante) y autorizado su desarrollo el mismo dia. Amplia
+      DEC-AJ-83 y DEC-AJ-84; no modifica DEC-AJ-12, DEC-AJ-23, el Ajuste
+      Comercial, los permisos ni las reglas de pagos. (1) Ningun bloqueo por
+      falta de precio durante el ingreso: se crea la Orden con reparaciones
+      sin precio configurado y sin precio manual, se emite, imprime y
+      descarga la Orden de Recepcion y se envia la confirmacion por
+      WhatsApp. (2) El precio indefinido se guarda como hasta ahora (origen
+      PENDIENTE, importe 0 que no es un precio); un precio definido en cero
+      es un precio. Sin migracion. (3) La Orden de Recepcion lista las
+      reparaciones sin precio aparte, con «Precio pendiente de definicion»,
+      nunca $0; el total suma solo los precios definidos: total habitual si
+      todos estan definidos, «Total estimado parcial» con aviso si hay
+      pendientes, y «Pendiente de definicion» si no hay ninguno definido; el
+      saldo sigue la misma regla. Lo mismo en Nueva Orden, el detalle,
+      Pagos de la Orden y las variables {total} y {saldo} de WhatsApp. Una Orden con precios pendientes no figura pagada.
+      (4) La primera accion posterior que exige el precio es la autorizacion
+      del trabajo (DEC-AJ-12, punto 3 de 11.1): el trabajo sin precio no se
+      autoriza en el ingreso, no cuenta para la factibilidad y la Orden lo
+      espera en PROC-REP-129; se define despues con el circuito existente
+      («Definir precio»: precio de la configuracion o precio manual con
+      PRECIO_MANUAL y motivo) y, definido, lo autoriza el cliente con el
+      circuito existente (DEC-AJ-97, revision del PO del 17/12/2026); despues
+      sigue a factibilidad, habilitacion y cola. (5) Las Ordenes abiertas con precios pendientes
+      no se modifican: usan las mismas funciones para completarlos y, si su
+      ingreso estaba detenido por el precio, ahora pueden completarlo. Los
+      documentos emitidos no cambian; los anteriores se leen sin la lista
+      nueva. (6) Revision del PO del 17/12/2026: «Otros» tambien puede
+      ingresar sin precio (la descripcion sigue obligatoria); su precio se
+      carga despues con «Definir precio», sin motivo, como al agregarlo
+      (BR-REP-047); lo carga Recepcion, quien registra la decision del
+      cliente o quien tiene PRECIO_MANUAL, no el tecnico (que tampoco carga
+      «Otros»). (7) Consistencia financiera: con precios pendientes, un
+      saldo parcial en cero no es una cuenta saldada (situacion
+      SALDO_PARCIAL_CERO si hubo importes o pagos; SIN_MOVIMIENTOS si no) ni
+      PAGADO; la vista de conciliacion v_orden_saldo aplica la misma regla
+      (migracion 20261217000100, sin cambiar columnas ni datos) y el reporte
+      operativo informa cuantas Ordenes abiertas tienen precios pendientes
+      (su saldo es parcial). (8) Validaciones finales del PO del 17/12/2026,
+      cierre financiero y entrega: con trabajos vigentes de precio pendiente
+      la Orden nunca esta financieramente cerrada (un saldo parcial de cero
+      no resuelve el cierre financiero, BR-REP-038) ni cumple la condicion
+      comercial de entrega; la entrega no se alcanza porque el control
+      tecnico (PROC-REP-220) y REPARACION_LISTA exigen que todos los trabajos
+      vigentes esten terminados, y un trabajo sin precio no se autoriza ni se
+      ejecuta. Se destraba con los recorridos existentes: definir el precio
+      (y el cliente lo autoriza, DEC-AJ-97), rechazarlo o cancelarlo. No hay
+      un bloqueo nuevo de la entrega fisica; cancelacion, desistimiento y
+      devolucion del equipo y del dinero no cambian. Un saldo a favor con
+      precios pendientes es provisorio. Mientras lo definido esta pagado no
+      se registran mas pagos (restriccion de pagos sin cambios) y el mensaje
+      lo dice en lugar de «la cuenta esta saldada».
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/p50-precio-pendiente (cambios locales sin commit, desde mvp-v2 3dba549): services/reparaciones.py faltantes_para_ingreso sin el precio; application/ingreso_inicial.py (la autorizacion inicial omite los trabajos sin precio); domain/models/documentos.py TrabajoPrecioPendienteEnDocumento y ContenidoComprobanteIngreso.trabajos_precio_pendiente; services/documentos.py (lista, leyenda, emision y reemision con pendientes); application/ingreso.py completar_ingreso; application/documentos_pdf.py (filas y totales); application/situacion.py (aviso y tarea «Definir el precio»); application/finanzas.py (SALDO_PARCIAL_CERO); application/consultas_operativas.py (Ordenes abiertas con precios pendientes); services/comunicaciones.py (variables {total} y {saldo} de WhatsApp); services/reparaciones.py, application/ingreso.py y application/precio_trabajo.py («Otros» sin precio y su definicion posterior); supabase/migrations/20261217000100_p50_precio_pendiente.sql (vista v_orden_saldo y comentario de origen_precio); domain/models/orden_reparacion.py tiene_precios_pendientes y estado_pago; app/frontend altaUnaPantalla.ts, SeccionesAlta.tsx, precioModelo.ts presentacionTotal, DocumentosOrden.tsx, PagosOrden.tsx, PanelOrdenes.tsx, types/api.ts; pruebas tests/test_p50_precio_pendiente.py, tests/test_p50_cierre_y_entrega.py, tests/postgres/test_p50_precio_pendiente_postgres.py, frontend tests/p50-precio-pendiente.test.ts; services/pagos.py cierre_financiero_resuelto, condicion_entrega_cumplida y motivo_de_entrega_bloqueada (sin cierre ni entrega con precios pendientes)"
+      gap: "Sin push, integracion en mvp-v2 ni despliegue: requieren autorizacion. La migracion 20261217000100 solo se aplico en PostgreSQL local"
+
+  - id: DEC-AJ-97
+    block: AJ
+    title: Definir despues el precio de un trabajo que se incorporo sin precio no lo autoriza; queda pendiente de la autorizacion del cliente, sin importar cuando se agrego
+    status: CONFIRMADA
+    rules: [BR-REP-028, BR-REP-029, BR-REP-046]
+    nodes: [PROC-REP-046, PROC-REP-047, PROC-REP-070, PROC-REP-080, PROC-REP-129]
+    features: [FEAT-REP-002]
+    notes: >
+      Aprobada por el responsable de producto el 17/12/2026 en la revision
+      funcional de P-50 (REQ007.6) y ampliada el mismo dia en las
+      validaciones finales; resuelve P-19. Modifica el punto (2) de DEC-AJ-23
+      para los trabajos que se incorporan sin precio. Separa la definicion
+      del precio de la autorizacion comercial, sin importar el momento en
+      que se agrega el trabajo (en el ingreso, con la carga de trabajos
+      abierta o con «+ Trabajo» de Recepcion despues de cerrarla): (1) un
+      trabajo que se incorpora sin precio queda pendiente de definicion del
+      precio; (2) cuando despues se define su precio, sea con el precio de
+      la configuracion, con un precio manual (PRECIO_MANUAL y motivo), con el
+      precio de «Otros» o por la redeterminacion de un cambio de modelo, y
+      sin importar el rol que lo define, queda pendiente de la autorizacion
+      del cliente; modificar despues ese precio (REQ011) tampoco lo
+      autoriza; (3) definir el precio no implica autorizarlo; el cliente lo
+      autoriza o rechaza con el circuito existente (PROC-REP-046/047) y,
+      autorizado, sigue a factibilidad, recursos y ejecucion. Si el precio
+      se define antes de emitir la Orden de Recepcion (flujo por pasos),
+      figura en ella y el cliente lo autoriza al aceptarla: es su decision,
+      registrada con el canal, no la autorizacion de Recepcion. (4) Lo decide
+      la primera definicion del trabajo (su precio pendiente): un trabajo que
+      se incorporo con precio conserva DEC-AJ-23 (el de Recepcion queda
+      autorizado al agregarlo, y tambien si un cambio de modelo le quita el
+      precio y despues se lo devuelve o se define); los demas escenarios de
+      DEC-AJ-23 no cambian. No cambia los permisos, la matriz de precios, el
+      Ajuste Comercial, DEC-AJ-12 ni los trabajos del Taller (que siempre
+      esperaron la autorizacion de Recepcion).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/p50-precio-pendiente (desde mvp-v2 3dba549): services/autorizacion_cliente.py se_incorporo_sin_precio dentro de se_autoriza_al_definirse (la condicion comun de todos los caminos: ingreso, «+ Trabajo», definir y modificar el precio, cambio de modelo); application/situacion.py _despues_del_precio; services/documentos.py leyenda de la Orden de Recepcion; frontend trabajoRecepcion.ts; pruebas tests/test_p50_precio_pendiente.py, tests/test_autorizacion_segun_quien_agrega.py, tests/postgres/test_p50_precio_pendiente_postgres.py y frontend tests/p50-precio-pendiente.test.ts"
+      gap: "Sin push, integracion en mvp-v2 ni despliegue: requieren autorizacion"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
