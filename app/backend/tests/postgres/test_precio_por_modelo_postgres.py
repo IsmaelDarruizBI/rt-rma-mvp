@@ -361,12 +361,10 @@ def test_la_copia_del_trabajo_se_guarda_y_se_relee(admin, base):
         )
     )
     assert f.detalle(orden, "DET-001")["origen_precio"] == "PENDIENTE"
-    f.conflicto(
-        admin.post(
-            f"/api/orders/{orden_id}/documents/intake-receipt",
-            json={"usuario_id": f.RECEPCION},
-        )
-    )
+    # P-50 (REQ007.6): el precio pendiente ya no frena el comprobante de
+    # ingreso; esta prueba lo emite despues de definirlo, como antes, y
+    # el ingreso con el precio pendiente esta en
+    # ``test_p50_precio_pendiente_postgres``.
     f.ok(
         admin.post(
             f"/api/orders/{orden_id}/details/DET-001/price",

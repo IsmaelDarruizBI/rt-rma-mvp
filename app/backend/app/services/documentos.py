@@ -53,6 +53,7 @@ from app.domain.models import (
     GarantiaOrdenEnDocumento,
     OrdenReparacion,
     OrigenAutorizacion,
+    OrigenDiagnostico,
     OrigenOrden,
     PagoEnDocumento,
     PoliticaGarantiaRma,
@@ -65,6 +66,7 @@ from app.domain.models import (
     TrabajoAutorizadoEnDocumento,
     TrabajoCanceladoEnDocumento,
     TrabajoEnDocumento,
+    TrabajoPrecioPendienteEnDocumento,
     TrabajoRealizadoEnDocumento,
     Usuario,
     UsuarioEnDocumento,
@@ -136,6 +138,15 @@ LEYENDA_ORDEN_RECEPCION = (
     "Constancia de recepción del equipo en las condiciones indicadas y de "
     "la autorización de los trabajos detallados con su precio. No es un "
     "comprobante de pago ni una factura."
+)
+# P-50 (REQ007.6): la Orden de Recepcion con trabajos de precio pendiente.
+LEYENDA_ORDEN_RECEPCION_PRECIOS_PENDIENTES = (
+    "Constancia de recepción del equipo en las condiciones indicadas y de "
+    "la autorización de los trabajos detallados con su precio. Los trabajos "
+    "con «Precio pendiente de definición» todavía no tienen precio ni "
+    "están autorizados: cuando se defina el precio, se le informará al "
+    "cliente para que los autorice. No es un comprobante de pago ni una "
+    "factura."
 )
 LEYENDA_AUTORIZACION = (
     "Este comprobante detalla los trabajos que el cliente autorizó y su "
@@ -864,6 +875,42 @@ def _trabajos_autorizados(
     ]
 
 
+def _trabajos_precio_pendiente(
+    orden: OrdenReparacion, contexto: ContextoDocumentos
+) -> list[TrabajoPrecioPendienteEnDocumento]:
+    """P-50 (REQ007.6): los trabajos vigentes (no cancelados) que cargo
+    Recepcion con el precio pendiente de definicion, en un Origen que pide
+    la autorizacion del cliente. No estan autorizados: el cliente no acepta
+    un precio que todavia no existe (DEC-AJ-12). Un trabajo del Taller
+    sigue esperando a Recepcion y no figura, como hasta ahora."""
+    if not requiere_autorizacion_cliente(orden):
+        return []
+    return [
+        TrabajoPrecioPendienteEnDocumento(
+            detalle_id=detalle.id,
+            tipo_reparacion_id=detalle.tipo_reparacion_id,
+            nombre=nombre_del_trabajo(detalle, contexto.tipos),
+            version_definicion=detalle.version_definicion,
+            garantia_dias=detalle.garantia_dias,
+        )
+        for detalle in orden.reparaciones_detail
+        if precio_pendiente_en_orden_de_recepcion(detalle)
+    ]
+
+
+def precio_pendiente_en_orden_de_recepcion(detalle: ReparacionDetail) -> bool:
+    """P-50: el trabajo figura en la Orden de Recepcion con «Precio
+    pendiente de definicion». No el que definio el tecnico (espera la
+    decision de Recepcion); si uno anterior a la evaluacion tecnica, sin
+    ``origen_diagnostico``, que cargo Recepcion en el ingreso."""
+    return (
+        detalle.precio_pendiente
+        and detalle.estado is not EstadoReparacionDetail.CANCELADO
+        and detalle.origen_diagnostico
+        is not OrigenDiagnostico.REVISION_TECNICA
+    )
+
+
 def contenido_comprobante_autorizacion(
     orden: OrdenReparacion,
     contexto: ContextoDocumentos,
@@ -916,6 +963,7 @@ def contenido_comprobante_ingreso(
     trabajos = [_con_ajuste(t, por_trabajo) for t in trabajos]
     total = subtotal - (descuento.importe if descuento else 0)
     pagado = _pagado(orden)
+    pendientes = _trabajos_precio_pendiente(orden, contexto)
     return ContenidoComprobanteIngreso(
         **_datos_comunes(orden, contexto),
         estado_fisico=datos.estado_fisico if datos else None,
@@ -940,12 +988,17 @@ def contenido_comprobante_ingreso(
         subtotal=subtotal,
         descuento=descuento,
         total=total,
-        leyenda=LEYENDA_ORDEN_RECEPCION,
+        leyenda=(
+            LEYENDA_ORDEN_RECEPCION_PRECIOS_PENDIENTES
+            if pendientes
+            else LEYENDA_ORDEN_RECEPCION
+        ),
         checkin=checkin_de(orden),
         pagado=pagado,
         saldo=total - (pagado or 0),
         garantia_orden=_garantia_orden_en_documento(orden, contexto),
         resultado_checkin=garantia_orden.resultado_vigente(orden),
+        trabajos_precio_pendiente=pendientes,
     )
 
 
@@ -1182,10 +1235,10 @@ def emitir_comprobante_ingreso(
     existente = ultimo_documento(orden, TipoDocumento.COMPROBANTE_INGRESO)
     if existente is not None and not al_finalizar:
         return orden, existente, False
-    if not contenido.trabajos:
+    if not contenido.trabajos and not contenido.trabajos_precio_pendiente:
         raise PrecondicionInvalidaError(
             "El comprobante de ingreso necesita al menos un trabajo "
-            "autorizado."
+            "autorizado o con el precio pendiente de definicion."
         )
     motivo = None
     if existente is not None and not mismo_contenido(
@@ -1206,9 +1259,7 @@ def emitir_comprobante_ingreso(
     if creado:
         observacion = (
             f"{documento.id} (comprobante de ingreso, version "
-            f"{documento.version}): "
-            f"{_lista([t.nombre for t in contenido.trabajos])}, total "
-            f"{contenido.total}"
+            f"{documento.version}): {_resumen_ingreso(contenido)}"
         )
         if documento.motivo:
             observacion += f". {documento.motivo}"
@@ -1221,6 +1272,24 @@ def emitir_comprobante_ingreso(
             observacion=observacion,
         )
     return nueva_orden, documento, creado
+
+
+def _resumen_ingreso(contenido: ContenidoComprobanteIngreso) -> str:
+    """La linea del historial: los trabajos y el total; P-50, con los de
+    precio pendiente aparte (el total es parcial o no hay)."""
+    pendientes = [t.nombre for t in contenido.trabajos_precio_pendiente]
+    if not pendientes:
+        return (
+            f"{_lista([t.nombre for t in contenido.trabajos])}, total "
+            f"{contenido.total}"
+        )
+    sin_precio = f"precio pendiente de definicion: {_lista(pendientes)}"
+    if not contenido.trabajos:
+        return sin_precio
+    return (
+        f"{_lista([t.nombre for t in contenido.trabajos])}, total parcial "
+        f"{contenido.total}; {sin_precio}"
+    )
 
 
 # --- Documentos emitidos -----------------------------------------------------
@@ -1281,7 +1350,11 @@ def orden_de_recepcion_reemitible(orden: OrdenReparacion) -> bool:
     no la reemite: ``emitir_comprobante_recepcion`` la rechazaria)."""
     if ultimo_documento(orden, TipoDocumento.COMPROBANTE_INGRESO) is None:
         return True
-    return bool(_autorizados(orden))
+    # P-50 (REQ007.6): tambien con trabajos de precio pendiente.
+    return bool(_autorizados(orden)) or any(
+        precio_pendiente_en_orden_de_recepcion(detalle)
+        for detalle in orden.reparaciones_detail
+    )
 
 
 def _texto_comparable(valor) -> str:
@@ -1600,10 +1673,11 @@ def emitir_comprobante_recepcion(
     if (
         isinstance(contenido, ContenidoComprobanteIngreso)
         and not contenido.trabajos
+        and not contenido.trabajos_precio_pendiente
     ):
         raise PrecondicionInvalidaError(
-            "La Orden de Recepcion no tiene trabajos autorizados vigentes: "
-            "no se emite una version nueva."
+            "La Orden de Recepcion no tiene trabajos autorizados ni con el "
+            "precio pendiente vigentes: no se emite una version nueva."
         )
 
     nueva_orden, documento, creado = registrar_documento(

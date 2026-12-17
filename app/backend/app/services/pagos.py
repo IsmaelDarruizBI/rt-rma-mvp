@@ -101,9 +101,13 @@ def cierre_financiero_resuelto(orden: OrdenReparacion) -> bool:
 
     Sin circuito comercial no hay nada que resolver. Con circuito
     comercial, el saldo tiene que ser exactamente cero: ni deuda del
-    cliente ni credito a su favor sin devolver.
+    cliente ni credito a su favor sin devolver. P-50: un saldo cero con
+    trabajos vigentes de precio pendiente es parcial, no un cierre (el
+    precio se define, o el trabajo se rechaza o se cancela).
     """
-    return not es_cobrable(orden) or orden.saldo == 0
+    return not es_cobrable(orden) or (
+        orden.saldo == 0 and not orden.tiene_precios_pendientes
+    )
 
 
 def _sin_total_definido(orden: OrdenReparacion) -> bool:
@@ -330,6 +334,9 @@ def registrar_pago(
             situacion = (
                 "con saldo a favor del cliente corresponde devolverlo"
                 if orden.saldo < 0
+                # P-50: con precios pendientes, el saldo cero es parcial.
+                else "lo definido esta pagado; falta definir precios"
+                if orden.tiene_precios_pendientes
                 else "la cuenta esta saldada"
             )
             raise PrecondicionInvalidaError(
@@ -586,6 +593,7 @@ def condicion_entrega_cumplida(orden: OrdenReparacion) -> bool:
 
         sin entrega a cliente -> no aplica (True)
         COBRABLE              -> saldo == 0 (ni deuda ni credito a favor)
+                                 y sin precios pendientes (P-50)
         NO_COBRABLE           -> True, sin pagos (garantia)
 
     V1.4: un saldo a favor tampoco permite entregar; primero se devuelve
@@ -597,12 +605,20 @@ def condicion_entrega_cumplida(orden: OrdenReparacion) -> bool:
     if not politica.requiere_entrega_cliente:
         return True
     if politica.condicion_comercial == CondicionComercial.COBRABLE:
-        return orden.saldo == 0
+        # P-50: defensa. Una Orden con resultado no tiene trabajos vigentes
+        # de precio pendiente (REPARACION_LISTA exige su control y
+        # SIN_REPARACION, ningun Detalle); un saldo parcial nunca habilita.
+        return orden.saldo == 0 and not orden.tiene_precios_pendientes
     return politica.condicion_comercial == CondicionComercial.NO_COBRABLE
 
 
 def motivo_de_entrega_bloqueada(orden: OrdenReparacion) -> str:
     """Por que la condicion comercial no permite entregar todavia."""
+    if orden.tiene_precios_pendientes:
+        return (
+            "hay trabajos con el precio pendiente de definicion: el saldo "
+            f"({orden.saldo}) es parcial"
+        )
     if orden.saldo > 0:
         return f"saldo pendiente de cobro: {orden.saldo}"
     return (

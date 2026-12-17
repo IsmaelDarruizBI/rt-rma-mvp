@@ -286,7 +286,8 @@ export const TIPO_REPARACION_OTROS = "TR-OTROS";
 /** Descripción y precio manual de un trabajo «Otros». */
 export interface TrabajoOtros {
   descripcion: string;
-  precio: string;
+  /** P-50 (DEC-AJ-96): sin precio, queda «Precio pendiente de definición». */
+  precio?: string;
 }
 
 /**

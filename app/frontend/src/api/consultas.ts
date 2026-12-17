@@ -74,6 +74,8 @@ export interface ReporteOperativo {
     devuelto: string;
     saldo_pendiente_ordenes_abiertas: string;
     credito_a_favor_pendiente: string;
+    /** P-50: Órdenes abiertas con precios pendientes (el saldo es parcial). Un backend anterior no lo trae. */
+    ordenes_abiertas_con_precios_pendientes?: string;
   };
   /** REQ001; un backend anterior no las trae. */
   cancelaciones?: Record<string, number>;

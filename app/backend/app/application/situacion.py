@@ -54,6 +54,10 @@ from app.services import (
     situacion_de_la_orden,
     toma_activa,
 )
+from app.services.autorizacion_cliente import (
+    es_trabajo_de_recepcion,
+    se_incorporo_sin_precio,
+)
 from app.services.cancelaciones import anulacion_de, sin_trabajos_vigentes
 from app.services.precio_trabajo import (
     detalles_con_precio_de_otro_modelo,
@@ -976,6 +980,31 @@ def _recursos(datos: _Datos) -> _Principal | None:
     )
 
 
+def _despues_del_precio(orden: OrdenReparacion, ids: Iterable[str]) -> str:
+    """P-50: que sigue cuando se define el precio de esos trabajos.
+
+    Un trabajo de Recepcion queda autorizado al definirse (DEC-AJ-23),
+    salvo que se haya incorporado sin precio (DEC-AJ-97). En ese caso, y
+    siempre en el del Taller o el de una Orden anterior sin origen, el
+    precio definido espera la decision del cliente.
+    """
+    elegidos = set(ids)
+    automaticos = [
+        es_trabajo_de_recepcion(detalle)
+        and not se_incorporo_sin_precio(detalle)
+        for detalle in orden.reparaciones_detail
+        if detalle.id in elegidos
+    ]
+    if all(automaticos):
+        return ". El trabajo se autoriza cuando se define su precio."
+    if any(automaticos):
+        return (
+            ". Con el precio definido, los que se agregaron con precio "
+            "quedan autorizados y los demás los autoriza el cliente."
+        )
+    return ". Con el precio definido, lo autoriza el cliente."
+
+
 def _autorizacion(datos: _Datos) -> _Principal | None:
     decision = datos.cliente("REGISTRAR_DECISION_CLIENTE")
     if not decision or (
@@ -984,10 +1013,36 @@ def _autorizacion(datos: _Datos) -> _Principal | None:
     ):
         return None
     pendientes = sorted(detalles_pendientes_de_autorizacion(datos.orden))
+    # P-50 (REQ007.6): un trabajo sin precio no se autoriza todavia
+    # (DEC-AJ-12); si es lo unico que espera, la tarea es definir el precio.
+    sin_precio = set(detalles_con_precio_pendiente(datos.orden))
+    if pendientes and all(d in sin_precio for d in pendientes):
+        definir = [
+            accion
+            for accion in acciones_de_precio(datos.orden)
+            if accion.codigo == ACCION_DEFINIR_PRECIO
+            and accion.detalle_id in sin_precio
+        ]
+        return _Principal(
+            codigo=CodigoSituacion.ESPERANDO_AUTORIZACION,
+            titulo="Precio pendiente de definición",
+            descripcion=f"Falta definir el precio de "
+            f"{datos.nombres_de(pendientes)}"
+            + _despues_del_precio(datos.orden, pendientes),
+            desde=_ultimo_paso(datos.orden, "PROC-REP-129"),
+            tareas=(
+                _tarea(
+                    "Definir el precio",
+                    "Con el precio de la configuración o un precio manual "
+                    "autorizado (DEC-AJ-12).",
+                    definir,
+                ),
+            ),
+        )
     return _Principal(
         codigo=CodigoSituacion.ESPERANDO_AUTORIZACION,
-        # VAL-15 (DEC-AJ-23): son trabajos del Taller; Recepcion los
-        # autoriza o rechaza (confirma la aceptacion del cliente).
+        # VAL-15 (DEC-AJ-23): trabajos del Taller o, DEC-AJ-97, que se
+        # incorporaron sin precio; Recepcion registra la decision.
         titulo="Trabajos por autorizar",
         descripcion="Recepción tiene que autorizar o rechazar "
         f"{datos.nombres_de(pendientes)}.",
@@ -1256,10 +1311,12 @@ def _avisos(datos: _Datos, principal: str) -> tuple[AvisoOperativo, ...]:
         avisos.append(
             _aviso(
                 "PRECIO_PENDIENTE",
-                f"Precio pendiente de definir: {datos.nombres_de(sin_precio)}"
+                f"Precio pendiente de definición: "
+                f"{datos.nombres_de(sin_precio)}"
                 + (
-                    ". Sin precio no se genera el comprobante de ingreso ni "
-                    "se autoriza el trabajo."
+                    # P-50 (REQ007.6): no frena el ingreso ni la Orden de
+                    # Recepcion; lo que espera el precio es la autorizacion.
+                    _despues_del_precio(orden, sin_precio)
                     if precio_pendiente_bloquea(orden)
                     else "."
                 ),

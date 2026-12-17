@@ -102,6 +102,7 @@ from app.services.pagos import (
 from app.services.precio_trabajo import (
     detalles_con_precio_modificable,
     detalles_con_precio_pendiente,
+    roles_para_precio_de_otros,
     roles_para_tomar_precio_de_catalogo,
 )
 from app.services.reparaciones import (
@@ -1053,11 +1054,15 @@ def acciones_de_precio(orden: OrdenReparacion) -> list[AccionDisponible]:
     if orden.esta_cerrada:
         return []
     roles = roles_para_tomar_precio_de_catalogo()
+    # P-50: el precio de «Otros» es un importe libre; no lo carga el tecnico.
+    de_otros = {d.id for d in orden.reparaciones_detail if d.es_otros}
     return [
         AccionDisponible(
             codigo=ACCION_DEFINIR_PRECIO,
             etiqueta="Definir el precio del trabajo",
-            roles=roles,
+            roles=roles_para_precio_de_otros()
+            if detalle_id in de_otros
+            else roles,
             detalle_id=detalle_id,
         )
         for detalle_id in detalles_con_precio_pendiente(orden)

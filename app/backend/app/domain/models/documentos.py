@@ -372,6 +372,20 @@ class TrabajoAutorizadoEnDocumento(TrabajoEnDocumento):
     garantia_dias: int | None = None
 
 
+class TrabajoPrecioPendienteEnDocumento(BaseModel):
+    """P-50 (REQ007.6): un trabajo de la Orden de Recepcion con el precio
+    pendiente de definicion. No tiene precio (no es $0) ni esta autorizado:
+    figura para que el cliente sepa que se va a hacer y que su precio se
+    informa despues. ``garantia_dias``, como en un trabajo autorizado, solo
+    en una Orden con garantia por trabajo."""
+
+    detalle_id: str
+    tipo_reparacion_id: str
+    nombre: str
+    version_definicion: int = Field(ge=1)
+    garantia_dias: int | None = None
+
+
 class ContenidoComprobanteAutorizacion(_ContenidoBase):
     """Comprobante de autorizacion: lo que el cliente autorizo y su precio.
 
@@ -455,6 +469,13 @@ class ContenidoComprobanteIngreso(_ContenidoBase):
     # Orden con garantia por trabajo: se presentan como siempre.
     garantia_orden: GarantiaOrdenEnDocumento | None = None
     resultado_checkin: ResultadoCheckin | None = None
+    # P-50 (REQ007.6): los trabajos con el precio pendiente de definicion.
+    # ``subtotal``, ``total`` y ``saldo`` suman solo los precios definidos:
+    # con pendientes son parciales (o, sin ningun precio definido, no hay
+    # total). Vacio en los emitidos antes y sin pendientes.
+    trabajos_precio_pendiente: list[TrabajoPrecioPendienteEnDocumento] = (
+        Field(default_factory=list)
+    )
 
 
 ContenidoDocumento = Annotated[

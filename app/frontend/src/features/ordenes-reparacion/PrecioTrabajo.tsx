@@ -20,6 +20,7 @@ import type { Detalle, Orden, TipoReparacion, Usuario } from "../../types/api";
 import {
   PERMISO_PRECIO_MANUAL,
   SIN_MANUAL,
+  normalizarImporte,
   etiquetaOrigenPrecio,
   pedidoModificarPrecio,
   pedidoPrecioManual,
@@ -238,8 +239,9 @@ export function CamposPrecioManual({
       ) : (
         <p style={{ margin: "0.3rem 0 0" }}>
           El trabajo quedará con el precio pendiente de definir: lo define quien tiene el permiso
-          de precio manual, o se toma del catálogo cuando Administración lo cargue. Sin precio no
-          se genera el comprobante de ingreso ni se registra la autorización del cliente.
+          de precio manual, o se toma del catálogo cuando Administración lo cargue. La Orden sigue y
+          la Orden de Recepción se emite igual (P-50); sin precio no se registra la autorización
+          del cliente.
         </p>
       )}
     </div>
@@ -256,6 +258,9 @@ export function MarcaPrecio({ detalle }: { detalle: Detalle }) {
     </span>
   );
 }
+
+/** El código de «Otros» en la API (`TIPO_REPARACION_OTROS`). */
+const TIPO_OTROS = "TR-OTROS";
 
 /** «Definir precio» de un trabajo con el precio pendiente. */
 export function FormularioDefinirPrecio({
@@ -275,6 +280,34 @@ export function FormularioDefinirPrecio({
 }) {
   const [estado, setEstado] = useState<EstadoPrecioManual>(SIN_MANUAL);
   if (!detalle) return null;
+  if (detalle.tipo_reparacion_id === TIPO_OTROS) {
+    // P-50 (DEC-AJ-96): el precio de «Otros» lo carga Recepción, sin motivo
+    // (BR-REP-047), como al agregarlo.
+    const precio = normalizarImporte(estado.precio);
+    return (
+      <div>
+        <Campo etiqueta="Precio">
+          <input
+            value={estado.precio}
+            onChange={(e) => setEstado({ ...estado, precio: e.target.value })}
+            disabled={deshabilitado}
+            inputMode="decimal"
+            style={estiloInput}
+          />
+        </Campo>
+        <Boton
+          disabled={deshabilitado || precio === null}
+          onClick={() => {
+            if (precio === null) return;
+            onConfirmar({ precio, precio_motivo: "" });
+            setEstado(SIN_MANUAL);
+          }}
+        >
+          Definir el precio
+        </Boton>
+      </div>
+    );
+  }
   const catalogo = tipo ? precioDelTipo(tipo, modeloId).precio : null;
   if (catalogo !== null) {
     return (

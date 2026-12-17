@@ -11,6 +11,11 @@
  * `ingreso_completo`. La API valida todo de nuevo: esto solo decide qué
  * mostrar y qué enviar.
  *
+ * P-50 (REQ007.6): el precio no es condición para crear la Orden. Una
+ * reparación sin precio configurado para el modelo se agrega igual y queda
+ * «Precio pendiente de definición» (se define después, DEC-AJ-12); solo
+ * quien tiene PRECIO_MANUAL puede cargarle un precio en el alta, con motivo.
+ *
  * REQ007.4 (D-8): Nueva Orden ya no pide seña. El cuerpo no lleva `sena`
  * (la API la sigue aceptando, opcional, por compatibilidad); los pagos y
  * anticipos se registran después, en Pagos de la Orden.
@@ -146,9 +151,13 @@ export function precioDelTrabajo(
 
 /** REQ007.4 (D-8): el total estimado de las reparaciones del alta. */
 export interface ResumenEconomico {
+  /** P-50: la suma de los precios definidos (nunca cuenta un pendiente). */
   total: number;
   /** Algún trabajo sin precio: el total no es definitivo. */
   conPendientes: boolean;
+  /** P-50: reparaciones con precio y con «Precio pendiente de definición». */
+  definidos: number;
+  pendientes: number;
 }
 
 export function resumenEconomico(
@@ -157,23 +166,28 @@ export function resumenEconomico(
   modeloId: string | null | undefined,
 ): ResumenEconomico {
   let total = 0;
-  let conPendientes = false;
+  let definidos = 0;
+  let pendientes = 0;
   for (const trabajo of trabajos) {
     const precio = precioDelTrabajo(
       trabajo,
       tipos.find((t) => t.id === trabajo.tipoId),
       modeloId,
     );
-    if (precio === null) conPendientes = true;
-    else total += Number(precio);
+    if (precio === null) pendientes += 1;
+    else {
+      definidos += 1;
+      total += Number(precio);
+    }
   }
-  return { total, conPendientes };
+  return { total, conPendientes: pendientes > 0, definidos, pendientes };
 }
 
 /**
  * Lo que falta o está mal para crear la Orden con el alta completa.
  * `puedePrecioManual`: sin precio configurado, solo con PRECIO_MANUAL se
- * carga uno (DEC-AJ-12); si no, el trabajo queda con el precio pendiente.
+ * carga uno (DEC-AJ-12). P-50 (REQ007.6): sin precio, la reparación queda
+ * «Precio pendiente de definición» y no impide crear la Orden.
  */
 export function faltantesDelAlta(
   trabajos: readonly TrabajoEnAlta[],
@@ -196,17 +210,18 @@ export function faltantesDelAlta(
       faltan.push(`un precio válido en ${nombre}`);
     }
     if (esOtros(trabajo)) {
+      // P-50 (DEC-AJ-96): «Otros» también puede quedar sin precio.
       if (!trabajo.descripcion.trim()) faltan.push(`la descripción de ${nombre}`);
-      if (!trabajo.precio.trim()) faltan.push(`el precio de ${nombre}`);
-    } else if (precioConfigurado(tipo, modeloId) === null && !puedePrecioManual) {
-      // La Orden de Recepción sale con el precio de cada reparación: sin
-      // precio configurado para el modelo, solo Coordinación o
-      // Administración lo cargan (PRECIO_MANUAL, DEC-AJ-12).
+    } else if (
+      precioConfigurado(tipo, modeloId) === null &&
+      trabajo.precio.trim() &&
+      !puedePrecioManual
+    ) {
+      // P-50: sin precio configurado se crea igual (pendiente); un precio
+      // manual solo lo carga quien tiene PRECIO_MANUAL (DEC-AJ-12).
       faltan.push(
-        `quitar ${nombre}: no tiene precio para este modelo y lo carga Coordinación o Administración`,
+        `borrar el precio de ${nombre}: sin precio para este modelo queda pendiente de definición y lo define Coordinación o Administración`,
       );
-    } else if (precioConfigurado(tipo, modeloId) === null && !trabajo.precio.trim()) {
-      faltan.push(`el precio de ${nombre} (no tiene precio para este modelo)`);
     } else if (
       (cambiaPrecio(trabajo, tipo, modeloId) ||
         (precioConfigurado(tipo, modeloId) === null && trabajo.precio.trim())) &&

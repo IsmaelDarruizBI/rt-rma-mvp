@@ -42,6 +42,8 @@ export type SituacionFinanciera =
   | "SALDO_PENDIENTE"
   | "SALDO_A_FAVOR"
   | "SALDADA"
+  /** P-50: lo definido está cubierto, pero faltan precios por definir. */
+  | "SALDO_PARCIAL_CERO"
   | "SIN_MOVIMIENTOS";
 
 /** Medio de pago o de devolución (catálogo configurable). */
@@ -658,6 +660,21 @@ export interface ContenidoIngreso
   /** DEC-AJ-84: la seña y el saldo (ausentes en los anteriores). */
   pagado?: string | null;
   saldo?: string | null;
+  /**
+   * P-50 (REQ007.6): las reparaciones con «Precio pendiente de definición»
+   * (sin precio ni autorización). Con alguna, `subtotal`, `total` y `saldo`
+   * suman solo los precios definidos. Ausente en los anteriores.
+   */
+  trabajos_precio_pendiente?: TrabajoPrecioPendienteEnDocumento[];
+}
+
+/** P-50: una reparación de la Orden de Recepción sin precio todavía. */
+export interface TrabajoPrecioPendienteEnDocumento {
+  detalle_id: string;
+  tipo_reparacion_id: string;
+  nombre: string;
+  version_definicion: number;
+  garantia_dias?: number | null;
 }
 
 export type ContenidoDocumento =

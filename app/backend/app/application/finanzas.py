@@ -254,14 +254,18 @@ class SituacionFinanciera(str, Enum):
     ``NO_COBRABLE``: sin circuito comercial (RT_INTERNO, garantia).
     ``SALDO_PENDIENTE``: el cliente debe. ``SALDO_A_FAVOR``: hay que
     devolverle dinero (devolucion pendiente). ``SALDADA``: hubo importes y
-    la cuenta da cero. ``SIN_MOVIMIENTOS``: todavia no hay nada que cobrar
-    ni cobrado.
+    la cuenta da cero, sin precios pendientes. ``SALDO_PARCIAL_CERO``
+    (P-50): lo definido esta cubierto (hubo importes o pagos y el saldo
+    parcial da cero), pero faltan precios por definir: no es una cuenta
+    saldada. ``SIN_MOVIMIENTOS``: todavia no hay nada que cobrar ni
+    cobrado.
     """
 
     NO_COBRABLE = "NO_COBRABLE"
     SALDO_PENDIENTE = "SALDO_PENDIENTE"
     SALDO_A_FAVOR = "SALDO_A_FAVOR"
     SALDADA = "SALDADA"
+    SALDO_PARCIAL_CERO = "SALDO_PARCIAL_CERO"
     SIN_MOVIMIENTOS = "SIN_MOVIMIENTOS"
 
 
@@ -273,7 +277,16 @@ def situacion_financiera(orden: OrdenReparacion) -> SituacionFinanciera:
         return SituacionFinanciera.SALDO_PENDIENTE
     if orden.saldo < 0:
         return SituacionFinanciera.SALDO_A_FAVOR
-    if orden.total > 0 or orden.resumen_pago.pagos:
+    hubo_importes = orden.total > 0 or bool(orden.resumen_pago.pagos)
+    if orden.tiene_precios_pendientes:
+        # P-50 (REQ007.6): con precios pendientes de definicion el saldo es
+        # parcial; un saldo parcial en cero no es una cuenta saldada.
+        return (
+            SituacionFinanciera.SALDO_PARCIAL_CERO
+            if hubo_importes
+            else SituacionFinanciera.SIN_MOVIMIENTOS
+        )
+    if hubo_importes:
         return SituacionFinanciera.SALDADA
     return SituacionFinanciera.SIN_MOVIMIENTOS
 

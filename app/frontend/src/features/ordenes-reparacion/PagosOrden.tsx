@@ -49,7 +49,12 @@ import { NOMBRE_DESCUENTO } from "./acciones";
 import { BotonDeAccion, TituloAccion, UbicacionAccion } from "./presentacion";
 import { recargoADevolver, recargoDe } from "./recepcionUx";
 import { puede, tieneAlguno } from "../../lib/roles";
-import { textoPrecioDelDetalle } from "./precioModelo";
+import {
+  TOTAL_PENDIENTE,
+  conteoDePrecios,
+  presentacionTotal,
+  textoPrecioDelDetalle,
+} from "./precioModelo";
 
 interface Props {
   orden: Orden;
@@ -98,15 +103,29 @@ const AVISO: Record<
 > = {
   SALDO_PENDIENTE: {
     texto: (orden) =>
-      `Saldo pendiente de cobro: ${importe(orden.resumen.saldo)}`,
+      `Saldo pendiente de cobro: ${importe(orden.resumen.saldo)}${
+        conteoDePrecios(orden.reparaciones_detail).pendientes > 0
+          ? " (parcial: hay precios pendientes de definición)"
+          : ""
+      }`,
     color: colores.alerta,
   },
   SALDO_A_FAVOR: {
     texto: (orden) =>
-      `Saldo a favor del cliente: ${importe(orden.resumen.credito_a_favor)} · Devolución pendiente`,
+      `Saldo a favor del cliente: ${importe(orden.resumen.credito_a_favor)} · Devolución pendiente${
+        conteoDePrecios(orden.reparaciones_detail).pendientes > 0
+          ? " (provisorio: hay precios pendientes de definición)"
+          : ""
+      }`,
     color: colores.error,
   },
   SALDADA: { texto: () => "Cuenta saldada", color: colores.ok },
+  // P-50: con precios pendientes, un saldo parcial en cero no es saldada.
+  SALDO_PARCIAL_CERO: {
+    texto: () =>
+      "Lo definido está pagado: el saldo parcial es $ 0, pero hay precios pendientes de definición (la cuenta no está saldada)",
+    color: colores.alerta,
+  },
   SIN_MOVIMIENTOS: null,
   NO_COBRABLE: null,
 };
@@ -137,6 +156,14 @@ export function PagosYMovimientos(props: Props) {
   const saldo = Number(resumen.saldo);
   const descuento = resumen.descuento;
   const ajustesDetalle = resumen.ajustes_detalle ?? [];
+  // P-50 (REQ007.6): el total y el saldo suman solo los precios definidos.
+  const precios = conteoDePrecios(orden.reparaciones_detail);
+  const total = presentacionTotal(
+    resumen.total,
+    precios.definidos,
+    cobrable ? precios.pendientes : 0,
+    cobrable ? "Total" : "Total (nominal)",
+  );
   const filas: [string, string][] = [
     ...(descuento || ajustesDetalle.length > 0
       ? ([["Subtotal", importe(resumen.subtotal)]] as [string, string][])
@@ -156,7 +183,7 @@ export function PagosYMovimientos(props: Props) {
           ],
         ] as [string, string][])
       : []),
-    [cobrable ? "Total" : "Total (nominal)", importe(resumen.total)],
+    [total.etiqueta, total.importe === null ? TOTAL_PENDIENTE : importe(total.importe)],
     ["Pagado válido", importe(resumen.pagado)],
     ["Devuelto", importe(resumen.devuelto)],
     [
@@ -164,10 +191,15 @@ export function PagosYMovimientos(props: Props) {
         ? "Saldo (nominal)"
         : saldo < 0
           ? "Crédito a favor del cliente"
-          : "Saldo pendiente",
-      importe(saldo < 0 ? resumen.credito_a_favor : resumen.saldo),
+          : total.aviso
+            ? "Saldo pendiente parcial"
+            : "Saldo pendiente",
+      saldo >= 0 && total.importe === null
+        ? TOTAL_PENDIENTE
+        : importe(saldo < 0 ? resumen.credito_a_favor : resumen.saldo),
     ],
     ["Estado de pago", etiqueta(ESTADO_PAGO, resumen.estado_pago)],
+    ...(total.aviso ? ([["Precios pendientes", total.aviso]] as [string, string][]) : []),
   ];
   const aviso = AVISO[resumen.situacion_financiera];
   const acciones = orden.acciones_financieras;

@@ -58,6 +58,9 @@ ANCHO_TRABAJO = 250
 COL_AUTORIZACION = COL_TRABAJO + ANCHO_TRABAJO + 12
 ANCHO_AUTORIZACION = 150
 COL_PRECIO = DERECHA - 6
+# P-50 (REQ007.6): un precio indefinido nunca se presenta como $0.
+PRECIO_PENDIENTE = "Precio pendiente de definición"
+TOTAL_PENDIENTE = "Pendiente de definición"
 
 TITULO_DOCUMENTO = {
     ContenidoComprobanteAutorizacion: "COMPROBANTE DE AUTORIZACIÓN",
@@ -697,13 +700,29 @@ def _totales(
             )
         )
     orden_recepcion = es_orden_de_recepcion(contenido)
-    rotulo_total = "Total" if orden_recepcion else "Total autorizado"
-    filas.append((rotulo_total, importe(total), True))
+    # P-50 (REQ007.6): con precios pendientes, el total suma solo los
+    # definidos (parcial); sin ninguno definido no hay total.
+    pendientes = bool(
+        orden_recepcion and getattr(contenido, "trabajos_precio_pendiente", [])
+    )
+    sin_total = pendientes and not contenido.trabajos
+    if sin_total:
+        filas.append(("Total estimado", TOTAL_PENDIENTE, True))
+    elif pendientes:
+        filas.append(("Total estimado parcial", importe(total), True))
+    else:
+        rotulo_total = "Total" if orden_recepcion else "Total autorizado"
+        filas.append((rotulo_total, importe(total), True))
     # DEC-AJ-84: lo cobrado como sena y lo que queda por pagar.
     if orden_recepcion and getattr(contenido, "pagado", None):
         filas.append(("Seña", "- " + importe(contenido.pagado), False))
     if orden_recepcion and getattr(contenido, "saldo", None) is not None:
-        filas.append(("Saldo", importe(contenido.saldo), True))
+        if sin_total:
+            filas.append(("Saldo", TOTAL_PENDIENTE, True))
+        elif pendientes:
+            filas.append(("Saldo parcial", importe(contenido.saldo), True))
+        else:
+            filas.append(("Saldo", importe(contenido.saldo), True))
     hoja.asegurar(8 + 16 * len(filas) + (13 if descuento else 0))
     for etiqueta, valor, negrita in filas:
         hoja.bajar(18 if negrita else 15)
@@ -853,7 +872,23 @@ def _trabajos(hoja: _Hoja, contenido, zona: tzinfo) -> None:
             )
         hoja.bajar(alto)
         pdf.linea(MARGEN, hoja.y + 3, DERECHA, hoja.y + 3, gris=0.85)
+    pendientes = (
+        getattr(contenido, "trabajos_precio_pendiente", [])
+        if orden_recepcion
+        else []
+    )
+    _trabajos_precio_pendiente(
+        hoja, contenido, pendientes, desde=len(contenido.trabajos) + 1
+    )
     hoja.encabezado_tabla = None
+    if pendientes and contenido.trabajos:
+        hoja.bajar(4)
+        hoja.parrafo(
+            "Hay precios pendientes de definición: el total estimado suma "
+            "solo los precios definidos.",
+            tamano=8.5,
+            gris=0.3,
+        )
     if isinstance(contenido, ContenidoComprobanteIngreso):
         _totales(
             hoja,
@@ -870,6 +905,48 @@ def _trabajos(hoja: _Hoja, contenido, zona: tzinfo) -> None:
             contenido.total_autorizado,
             contenido,
         )
+
+
+def _trabajos_precio_pendiente(
+    hoja: _Hoja, contenido, pendientes, *, desde: int
+) -> None:
+    """P-50 (REQ007.6): las reparaciones de la Orden de Recepcion con el
+    precio pendiente: el nombre, «Precio pendiente de definicion» debajo
+    (nunca $0) y la garantia como las demas."""
+    pdf = hoja.pdf
+    for numero, trabajo in enumerate(pendientes, start=desde):
+        nombre = cortar(f"{numero}. {trabajo.nombre}", ANCHO_TRABAJO, 9.5)
+        garantia = cortar(
+            "La de la Orden"
+            if getattr(contenido, "garantia_orden", None) is not None
+            else _garantia(trabajo),
+            ANCHO_AUTORIZACION,
+            9,
+        )
+        alto = 13 * max(len(nombre), len(garantia)) + 12 + 6
+        hoja.asegurar(alto)
+        y = hoja.y
+        for indice, linea in enumerate(nombre):
+            pdf.texto(COL_TRABAJO, y - 13 * (indice + 1), linea, tamano=9.5)
+        for indice, linea in enumerate(garantia):
+            pdf.texto(
+                COL_AUTORIZACION,
+                y - 13 * (indice + 1),
+                linea,
+                tamano=9,
+                gris=0.25,
+            )
+        pdf.texto(COL_PRECIO, y - 13, "—", tamano=9.5, derecha=True)
+        base = y - 13 * max(len(nombre), len(garantia))
+        pdf.texto(
+            COL_TRABAJO + 10,
+            base - 12,
+            PRECIO_PENDIENTE,
+            tamano=8.5,
+            gris=0.3,
+        )
+        hoja.bajar(alto)
+        pdf.linea(MARGEN, hoja.y + 3, DERECHA, hoja.y + 3, gris=0.85)
 
 
 def _version(hoja: _Hoja, documento: DocumentoEmitido) -> None:

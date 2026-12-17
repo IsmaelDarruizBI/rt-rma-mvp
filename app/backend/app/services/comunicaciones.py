@@ -20,6 +20,7 @@ from app.domain.models import (
     CambioConfiguracion,
     EntidadConfiguracion,
     EstadoControl,
+    EstadoReparacionDetail,
     OrdenReparacion,
     Usuario,
 )
@@ -52,6 +53,24 @@ def _pesos(valor) -> str:
     )
 
 
+def _importe_o_pendiente(orden: OrdenReparacion, valor) -> str:
+    """P-50 (REQ007.6): un precio pendiente de definicion no es $ 0.
+
+    Sin ningun precio definido: «pendiente de definicion». Con algunos
+    definidos: el importe parcial, con el aviso.
+    """
+    if not orden.tiene_precios_pendientes:
+        return _pesos(valor)
+    definidos = any(
+        not detalle.precio_pendiente
+        and detalle.estado is not EstadoReparacionDetail.CANCELADO
+        for detalle in orden.reparaciones_detail
+    )
+    if not definidos:
+        return "pendiente de definición"
+    return f"{_pesos(valor)} (parcial: hay precios pendientes de definición)"
+
+
 def variables_de_la_orden(
     orden: OrdenReparacion, *, empresa: str, zona_horaria: tzinfo
 ) -> dict[str, str]:
@@ -68,8 +87,8 @@ def variables_de_la_orden(
     valores = {
         "orden": orden.id,
         "equipo": equipo,
-        "total": _pesos(orden.total),
-        "saldo": _pesos(max(orden.saldo, 0)),
+        "total": _importe_o_pendiente(orden, orden.total),
+        "saldo": _importe_o_pendiente(orden, max(orden.saldo, 0)),
         "empresa": empresa,
     }
     if orden.cliente is not None:

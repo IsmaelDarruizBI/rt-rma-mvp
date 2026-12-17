@@ -97,7 +97,7 @@ import {
   ResumenCombinacion,
   usePrecioManual,
 } from "./PrecioTrabajo";
-import { precioDelTipo, textoPrecioDelDetalle } from "./precioModelo";
+import { PRECIO_PENDIENTE, precioDelTipo, textoPrecioDelDetalle } from "./precioModelo";
 import {
   CODIGOS_SECUNDARIOS,
   TituloAccion,
@@ -1727,9 +1727,11 @@ function FormularioAgregarDetalle({
   const [descripcion, setDescripcion] = useState("");
   const [precio, setPrecio] = useState("");
   const pideOrigen = detallesOrigen.length > 0;
-  // «Otros»: una reparación no tipificada, con descripción y precio manual.
+  // «Otros»: una reparación no tipificada, con descripción y su precio.
+  // P-50 (DEC-AJ-96): el precio puede quedar pendiente de definición.
   const esOtros = tipoId === TIPO_REPARACION_OTROS;
-  const precioValido = /^\d+(?:[.,]\d{1,2})?$/.test(precio.trim());
+  const sinPrecioOtros = precio.trim() === "";
+  const precioValido = sinPrecioOtros || /^\d+(?:[.,]\d{1,2})?$/.test(precio.trim());
   const otrosCompleto = !esOtros || (descripcion.trim() !== "" && precioValido);
 
   return (
@@ -1772,7 +1774,7 @@ function FormularioAgregarDetalle({
             >
               <OpcionesTipos tipos={tipos} modeloId={modeloId} />
               <option value={TIPO_REPARACION_OTROS}>
-                Otros — Reparación no tipificada (precio manual)
+                Otros — Reparación no tipificada (precio propio, opcional)
               </option>
             </select>
           </Campo>
@@ -1821,16 +1823,22 @@ function FormularioAgregarDetalle({
               style={estiloInput}
             />
           </Campo>
-          <Campo etiqueta="Precio (obligatorio)">
+          <Campo etiqueta="Precio (opcional)">
             <input
               value={precio}
               onChange={(evento) => setPrecio(evento.target.value)}
               disabled={deshabilitado}
               inputMode="decimal"
-              placeholder="15000"
+              placeholder={PRECIO_PENDIENTE}
               style={estiloInput}
             />
           </Campo>
+          {sinPrecioOtros && (
+            <p style={{ margin: "0 0 0.4rem", fontSize: "0.85rem", color: colores.alerta }}>
+              {PRECIO_PENDIENTE}: el trabajo se agrega igual y el precio se carga después con
+              «Definir el precio del trabajo».
+            </p>
+          )}
           <Boton
             disabled={deshabilitado || !otrosCompleto || (pideOrigen && !origenId)}
             onClick={() => {
@@ -1839,7 +1847,7 @@ function FormularioAgregarDetalle({
                 pideOrigen ? origenId : null,
                 {
                   descripcion: descripcion.trim(),
-                  precio: precio.trim().replace(",", "."),
+                  ...(sinPrecioOtros ? {} : { precio: precio.trim().replace(",", ".") }),
                 },
                 null,
               );

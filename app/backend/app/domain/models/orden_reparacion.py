@@ -451,6 +451,19 @@ class OrdenReparacion(BaseModel):
         """Dinero a devolver al cliente: el saldo negativo, o 0."""
         return max(-self.saldo, Decimal("0"))
 
+    @property
+    def tiene_precios_pendientes(self) -> bool:
+        """P-50 (REQ007.6): algun trabajo vigente con el precio pendiente
+        de definicion, en un Origen que se cobra al cliente. ``total`` y
+        ``saldo`` suman solo los precios definidos: son parciales."""
+        from ..politicas import politica_de
+
+        return politica_de(self.origen).requiere_autorizacion_cliente and any(
+            detalle.precio_pendiente
+            and detalle.estado is not EstadoReparacionDetail.CANCELADO
+            for detalle in self.reparaciones_detail
+        )
+
     @computed_field
     @property
     def estado_pago(self) -> EstadoPago:
@@ -469,7 +482,9 @@ class OrdenReparacion(BaseModel):
             for detalle in self.reparaciones_detail
         ):
             return EstadoPago.PENDIENTE
-        if self.saldo == 0:
+        # P-50 (REQ007.6): un precio pendiente no es un trabajo gratis; con
+        # alguno, la Orden no figura PAGADA aunque el saldo conocido sea 0.
+        if self.saldo == 0 and not self.tiene_precios_pendientes:
             return EstadoPago.PAGADO
         if self.resumen_pago.pagado > 0:
             return EstadoPago.PARCIAL

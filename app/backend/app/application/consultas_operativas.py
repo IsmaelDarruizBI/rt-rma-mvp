@@ -190,6 +190,9 @@ def reporte_operativo(contexto: ApplicationContext) -> ReporteOperativo:
         "trabajos_cancelados_por_el_cliente": 0,
     }
     cobrado = devuelto = pendiente = a_favor = Decimal("0")
+    # P-50: el saldo suma solo los precios definidos; se informa cuantas
+    # Ordenes abiertas tienen precios pendientes (el saldo es parcial).
+    con_precios_pendientes = 0
 
     for orden in ordenes:
         por_estado[orden.estado_workflow.value] += 1
@@ -266,6 +269,8 @@ def reporte_operativo(contexto: ApplicationContext) -> ReporteOperativo:
             devuelto += orden.resumen_pago.devuelto
             if not orden.esta_cerrada and orden.saldo > 0:
                 pendiente += orden.saldo
+            if not orden.esta_cerrada and orden.tiene_precios_pendientes:
+                con_precios_pendientes += 1
             a_favor += credito_pendiente(orden)
         if not orden.esta_cerrada:
             ultimo = max(
@@ -313,5 +318,6 @@ def reporte_operativo(contexto: ApplicationContext) -> ReporteOperativo:
         "devuelto": f"{devuelto:.2f}",
         "saldo_pendiente_ordenes_abiertas": f"{pendiente:.2f}",
         "credito_a_favor_pendiente": f"{a_favor:.2f}",
+        "ordenes_abiertas_con_precios_pendientes": str(con_precios_pendientes),
     }
     return reporte
