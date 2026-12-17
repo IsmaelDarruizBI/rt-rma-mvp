@@ -3849,7 +3849,7 @@ Como la sección 30.2, con estas diferencias:
    - **Permisos, solo lectura,** con las cuentas del operador: `GET /api/reports/dashboard/summary` 200 con cada rol que tenga `REPORTES_CONSULTAR`; si el PO lo restringió, 403 con los demás. `GET /api/reports/dashboard/orders.csv` no trae columnas de cliente, IMEI, PIN ni importes.
 5. **Frontend sin dominio** del mismo commit (bundle con la ref de São Paulo, la URL pública de la API y solo `sb_publishable_`).
 6. **Corte coordinado** (30.2, paso 6).
-7. **Permiso de Reportes (D-E5-12, decisión del PO del 15/12/2026), acción manual con la autorización del PO:** desde Configuración → Roles y permisos, `REPORTES_CONSULTAR` solo para Coordinación RMA y Administración. **Efecto:** Recepción y Técnico dejan de ver Reportes en el menú y pierden **también la pestaña Detalle** (el reporte operativo de siempre); si entran por la URL ven «No tenés permiso para ver los reportes», y la API les responde 403. Se verifica con las cuentas del operador: Coordinación y Administración 200 en `/api/reports/dashboard/summary` y `/api/reports/operational`; Recepción y Técnico 403. Vuelta atrás: devolver el permiso a los cuatro roles desde la misma pantalla.
+7. **Permiso de Reportes (D-E5-12, decisión del PO del 15/12/2026), acción manual con la autorización del PO:** desde Configuración → Roles y permisos, `REPORTES_CONSULTAR` solo para Coordinación RMA y Administración (D-E5-12 modificada por el PO el 17/12/2026: también Recepción; ver 34.7). **Efecto:** Recepción y Técnico dejan de ver Reportes en el menú y pierden **también la pestaña Detalle** (el reporte operativo de siempre); si entran por la URL ven «No tenés permiso para ver los reportes», y la API les responde 403. Se verifica con las cuentas del operador: Coordinación y Administración 200 en `/api/reports/dashboard/summary` y `/api/reports/operational`; Recepción y Técnico 403. Vuelta atrás: devolver el permiso a los cuatro roles desde la misma pantalla.
 8. **Validación en la URL pública, sin escribir:** Reportes abre en Operativo; los números de Hoy y Situación actual coinciden con el total del histórico al tocarlos; la pestaña Detalle muestra las tablas de siempre.
 9. **Respaldo posterior y su ensayo.**
 
@@ -3881,9 +3881,9 @@ Como la sección 30.2, con estas diferencias:
 5. **Celular:** la misma pantalla en 390 px, sin desplazamiento horizontal de la página.
 6. **Reportes → Detalle:** las diez tablas de siempre.
 
-## 34. Despliegue conjunto de las Entregas 3, 4 y 5 (preparado, sin ejecutar)
+## 34. Despliegue conjunto de las Entregas 3, 4 y 5 (publicado el 17/12/2026)
 
-**Estado:** procedimiento preparado el 16/12/2026. **No se ejecutó ningún paso remoto.** Publicar las ramas, integrar y cada paso remoto necesitan una autorización posterior y explícita del PO. Para un despliegue conjunto reemplaza a los procedimientos separados de las secciones 31.2, 32.2 y 33.2; sus tablas de compatibilidad (31.1, 32.1 y 33.1) y sus riesgos siguen vigentes.
+**Estado:** procedimiento preparado el 16/12/2026 y **ejecutado el 16 y 17/12/2026, con la autorización del PO** (resultado en 34.7). Para un despliegue conjunto reemplaza a los procedimientos separados de las secciones 31.2, 32.2 y 33.2; sus tablas de compatibilidad (31.1, 32.1 y 33.1) y sus riesgos siguen vigentes.
 
 **Alcance:**
 - P-47 (Entrega 3: REQ017, REQ007.5 y REQ020), P-48 (Entrega 4: REQ015 y REQ007.3) y P-49 (Entrega 5: REQ022), en [`pendientes-producto.md`](pendientes-producto.md).
@@ -3973,7 +3973,7 @@ Cada paso remoto necesita su autorización. **No se crean Órdenes ni datos de p
    - se pide a los usuarios Ctrl+F5: un frontend en caché no registra el resultado del check-in (32.4).
 9. **Términos v3** (aprobado por el PO el 15/12/2026; acción manual con su autorización, inmediatamente después del corte): con Administración, desde **Configuración › Términos y condiciones**, publicar la versión 3 con el texto de [`terminos-condiciones-v3-propuesta.md`](terminos-condiciones-v3-propuesta.md). No hay circuito nuevo de aceptación. La v2 queda en el historial y los comprobantes ya emitidos no cambian.
 10. **`GARANTIA_AJUSTAR` para Administración** (aprobado el 15/12/2026; acción manual): desde **Configuración › Permisos**, sumar `ADMINISTRADOR` a «Ajustar el plazo de garantía». No se cambia ningún otro rol.
-11. **`REPORTES_CONSULTAR` solo para Coordinación RMA y Administración** (D-E5-12, decisión del PO del 15/12/2026; acción manual), desde **Configuración › Permisos**. **Efecto:** Recepción y Técnico dejan de ver Reportes y pierden también la pestaña Detalle (el reporte operativo de siempre).
+11. **`REPORTES_CONSULTAR` para Coordinación RMA, Administración y Recepción** (D-E5-12, modificada por el PO el 17/12/2026 al desplegar; antes, solo Coordinación RMA y Administración; acción manual), desde **Configuración › Permisos**. **Efecto:** el Técnico deja de ver Reportes y pierde también la pestaña Detalle (el reporte operativo de siempre).
 12. **Validación en la URL pública, sin escribir ni modificar Órdenes reales:**
     - **Entrega 3:**
       - en una Orden en custodia, «Corregir falla y observaciones del ingreso» se ofrece y se cierra sin guardar;
@@ -3987,7 +3987,7 @@ Cada paso remoto necesita su autorización. **No se crean Órdenes ni datos de p
       - Permisos muestra Administración en `GARANTIA_AJUSTAR`.
     - **Entrega 5:**
       - Reportes abre en Operativo, y cada KPI coincide con el total del histórico al tocarlo;
-      - Recepción y Técnico ya no ven Reportes.
+      - el Técnico ya no ve Reportes; Recepción sí (D-E5-12 modificada).
     - Las huellas del paso 2 siguen iguales (salvo `texto_legal`, con la v3 agregada).
 13. **Respaldo posterior y su ensayo de restauración:** `ENSAYO_RESTAURACION_OK` con 73 migraciones y 92 tablas, incluida `rma.ajuste_garantia_orden`.
 
@@ -4049,17 +4049,50 @@ Ensayos del 16/12/2026, **solo en PostgreSQL local y con datos sintéticos**. Ca
 
 ### 34.6 Lista de control
 
-- [ ] Autorización del PO para publicar las ramas, integrar y desplegar.
-- [ ] PR #9 (Entrega 3) integrado; PR de la Entrega 4 (con el ajuste de 34.1) y PR de la Entrega 5, cada uno con el CI en verde.
-- [ ] `rt-rma-app` `spec/garantias-e4` y `spec/reportes-e5` publicadas sin reescribir; `business/` de `mvp-v2` con `35346ac`; `verify:functional-copy` y `validate:all` OK.
-- [ ] Preflight: 71 migraciones, 91 tablas, huellas, integridad, roles de los dos permisos y versión vigente de los Términos anotados.
-- [ ] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
-- [ ] Migraciones 72 y 73 simuladas (solo `20261215000100` y `20261216000100`) y aplicadas: 73 migraciones y 92 tablas, huellas iguales, integridad vacía.
-- [ ] Backend sin tráfico y frontend sin dominio; validaciones técnicas del paso 7 (humo, lecturas del operador y Órdenes reales comparadas).
-- [ ] Corte sin usuarios operando; etiqueta quitada; escalado verificado; aviso de Ctrl+F5.
-- [ ] **Términos v3 publicados desde Configuración.**
-- [ ] **`GARANTIA_AJUSTAR` configurado para Administración desde Permisos.**
-- [ ] **`REPORTES_CONSULTAR` solo para Coordinación RMA y Administración desde Permisos** (también quita la pestaña Detalle a Recepción y Técnico).
-- [ ] Validación pública sin escribir (Entregas 3, 4 y 5).
-- [ ] Respaldo posterior con su ensayo: 73 migraciones y 92 tablas.
-- [ ] Si hubo vuelta atrás: permisos y Términos según 34.4, y las Órdenes nuevas operadas, anotadas.
+- [x] Autorización del PO para publicar las ramas, integrar y desplegar.
+- [x] PR #9 (Entrega 3) integrado; PR de la Entrega 4 (con el ajuste de 34.1) y PR de la Entrega 5, cada uno con el CI en verde.
+- [x] `rt-rma-app` `spec/garantias-e4` y `spec/reportes-e5` publicadas sin reescribir; `business/` de `mvp-v2` con `35346ac`; `verify:functional-copy` y `validate:all` OK.
+- [x] Preflight: 71 migraciones, 91 tablas, huellas, integridad, roles de los dos permisos y versión vigente de los Términos anotados.
+- [x] Respaldo previo con `ENSAYO_RESTAURACION_OK`.
+- [x] Migraciones 72 y 73 simuladas (solo `20261215000100` y `20261216000100`) y aplicadas: 73 migraciones y 92 tablas, huellas iguales, integridad vacía.
+- [x] Backend sin tráfico y frontend sin dominio; validaciones técnicas del paso 7 (humo, lecturas del operador y Órdenes reales comparadas).
+- [x] Corte sin usuarios operando; etiqueta quitada; escalado verificado; aviso de Ctrl+F5.
+- [x] **Términos v3 publicados desde Configuración.**
+- [x] **`GARANTIA_AJUSTAR` configurado para Administración desde Permisos.**
+- [x] **`REPORTES_CONSULTAR` para Coordinación RMA, Administración y Recepción desde Permisos** (D-E5-12 modificada el 17/12/2026; quita la pestaña Detalle al Técnico).
+- [x] Validación pública sin escribir (Entregas 3, 4 y 5).
+- [x] Respaldo posterior con su ensayo: 73 migraciones y 92 tablas.
+- [ ] (No aplica: sin vuelta atrás.) Si hubo vuelta atrás: permisos y Términos según 34.4, y las Órdenes nuevas operadas, anotadas.
+
+### 34.7 Resultado (17/12/2026): publicado
+
+Lo autorizó el PO el 16/12/2026 (Etapa A, preparación) y el 17/12/2026 (Etapa B, con la ventana de mantenimiento confirmada y los empleados sin operar). La lista de control de 34.6 quedó cumplida.
+
+| Paso | Resultado |
+|---|---|
+| Integración | `mvp-v2` por avance rápido, sin squash ni reescrituras: `058b67a..3beca62` (PR #9), `..d7f7d5d` (PR #10) y `..ab14c1d` (PR #11). CI en verde en cada PR y sobre `mvp-v2` después de cada integración. `rt-rma-app` `spec/garantias-e4` (`d7c89c4`) y `spec/reportes-e5` (`35346ac`) publicadas sin reescribir |
+| Etapa A (16/12, solo lectura) | `00074-pol` (`d0073d0`) al 100 %, con 22 variables y 3 secretos fijados; `dpl_4nfuUWXTbimkouKaiocmrwwkju9C` en producción y el proyecto de Vercel sin vínculo con Git. Job de respaldo, scripts y 71 migraciones de `_herramientas` verificados (3 con CRLF, contenido idéntico al de Git). `db push --dry-run`: solo `20261215000100` y `20261216000100`. Términos v3 armados desde la v2 real del UAT (solo los apartados 1 y 6) y aprobados por el PO |
+| Línea base definitiva (16/12, 23:25 UTC) | 71 migraciones, 91 tablas, 94 Órdenes; integridad vacía; dos corridas idénticas. Última escritura 21:28 UTC, último pedido a la API 21:42 (lectura). `GARANTIA_AJUSTAR` y `REPORTES_CONSULTAR` sin fila (predeterminados); Términos v2 vigentes. Huellas md5 de 11 tablas (`orden` `8ef20eef…`, `checkin` `86d566aa…`, `documento_emitido` `115ec598…`, `texto_legal` `10ddbde8…`) |
+| Respaldo previo | `uat/20261216T232718Z` (`rt-rma-respaldo-db-bt79x`): 71 migraciones, 91 tablas, 9 cuentas. Ensayo `x685w`: `ENSAYO_RESTAURACION_OK` (91 tablas con sus conteos e integridad, secuencias, 9 cuentas) |
+| Migraciones | Actividad sin cambios y dry-run repetido; `db push --yes` aplicó `20261215000100` y `20261216000100`; subidas a `_herramientas/migraciones/` desde `git show ab14c1d` (73). Verificación: 73 migraciones y 92 tablas; trigger REQ017; 94 Órdenes `POR_DETALLE` sin garantía de Orden; `checkin.resultado` nulo en las 87 filas; `ajuste_garantia_orden` vacía; parámetros 90 y 30; **las 11 huellas idénticas a la línea base** (sobre las columnas anteriores); integridad vacía; `00074-pol` atendiendo sin errores |
+| Backend sin tráfico | **`rt-rma-uat-api-00077-tuz` (`ab14c1d`)**, etiqueta `e345`. Configuración idéntica a `00074-pol` (22 variables, los mismos tres secretos, cuenta de servicio, recursos, escalado, concurrencia y tiempo de espera); solo cambian la etiqueta `commit` y la imagen. Humo: `/health` 200; `/docs` y `/openapi.json` 404; 401 sin token y con token inválido en 8 rutas, incluidas las del dashboard |
+| Frontend sin dominio | **`dpl_Hgx9B5bcKHo53MzZd2YLxp66hLBa` (`ab14c1d`)**, bundle `index-Du8GR9WQ.js`: ref de São Paulo, URL pública de la API, solo `sb_publishable_`, sin JWT ni `PIN_CLAVE`; incluye el dashboard, «Check-in OK», «Movimientos y cambios» y «Garantía a definir» |
+| Validaciones antes del corte (operador, solo lectura) | Todo OK salvo la comparación de Órdenes: 88 de 94 idénticas y 94 de 94 documentos idénticos. Las 6 restantes (OR-000092, 102, 103, 111, 112 y 113, las abiertas de clientes externos con la recepción confirmada) solo suman la acción `CORREGIR_DATOS_INGRESO` de REQ017 y los campos nuevos de REQ015 y REQ007.3 (`modelo_garantia` `POR_DETALLE`, `garantia` nula, `resultado` del check-in nulo, `orden_recepcion_desactualizada` vacía); ninguna acción quitada ni cambiada y ningún valor anterior modificado. En los documentos, `garantia_orden` y `resultado_checkin` aparecen nulos al leerlos: el documento guardado no cambia (huella de `documento_emitido` igual). Aprobado por el PO como cambio funcional aprobado |
+| Corte (17/12, 00:18 UTC) | Sin escrituras desde la línea base (huellas, conteos y actividad iguales; solo lecturas de las validaciones). `update-traffic` a `00077-tuz`=100 y `vercel promote` a continuación; etiqueta `e345` quitada; `verificar_escalado_uat.py`: OK. Sin errores en `00077-tuz` |
+| Términos v3 (paso 9) | Publicados por Administración desde Configuración: versión 3 vigente desde 00:24:59 UTC; contenido idéntico al aprobado (la v2 con los apartados 1 y 6 reemplazados) |
+| `GARANTIA_AJUSTAR` (paso 10) | Recepción, Coordinación RMA y Administración (00:25:49 UTC, auditado) |
+| `REPORTES_CONSULTAR` (paso 11) | **Administración, Coordinación RMA y Recepción**; el Técnico no (00:26:07 UTC, auditado). El PO aprobó esta configuración el 17/12/2026: D-E5-12 modificada (DEC-AJ-95, `rt-rma-app` `a0c4647`) |
+| Validación pública (paso 12) | Corrida por el operador con sus cuatro cuentas (00:40 UTC, solo lectura, contra la URL pública): **16 de 16 controles OK.** Cuentas y permisos efectivos: Recepción y Coordinación RMA con `GARANTIA_AJUSTAR` y `REPORTES_CONSULTAR`, Técnico sin ninguno de los dos. «Movimientos y cambios»: Recepción 200, Técnico 403. Parámetros 90 y 30. Dashboard: Coordinación RMA y Administración 200 (286 y 226 ms), el KPI de pendientes igual al total del histórico (6 y 6), Recepción 200 y Técnico 403. CSV sin cliente, IMEI, PIN ni importes. 94 Órdenes, todas `POR_DETALLE`. Verificación final de la base (00:41 UTC): huellas, conteos y actividad iguales a los de las 00:28; integridad vacía |
+| Huellas finales (00:28 UTC) | 10 de 11 iguales a la línea base; solo `texto_legal` cambió (2 → 3 filas, la v3). 94 Órdenes `POR_DETALLE`, `checkin.resultado` nulo, `ajuste_garantia_orden` vacía; integridad vacía; la única actividad nueva son los dos cambios de permisos |
+| Respaldo posterior | `uat/20261217T002906Z` (`x8mbv`): 73 migraciones, 92 tablas (incluida `ajuste_garantia_orden`, 0 filas), 3 Términos, 9 cuentas. Ensayo `djr9c`: `ENSAYO_RESTAURACION_OK` (73 migraciones aplicadas, 92 tablas con sus conteos e integridad, secuencias, 9 cuentas) |
+
+No se crearon datos de prueba en el UAT ni se modificaron Órdenes reales, documentos históricos, secretos ni el entorno de producción.
+
+**Vuelta atrás** (34.4):
+- `gcloud run services update-traffic rt-rma-uat-api --region southamerica-east1 --project rosariotecno-460217 --to-revisions rt-rma-uat-api-00074-pol=100`;
+- `vercel promote dpl_4nfuUWXTbimkouKaiocmrwwkju9C --scope ismaeldarruizbis-projects`;
+- las migraciones no se revierten;
+- permisos desde Configuración: `GARANTIA_AJUSTAR` vuelve a Recepción y Coordinación RMA; `REPORTES_CONSULTAR` a los cuatro roles si la vuelta atrás se prolonga;
+- Términos: con una vuelta atrás corta se deja la v3. Si se prolonga, la versión compatible con el modelo anterior **no repone la contradicción de la v2** entre «no cuentan con garantía» y los 30 días que otorga el sistema (aclaración del PO del 16/12/2026): su texto se acuerda con el PO antes de publicarla.
+
+**Falta:** la validación funcional del PO en el UAT (33.5 y el recorrido de las Entregas 3 y 4). P-47, P-48 y P-49 quedan pendientes de su aprobación.

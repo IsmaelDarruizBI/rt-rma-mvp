@@ -2,7 +2,7 @@
 
 La baseline funcional vigente es PROC-REP V1.4, aprobada en DC01 y sincronizada desde `rt-rma-app` (DC02):
 
-- Commit de origen: `35346ac4b04f0f97d08afb3e921b139d8cb43e69` (rama `spec/reportes-e5`: DEC-AJ-95, Entrega 5, dashboard operativo (REQ022), implementada, sobre `spec/garantias-e4` `d7c89c4` (DEC-AJ-93 y 94) y `spec/recepcion-e3` `e98d166` (DEC-AJ-90 a 92))
+- Commit de origen: `a0c46476aef90ee656768840d12d654fe00df88f` (rama `spec/reportes-e5-d12`: DEC-AJ-95 con D-E5-12 modificada el 17/12/2026, sobre `spec/reportes-e5` `35346ac` (DEC-AJ-90 a 95))
 - Contenido funcional aprobado en `b6cc3a5`.
 - Manifiesto de procedencia: `business/FUNCTIONAL_SOURCE.json`.
 

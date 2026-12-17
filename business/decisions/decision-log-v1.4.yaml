@@ -4843,10 +4843,11 @@ decisions:
       con las fechas de creacion y de cierre, sin etapa historica ni foto
       diaria; (D-E5-11) exportacion CSV del historico sin datos del cliente,
       IMEI, PIN ni importes, con el permiso de consultar reportes, sin un
-      permiso nuevo; (D-E5-12) vista global para Coordinacion RMA y
-      Administracion; el dashboard usa el permiso existente de consultar
-      reportes, configurable por rol, sin permisos nuevos ni datos
-      financieros; (D-E5-13) Reportes con las pestanas Operativo (por
+      permiso nuevo; (D-E5-12) el dashboard usa el permiso existente de
+      consultar reportes, configurable por rol, sin permisos nuevos ni datos
+      financieros; lo ven Coordinacion RMA, Administracion y Recepcion, y el
+      Tecnico no (modificado el 17/12/2026 por el responsable de producto,
+      al desplegar: antes, solo Coordinacion RMA y Administracion); (D-E5-13) Reportes con las pestanas Operativo (por
       defecto) y Detalle, que conserva todas las tablas actuales; (D-E5-14)
       el historico muestra el «Tecnico de la ultima ejecucion» y el filtro
       por tecnico abarca a todos los que tuvieron una ejecucion en la Orden;
@@ -4856,8 +4857,8 @@ decisions:
       ni asistentes de IA.
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/reportes-e5 (Entrega 5, sin commit): app/backend repositories/reportes.py (protocolo y tipos), application/reporting/definiciones.py (catalogo de indicadores, tipo de cierre, dias de Cordoba, baldes), etapas.py (D-E5-06), referencia.py (implementacion en memoria del modo JSON y oraculo de las pruebas), dashboard.py (casos de uso, cache de situaciones), storage/postgres/reporting.py (consultas registradas de solo lectura, agregacion en PostgreSQL), api/reportes.py GET /api/reports/dashboard/options, summary, series, stages, orders y orders.csv (REPORTES_CONSULTAR), sin migraciones; app/frontend features/reportes/Reportes.tsx (pestanas), dashboard/DashboardOperativo.tsx, graficos.tsx, modelo.ts, api/reportes.ts; pruebas tests/test_reportes_dashboard.py, tests/postgres/test_reportes_dashboard_postgres.py, tests/test_matriz_permisos.py, frontend tests/reportes-dashboard.test.ts; medicion tests/postgres/medicion_dashboard.py; docs/reportes-diccionario-indicadores.md"
-      gap: "commit, integracion en mvp-v2 y despliegue en el UAT segun la autorizacion; restringir REPORTES_CONSULTAR a Coordinacion RMA y Administracion es configuracion de permisos, si el PO lo pide"
+      evidence: "rt-rma-mvp feat/reportes-e5 (Entrega 5, integrada en mvp-v2): app/backend repositories/reportes.py (protocolo y tipos), application/reporting/definiciones.py (catalogo de indicadores, tipo de cierre, dias de Cordoba, baldes), etapas.py (D-E5-06), referencia.py (implementacion en memoria del modo JSON y oraculo de las pruebas), dashboard.py (casos de uso, cache de situaciones), storage/postgres/reporting.py (consultas registradas de solo lectura, agregacion en PostgreSQL), api/reportes.py GET /api/reports/dashboard/options, summary, series, stages, orders y orders.csv (REPORTES_CONSULTAR), sin migraciones; app/frontend features/reportes/Reportes.tsx (pestanas), dashboard/DashboardOperativo.tsx, graficos.tsx, modelo.ts, api/reportes.ts; pruebas tests/test_reportes_dashboard.py, tests/postgres/test_reportes_dashboard_postgres.py, tests/test_matriz_permisos.py, frontend tests/reportes-dashboard.test.ts; medicion tests/postgres/medicion_dashboard.py; docs/reportes-diccionario-indicadores.md"
+      gap: "Integrada en mvp-v2 (ab14c1d) y publicada en el UAT el 17/12/2026 (rt-rma-mvp docs/DESPLIEGUE_UAT.md seccion 34); REPORTES_CONSULTAR configurado desde Permisos para Coordinacion RMA, Administracion y Recepcion (D-E5-12). Pendiente: la validacion funcional del PO en el UAT"
     open: [ABI-15]
 
   # ------------------------------------------------------------------ Baseline y sincronizacion

@@ -540,7 +540,7 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 
 **Pedido del PO el 14/12/2026** (iteración Entregas 3, 4 y 5); **alcance aprobado el 15/12/2026, con precisiones**. Decisiones DEC-AJ-90 (REQ017), DEC-AJ-91 (REQ007.5) y DEC-AJ-92 (REQ020) en `rt-rma-app` `spec/recepcion-e3` `e71ed6f` (evidencia en `e98d166`), commiteadas en local. Seguimiento: [`registro-maestro-requerimientos.md`](registro-maestro-requerimientos.md). Despliegue preparado: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 31.
 
-**Estado: COMMITEADO EN LOCAL (rama `feat/recepcion-e3`, un commit por requerimiento), SIN PUSH, INTEGRACIÓN NI PUBLICACIÓN.** Falta la autorización para publicar e integrar. Se puede publicar sin las Entregas 4 y 5.
+**Estado: PUBLICADA EN UAT — PENDIENTE DE VALIDACIÓN FUNCIONAL PO.** Integrada en `mvp-v2` (PR #9, `3beca62`) y publicada en el UAT el 17/12/2026, junto con las Entregas 4 y 5 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 34.7).
 
 - **REQ017 (2.1), por permisos existentes.** Recepción ya corrige por defecto el cliente (nombre, teléfono y email), los datos del equipo, el PIN, los precios y los trabajos adicionales. Los repuestos requieren `PIEZA_ELEGIR`: el PO lo habilita en Configuración › Sistema › Permisos. No hubo desarrollo.
 - **REQ017 (2.2, F1).** «Corregir falla y observaciones del ingreso», en Cliente y equipo, con la recepción confirmada y hasta la entrega.
@@ -595,7 +595,7 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 
 **Aprobado por el PO el 15/12/2026** (decisiones D-G1 a D-G22 de [`garantias-propuesta-entrega4.md`](garantias-propuesta-entrega4.md)). Decisiones DEC-AJ-93 y DEC-AJ-94 en `rt-rma-app` `spec/garantias-e4` `d7c89c4`. Rama `feat/garantias-e4`, commiteada en local sobre la Entrega 3 (orden E3 → E4 → E5).
 
-**Estado: IMPLEMENTADO Y COMMITEADO EN LOCAL — SIN PUBLICAR NI INTEGRAR. Cierre técnico aprobado por el PO el 16/12/2026, con las decisiones de garantías de ese día.** Migración `20261216000100` (aditiva). Despliegue, compatibilidad y vuelta atrás: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 32.
+**Estado: PUBLICADA EN UAT — PENDIENTE DE VALIDACIÓN FUNCIONAL PO.** Integrada en `mvp-v2` (PR #10, `d7f7d5d`) y publicada en el UAT el 17/12/2026, con los Términos v3 y `GARANTIA_AJUSTAR` para Administración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 34.7). Cierre técnico aprobado por el PO el 16/12/2026, con las decisiones de garantías de ese día. Migración `20261216000100` (aditiva). Despliegue, compatibilidad y vuelta atrás: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 32.
 
 - **Garantía de la Orden.** Una sola garantía por Orden, que cubre sus trabajos y repuestos y corre desde la entrega. Cada trabajo guarda una copia sincronizada (la Orden manda). Agregar o cancelar trabajos no la cambia.
 - **Parámetros generales** en Configuración › Garantía de las Órdenes: check-in OK 90 días y NO OK 30 días (las dos causas comparten el plazo). Cada Orden guarda los vigentes al crearse. La garantía por Tipo, variante o modelo ya no se muestra ni se aplica a las Órdenes nuevas; los valores se conservan.
@@ -623,7 +623,7 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 
 **Aprobado por el PO el 15/12/2026** (propuesta [`reportes-dashboard-propuesta.md`](reportes-dashboard-propuesta.md), decisiones D-E5-01 a 15). Decisión DEC-AJ-95 en `rt-rma-app` `spec/reportes-e5` (`35346ac`, local, sobre DEC-AJ-93 y 94). Rama `feat/reportes-e5`, reubicada sobre la Entrega 4 (orden de integración E3 → E4 → E5, decisión del PO del 16/12/2026).
 
-**Estado: APROBADO Y COMMITEADO EN LOCAL (16/12/2026), SIN PUBLICAR, INTEGRAR NI DESPLEGAR.** Sin migraciones. Qué mide cada número: [`reportes-diccionario-indicadores.md`](reportes-diccionario-indicadores.md). Publicación, cuando se autorice: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 33, y en conjunto con las Entregas 3 y 4, sección 34.
+**Estado: PUBLICADA EN UAT — PENDIENTE DE VALIDACIÓN FUNCIONAL PO.** Integrada en `mvp-v2` (PR #11, `ab14c1d`) y publicada en el UAT el 17/12/2026 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 34.7). Sin migraciones. Qué mide cada número: [`reportes-diccionario-indicadores.md`](reportes-diccionario-indicadores.md).
 
 - **Reportes con dos pestañas** (D-E5-13): **Operativo**, por defecto, con el dashboard, y **Detalle**, con las diez tablas de siempre, sin cambios.
 - **Bloques del dashboard:**
@@ -635,7 +635,7 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
   - histórico paginado en la base, ordenable, con buscador, CSV sin datos personales (D-E5-11), «Técnico de la última ejecución» (D-E5-14) y enlace a la Orden para quien la puede consultar.
 - **Cada número y cada barra son un drill-down** hacia el histórico, con la misma definición: el total listado coincide con el número tocado.
 - **Seis endpoints de solo lectura** bajo `/api/reports/dashboard` (`options`, `summary`, `series`, `stages`, `orders` y `orders.csv`), con el permiso existente `REPORTES_CONSULTAR`. Agregación en PostgreSQL; la situación operativa se calcula solo para las Órdenes abiertas, con `application/situacion.py`. En el modo JSON responde la misma definición en memoria.
-- **Permisos (D-E5-12).** No se crearon permisos ni se amplió la visibilidad de datos financieros: el dashboard no muestra importes. Decisión del PO (15/12/2026): al desplegar, `REPORTES_CONSULTAR` se configura solo para Coordinación RMA y Administración desde Roles y permisos, como acción manual con su autorización ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 33.2, paso 7). Efecto: Recepción y Técnico dejan de ver también la pestaña Detalle.
+- **Permisos (D-E5-12).** No se crearon permisos ni se amplió la visibilidad de datos financieros: el dashboard no muestra importes. Decisión del PO del 15/12/2026, **modificada el 17/12/2026 al desplegar:** `REPORTES_CONSULTAR` queda para Coordinación RMA, Administración y Recepción (antes, solo Coordinación RMA y Administración), configurado desde Permisos ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 34.7). Efecto: el Técnico deja de ver Reportes, también la pestaña Detalle. DEC-AJ-95 en `rt-rma-app` `spec/reportes-e5-d12` (`a0c4647`).
 - **Rendimiento,** medido en PostgreSQL local con datos sintéticos (100, 1.000 y 3.600 Órdenes; 3.600 son un año a 300 por mes). Con 3.600, la mediana más alta es la serie anual (unos 0,6 s); el resto, por debajo de 0,35 s. Los índices candidatos no mejoraron: sin migración. Criterio para revisarlo: [`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-45.
 - **Pruebas:**
   - `app/backend/tests/test_reportes_dashboard.py` (23: cortes de Córdoba, baldes, tramos, etapas, KPI igual a su lista, una Orden contada una vez, ayer a la misma hora, filtros, sin datos privados, parámetros inválidos, permisos, fórmulas y tope del CSV, `instante` sin zona y un solo cálculo de situaciones en paralelo);
