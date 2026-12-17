@@ -4095,4 +4095,6 @@ No se crearon datos de prueba en el UAT ni se modificaron Órdenes reales, docum
 - permisos desde Configuración: `GARANTIA_AJUSTAR` vuelve a Recepción y Coordinación RMA; `REPORTES_CONSULTAR` a los cuatro roles si la vuelta atrás se prolonga;
 - Términos: con una vuelta atrás corta se deja la v3. Si se prolonga, la versión compatible con el modelo anterior **no repone la contradicción de la v2** entre «no cuentan con garantía» y los 30 días que otorga el sistema (aclaración del PO del 16/12/2026): su texto se acuerda con el PO antes de publicarla.
 
+**Mejora menor para las próximas validaciones (aceptada por el PO el 17/12/2026, sin repetir este despliegue ni sus validaciones):** el script de validación pública del paso 12 lee la cabecera del CSV de Reportes como una sola columna, porque el CSV usa `;` como separador. El control de este despliegue es válido igual: busca las columnas prohibidas en el texto completo de la cabecera, y la cabecera se revisó a mano. Para la próxima, el script tiene que separar las columnas por `;`.
+
 **Falta:** la validación funcional del PO en el UAT (33.5 y el recorrido de las Entregas 3 y 4). P-47, P-48 y P-49 quedan pendientes de su aprobación.
