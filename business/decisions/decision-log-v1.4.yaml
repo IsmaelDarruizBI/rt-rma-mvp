@@ -2543,7 +2543,10 @@ decisions:
       cambian (quedan como DECISION_REGISTRADA) y los Detalles pendientes de
       Ordenes anteriores siguen pendientes hasta que Recepcion decida o se
       defina su precio. RT Interno y Garantia RMA no cambian (no exigen la
-      autorizacion).
+      autorizacion). El 20/12/2026 DEC-AJ-98 modifica los puntos 2 y 3: todo
+      trabajo con precio queda autorizado al definirse, tambien el del Taller
+      (origen AUTOMATICA), y el que no tiene precio se autoriza al definirlo,
+      sin la autorizacion del cliente ni la de Recepcion.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat 3e373bd (services/autorizacion_cliente.py autorizar_trabajos_de_recepcion y se_autoriza_al_definirse: 070 y 085 autorizan el trabajo de Recepcion con origen TRABAJO_DE_RECEPCION, la definicion del precio lo autoriza y el cambio de modelo con la carga abierta lo conserva; application/autorizacion_cliente.py continuar_tras_autorizar; el comprobante de ingreso ya no registra 046/047 para esos trabajos; bandeja Autorizar trabajos del taller; migracion 20261125000100_autorizacion_trabajo_recepcion: decision_cliente.origen, canal opcional con constraint y ACC-REP-086 en EV-REP-011; tests/test_autorizacion_segun_quien_agrega.py y tests/postgres/test_autorizacion_recepcion_postgres.py) y b541a9f (el origen de la autorizacion en el trabajo, la tabla de autorizaciones y los comprobantes), local"
@@ -2621,7 +2624,9 @@ decisions:
       (BR-REP-046); en revision tecnica, la finalizacion de DEC-AJ-24. (3) Lo
       ve Recepcion y, segun sus permisos, el Taller; una vez cerrada la carga
       la accion ya no se ofrece y el backend la rechaza. Las validaciones no
-      cambian.
+      cambian. El 20/12/2026 (DEC-AJ-98) la accion no cambia, pero al finalizar
+      ningun trabajo con precio queda esperando la autorizacion: los del
+      Taller tambien quedan autorizados.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat cf58540 (organizarBarra con el boton principal «Finalizar la definicion», FINALIZAR_DEFINICION o GENERAR_COMPROBANTE_INGRESO; tests/finalizar-definicion.test.ts) y a6cd847 (etiqueta de la accion del ingreso inicial y tarea de Recepcion en revision), local"
@@ -2660,6 +2665,10 @@ decisions:
       Sin trabajos autorizados (solo trabajos del Taller, pendientes de
       Recepcion) no se emite el comprobante ni se encola: la Orden espera a
       Recepcion (PROC-REP-129). (7) RT Interno y Garantia RMA no cambian.
+      El 20/12/2026 DEC-AJ-98 deja sin efecto el punto 6 para las Ordenes
+      nuevas: los trabajos del Taller con precio tambien quedan autorizados
+      y la Orden no espera a Recepcion; solo las Ordenes anteriores que ya
+      esperan la decision conservan esa espera.
     implementation:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/ajustes-funcionales-uat a6cd847 (application/ingreso.py finalizar_definicion en una transaccion con completar_ingreso: emitir_comprobante_ingreso al_finalizar con version nueva y motivo, y encolar_si_ingreso_automatico; ruta idempotente FINALIZAR_DEFINICION; sin migracion; tests/test_finalizar_completa_ingreso.py y tests/postgres/test_finalizar_completa_ingreso_postgres.py) y cf58540 (el comprobante no se abre solo; clave de idempotencia), local"
@@ -2707,7 +2716,8 @@ decisions:
       tecnica» (antes «Enviar a revision tecnica»), con motivo, es lo unico que
       deriva la Orden al Taller (045 No -> 055, con el usuario y el motivo);
       no repite la recepcion ni el comprobante. Los trabajos del Taller
-      esperan la autorizacion de Recepcion. (5) Sin trabajos no se finaliza
+      esperan la autorizacion de Recepcion (desde el 20/12/2026, DEC-AJ-98:
+      quedan autorizados al definirse con precio). (5) Sin trabajos no se finaliza
       por el camino normal; siguen la finalizacion sin reparacion y el
       desistimiento donde ya existian. (6) Las Ordenes existentes no cambian.
     implementation:
@@ -4894,8 +4904,10 @@ decisions:
       espera en PROC-REP-129; se define despues con el circuito existente
       («Definir precio»: precio de la configuracion o precio manual con
       PRECIO_MANUAL y motivo) y, definido, lo autoriza el cliente con el
-      circuito existente (DEC-AJ-97, revision del PO del 17/12/2026); despues
-      sigue a factibilidad, habilitacion y cola. (5) Las Ordenes abiertas con precios pendientes
+      circuito existente (DEC-AJ-97, revision del PO del 17/12/2026; desde el
+      20/12/2026, DEC-AJ-98: al definirse queda autorizado, sin la
+      autorizacion del cliente); despues sigue a factibilidad, habilitacion y
+      cola. (5) Las Ordenes abiertas con precios pendientes
       no se modifican: usan las mismas funciones para completarlos y, si su
       ingreso estaba detenido por el precio, ahora pueden completarlo. Los
       documentos emitidos no cambian; los anteriores se leen sin la lista
@@ -4918,7 +4930,7 @@ decisions:
       tecnico (PROC-REP-220) y REPARACION_LISTA exigen que todos los trabajos
       vigentes esten terminados, y un trabajo sin precio no se autoriza ni se
       ejecuta. Se destraba con los recorridos existentes: definir el precio
-      (y el cliente lo autoriza, DEC-AJ-97), rechazarlo o cancelarlo. No hay
+      (queda autorizado, DEC-AJ-98) o cancelarlo. No hay
       un bloqueo nuevo de la entrega fisica; cancelacion, desistimiento y
       devolucion del equipo y del dinero no cambian. Un saldo a favor con
       precios pendientes es provisorio. Mientras lo definido esta pagado no
@@ -4962,11 +4974,152 @@ decisions:
       precio y despues se lo devuelve o se define); los demas escenarios de
       DEC-AJ-23 no cambian. No cambia los permisos, la matriz de precios, el
       Ajuste Comercial, DEC-AJ-12 ni los trabajos del Taller (que siempre
-      esperaron la autorizacion de Recepcion).
+      esperaron la autorizacion de Recepcion). Reemplazada el 20/12/2026 por
+      DEC-AJ-98, antes de integrarse: el PO modifica esta decision y el
+      trabajo queda autorizado al definirse su precio, sin la autorizacion
+      del cliente.
+    implementation:
+      status: NO_APLICA
+      evidence: "Reemplazada por DEC-AJ-98. Habia quedado implementada en rt-rma-mvp feat/p50-precio-pendiente (desde mvp-v2 3dba549): services/autorizacion_cliente.py se_incorporo_sin_precio dentro de se_autoriza_al_definirse (la condicion comun de todos los caminos: ingreso, «+ Trabajo», definir y modificar el precio, cambio de modelo); application/situacion.py _despues_del_precio; services/documentos.py leyenda de la Orden de Recepcion; frontend trabajoRecepcion.ts; pruebas tests/test_p50_precio_pendiente.py, tests/test_autorizacion_segun_quien_agrega.py, tests/postgres/test_p50_precio_pendiente_postgres.py y frontend tests/p50-precio-pendiente.test.ts"
+      gap: "Reemplazada por DEC-AJ-98 (20/12/2026) antes de integrarse: no llego a mvp-v2 ni a UAT"
+
+  - id: DEC-AJ-98
+    block: AJ
+    title: En Cliente Externo la autorizacion del cliente deja de ser una etapa que detiene los trabajos; todo trabajo con precio queda autorizado al definirse y el que no lo tiene se autoriza al definir el precio
+    status: CONFIRMADA
+    rules: [BR-REP-028, BR-REP-029, BR-REP-035, BR-REP-046]
+    nodes: [PROC-REP-046, PROC-REP-047, PROC-REP-070, PROC-REP-075, PROC-REP-080, PROC-REP-127, PROC-REP-128, PROC-REP-129]
+    features: [FEAT-REP-002]
+    scenarios: [HP-REP-001, VAR-REP-001]
+    notes: >
+      Aprobada por el responsable de producto el 20/12/2026 (P-50, REQ007.6),
+      antes de integrar P-50. El PO modifica expresamente su decision previa
+      (DEC-AJ-97, 17/12/2026) que exigia la autorizacion del cliente cuando
+      un trabajo sin precio recibia despues su precio. Modifica DEC-AJ-23
+      (puntos 2 y 3), DEC-AJ-27 (punto 6), DEC-AJ-29 (punto 4) y DEC-AJ-96
+      (puntos 4 y 8), y reemplaza DEC-AJ-97. (1) Solo Cliente Externo (RT
+      Interno y Garantia RMA no exigen la autorizacion). Todo trabajo con
+      precio queda autorizado al definirse, sin importar quien lo agrega
+      (Recepcion o el Taller: 070, 075, 085, 127 o 128) ni cuando (en el
+      ingreso, despues o durante la reparacion): el de Recepcion se registra
+      como hasta ahora (origen TRABAJO_DE_RECEPCION) y el resto con el origen
+      nuevo AUTOMATICA, sin canal, con el usuario y la fecha, y en el
+      historial como ACC-REP-086 (sin mover la posicion). (2) El trabajo sin
+      precio no bloquea la creacion de la Orden ni la Orden de Recepcion
+      (DEC-AJ-96); queda pendiente de la definicion del precio y, al
+      definirlo (precio de la configuracion, precio manual con PRECIO_MANUAL
+      y motivo, «Otros» o la redeterminacion de un cambio de modelo), queda
+      autorizado sin otra autorizacion del cliente y sigue a factibilidad,
+      habilitacion y cola. Modificar despues un precio (REQ011) tampoco
+      vuelve a esperar al cliente. (3) Lo mismo para los trabajos
+      adicionales y las redefiniciones de la evaluacion tecnica: no se pide
+      una autorizacion nueva y el trabajo en curso sigue. (4) Se conservan la
+      evaluacion tecnica (BR-REP-035), la factibilidad, los recursos, las
+      reservas, la ejecucion, los cobros y la entrega; los permisos de
+      definicion del precio, la matriz de precios, DEC-AJ-12 (sin precio no
+      se ejecuta) y el Ajuste Comercial no cambian. (5) Si el cliente no
+      quiere un trabajo: sin precio, se cancela el Detalle; ya autorizado, se
+      registra su desistimiento (circuitos existentes). Cierre del PO del
+      21/12/2026: el trabajo sin precio ya no se rechaza como decision del
+      cliente (ni en la interfaz ni en la API); con la contingencia
+      RMA_AUTORIZACION_AUTOMATICA=false rige el circuito anterior. (6) Historia: las
+      autorizaciones y decisiones ya registradas no cambian. Las Ordenes
+      anteriores con trabajos que esperan la decision del cliente conservan
+      su circuito (bandeja «Autorizar trabajos del taller», PROC-REP-046/047)
+      hasta que se decidan o hasta que el trabajo reciba una definicion
+      nueva (precio modificado, redeterminado o determinado, o
+      redefinicion), que sigue esta decision y queda autorizada (confirmado
+      por el PO el 21/12/2026); ninguna Orden nueva llega a esa espera. Un
+      trabajo del que el cliente pidio desistir no se autoriza solo. El
+      20/12/2026 el PO eligio regularizarlas una sola vez con una
+      autorizacion AUTOMATICA (opcion B), con autorizacion expresa, despues
+      de un respaldo y con un conteo previo de solo lectura. (7) Situacion: con solo
+      trabajos sin precio la Orden muestra «Precio pendiente de definicion»
+      (no «Esperando autorizacion») y el tablero la cuenta en esa etapa.
+      (8) Leyenda de la Orden de Recepcion con precios pendientes, aprobada
+      por el PO el 21/12/2026: «Los trabajos e importes indicados
+      corresponden a las reparaciones registradas al momento del ingreso.
+      Los precios pendientes de definicion seran determinados
+      posteriormente. El importe total podra variar segun los trabajos y
+      repuestos necesarios.» (el documento ya antepone «No es un comprobante
+      de pago.»). El comprobante de custodia deja de decir que cada trabajo
+      requiere la autorizacion del cliente. Solo cambia lo que se emite
+      desde ahora.
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/p50-precio-pendiente (desde mvp-v2 3dba549): services/autorizacion_cliente.py se_incorporo_sin_precio dentro de se_autoriza_al_definirse (la condicion comun de todos los caminos: ingreso, «+ Trabajo», definir y modificar el precio, cambio de modelo); application/situacion.py _despues_del_precio; services/documentos.py leyenda de la Orden de Recepcion; frontend trabajoRecepcion.ts; pruebas tests/test_p50_precio_pendiente.py, tests/test_autorizacion_segun_quien_agrega.py, tests/postgres/test_p50_precio_pendiente_postgres.py y frontend tests/p50-precio-pendiente.test.ts"
-      gap: "Sin push, integracion en mvp-v2 ni despliegue: requieren autorizacion"
+      evidence: "rt-rma-mvp feat/p50-precio-pendiente (commit local del cierre conjunto del 21/12/2026, sobre c5fbeaa): domain/politicas.py PoliticaOrigen.autoriza_trabajos_al_definirse (CLIENTE_EXTERNO); services/autorizacion_cliente.py autorizar_al_definirse y se_autoriza_al_definirse (regla unica de 070, 075, 085, 127, 128, definir, modificar y redeterminar el precio); domain/models/enums.py OrigenAutorizacion.AUTOMATICA; application/autorizacion_cliente.py continuar_si_se_autorizaron y la decision solo para pendientes con precio; application/evaluacion.py; application/situacion.py PRECIO_PENDIENTE; application/reporting/etapas.py etapa PRECIO; services/documentos.py y application/documentos_pdf.py «Automatica, con precio»; supabase/migrations/20261220000100_p50_autorizacion_automatica.sql (origen AUTOMATICA en rma.decision_cliente); frontend trabajoRecepcion.ts, AutorizacionCliente.tsx, AccionesOrden.tsx, PrecioTrabajo.tsx, CustodiaOrden.tsx, etiquetas.ts; pruebas tests/test_dec_aj_98_autorizacion_automatica.py, tests/test_p50_precio_pendiente.py, tests/test_p50_cierre_y_entrega.py y frontend tests/p50-precio-pendiente.test.ts"
+      gap: "Sin push, integracion en mvp-v2 ni despliegue: requieren autorizacion. Cierre conjunto con DEC-AJ-99: regularizacion idempotente (application/regularizacion_autorizaciones.py y scripts/regularizar_autorizaciones.py, vista previa por defecto) NO ejecutada en ninguna base real; bandeja «Autorizar trabajos del taller» y etapa «Autorizacion del cliente» del tablero solo con Ordenes anteriores pendientes (se retiran vacias); leyendas aprobadas; rechazo sin precio retirado (services/decision_cliente.py y AutorizacionCliente.tsx); contingencia RMA_AUTORIZACION_AUTOMATICA=false"
+
+  - id: DEC-AJ-99
+    block: AJ
+    title: Edicion administrativa integral de una Orden entregada con el permiso contextual ORDEN_ENTREGADA_EDITAR, sin reactivar el circuito operativo
+    status: CONFIRMADA
+    rules: [BR-REP-017, BR-REP-038, BR-REP-005]
+    nodes: [PROC-REP-270, PROC-REP-280]
+    features: [FEAT-REP-007, FEAT-REP-008]
+    scenarios: [HP-REP-001]
+    notes: >
+      Aprobada por el responsable de producto el 20/12/2026 (REQ023, P-51)
+      sobre el discovery del mismo dia; decisiones 16.1 a 16.15, T-02, T-03 e
+      I-03 aprobadas expresamente y D1 a D12 mantenidas. (16.1, opcion D) El
+      permiso ORDEN_ENTREGADA_EDITAR (Administracion y Recepcion por omision,
+      configurable) habilita la edicion integral de una Orden ENTREGADA,
+      incluida la anulacion de pagos y la reversion de ajustes comerciales,
+      solo dentro de esa Orden, para ese usuario y en esa transaccion, con
+      una lista cerrada de operaciones; no amplia permisos en otras Ordenes
+      ni en operaciones generales de inventario o configuracion. (16.2) Las
+      Ordenes RT devueltas quedan fuera. (16.3) El motivo es opcional; sin
+      el, los servicios reciben una referencia automatica a la edicion que se
+      distingue de una justificacion. (16.4) Corregir el check-in recalcula
+      la garantia respetando los ajustes manuales. (16.5) Un pago posterior a
+      la entrega es PARCIAL o FINAL segun el saldo resultante. (16.6) Se
+      puede guardar con saldo pendiente o credito; los pagos y devoluciones
+      posteriores son acciones directas de la misma edicion. (16.7) Se
+      conservan la fecha original de la entrega, la fecha efectiva corregida
+      y la de la correccion; los indicadores de entrega y los tiempos de
+      resolucion usan la efectiva; una edicion no es una entrega ni una
+      ejecucion nueva. (16.8) Un consumo nunca deja el stock negativo: primero
+      se regulariza el inventario. (16.9) Las fotos quedan fuera. (16.10) Se
+      avisa cuando un documento quedo desactualizado y la reemision es
+      manual. (16.11) Se puede anular un trabajo con Garantia RMA vinculada,
+      con aviso y conservando las relaciones. (16.12) El detalle agrupado de
+      los cambios se guarda en JSONB. (16.13) Hay una revision de contingencia
+      compatible que lee todo lo registrado sin generar ediciones nuevas ni
+      autorizaciones automaticas, con la desactivacion funcional. (16.14) Sin
+      limite de antiguedad. (16.15) Sin notificaciones automaticas; WhatsApp
+      manual. T-02: un trabajo realizado y no registrado nace COMPLETO, sin
+      Ejecucion, control ni autorizacion. T-03: un trabajo cargado por error
+      se anula con el origen CORRECCION_ADMINISTRATIVA, sin PROC-REP-300.
+      I-03: un repuesto usado y no registrado es un CONSUMO_POR_CORRECCION sin
+      Ejecucion ni reserva. La Orden sigue ENTREGADA: no se mueven el estado,
+      el proceso ni la fecha de cierre, y no se registran ejecuciones,
+      entregas, autorizaciones del cliente ni movimientos financieros que no
+      se pidieron. Todas las correcciones de una edicion se guardan en una
+      sola transaccion, con la version esperada de la Orden (409 si cambio) y
+      la clave de idempotencia; el historial la registra como la accion
+      transversal ACC-REP-088. Controles de cierre aprobados por el PO el
+      21/12/2026: (a) la edicion exige tambien ORDENES_CONSULTAR en el propio
+      comando (no como requisito del catalogo de permisos, para que los dos
+      se configuren por separado): quien no ve la Orden no la edita por una
+      llamada directa. (b) I-03 reutiliza la seleccion de lotes existente
+      (DEC-MI-10): de un lote con saldo o del stock sin lote identificado,
+      sin dejar negativos el disponible ni el lote; el saldo de los lotes
+      cuenta todas las Ordenes con movimientos del insumo. (c) T-05 no
+      modifica la Ejecucion registrada ni crea otra: el dato corregido
+      (tecnico, inicio, fin, observaciones) se valida como el registrado y se
+      consulta como dato vigente (API y detalle de la Orden); los reportes
+      atribuyen la Orden al tecnico vigente. (d) La fecha de cierre de los
+      reportes de una Orden editada es el registro de la entrega o su fecha
+      efectiva corregida, igual en JSON y en PostgreSQL. (e) El detalle JSONB
+      usa una lista cerrada de campos: nunca el PIN ni credenciales. (f) La
+      revision de contingencia es la version nueva con
+      RMA_EDICION_ADMINISTRATIVA=false y RMA_AUTORIZACION_AUTOMATICA=false:
+      lee todo lo registrado; el codigo anterior no lee las Ordenes con los
+      valores nuevos.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/p50-precio-pendiente (commit local del cierre conjunto del 21/12/2026, sobre c5fbeaa): services/edicion_administrativa.py (politica central del override, ContextVar, rol_por_override, referencia automatica, fecha efectiva); services/autorizacion.py (permiso contextual en validar_alguno_de); services/permisos.py ORDEN_ENTREGADA_EDITAR; guardas por estado en services/ordenes.py, pagos.py, precio_trabajo.py, descuentos.py, garantias.py, custodia.py y clientes.py; services/correcciones_administrativas.py (T-02, T-03, I-03, D-01, D-02); application/edicion_administrativa.py (comando compuesto con capas en memoria, vista previa, version, reemision X-01 y X-02); POST /api/orders/{id}/administrative-edit y /preview; storage JSON y PostgreSQL; migraciones 20261221000100, 20261221000200 y 20261221000300; reportes con la fecha efectiva; ajustes RMA_EDICION_ADMINISTRATIVA y RMA_AUTORIZACION_AUTOMATICA; frontend EdicionOrdenEntregada.tsx y edicionAdministrativa.ts; pruebas tests/test_req023_edicion_administrativa.py, tests/postgres/test_req023_edicion_postgres.py y app/frontend/tests/req023-edicion-administrativa.test.ts"
+      gap: "Sin push, integracion ni despliegue: requieren autorizacion. Las migraciones se probaron solo en PostgreSQL local (con el ensayo de contingencia, vuelta atras y redespliegue). Un CONSUMO_POR_CORRECCION no se devuelve con DEVOLUCION: se corrige con otra edicion"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
