@@ -160,6 +160,7 @@ from app.services.edicion_administrativa import (  # noqa: E402
     fecha_efectiva_corregida,
 )
 from app.services.evaluacion_tecnica import requiere_evaluacion
+from app.services.lotes import CONSUMOS_DEVOLVIBLES
 from app.services.precio_trabajo import precio_de_otro_modelo
 
 
@@ -2721,9 +2722,12 @@ def _resumen_comercial(orden: OrdenReparacion) -> "ResumenComercialOut":
 
 
 class ConsumoInsumoOut(BaseModel):
-    """Un CONSUMO de la Orden y lo que se devolvio de el (DEC-MI-10)."""
+    """Un CONSUMO de la Orden y lo que se devolvio de el (DEC-MI-10). Con
+    REQ023 (P2-47), tambien un CONSUMO_POR_CORRECCION de la edicion
+    administrativa, que se devuelve igual."""
 
     id: str
+    tipo: str = "CONSUMO"
     insumo_id: str
     detalle_id: str
     ejecucion_id: str | None = None
@@ -2746,6 +2750,7 @@ def _consumos(orden: OrdenReparacion) -> list[ConsumoInsumoOut]:
     return [
         ConsumoInsumoOut(
             id=m.id,
+            tipo=m.tipo.value,
             insumo_id=m.insumo_id,
             detalle_id=m.reparacion_detail_id,
             ejecucion_id=m.ejecucion_id,
@@ -2755,7 +2760,7 @@ def _consumos(orden: OrdenReparacion) -> list[ConsumoInsumoOut]:
             fecha=m.fecha,
         )
         for m in orden.movimientos_insumo
-        if m.tipo is TipoMovimientoInsumo.CONSUMO
+        if m.tipo in CONSUMOS_DEVOLVIBLES
     ]
 
 

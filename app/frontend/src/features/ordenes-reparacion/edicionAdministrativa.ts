@@ -202,3 +202,44 @@ export function textoCorreccionEjecucion(
 export function motivoDeEdicion(edicion: EdicionAdministrativa): string {
   return edicion.motivo ?? "Sin motivo informado";
 }
+
+/** Un consumo de la Orden tal como lo lista la API (`consumos_insumo`). */
+export interface ConsumoDevolvible {
+  id: string;
+  tipo?: string;
+  insumo_id: string;
+  detalle_id: string;
+  cantidad: string;
+  devuelto: string;
+  lote_id: string | null;
+}
+
+/**
+ * I-01 y P2-47: los consumos que todavía tienen algo para devolver al stock,
+ * del cierre de una ejecución (CONSUMO) o de una edición anterior
+ * (CONSUMO_POR_CORRECCION), con lo que queda por devolver.
+ */
+export function consumosDevolvibles(
+  consumos: readonly ConsumoDevolvible[],
+): { consumo: ConsumoDevolvible; pendiente: number }[] {
+  return consumos
+    .map((consumo) => ({
+      consumo,
+      pendiente: Number(consumo.cantidad) - Number(consumo.devuelto),
+    }))
+    .filter(({ pendiente }) => pendiente > 0);
+}
+
+/** «MOV-1 · INS-001 · DET-001 · lote L-1 · consumo por corrección · quedan 2». */
+export function textoConsumoDevolvible(consumo: ConsumoDevolvible, pendiente: number): string {
+  return [
+    consumo.id,
+    consumo.insumo_id,
+    consumo.detalle_id,
+    consumo.lote_id ? `lote ${consumo.lote_id}` : null,
+    consumo.tipo === "CONSUMO_POR_CORRECCION" ? "consumo por corrección" : null,
+    `quedan ${pendiente}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

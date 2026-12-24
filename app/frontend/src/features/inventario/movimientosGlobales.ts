@@ -16,6 +16,7 @@ export const ETIQUETA_TIPO_MOVIMIENTO: Record<TipoMovimientoInsumo, string> = {
   AJUSTE_POSITIVO: "Ajuste +",
   AJUSTE_NEGATIVO: "Ajuste −",
   DESPERDICIO: "Desperdicio",
+  CONSUMO_POR_CORRECCION: "Consumo por corrección",
 };
 
 export type PeriodoPredefinido = "7" | "30" | "90" | "personalizado";
@@ -123,6 +124,7 @@ export function filtrarCambios(
 export function cantidadConSigno(movimiento: Pick<MovimientoInventario, "tipo" | "cantidad">): string {
   const salida =
     movimiento.tipo === "CONSUMO" ||
+    movimiento.tipo === "CONSUMO_POR_CORRECCION" ||
     movimiento.tipo === "AJUSTE_NEGATIVO" ||
     movimiento.tipo === "DESPERDICIO";
   const entrada =

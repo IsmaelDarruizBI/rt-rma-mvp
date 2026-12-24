@@ -129,6 +129,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
       - migraciones: aplicadas y reaplicadas sobre una base nueva, con la huella del esquema igual y sin constraints sin validar;
       - vuelta atrás: el backend `3dba549` sobre el esquema con las cinco migraciones nuevas, 116/116 en las pruebas PG de Órdenes, entrega, finanzas, movimientos y garantía;
       - revisión independiente sin hallazgos graves; los 12 hallazgos se resolvieron (P-51, «Revisión independiente»).
+    - **P2-47 (revisión del PO del 24/12/2026):** un repuesto registrado por una edición se devuelve en otra con la devolución de siempre (DEC-MI-10), también con lote; la pantalla de edición suma «Devolver un repuesto al stock» ([`pendientes-producto.md`](pendientes-producto.md), P-51, «Controles de cierre»).
     - Totales: 78 migraciones (5 nuevas desde el UAT: `20261217000100`, `20261220000100`, `20261221000100`, `000200` y `000300`) y 94 tablas.
     - Próximo paso: con autorización del PO, push de las dos ramas, integración del PR #13 y la publicación en dos etapas de la sección 36 (contingencia primero). La regularización de las Órdenes reales sigue sin ejecutar.
 - **Falta:**

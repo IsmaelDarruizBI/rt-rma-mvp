@@ -64,6 +64,7 @@ test("los movimientos se ordenan por fecha y no se inventa el stock", () => {
   assert.equal(textoStock(viejo), "3 → 5");
   assert.equal(textoStock(movimiento({ stock_anterior: null, stock_resultante: null })), "No registrado");
   assert.equal(cantidadConSigno(movimiento({ tipo: "CONSUMO" })), "−2");
+  assert.equal(cantidadConSigno(movimiento({ tipo: "CONSUMO_POR_CORRECCION" })), "−2");
   assert.equal(cantidadConSigno(movimiento({ tipo: "AJUSTE_POSITIVO" })), "+2");
   assert.equal(cantidadConSigno(movimiento({ tipo: "RESERVA" })), "2");
 });

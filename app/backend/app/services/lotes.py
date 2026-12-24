@@ -215,6 +215,15 @@ def cambio_de_control(
         )
 
 
+# Lo que una DEVOLUCION puede referenciar (DEC-MI-10 y REQ023, P2-47).
+CONSUMOS_DEVOLVIBLES = frozenset(
+    {
+        TipoMovimientoInsumo.CONSUMO,
+        TipoMovimientoInsumo.CONSUMO_POR_CORRECCION,
+    }
+)
+
+
 def registrar_devolucion(
     orden: OrdenReparacion,
     *,
@@ -226,7 +235,12 @@ def registrar_devolucion(
 ) -> OrdenReparacion:
     """DEC-MI-10: el insumo utilizable vuelve al stock, al lote de donde
     salio. Referencia el CONSUMO; no supera lo consumido menos lo ya
-    devuelto."""
+    devuelto.
+
+    REQ023 (P2-47): tambien devuelve un CONSUMO_POR_CORRECCION, para que una
+    correccion administrativa se pueda corregir otra vez. Ese consumo solo
+    existe en una Orden entregada, asi que su devolucion solo ocurre en otra
+    edicion administrativa (el guarda de Orden cerrada lo exige)."""
     validar_alguno_de(usuario, permisos.DEVOLUCION_STOCK)
     motivo = (motivo or "").strip()
     if not motivo:
@@ -239,7 +253,7 @@ def registrar_devolucion(
         (
             m
             for m in orden.movimientos_insumo
-            if m.id == consumo_id and m.tipo is TipoMovimientoInsumo.CONSUMO
+            if m.id == consumo_id and m.tipo in CONSUMOS_DEVOLVIBLES
         ),
         None,
     )

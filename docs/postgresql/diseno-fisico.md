@@ -296,7 +296,7 @@ Con ella quedarán 75 migraciones; las tablas siguen siendo 92.
   - `rma.detalle.registrado_por_correccion` (T-02), con FK a `edicion_administrativa.codigo`;
   - `detalle_cancelacion_origen_check` admite `CORRECCION_ADMINISTRATIVA` (T-03);
   - `movimiento_inventario` admite `CONSUMO_POR_CORRECCION` (I-03), sin Ejecución ni reserva y con usuario;
-  - `aplicar_movimiento_inventario`: en una Orden cerrada solo admite `DEVOLUCION` y `CONSUMO_POR_CORRECCION` con override; el consumo baja el físico y el disponible nunca queda negativo (16.8);
+  - `aplicar_movimiento_inventario`: en una Orden cerrada solo admite `DEVOLUCION` y `CONSUMO_POR_CORRECCION` con override; una `DEVOLUCION` referencia un `CONSUMO` o un `CONSUMO_POR_CORRECCION` del mismo insumo, Orden y Detalle (P2-47, 24/12/2026), vuelve a su lote y no supera lo consumido; el consumo baja el físico y el disponible nunca queda negativo (16.8);
   - `v_saldo_lote` y `v_conciliacion_inventario` lo restan como un consumo.
 - **Escritura del backend:** `storage/postgres/ordenes.py` inserta la edición **antes** de cualquier otra escritura y conserva `cerrada_en` (`coalesce`). La lectura (`ordenes_lectura.py`) reconstruye las ediciones, las correcciones y la marca de los Detalles. Los reportes usan la fecha efectiva (`coalesce` con la última corrección).
 

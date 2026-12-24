@@ -12,10 +12,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  consumosDevolvibles,
   documentosDesactualizados,
   motivoDeEdicion,
   puedeEditarEntregada,
   textoCambio,
+  textoConsumoDevolvible,
   textoCorreccionEjecucion,
   textoOperacion,
 } from "../src/features/ordenes-reparacion/edicionAdministrativa.ts";
@@ -226,6 +228,49 @@ describe("T-05 e I-03 en la lista de correcciones preparadas", () => {
         nuevo: "TECH-002",
       }),
       "Ejecución EJE-1 · técnico: TECH-001 → TECH-002",
+    );
+  });
+});
+
+describe("I-01 y P2-47: devolver un repuesto en la edición", () => {
+  const consumo = (id: string, cantidad: string, devuelto: string, tipo = "CONSUMO") => ({
+    id,
+    tipo,
+    insumo_id: "INS-001",
+    detalle_id: "DET-001",
+    cantidad,
+    devuelto,
+    lote_id: null as string | null,
+  });
+
+  test("lista los consumos con algo por devolver, también los de una corrección", () => {
+    const lista = consumosDevolvibles([
+      consumo("MOV-1", "1", "1"),
+      consumo("MOV-2", "2.000", "0.500"),
+      consumo("MOV-3", "2", "0", "CONSUMO_POR_CORRECCION"),
+    ]);
+    assert.deepEqual(
+      lista.map(({ consumo: c, pendiente }) => [c.id, pendiente]),
+      [
+        ["MOV-2", 1.5],
+        ["MOV-3", 2],
+      ],
+    );
+  });
+
+  test("describe el consumo con su lote, su origen y lo que queda", () => {
+    const corregido = { ...consumo("MOV-3", "2", "0", "CONSUMO_POR_CORRECCION"), lote_id: "L-1" };
+    assert.equal(
+      textoConsumoDevolvible(corregido, 2),
+      "MOV-3 · INS-001 · DET-001 · lote L-1 · consumo por corrección · quedan 2",
+    );
+    assert.equal(textoConsumoDevolvible(consumo("MOV-1", "1", "0"), 1), "MOV-1 · INS-001 · DET-001 · quedan 1");
+  });
+
+  test("la devolución preparada se lista con el consumo y la cantidad", () => {
+    assert.match(
+      textoOperacion({ tipo: "DEVOLVER_REPUESTO", datos: { consumo_id: "MOV-3", cantidad: "1" } }),
+      /Devolver un repuesto al stock.*MOV-3.*cantidad 1/,
     );
   });
 });

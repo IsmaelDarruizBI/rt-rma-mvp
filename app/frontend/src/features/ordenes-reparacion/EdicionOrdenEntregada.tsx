@@ -28,6 +28,9 @@ import type {
 } from "../../types/api";
 import {
   CAMPOS_EJECUCION,
+  consumosDevolvibles,
+  textoConsumoDevolvible,
+  type ConsumoDevolvible,
   documentosDesactualizados,
   motivoDeEdicion,
   puedeEditarEntregada,
@@ -426,6 +429,7 @@ function SeccionTrabajos({
         Preparar trabajo realizado
       </Boton>
       <RepuestoUsado orden={orden} onAgregar={onAgregar} />
+      <DevolverRepuesto orden={orden} onAgregar={onAgregar} />
       <CorreccionEjecucion orden={orden} onAgregar={onAgregar} />
     </Bloque>
   );
@@ -592,6 +596,60 @@ function RepuestoUsado({ orden, onAgregar }: { orden: Orden; onAgregar: Agregar 
         }
       >
         Preparar repuesto{elegido ? ` (${elegido.codigo})` : ""}
+      </Boton>
+    </div>
+  );
+}
+
+/**
+ * I-01 y P2-47: devuelve al stock un repuesto consumido, con la devolución de
+ * siempre (DEC-MI-10): referencia el consumo, vuelve a su lote y no supera lo
+ * consumido menos lo ya devuelto. También corrige un repuesto registrado en
+ * una edición anterior (consumo por corrección).
+ */
+function DevolverRepuesto({ orden, onAgregar }: { orden: Orden; onAgregar: Agregar }) {
+  const consumos =
+    (orden as Orden & { consumos_insumo?: ConsumoDevolvible[] }).consumos_insumo ?? [];
+  const devolvibles = consumosDevolvibles(consumos);
+  const [consumoId, setConsumoId] = useState(devolvibles[0]?.consumo.id ?? "");
+  const [cantidad, setCantidad] = useState("1");
+  if (devolvibles.length === 0) return null;
+  return (
+    <div style={{ marginTop: "0.6rem" }}>
+      <p style={{ margin: "0 0 0.3rem", fontWeight: 600, fontSize: "0.85rem" }}>
+        Devolver un repuesto al stock
+      </p>
+      <Campo etiqueta="Consumo">
+        <select
+          aria-label="Consumo a devolver"
+          style={estiloInput}
+          value={consumoId}
+          onChange={(e) => setConsumoId(e.target.value)}
+        >
+          {devolvibles.map(({ consumo, pendiente }) => (
+            <option key={consumo.id} value={consumo.id}>
+              {textoConsumoDevolvible(consumo, pendiente)}
+            </option>
+          ))}
+        </select>
+      </Campo>
+      <Campo etiqueta="Cantidad">
+        <input
+          aria-label="Cantidad a devolver"
+          style={{ ...estiloInput, width: "6rem" }}
+          inputMode="decimal"
+          value={cantidad}
+          onChange={(e) => setCantidad(e.target.value)}
+        />
+      </Campo>
+      <Boton
+        variante="secundario"
+        disabled={!consumoId || !cantidad}
+        onClick={() =>
+          onAgregar({ tipo: "DEVOLVER_REPUESTO", datos: { consumo_id: consumoId, cantidad } })
+        }
+      >
+        Preparar devolución
       </Boton>
     </div>
   );

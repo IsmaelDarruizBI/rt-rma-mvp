@@ -4191,7 +4191,7 @@ Autorización de implementación del PO del 20/12/2026 (REQ023, decisiones 16.1 
   |---|---|---|
   | 76 | `20261221000100_req023_edicion_administrativa.sql` | M1, núcleo: tabla `rma.edicion_administrativa` (JSONB de cambios), función `rma.override_vigente(orden)`, `exigir_orden_abierta`, `orden_cerrada_no_cambia` y `descuento_validar` con el override, y el evento EV-REP-053 (ACC-REP-088) |
   | 77 | `20261221000200_req023_correccion_entrega.sql` | M2: tabla `rma.correccion_entrega` (fecha efectiva, 16.7) |
-  | 78 | `20261221000300_req023_trabajos_movimientos_correccion.sql` | M3: `rma.detalle.registrado_por_correccion`, `cancelacion_origen` con `CORRECCION_ADMINISTRATIVA`, el tipo de movimiento `CONSUMO_POR_CORRECCION`, `aplicar_movimiento_inventario` y las vistas `v_saldo_lote` y `v_conciliacion_inventario` |
+  | 78 | `20261221000300_req023_trabajos_movimientos_correccion.sql` | M3: `rma.detalle.registrado_por_correccion`, `cancelacion_origen` con `CORRECCION_ADMINISTRATIVA`, el tipo de movimiento `CONSUMO_POR_CORRECCION` (devolvible con una `DEVOLUCION`, P2-47), `aplicar_movimiento_inventario` y las vistas `v_saldo_lote` y `v_conciliacion_inventario` |
 
   - No modifican filas ni permisos. Pasan de 92 a 94 tablas.
   - Las dos tablas nuevas quedan clasificadas como dependientes de las Órdenes en las herramientas que se detienen ante una tabla sin revisar: `scripts/inicializacion_uat.py` (`TABLAS_DEPENDIENTES`), los scripts de `supabase/scripts/reinicio_uat/` (`00_exportar`, `01_reiniciar`, `02_restaurar`, que restaura `edicion_administrativa` antes de `detalle` por `registrado_por_correccion`, y `06_limpiar_e2e`) y `supabase/tests/10_esquema.sql` (94 entidades).
@@ -4276,3 +4276,5 @@ Hecho en PostgreSQL 17 local (127.0.0.1), con una base descartable `rma_ensayo_c
 | 8 | Integridad | `verificar_integridad()` vacío en cada fase; ningún conteo de tabla bajó; las huellas de las filas con valores nuevos no cambiaron desde la fase 4 |
 
 Conclusión: la vuelta atrás a `00077-tuz` solo es segura mientras no exista ningún valor nuevo (36.3). Desde el primero, el destino es la revisión de contingencia.
+
+Después del ensayo (24/12/2026, P2-47) se amplió el cuerpo de `aplicar_movimiento_inventario` dentro de la migración 78, todavía no publicada: una `DEVOLUCION` también referencia un `CONSUMO_POR_CORRECCION` y debe ser del mismo insumo. No cambia tablas, columnas ni valores admitidos, así que no altera la compatibilidad del ensayo. La revisión de contingencia es la misma imagen y también devuelve, pero solo dentro de una edición, que está apagada. Lo verificaron las pruebas de PostgreSQL, que aplican las migraciones desde cero.

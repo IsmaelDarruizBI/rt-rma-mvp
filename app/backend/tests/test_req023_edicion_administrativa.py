@@ -443,6 +443,101 @@ def test_i03_en_un_insumo_con_lote_sin_lote_alcanza_el_no_identificado(
     assert _saldo(contexto, con_lote)[0] == Decimal("2")
 
 
+# --- P2-47: un consumo por correccion se corrige otra vez -----------------
+
+
+def _devolver(consumo_id, cantidad):
+    return OperacionEdicion(
+        "DEVOLVER_REPUESTO", {"consumo_id": consumo_id, "cantidad": cantidad}
+    )
+
+
+def _ultimo_movimiento(contexto, orden_id):
+    return _orden(contexto, orden_id).movimientos_insumo[-1]
+
+
+def test_p2_47_un_consumo_por_correccion_se_devuelve_en_otra_edicion(
+    cliente, contexto, entregada, tmp_path
+):
+    """La devolucion de siempre (DEC-MI-10) referencia el consumo por
+    correccion: vuelve al stock, no supera lo consumido y la Orden sigue
+    ENTREGADA. La API lo lista con lo ya devuelto."""
+    disponible = f.stock(tmp_path)
+    _editar(contexto, entregada, _repuesto("2"))
+    consumo = _ultimo_movimiento(contexto, entregada)
+    assert f.stock(tmp_path) == disponible - 2
+
+    _editar(contexto, entregada, _devolver(consumo.id, "1"))
+    devolucion = _ultimo_movimiento(contexto, entregada)
+    assert devolucion.tipo.value == "DEVOLUCION"
+    assert devolucion.movimiento_origen_id == consumo.id
+    assert devolucion.ejecucion_id is None
+    assert f.stock(tmp_path) == disponible - 1
+
+    with pytest.raises(PrecondicionInvalidaError, match="quedan 1"):
+        _editar(contexto, entregada, _devolver(consumo.id, "2"))
+    _editar(contexto, entregada, _devolver(consumo.id, "1"))
+    assert f.stock(tmp_path) == disponible
+
+    orden = f.ok(cliente.get(f"/api/orders/{entregada}"))
+    assert orden["estado_workflow"] == "ENTREGADA"
+    (listado,) = [
+        c for c in orden["consumos_insumo"] if c["id"] == consumo.id
+    ]
+    assert listado["tipo"] == "CONSUMO_POR_CORRECCION"
+    assert Decimal(listado["devuelto"]) == Decimal("2")
+    assert len(orden["ediciones_administrativas"]) == 3
+
+
+def test_p2_47_la_devolucion_vuelve_al_lote_del_consumo(
+    contexto, entregada, con_lote
+):
+    _editar(contexto, entregada, _repuesto("2", lote_id=con_lote))
+    consumo = _ultimo_movimiento(contexto, entregada)
+    assert _saldo(contexto, con_lote)[0] == Decimal("0")
+    sin_lote = _saldo(contexto, con_lote)[1]
+    _editar(contexto, entregada, _devolver(consumo.id, "1"))
+    devolucion = _ultimo_movimiento(contexto, entregada)
+    assert devolucion.lote_id == con_lote
+    assert _saldo(contexto, con_lote) == (Decimal("1"), sin_lote)
+
+
+def test_p2_47_fuera_de_la_edicion_no_se_devuelve(
+    cliente, contexto, entregada
+):
+    """La ruta de devolucion de Inventario sigue sin tocar una Orden
+    entregada: el consumo por correccion solo se corrige con otra edicion."""
+    _editar(contexto, entregada, _repuesto("1"))
+    consumo = _ultimo_movimiento(contexto, entregada)
+    respuesta = cliente.post(
+        f"/api/orders/{entregada}/consumptions/{consumo.id}/return",
+        json={
+            "usuario_id": f.ADMINISTRADOR,
+            "cantidad": "1",
+            "motivo": "Sobraba.",
+        },
+    )
+    assert respuesta.status_code in (409, 422)
+    assert _ultimo_movimiento(contexto, entregada).id == consumo.id
+
+
+def test_i01_devolver_un_consumo_de_la_ejecucion(
+    contexto, entregada, tmp_path
+):
+    """I-01 con el CONSUMO de siempre, tambien dentro de la edicion."""
+    consumo = next(
+        m
+        for m in _orden(contexto, entregada).movimientos_insumo
+        if m.tipo.value == "CONSUMO"
+    )
+    disponible = f.stock(tmp_path)
+    _editar(contexto, entregada, _devolver(consumo.id, str(consumo.cantidad)))
+    devolucion = _ultimo_movimiento(contexto, entregada)
+    assert devolucion.movimiento_origen_id == consumo.id
+    assert devolucion.ejecucion_id == consumo.ejecucion_id
+    assert f.stock(tmp_path) == disponible + consumo.cantidad
+
+
 def test_t05_conserva_la_ejecucion_y_expone_el_dato_vigente(
     cliente, contexto, entregada
 ):

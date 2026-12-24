@@ -306,3 +306,87 @@ def test_dos_ediciones_seguidas_con_la_version_devuelta(api, base):
         )
     )
     assert len(_orden(cliente, orden_id)["ediciones_administrativas"]) == 2
+
+
+def test_p2_47_un_consumo_por_correccion_se_devuelve_en_otra_edicion(
+    api, base
+):
+    """P2-47: la DEVOLUCION del libro (DEC-MI-10) referencia el
+    CONSUMO_POR_CORRECCION, solo con el override de otra edicion; no supera
+    lo consumido y el libro sigue conciliando."""
+    _, cliente = api
+    orden_id = it.entregada(cliente)
+    repuesto = {
+        "detalle_id": "DET-001",
+        "insumo_id": f.INSUMO_BATERIA,
+        "cantidad": "2",
+    }
+    f.ok(
+        cliente.post(
+            URL.format(orden_id),
+            json=_cuerpo(
+                _orden(cliente, orden_id), ("REGISTRAR_REPUESTO", repuesto)
+            ),
+        )
+    )
+    leida = _orden(cliente, orden_id)
+    (consumo,) = [
+        c
+        for c in leida["consumos_insumo"]
+        if c["tipo"] == "CONSUMO_POR_CORRECCION"
+    ]
+    f.ok(
+        cliente.post(
+            URL.format(orden_id),
+            json=_cuerpo(
+                leida,
+                (
+                    "DEVOLVER_REPUESTO",
+                    {"consumo_id": consumo["id"], "cantidad": "1"},
+                ),
+            ),
+        )
+    )
+    final = _orden(cliente, orden_id)
+    (listado,) = [
+        c for c in final["consumos_insumo"] if c["id"] == consumo["id"]
+    ]
+    assert listado["devuelto"] in ("1", "1.000", "1.0")
+    assert final["estado_workflow"] == "ENTREGADA"
+    assert _sql(
+        base,
+        "select d.tipo, o.tipo from rma.movimiento_inventario d "
+        "join rma.movimiento_inventario o on o.id = d.movimiento_origen_id "
+        "where o.codigo = %s",
+        (consumo["id"],),
+    ) == [("DEVOLUCION", "CONSUMO_POR_CORRECCION")]
+    assert _sql(
+        base,
+        "select count(*) from rma.v_conciliacion_inventario "
+        "where not concilia",
+    ) == [(0,)]
+    # Lo que queda por devolver es 1: pedir 2 se rechaza y no escribe.
+    respuesta = cliente.post(
+        URL.format(orden_id),
+        json=_cuerpo(
+            final,
+            (
+                "DEVOLVER_REPUESTO",
+                {"consumo_id": consumo["id"], "cantidad": "2"},
+            ),
+        ),
+    )
+    assert respuesta.status_code in (409, 422)
+    assert len(_orden(cliente, orden_id)["ediciones_administrativas"]) == 2
+    # Sin override, la base no acepta la devolucion en la Orden cerrada.
+    with psycopg.connect(base) as conexion:
+        with pytest.raises(psycopg.errors.RestrictViolation):
+            conexion.execute(
+                "insert into rma.movimiento_inventario (codigo, tipo, "
+                "insumo_id, orden_id, detalle_id, cantidad, "
+                "movimiento_origen_id, usuario_id, accion_id) "
+                "select 'MOV-P247', 'DEVOLUCION', m.insumo_id, m.orden_id, "
+                "m.detalle_id, 1, m.id, m.usuario_id, m.accion_id "
+                "from rma.movimiento_inventario m where m.codigo = %s",
+                (consumo["id"],),
+            )

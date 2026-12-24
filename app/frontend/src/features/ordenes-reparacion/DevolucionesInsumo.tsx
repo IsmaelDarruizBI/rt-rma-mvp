@@ -14,6 +14,8 @@ import type { Orden, Usuario } from "../../types/api";
 
 export interface ConsumoInsumo {
   id: string;
+  /** CONSUMO o, en una Orden editada (REQ023), CONSUMO_POR_CORRECCION. */
+  tipo?: string;
   insumo_id: string;
   detalle_id: string;
   ejecucion_id: string | null;

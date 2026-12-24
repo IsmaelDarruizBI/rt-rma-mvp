@@ -136,10 +136,13 @@ begin
     end if;
   elsif new.tipo = 'DEVOLUCION' then
     select * into v_origen from rma.movimiento_inventario where id = new.movimiento_origen_id;
-    if v_origen.tipo <> 'CONSUMO'
+    -- REQ023 (P2-47): tambien un CONSUMO_POR_CORRECCION, para corregir otra
+    -- vez una correccion administrativa.
+    if v_origen.tipo not in ('CONSUMO', 'CONSUMO_POR_CORRECCION')
+       or v_origen.insumo_id <> new.insumo_id
        or v_origen.orden_id <> new.orden_id
        or v_origen.detalle_id <> new.detalle_id then
-      raise exception 'Una DEVOLUCION debe referenciar un CONSUMO del mismo insumo, Orden y Detalle.'
+      raise exception 'Una DEVOLUCION debe referenciar un CONSUMO o un CONSUMO_POR_CORRECCION del mismo insumo, Orden y Detalle.'
         using errcode = 'check_violation';
     end if;
     if new.lote_id is distinct from v_origen.lote_id then

@@ -1935,7 +1935,9 @@ export type TipoMovimientoInsumo =
   | "DESPERDICIO"
   | "INGRESO"
   | "AJUSTE_POSITIVO"
-  | "AJUSTE_NEGATIVO";
+  | "AJUSTE_NEGATIVO"
+  // REQ023 (I-03): repuesto registrado en la edición de una Orden entregada.
+  | "CONSUMO_POR_CORRECCION";
 
 /** Un insumo con sus tres cantidades: disponible = físico − reservado. */
 export interface SituacionInsumo {
