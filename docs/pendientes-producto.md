@@ -53,8 +53,9 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-45 | Entrega 1 de Recepción: REQ007.1 y 007.2 (orden de los campos), REQ007.4 (sin seña en el alta), REQ002.1 (PIN visible) y REQ016 (WhatsApp de confirmación) | Órdenes y Documentos | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `7a2dc24`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-88 y DEC-AJ-85 modificada. Solo frontend; sin migración |
 | P-46 | Entrega 2 de Recepción: REQ013 con REQ014 (buscador de clientes y equipos por DNI, nombre o IMEI) | Órdenes | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `cae7349`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-89. Backend y frontend; sin migración |
 | P-47 | Entrega 3 de Recepción: REQ017 (corrección de falla, estado físico y observaciones hasta la entrega; aviso de Orden de Recepción desactualizada), REQ007.5 (origen predeterminado) y REQ020 (vista global de movimientos y cambios del catálogo); REQ018 y REQ019 por configuración | Órdenes, Documentos e Inventario | **ALCANCE APROBADO POR EL PO (15/12/2026, con precisiones); COMMITEADO EN LOCAL, SIN PUSH NI PUBLICACIÓN — PENDIENTE DE AUTORIZACIÓN PARA PUBLICAR E INTEGRAR.** Rama `feat/recepcion-e3`: `2ca80ad` (REQ020), `26108c4` (REQ007.5), `fbc2e29` (REQ017). DEC-AJ-90 a 92 (`rt-rma-app` `spec/recepcion-e3` `e98d166`). Migración `20261215000100` (solo reemplaza una función de trigger). Despliegue preparado: `DESPLIEGUE_UAT.md` §31 |
-| P-50 | REQ007.6 — Precio no obligatorio en Nueva Orden | Órdenes y Precios | **PUBLICADO EN LA RAMA (PR #13, sin integrar); REVISIÓN DEL 20/12 Y CIERRE APROBADOS POR EL PO EL 21/12/2026, EN COMMITS LOCALES SIN PUBLICAR (`57870ba` y `bcea4f1`; spec `60d3411`).** Rama `feat/p50-precio-pendiente`; DEC-AJ-96 y DEC-AJ-98 (reemplaza a DEC-AJ-97 y resuelve P-19: la autorización del cliente deja de ser una etapa bloqueante); migraciones `20261217000100` y `20261220000100` (aplicadas solo en PostgreSQL local). Cierre conjunto con REQ023 en esos commits; la regularización (opción B) está preparada y no se ejecutó. Pendiente: push, integración, migraciones remotas, despliegue y la regularización, con autorización. Ver la sección P-50 |
-| P-51 | REQ023 — Edición de Órdenes entregadas con override administrativo | Órdenes, Cobros, Inventario, Garantías y Documentos | **APROBADO FUNCIONALMENTE POR EL PO EL 21/12/2026; CONTROLES DE CIERRE RESUELTOS; COMMITS LOCALES SIN PUBLICAR (`57870ba` y `bcea4f1`; spec `60d3411`).** DEC-AJ-99; rama `feat/p50-precio-pendiente`, junto con el cierre de P-50; migraciones `20261221000100`, `0200` y `0300` (solo PostgreSQL local; 78 migraciones y 94 tablas). Pendiente: push, integración, migraciones remotas y despliegue en dos etapas, con autorización. Ver la sección P-51 |
+| P-50 | REQ007.6 — Precio no obligatorio en Nueva Orden | Órdenes y Precios | **PUBLICADO EN LA RAMA (PR #13, sin integrar); REVISIÓN DEL 20/12 Y CIERRE APROBADOS POR EL PO EL 21/12/2026, INTEGRADO EN `mvp-v2` EL 24/12/2026 (`0456be1`, PR #13; spec `60d3411`), SIN DESPLEGAR.** Rama `feat/p50-precio-pendiente`; DEC-AJ-96 y DEC-AJ-98 (reemplaza a DEC-AJ-97 y resuelve P-19: la autorización del cliente deja de ser una etapa bloqueante); migraciones `20261217000100` y `20261220000100` (aplicadas solo en PostgreSQL local). Cierre conjunto con REQ023 en esos commits; la regularización (opción B) está preparada y no se ejecutó. Pendiente: migraciones remotas, despliegue y la regularización, con autorización. Ver la sección P-50 |
+| P-51 | REQ023 — Edición de Órdenes entregadas con override administrativo | Órdenes, Cobros, Inventario, Garantías y Documentos | **APROBADO FUNCIONALMENTE POR EL PO EL 21/12/2026; CONTROLES DE CIERRE RESUELTOS; INTEGRADO EN `mvp-v2` EL 24/12/2026 (`0456be1`, PR #13; spec `60d3411`), SIN DESPLEGAR.** DEC-AJ-99; rama `feat/p50-precio-pendiente`, junto con el cierre de P-50; migraciones `20261221000100`, `0200` y `0300` (solo PostgreSQL local; 78 migraciones y 94 tablas). Pendiente: migraciones remotas y despliegue en dos etapas, con autorización. Ver la sección P-51 |
+| P-52 | Indicador de consumo por insumo del reporte operativo con consumos por corrección y devoluciones | Reportes e Inventario | **PENDIENTE DE REVISIÓN, FUERA DE ESTA ITERACIÓN (registrado por el PO el 24/12/2026).** Hoy suma solo los `CONSUMO`. Ver la sección P-52 |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -947,6 +948,21 @@ Se ejecutan en el cierre conjunto; **todavía no se ejecutó la regularización 
 - `version_nueva` quedó documentada como reservada;
 - la regularización recalcula las candidatas por Orden, junta los errores y exige un usuario activo;
 - la heurística de `cerrada_en` en JSON se aceptó como riesgo residual (arriba).
+
+## P-52. Indicador de consumo por insumo del reporte operativo
+
+**Registrado por el PO el 24/12/2026, al aprobar el cierre de P2-47. Pendiente específico: no amplía la iteración de P-50 y P-51 sin aprobación.**
+
+- **Hoy.** `reporte_operativo` (`application/consultas_operativas.py`, `consumo_insumos`) suma solo los movimientos `CONSUMO`. No incluye los `CONSUMO_POR_CORRECCION` de la edición de Órdenes entregadas (REQ023, I-03) ni resta las `DEVOLUCION` (DEC-MI-10, I-01 y P2-47). El `DESPERDICIO` tampoco entra. Es así desde antes de REQ023.
+- **A revisar con el PO.**
+  - Qué mide el indicador: lo consumido en bruto o lo neto de devoluciones.
+  - Si los consumos por corrección cuentan en el período de la corrección o en el de la Orden.
+  - Si el desperdicio va aparte.
+  - Si hace falta un indicador equivalente en el dashboard de Reportes (REQ022).
+- **Al implementar.**
+  - Reutilizar los tipos que ya clasifican el libro: `services/lotes.py`, `CONSUMOS_DEVOLVIBLES`.
+  - Probar la equivalencia en JSON y en PostgreSQL.
+  - Avisar que cambian los totales históricos del reporte.
 
 ## Nota técnica: `capacidad` como texto
 

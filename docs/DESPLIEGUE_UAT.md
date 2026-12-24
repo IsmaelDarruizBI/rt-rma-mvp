@@ -4179,9 +4179,9 @@ Commit local autorizado por el PO el 17/12/2026 (validaciones finales); rama pub
 - **Revertir solo la vista:** solo si se pide expresamente y con autorización. Se ejecuta el bloque `create or replace view rma.v_orden_saldo` de `20261124000100_ajuste_comercial_reversion.sql`. No toca datos ni permisos y está probado en `tests/postgres/test_p50_precio_pendiente_postgres.py`. La fila de la migración queda en `supabase_migrations.schema_migrations`; el próximo despliegue vuelve a aplicar la definición nueva con `psql` (la migración es idempotente).
 - **Restaurar el respaldo del paso 3:** solo como último recurso y con autorización, porque pierde todo lo operado después. Exige un destino sin las migraciones 74 y 75.
 
-## 36. Cierre conjunto de P-50 y REQ023 (P-51): edición de Órdenes entregadas (preparado, sin publicar)
+## 36. Cierre conjunto de P-50 y REQ023 (P-51): edición de Órdenes entregadas (integrado en `mvp-v2`, sin desplegar)
 
-Autorización de implementación del PO del 20/12/2026 (REQ023, decisiones 16.1 a 16.15; cierre funcional de P-50); aprobación funcional del PO del 21/12/2026 con controles de cierre, resueltos. Commits locales en `feat/p50-precio-pendiente`: `57870ba` (código, pruebas y migraciones) y `bcea4f1` (`business/` desde `rt-rma-app` `60d3411`). **Sin push, integración, migración remota ni despliegue:** cada paso remoto necesita su autorización. Decisiones: DEC-AJ-98 y DEC-AJ-99 ([`pendientes-producto.md`](pendientes-producto.md), P-50 y P-51). Se publica junto con la sección 35: la misma rama lleva las dos. Totales después de publicar: 78 migraciones (5 nuevas desde el UAT actual) y 94 tablas.
+Autorización de implementación del PO del 20/12/2026 (REQ023, decisiones 16.1 a 16.15; cierre funcional de P-50); aprobación funcional del PO del 21/12/2026 con controles de cierre, resueltos. Commits en `feat/p50-precio-pendiente`: `57870ba` (código, pruebas y migraciones), `bcea4f1` (`business/` desde `rt-rma-app` `60d3411`), `b14ab14` (documentación) y `0456be1` (P2-47). **Integrado en `mvp-v2` el 24/12/2026 por avance rápido** (PR #13, `3dba549..0456be1`, sin squash ni reescritura), con el CI en verde en el PR y sobre `mvp-v2`. **Sin migración remota ni despliegue:** cada paso remoto necesita su autorización. Decisiones: DEC-AJ-98 y DEC-AJ-99 ([`pendientes-producto.md`](pendientes-producto.md), P-50 y P-51). Se publica junto con la sección 35: la misma rama lleva las dos. Totales después de publicar: 78 migraciones (5 nuevas desde el UAT actual) y 94 tablas.
 
 ### 36.1 Compatibilidad
 
@@ -4206,7 +4206,7 @@ Autorización de implementación del PO del 20/12/2026 (REQ023, decisiones 16.1 
 
 ### 36.2 Publicación en dos etapas
 
-1. **Integración y CI** como en 35.2, paso 1, con `business/` sincronizado desde `rt-rma-app` `60d3411` (DEC-AJ-98 y DEC-AJ-99; ya en `bcea4f1`).
+1. **Integración y CI:** hecho el 24/12/2026. `mvp-v2` en `0456be1`, con `business/` desde `rt-rma-app` `60d3411` (DEC-AJ-98 y DEC-AJ-99). Las imágenes de las etapas 2a y 2b se construyen desde ese commit.
 2. **Preflight de solo lectura,** el de 35.2, paso 2, más:
    - las definiciones actuales de `rma.exigir_orden_abierta`, `rma.orden_cerrada_no_cambia`, `rma.descuento_validar` y `rma.aplicar_movimiento_inventario` (`pg_get_functiondef`), para comparar después;
    - el conteo de `movimiento_inventario` por `tipo` y `v_conciliacion_inventario` sin filas que no concilien.
@@ -4222,8 +4222,17 @@ Autorización de implementación del PO del 20/12/2026 (REQ023, decisiones 16.1 
    - Corte coordinado (35.2, paso 8).
    - Con las funciones nuevas apagadas, la operación es la de `00077-tuz` y la revisión ya lee todos los valores nuevos.
    - Esta revisión queda registrada como **revisión de contingencia**: es el destino de toda vuelta atrás posterior.
-5.1. **Etapa 2b, versión nueva:** `gcloud run services update ... --update-env-vars=RMA_EDICION_ADMINISTRATIVA=true,RMA_AUTORIZACION_AUTOMATICA=true` (revisión nueva, misma imagen).
-   - Validaciones sin escribir: en una Orden entregada, `version_edicion` presente y «Editar Orden» visible para Recepción y Administración.
+   - Anotar el nombre de esta revisión (`<rev-contingencia>`).
+5.1. **Etapa 2b, versión nueva:** una revisión nueva de la misma imagen, sin tráfico y etiquetada, con las funciones encendidas:
+
+   ```bash
+   gcloud run services update rt-rma-uat-api --region=<región> --no-traffic --tag p51 \
+     --update-env-vars=RMA_EDICION_ADMINISTRATIVA=true,RMA_AUTORIZACION_AUTOMATICA=true
+   ```
+
+   - Validaciones sin escribir contra la URL etiquetada: en una Orden entregada, `version_edicion` presente y «Editar Orden» visible para Recepción y Administración.
+   - Corte: `gcloud run services update-traffic rt-rma-uat-api --region=<región> --to-revisions=<rev-nueva>=100` y se quita la etiqueta. El frontend no cambia: es el de la etapa 2a.
+   - Después del corte el tráfico queda fijado a una revisión con nombre. Un `services update` posterior crea una revisión **sin tráfico**: todo cambio de revisión se hace con `update-traffic`.
 6. **Validación pública sin modificar Órdenes reales:** abrir «Editar Orden» en una entregada, preparar un cambio, pedir «Revisar cambios» (vista previa, no escribe) y cancelar.
 7. **Respaldo posterior y su ensayo** con 78 migraciones.
 
@@ -4233,17 +4242,19 @@ Autorización de implementación del PO del 20/12/2026 (REQ023, decisiones 16.1 
   - `RMA_EDICION_ADMINISTRATIVA=false`: la edición responde 409 `EDICION_DESACTIVADA` y «Editar Orden» desaparece. Las ediciones, correcciones de la entrega, trabajos y movimientos ya guardados se siguen leyendo y mostrando.
   - `RMA_AUTORIZACION_AUTOMATICA=false`: vuelve la regla anterior a DEC-AJ-98. Las autorizaciones `AUTOMATICA` guardadas se siguen leyendo.
 
+  La vuelta atrás mueve el tráfico a esa revisión, que ya existe y está probada. No crea una revisión nueva:
+
   ```bash
-  gcloud run services update rt-rma-uat-api --region=<región> \
-    --update-env-vars=RMA_EDICION_ADMINISTRATIVA=false   # o RMA_AUTORIZACION_AUTOMATICA=false
+  gcloud run services update-traffic rt-rma-uat-api --region=<región> \
+    --to-revisions=<rev-contingencia>=100
   ```
 
-  Volver a activar es el mismo comando con `true` (redespliegue sin cambio de código).
+  Volver a activar es lo mismo hacia `<rev-nueva>`, sin cambio de código. Para apagar una sola función: una revisión nueva con `--no-traffic --tag` y la variable en `false`, validada en su URL y después `update-traffic` hacia ella.
 - **Falla antes del corte:** no se mueve el tráfico; las migraciones quedan, porque el backend anterior las tolera (36.1).
 - **Después del corte, sin ninguna edición ni autorización automática registrada:** `update-traffic` a `00077-tuz` (`ab14c1d`) y `vercel promote` del despliegue anterior. Antes de hacerlo, comprobar que no existan valores nuevos: `select count(*) from rma.decision_cliente where origen = 'AUTOMATICA'`, `select count(*) from rma.edicion_administrativa`, y lo mismo con `rma.detalle where cancelacion_origen = 'CORRECCION_ADMINISTRATIVA'` y `rma.movimiento_inventario where tipo = 'CONSUMO_POR_CORRECCION'`. Los cuatro tienen que dar 0.
 - **Después del corte, con datos nuevos:** `update-traffic` a la revisión de contingencia (etapa 2a), **nunca** a `00077-tuz`. En el ensayo (36.5), el código desplegado no pudo leer el listado, el tablero, el inventario ni las Órdenes con esos valores (error de validación, un 500 en el UAT).
 - **Las migraciones no se revierten.** Restaurar el respaldo del paso 3 solo como último recurso y con autorización, porque pierde todo lo operado después.
-- **Ensayo local:** hecho el 21/12/2026 (36.5).
+- **Ensayo local:** hecho el 21/12/2026 y repetido sobre la versión definitiva `0456be1` el 24/12/2026 (36.5).
 
 ### 36.4 Regularización de las Órdenes que esperan la autorización (opción B)
 
@@ -4277,4 +4288,19 @@ Hecho en PostgreSQL 17 local (127.0.0.1), con una base descartable `rma_ensayo_c
 
 Conclusión: la vuelta atrás a `00077-tuz` solo es segura mientras no exista ningún valor nuevo (36.3). Desde el primero, el destino es la revisión de contingencia.
 
-Después del ensayo (24/12/2026, P2-47) se amplió el cuerpo de `aplicar_movimiento_inventario` dentro de la migración 78, todavía no publicada: una `DEVOLUCION` también referencia un `CONSUMO_POR_CORRECCION` y debe ser del mismo insumo. No cambia tablas, columnas ni valores admitidos, así que no altera la compatibilidad del ensayo. La revisión de contingencia es la misma imagen y también devuelve, pero solo dentro de una edición, que está apagada. Lo verificaron las pruebas de PostgreSQL, que aplican las migraciones desde cero.
+#### 36.5.1 Repetición sobre la versión definitiva (24/12/2026)
+
+Mismas fases, con el código de `mvp-v2` `0456be1` y las migraciones definitivas. El código desplegado es `3dba549`, igual a `ab14c1d` en `app/` y `supabase/`. Después del primer ensayo se amplió `aplicar_movimiento_inventario` dentro de la migración 78 (P2-47: una `DEVOLUCION` también referencia un `CONSUMO_POR_CORRECCION`). Este ensayo agrega la devolución de esos consumos y la foto del inventario en cada fase: stock, saldos por lote, conciliación, movimientos por tipo y huella de los movimientos de la Orden editada.
+
+| # | Fase | Resultado |
+|---|---|---|
+| 1 | Migraciones 1 a 73 y después 74 a 78 | 92 → 94 tablas |
+| 2 | Código desplegado sin valores nuevos | Crea, entrega y lee sin fallas |
+| 3 | Revisión de contingencia | Lee todo; trabajo del Taller PENDIENTE; edición 409 `EDICION_DESACTIVADA` |
+| 4 | Versión nueva | Autorización `AUTOMATICA` y las ediciones de 36.5 con un repuesto de 2 del lote L-ENSAYO (saldo 3 → 1). En otra edición se devuelve 1 de ese consumo por corrección (lote → 2); devolver 2 más responde 409. El libro concilia |
+| 5 | Código desplegado con valores nuevos | **No los lee** (igual que en 36.5): listado, tablero, inventario, lotes y las Órdenes con valores nuevos fallan con `ValidationError` |
+| 6 | Vuelta a la contingencia | Lee todo. Los movimientos de la Orden editada no cambiaron (misma huella) y el lote sigue en 2. El consumo se lista con 2 consumidos y 1 devuelto. Devolverlo por la ruta de Inventario responde 409 (Orden cerrada) y por la edición, 409 (apagada). Opera: crea y entrega |
+| 7 | Redespliegue | Lee todo y edita otra vez; los movimientos de la editada siguen iguales. Se devuelve el resto del consumo por corrección (lote 2 → 3, consumo 2 de 2 devueltos) |
+| 8 | Integridad e inventario | `verificar_integridad()` vacío en cada fase y ningún conteo de tabla bajó. Las huellas de las filas con valores nuevos, incluidas las devoluciones de consumos por corrección, no cambiaron. `v_conciliacion_inventario` sin diferencias en cada fase. Stock de INS-001: 197 tras la fase 4, 196 tras la Orden entregada en contingencia y 197 tras la última devolución |
+
+Conclusión: la de 36.5. La revisión de contingencia conserva el inventario registrado por las ediciones, incluidas las devoluciones de consumos por corrección. Después del redespliegue esas correcciones se pueden corregir otra vez.
