@@ -24,7 +24,7 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-16 | Precios multimarca en la importación | Precios | Fuera por D-13.2 |
 | P-17 | Clasificación de la reparación (Simple, Intermedia o Compleja) en Gestión RT | Equipos RT | Confirmar con el negocio |
 | P-18 | Identificador provisional en la continuación de un reclamo de garantía | Ingreso | Sin decidir |
-| P-19 | Autorización de un trabajo de Recepción cuyo precio define otro rol | Autorización | **Resuelto por el PO el 17/12/2026 (DEC-AJ-97, ampliada en las validaciones finales), con P-50:** un trabajo que se incorpora sin precio, en el ingreso o después, al definirse queda pendiente de la autorización del cliente. Ver la sección P-50 |
+| P-19 | Autorización de un trabajo de Recepción cuyo precio define otro rol | Autorización | **Resuelto por el PO el 20/12/2026 (DEC-AJ-98, con P-50), que modifica su decisión del 17/12/2026 (DEC-AJ-97):** un trabajo sin precio, sin importar quién lo agrega ni cuándo, queda autorizado al definirse su precio, sin la autorización del cliente. El 21/12 el PO confirmó que también aplica a las Órdenes anteriores pendientes al modificar, redefinir o determinar el precio. Commit local `57870ba` (spec `60d3411`), sin publicar. Ver la sección P-50 |
 | P-20 | Canal de la aceptación de un trabajo que Recepción agrega después de crear la Orden | Autorización | Sin decidir |
 | P-21 | Cambios posteriores a la finalización: comprobante de autorización o versión nueva del comprobante de ingreso, y cola tras autorizar trabajos del Taller | Documentos | Sin decidir |
 | P-22 | Listado de origen aprobado de las variantes de cada Tipo de Reparación | Catálogo de reparaciones | Resuelto: matriz aprobada (iteración 2, 18 combinaciones) |
@@ -53,7 +53,8 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-45 | Entrega 1 de Recepción: REQ007.1 y 007.2 (orden de los campos), REQ007.4 (sin seña en el alta), REQ002.1 (PIN visible) y REQ016 (WhatsApp de confirmación) | Órdenes y Documentos | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `7a2dc24`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-88 y DEC-AJ-85 modificada. Solo frontend; sin migración |
 | P-46 | Entrega 2 de Recepción: REQ013 con REQ014 (buscador de clientes y equipos por DNI, nombre o IMEI) | Órdenes | **PUBLICADO EN UAT (14/12/2026) — PENDIENTE DE APROBACIÓN FUNCIONAL DEL PO.** Commit `cae7349`, integrado en `mvp-v2` (`d0073d0`, PR #8). DEC-AJ-89. Backend y frontend; sin migración |
 | P-47 | Entrega 3 de Recepción: REQ017 (corrección de falla, estado físico y observaciones hasta la entrega; aviso de Orden de Recepción desactualizada), REQ007.5 (origen predeterminado) y REQ020 (vista global de movimientos y cambios del catálogo); REQ018 y REQ019 por configuración | Órdenes, Documentos e Inventario | **ALCANCE APROBADO POR EL PO (15/12/2026, con precisiones); COMMITEADO EN LOCAL, SIN PUSH NI PUBLICACIÓN — PENDIENTE DE AUTORIZACIÓN PARA PUBLICAR E INTEGRAR.** Rama `feat/recepcion-e3`: `2ca80ad` (REQ020), `26108c4` (REQ007.5), `fbc2e29` (REQ017). DEC-AJ-90 a 92 (`rt-rma-app` `spec/recepcion-e3` `e98d166`). Migración `20261215000100` (solo reemplaza una función de trigger). Despliegue preparado: `DESPLIEGUE_UAT.md` §31 |
-| P-50 | REQ007.6 — Precio no obligatorio en Nueva Orden | Órdenes y Precios | **IMPLEMENTADO Y COMMITEADO EN LOCAL (17/12/2026), SIN PUSH.** Rama `feat/p50-precio-pendiente`; DEC-AJ-96 y DEC-AJ-97 (resuelve P-19); migración `20261217000100`, aplicada solo en PostgreSQL local. Pendiente: push, integración en `mvp-v2`, migración remota y despliegue, con autorización. Ver la sección P-50 |
+| P-50 | REQ007.6 — Precio no obligatorio en Nueva Orden | Órdenes y Precios | **PUBLICADO EN LA RAMA (PR #13, sin integrar); REVISIÓN DEL 20/12 Y CIERRE APROBADOS POR EL PO EL 21/12/2026, EN COMMITS LOCALES SIN PUBLICAR (`57870ba` y `bcea4f1`; spec `60d3411`).** Rama `feat/p50-precio-pendiente`; DEC-AJ-96 y DEC-AJ-98 (reemplaza a DEC-AJ-97 y resuelve P-19: la autorización del cliente deja de ser una etapa bloqueante); migraciones `20261217000100` y `20261220000100` (aplicadas solo en PostgreSQL local). Cierre conjunto con REQ023 en esos commits; la regularización (opción B) está preparada y no se ejecutó. Pendiente: push, integración, migraciones remotas, despliegue y la regularización, con autorización. Ver la sección P-50 |
+| P-51 | REQ023 — Edición de Órdenes entregadas con override administrativo | Órdenes, Cobros, Inventario, Garantías y Documentos | **APROBADO FUNCIONALMENTE POR EL PO EL 21/12/2026; CONTROLES DE CIERRE RESUELTOS; COMMITS LOCALES SIN PUBLICAR (`57870ba` y `bcea4f1`; spec `60d3411`).** DEC-AJ-99; rama `feat/p50-precio-pendiente`, junto con el cierre de P-50; migraciones `20261221000100`, `0200` y `0300` (solo PostgreSQL local; 78 migraciones y 94 tablas). Pendiente: push, integración, migraciones remotas y despliegue en dos etapas, con autorización. Ver la sección P-51 |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -179,7 +180,7 @@ Registrado el 24/11/2026. Lo implementado está en local (`feat/ajustes-funciona
 
 ## P-19 y P-20. Seguimiento de las correcciones VAL-12 a VAL-16
 
-- **P-19. Precio definido por otro rol:** un trabajo de Recepción sin precio quedaba autorizado cuando se definía su precio (DEC-AJ-23), aunque lo definiera Coordinación o Administración con un precio manual. **Resuelto el 17/12/2026 (DEC-AJ-97, con P-50):** si el trabajo se incorporó sin precio, definirlo lo deja pendiente de la autorización del cliente, sea cual sea el rol y el momento en que se agregó (en el ingreso, con la carga abierta o con «+ Trabajo» después de cerrarla). Ampliada en las validaciones finales del PO del mismo día. Un trabajo que se incorporó con precio conserva DEC-AJ-23.
+- **P-19. Precio definido por otro rol:** un trabajo de Recepción sin precio quedaba autorizado cuando se definía su precio (DEC-AJ-23), aunque lo definiera Coordinación o Administración con un precio manual. Primero se resolvió el 17/12/2026 con DEC-AJ-97: definir el precio dejaba el trabajo pendiente de la autorización del cliente. **El PO modificó esa decisión el 20/12/2026 (DEC-AJ-98), antes de integrarla:** al definirse el precio el trabajo queda autorizado, sin la autorización del cliente, sea cual sea el rol que lo define y el momento en que se agregó. El cierre conjunto con REQ023 (20/12/2026) completa la transición: regularización preparada, bandeja y etapa retiradas cuando quedan vacías (sección P-50).
 - **P-20. Canal de la aceptación:** la autorización automática de un trabajo de Recepción no guarda canal (no hubo una respuesta aparte). Si se quiere saber por dónde aceptó el cliente un trabajo agregado después de crear la Orden (por ejemplo, por WhatsApp), habría que pedirlo al agregarlo.
 
 ## P-21. Seguimiento del flujo de ingreso (VAL-17 y VAL-18)
@@ -656,7 +657,7 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
 
 ## P-50. REQ007.6 — Precio no obligatorio en Nueva Orden
 
-**Registrado por el PO el 16/12/2026. Desarrollo local autorizado por el PO el 16/12/2026: implementado en la rama `feat/p50-precio-pendiente` (desde `mvp-v2` `3dba549`). Validaciones finales del PO del 17/12/2026: commit local autorizado, sin push, sin integrar y sin publicar. Decisiones funcionales: DEC-AJ-96 y DEC-AJ-97 (`rt-rma-app`, rama `spec/p50-precio-pendiente`).** Definición corregida por el PO el 16/12/2026: el objetivo no es que un precio manual sustituya al precio de catálogo, sino que el precio deje de ser condición en todo el ingreso. Aclaración del PO del mismo día: el comprobante de recepción tampoco depende de que haya precios.
+**Registrado por el PO el 16/12/2026. Desarrollo local autorizado por el PO el 16/12/2026: implementado en la rama `feat/p50-precio-pendiente` (desde `mvp-v2` `3dba549`). Validaciones finales del PO del 17/12/2026: commit local autorizado; la rama se publicó después en el PR #13, sin integrar. Revisión del PO del 20/12/2026 (DEC-AJ-98, ver más abajo) y cierre aprobado el 21/12/2026: commit local `57870ba` (spec `60d3411`), sin publicar. Decisiones funcionales: DEC-AJ-96 y DEC-AJ-98, que reemplaza a DEC-AJ-97 (`rt-rma-app`, rama `spec/p50-precio-pendiente`).** Definición corregida por el PO el 16/12/2026: el objetivo no es que un precio manual sustituya al precio de catálogo, sino que el precio deje de ser condición en todo el ingreso. Aclaración del PO del mismo día: el comprobante de recepción tampoco depende de que haya precios.
 
 **Reglas aprobadas:**
 - Se pueden crear Órdenes con reparaciones sin precio configurado.
@@ -694,10 +695,10 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
   - Precio mayor que cero: el importe.
   - El `CHECK` de `rma.detalle_version` ya garantiza que `PENDIENTE` vaya con 0.
   - La Orden de Recepción suma una lista aparte, `trabajos_precio_pendiente`, en el JSON del documento. Vacía por defecto, así que los documentos anteriores se leen igual.
-- **Primera etapa posterior que exige el precio:** la autorización del trabajo por el cliente (DEC-AJ-12, sin cambios).
-  - El trabajo sin precio espera en PROC-REP-129, no cuenta para la factibilidad y no se ejecuta.
+- **Primera etapa posterior que exige el precio:** la autorización del trabajo (DEC-AJ-12, sin cambios). Desde el 20/12/2026 (DEC-AJ-98) esa autorización es automática al definirse el precio.
+  - El trabajo sin precio no cuenta para la factibilidad y no se ejecuta. La Orden muestra «Precio pendiente de definición».
   - Se define con «Definir precio», tomando el precio de la configuración o un precio manual con `PRECIO_MANUAL` y motivo.
-  - **Revisión del PO del 17/12/2026 (P-19, DEC-AJ-97), ampliada en las validaciones finales:** definir el precio no es la aceptación del cliente. Un trabajo que se incorporó sin precio, en cualquier momento (en el ingreso, con la carga abierta o con «+ Trabajo» después de cerrarla), al definirse queda pendiente de la autorización del cliente. Da igual el rol que defina el precio y si es el de la configuración, uno manual o el de «Otros». También aplica cuando el precio se redetermina por un cambio de modelo o se modifica después (REQ011).
+  - *Reemplazado el 20/12/2026 por DEC-AJ-98 (se conserva como historia).* **Revisión del PO del 17/12/2026 (P-19, DEC-AJ-97), ampliada en las validaciones finales:** definir el precio no es la aceptación del cliente. Un trabajo que se incorporó sin precio, en cualquier momento (en el ingreso, con la carga abierta o con «+ Trabajo» después de cerrarla), al definirse queda pendiente de la autorización del cliente. Da igual el rol que defina el precio y si es el de la configuración, uno manual o el de «Otros». También aplica cuando el precio se redetermina por un cambio de modelo o se modifica después (REQ011).
   - Si el precio se define antes de emitir la Orden de Recepción (flujo por pasos), figura en ella y el cliente lo autoriza al aceptarla: es su decisión (registrada con el canal), no la autorización de Recepción.
   - Lo decide la primera definición del trabajo (`se_incorporo_sin_precio`), dentro de la condición común de la autorización automática (`se_autoriza_al_definirse`): vale para todos los caminos sin duplicar la regla.
   - El cliente lo autoriza o rechaza con el circuito existente («Autorizar o rechazar trabajos»). Autorizado, sigue a factibilidad, recursos y ejecución.
@@ -716,7 +717,7 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
   - En Nueva Orden y al agregarlo, «Otros» puede quedar con «Precio pendiente de definición». La descripción sigue siendo obligatoria.
   - Su precio se carga después con «Definir el precio del trabajo»: solo el importe, sin motivo, como al agregarlo (BR-REP-047). Pedir un motivo o no informar el precio se rechaza.
   - Lo cargan Recepción, quien registra la decisión del cliente o quien tiene `PRECIO_MANUAL`. El técnico no, igual que no carga «Otros».
-  - Definido el precio, lo autoriza el cliente (DEC-AJ-97).
+  - Definido el precio, queda autorizado (DEC-AJ-98; antes lo autorizaba el cliente, DEC-AJ-97).
 - **Consistencia financiera (revisión del PO del 17/12/2026):** la situación financiera distingue cuatro casos.
 
   | Caso | Situación financiera | Estado de pago |
@@ -731,7 +732,7 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
   - No se modifican datos históricos.
 - **Cierre financiero y entrega (validaciones finales del PO del 17/12/2026), verificados de punta a punta:**
   - Con trabajos vigentes de precio pendiente la Orden no llega a la entrega: el control técnico (PROC-REP-220) exige que todos los trabajos vigentes estén terminados y REPARACION_LISTA exige su control. Un trabajo sin precio no se autoriza ni se ejecuta. No es un bloqueo nuevo.
-  - Se destraba con los recorridos existentes: definir el precio (y el cliente lo autoriza), rechazarlo o cancelarlo.
+  - Se destraba con los recorridos existentes: definir el precio (queda autorizado, DEC-AJ-98) o cancelarlo.
   - Como defensa explícita, `cierre_financiero_resuelto` y `condicion_entrega_cumplida` no aceptan un saldo parcial de cero con precios pendientes, y el motivo lo dice.
   - Con lo definido pagado no se registran más pagos (restricción sin cambios); el mensaje dice «lo definido está pagado; falta definir precios» en lugar de «la cuenta está saldada».
   - Cancelación, desistimiento y devolución del equipo y del dinero no cambian.
@@ -740,11 +741,11 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
   |---|---|
   | Saldo parcial cero con precios pendientes | Estado Parcial; sin control, sin REPARACION_LISTA y sin entrega; no es cierre financiero |
   | Pagos con precios pendientes | Saldo pendiente, estado Parcial |
-  | Saldo a favor provisorio (seña antes de los trabajos) | Saldo a favor, sin cierre; al definir el precio el saldo cambia de signo; si el cliente rechaza, el crédito es definitivo y se devuelve |
+  | Saldo a favor provisorio (seña antes de los trabajos) | Saldo a favor, sin cierre; al definir el precio el saldo cambia de signo; si el cliente desiste, el crédito es definitivo y se devuelve |
   | Todos los precios definidos y saldo cero | Pagado, Saldada y se entrega, como siempre |
-  | Definición posterior de un precio | Espera al cliente; autorizado, se ejecuta, se cobra y se entrega |
+  | Definición posterior de un precio | Queda autorizado (DEC-AJ-98); se ejecuta, se cobra y se entrega |
   | Cancelación del trabajo sin precio | Saldada; control, REPARACION_LISTA y entrega |
-  | Rechazo del presupuesto | El trabajo se cancela y se entrega lo hecho |
+  | Desistimiento del presupuesto (antes, rechazo) | El trabajo se cancela y se entrega lo hecho |
   | Desistimiento y devolución | Orden anulada, trabajo cancelado, equipo devuelto, seña devuelta y cierre (EVT-REP-999) |
 
 - **Impacto.**
@@ -754,16 +755,198 @@ Migración `20261210000100` (aditiva). Requisito de publicación: el secreto `RM
   - La matriz de precios y los permisos no cambian.
   - Las Órdenes abiertas no se modifican. Completan los precios con las funciones existentes y, si su ingreso estaba trabado por el precio, ahora pueden completarlo.
   - Los documentos ya emitidos no cambian.
-- **Pruebas:** `tests/test_p50_precio_pendiente.py`, `tests/test_p50_cierre_y_entrega.py`, `tests/test_autorizacion_segun_quien_agrega.py` (expectativa cambiada por DEC-AJ-97), `tests/postgres/test_p50_precio_pendiente_postgres.py` (incluye la firma de la vista, sus permisos, la vuelta atrás y la idempotencia) y `app/frontend/tests/p50-precio-pendiente.test.ts`. Resultados en [`ESTADO_PROYECTO.md`](ESTADO_PROYECTO.md).
+- **Pruebas:** `tests/test_p50_precio_pendiente.py`, `tests/test_p50_cierre_y_entrega.py`, `tests/test_autorizacion_segun_quien_agrega.py` (expectativa cambiada por DEC-AJ-97 y después por DEC-AJ-98), `tests/test_dec_aj_98_autorizacion_automatica.py`, `tests/postgres/test_p50_precio_pendiente_postgres.py` (incluye la firma de la vista, sus permisos, la vuelta atrás y la idempotencia) y `app/frontend/tests/p50-precio-pendiente.test.ts`. Resultados en [`ESTADO_PROYECTO.md`](ESTADO_PROYECTO.md).
 
 **Riesgos y decisiones abiertas:**
 - **Seña con precios pendientes.** Una seña cobrada antes de cargar trabajos sin precio deja el saldo negativo: la Orden figura con saldo a favor y la devolución queda habilitada. En Cobros el aviso dice «provisorio: hay precios pendientes de definición». No se cambiaron las reglas de pagos ni de devolución (decisión del PO). El caso solo se da por la API o por el flujo por pasos.
-- **Órdenes en curso al desplegar.** Una Orden abierta con un trabajo incorporado sin precio que todavía no lo tiene, cuando se le defina el precio con la versión nueva, va a esperar al cliente (antes quedaba autorizada sola). Las decisiones ya registradas no cambian.
+- **Órdenes en curso al desplegar.** Ver «Órdenes abiertas que esperan la autorización» en la revisión del 20/12/2026.
 - **Pago anticipado de un trabajo sin precio.** Con lo definido pagado, el cliente no puede adelantar dinero para un trabajo de precio pendiente hasta que se defina (restricción de pagos sin cambios).
 - **Trabajos del Taller con precio pendiente.** No se listan en la Orden de Recepción, igual que antes. No se agregan a un comprobante ya emitido (decisión del PO).
 - **Sin reemisión automática.** La Orden de Recepción no se vuelve a emitir sola al definir un precio; la reemisión manual sigue disponible (decisión del PO).
 - **Seña por API.** Con todos los precios pendientes, el alta falla y se revierte porque el pago supera el saldo. Se mantienen las restricciones de señas y pagos (decisión del PO). El frontend no envía seña.
 - **Migración pendiente.** `20261217000100` está probada solo en local. Aplicarla en la UAT o en producción requiere autorización. Procedimiento y vuelta atrás en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md). Un respaldo tomado antes de aplicarla solo se restaura sobre una base sin ella (`restaurar.sh` exige las mismas migraciones).
+
+### Revisión del PO del 20/12/2026: la autorización del cliente deja de ser una etapa bloqueante (DEC-AJ-98)
+
+**Decisión del PO del 20/12/2026, antes de integrar el PR #13.** Modifica expresamente su decisión del 17/12/2026 (DEC-AJ-97), que exigía la autorización del cliente cuando un trabajo sin precio recibía después su precio. Implementación local autorizada; sin commit, push, integración ni despliegue.
+
+**Reglas:**
+- Solo Cliente Externo; RT Interno y Garantía RMA no exigen la autorización.
+- Un trabajo con precio queda autorizado al confirmarse el ingreso o al definirse. Da igual quién lo agrega (Recepción o el Taller) y cuándo (en el ingreso, después o durante la reparación).
+- Un trabajo sin precio no bloquea la Orden ni la Orden de Recepción. Queda «Precio pendiente de definición» y, al definirse el precio, queda autorizado sin otra autorización del cliente.
+- Las redefiniciones de la evaluación técnica, los trabajos adicionales y la modificación de un precio (REQ011) no piden una autorización nueva.
+- Si el cliente no quiere un trabajo:
+  - sin precio, se cancela el Detalle;
+  - ya autorizado, se registra su desistimiento.
+- No cambian:
+  - los permisos de definición del precio, la matriz de precios, DEC-AJ-12 y el Ajuste Comercial;
+  - la evaluación técnica, la factibilidad, los recursos, las reservas, la ejecución, los cobros y la entrega.
+- Las autorizaciones y decisiones ya registradas no cambian.
+
+**Implementación:**
+- **Regla única.** La política del origen tiene un parámetro nuevo, `autoriza_trabajos_al_definirse` (`domain/politicas.py`), activado en Cliente Externo. La regla vive en `se_autoriza_al_definirse` y `autorizar_al_definirse` (`services/autorizacion_cliente.py`) y la usan todos los caminos: 070, 075, 085, 127, 128, definir, modificar y redeterminar el precio.
+- **Cómo se registra la autorización.**
+  - Trabajo de Recepción: origen `TRABAJO_DE_RECEPCION`, como hasta ahora.
+  - Resto: origen nuevo `AUTOMATICA`.
+  - En los dos casos, sin canal, con el usuario y la fecha, y en el historial con ACC-REP-086.
+- **Situación y tablero.** Situación nueva `PRECIO_PENDIENTE` («Precio pendiente de definición») cuando lo único pendiente son precios. El tablero de Reportes suma la etapa «Precio pendiente de definición».
+- **Documentos.** El rótulo es «Automática, con precio». La leyenda de la Orden de Recepción ya no habla de la autorización del cliente; cambia solo en las emisiones nuevas.
+- **Migración `20261220000100_p50_autorizacion_automatica.sql`.** Necesaria porque los `CHECK` de `rma.decision_cliente` solo admiten `DECISION_REGISTRADA` y `TRABAJO_DE_RECEPCION`. Suma `AUTOMATICA` con las mismas condiciones que `TRABAJO_DE_RECEPCION`: sin canal y AUTORIZADO. Es idempotente, no toca datos y tiene vuelta atrás. No se aplicó en ninguna base.
+- **Vuelta atrás funcional.** Desactivar `autoriza_trabajos_al_definirse` restituye la regla anterior. Con ese mismo mecanismo, el fixture `autorizacion_anterior_a_dec_aj_98` mantiene probados los recorridos de las Órdenes anteriores.
+
+**Lo que queda obsoleto en las Órdenes nuevas:**
+- La espera PROC-REP-129 por un trabajo con precio.
+- La decisión del cliente (PROC-REP-046/047) y la bandeja «Autorizar trabajos del taller».
+- La situación «Esperando autorización» y la etapa «Autorización» del tablero.
+- Los textos que decían que el cliente o Recepción autorizan.
+
+Se conservan solo para las Órdenes anteriores que todavía esperan la decisión. Si a uno de esos trabajos se le modifica o redetermina el precio, o se lo redefine, la definición nueva sigue DEC-AJ-98 y queda autorizada (a confirmar por el PO, ver «Decisiones abiertas»). Un trabajo del que el cliente pidió desistir no se autoriza solo.
+
+**Órdenes abiertas que esperan la autorización (propuesta; el 20/12/2026 el PO eligió la opción B, preparada y sin ejecutar; no se modificó ningún dato):**
+- **Opción A (recomendada para el despliegue):** mantenerlas en su circuito. Recepción las ve en «Autorizar trabajos del taller» hasta decidirlas, y al decidirlas siguen solas. No hace falta tocar datos.
+- **Opción B:** regularizarlas una sola vez. Un script registraría una autorización `AUTOMATICA` para los trabajos con precio que esperan la decisión y continuaría su flujo como al autorizar. Se ejecutaría solo con autorización, después de un respaldo y con un conteo previo de solo lectura.
+- En cualquiera de las dos, un trabajo sin precio de esas Órdenes queda autorizado al definirle el precio con la versión nueva.
+- Después de regularizarlas o vaciarlas se podrían retirar la bandeja, la etapa «Autorización» y el formulario de decisión.
+
+**Decisiones abiertas del PO:**
+- ~~Tratamiento de las Órdenes abiertas (opción A u opción B).~~ Resuelto el 20/12/2026: opción B.
+- ~~Transición en las Órdenes anteriores.~~ Resuelto el 21/12/2026: modificar, redefinir o determinar el precio aplica la autorización automática de DEC-AJ-98.
+- ~~Rechazo de un trabajo sin precio.~~ Resuelto el 21/12/2026: se elimina del circuito de autorización, en la interfaz y en la API (con la regla nueva). Se mantienen la cancelación y el desistimiento.
+- ~~Texto de la leyenda.~~ Resuelto el 21/12/2026: la leyenda aprobada de la Orden de Recepción (ver «Cierre conjunto implementado»).
+- Texto nuevo de la leyenda de la Orden de Recepción con precios pendientes.
+- Si se retiran del tablero y de la interfaz los elementos de la autorización cuando ya no queden Órdenes anteriores.
+- **Redeterminación por cambio de modelo.** Con la carga de trabajos cerrada, un trabajo del Taller autorizado automáticamente conserva su precio y se marca «Precio de otro modelo», igual que uno de Recepción. Antes, mientras esperaba al cliente, tomaba el precio del modelo nuevo. Con la carga abierta y sin ejecuciones, sigue tomándolo.
+
+### Decisiones del PO del 20/12/2026 para el cierre conjunto con REQ023 (P-51)
+
+Aprobadas por el PO junto con el pedido del discovery de REQ023. De la lista anterior resuelven tres decisiones abiertas:
+- el tratamiento de las Órdenes abiertas: opción B;
+- la actualización de las leyendas: el texto todavía hay que redactarlo;
+- el retiro de la bandeja y de la etapa de autorización.
+
+Siguen abiertas otras tres:
+- la transición;
+- el rechazo de un trabajo sin precio por la API;
+- la redeterminación por cambio de modelo.
+
+Se ejecutan en el cierre conjunto; **todavía no se ejecutó la regularización ni se modificó ningún dato**.
+
+1. **Regularización de las Órdenes abiertas que esperan la autorización (opción B):**
+   - se autorizan automáticamente, con origen `AUTOMATICA`, los trabajos con precio definido;
+   - se ejecuta solo con autorización, después de un respaldo y con un conteo previo de solo lectura.
+2. **Trabajos sin precio:** los de esas Órdenes quedan pendientes de definición y se autorizan al definirse el precio.
+3. **Cancelación y desistimiento:** se mantienen como operaciones independientes del circuito de autorización anterior.
+4. **Leyenda:** se actualiza la de la Orden de Recepción (`LEYENDA_RECEPCION` y la leyenda con precios pendientes). El texto todavía hay que redactarlo.
+5. **Bandeja:** se retira la de autorización («Autorizar trabajos del taller») cuando ya no queden Órdenes pendientes.
+6. **Tablero:** la etapa de autorización se reemplaza por «Precio pendiente de definición».
+7. **Verificación visual:** se verifican la apertura automática del comprobante y el acceso a WhatsApp.
+8. **Vuelta atrás:** se analiza y se ensaya una vuelta atrás segura del origen `AUTOMATICA`. Hoy es funcional ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), §35.3), porque el backend anterior no lee ese origen.
+
+**Cierre conjunto implementado (20/12/2026; commit local `57870ba`):**
+1. **Regularización (opción B):** `application/regularizacion_autorizaciones.py` y `scripts/regularizar_autorizaciones.py`.
+   - Usan la misma regla de DEC-AJ-98 (`autorizar_al_definirse` y `continuar_tras_autorizar`).
+   - Por defecto es una vista previa de solo lectura. `--aplicar` exige la regla nueva activa. Es idempotente.
+   - **No se ejecutó en ninguna base.** Procedimiento en [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 36.4.
+2. **Trabajos sin precio:** quedan pendientes y se autorizan al definirse (sin cambios).
+3. **Cancelación y desistimiento:** independientes, sin cambios.
+4. **Leyenda (aprobada por el PO el 21/12/2026):**
+   - La Orden de Recepción con precios pendientes lleva el texto aprobado: «Los trabajos e importes indicados corresponden a las reparaciones registradas al momento del ingreso. Los precios pendientes de definición serán determinados posteriormente. El importe total podrá variar según los trabajos y repuestos necesarios.»
+   - El visor y el PDF anteponen «No es un comprobante de pago.» a toda leyenda (así era antes), por eso no se repite al final.
+   - El comprobante de custodia (`LEYENDA_RECEPCION`) no lista trabajos ni importes: solo deja de decir que «cada trabajo requiere la autorización del cliente» y queda «Este comprobante acredita la recepción del equipo en las condiciones indicadas.».
+   - Solo cambia lo que se emita desde ahora.
+4.1. **Rechazo de un trabajo sin precio (PO, 21/12/2026):** con la regla nueva, la API lo rechaza (409 `PRECIO_PENDIENTE`, con la indicación de cancelar el trabajo) y el formulario de decisión no lo lista. El desistimiento sigue exigiendo una autorización previa (sin cambios) y su mensaje ya no deriva al rechazo. Con la contingencia `RMA_AUTORIZACION_AUTOMATICA=false` rige el circuito anterior. Las decisiones registradas no cambian.
+4.2. **Transición (PO, 21/12/2026):** en una Orden anterior que espera la decisión, modificar, redefinir o determinar el precio de un trabajo lo autoriza con DEC-AJ-98 (prueba `test_orden_anterior_al_determinar_el_precio_sigue_la_regla_nueva`).
+5. **Bandeja:** «Autorizar trabajos del taller» se muestra solo con alguna Orden anterior que espera la decisión; vacía, se retira.
+6. **Tablero y etapa de la Orden:**
+   - «Precio pendiente de definición» reemplaza a «Autorización del cliente», que solo aparece mientras queden Órdenes anteriores pendientes;
+   - la etapa de cada Orden se titula «Precio», salvo que tenga decisiones del cliente pendientes.
+7. **Verificación visual:** apertura automática del comprobante y WhatsApp, en el cierre de pruebas ([`ESTADO_PROYECTO.md`](ESTADO_PROYECTO.md)).
+8. **Vuelta atrás:** ahora es un ajuste, `RMA_AUTORIZACION_AUTOMATICA=false`, en una revisión de contingencia. Sigue leyendo las filas `AUTOMATICA` ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 36.3).
+- **Pruebas existentes cambiadas:** 22 casos en 9 archivos tenían como premisa la decisión explícita del cliente (o una Orden habilitada sin prioridad) y fallaban desde la revisión del 20/12/2026. Ahora corren con el fixture de la regla anterior (`autorizacion_anterior_a_dec_aj_98`), que cubre las Órdenes creadas antes del corte. Sus aserciones no cambiaron. Además cambiaron dos expectativas: la bandeja vacía ya no figura (`test_bandejas.py`) y la etapa vacía del tablero tampoco (`test_dec_aj_98_autorizacion_automatica.py`).
+  - En PostgreSQL, por la misma causa, el mismo fixture se aplica a 5 casos: `test_autorizacion_recepcion_postgres.py` (1), `test_uat_entrega1_postgres.py` (1) y los tres de `test_p50_precio_pendiente_postgres.py` que siguen el circuito de DEC-AJ-97. El corpus de `tests/postgres/corpus_ordenes.py` se arma con la regla anterior, como ya hacía con los comprobantes de autorización (DEC-AJ-84). Hay una prueba PG nueva de la regla vigente (`test_dec_aj_98_definir_el_precio_lo_autoriza_y_se_relee`).
+  - Por las decisiones del PO del 21/12/2026:
+    - `test_documentos_custodia_entrega.py` ya no exige «No implica autorización de reparaciones»: exige que la leyenda acredite la recepción y que no diga que cada trabajo requiere la autorización del cliente;
+    - `test_p50_precio_pendiente.py`: `test_rechazar_un_trabajo_sin_precio_sigue_permitido` se reemplazó por la regla nueva (el rechazo se niega y se cancela el trabajo), con la variante de la regla anterior bajo la contingencia;
+    - la leyenda de precios pendientes exige el texto aprobado.
+    - `test_p50_cierre_y_entrega.py::test_desistimiento_sin_pagos_cierra_al_devolver_el_equipo` cancela el trabajo sin precio en lugar de rechazarlo como decisión (lo que prueba, el cierre sin pagos al devolver el equipo, no cambió).
+  - `test_reportes_dashboard_postgres.py` no se modificó: el escenario de REQ023 está en un archivo aparte.
+  - Inventarios estructurales que se detienen ante una tabla nueva sin clasificar: `test_base_local.py` (de 92 a 94 tablas) y `supabase/tests/10_esquema.sql` (94 entidades, y 53 tipos de evento de negocio por EV-REP-053). Además se clasificaron las dos tablas nuevas en `scripts/inicializacion_uat.py` y en los scripts de `supabase/scripts/reinicio_uat/`.
+
+## P-51. REQ023: edición de Órdenes entregadas con override administrativo
+
+**Pedido del PO del 20/12/2026.** Por ahora se pidió solo el discovery y la propuesta de implementación. Número provisional: el 20/12/2026 se verificó en todos los worktrees `rt-rma-mvp*` que el último pendiente era P-50 y el último requerimiento REQ022.
+
+**Estado: APROBADO FUNCIONALMENTE POR EL PO EL 21/12/2026, CON CONTROLES DE CIERRE RESUELTOS; COMMITS LOCALES `57870ba` (código) Y `bcea4f1` (`business/`).** Autorización de implementación del PO del 20/12/2026: decisiones 16.1 a 16.15, T-02, T-03 e I-03 aprobadas y D1 a D12 mantenidas (DEC-AJ-99, `rt-rma-app` `spec/p50-precio-pendiente` `60d3411`). Rama `feat/p50-precio-pendiente`, junto con el cierre de P-50. Sin push, integración, migraciones remotas ni despliegue. Pruebas finales: backend 3054 pasan y 29 omitidas; `tests/postgres` 966 pasan; frontend 708/708.
+
+**Documentos:**
+- [`req023-edicion-ordenes-entregadas-discovery.md`](req023-edicion-ordenes-entregadas-discovery.md): los 16 entregables del discovery;
+- [`req023-matriz-reutilizacion.csv`](req023-matriz-reutilizacion.csv): 43 operaciones con las 18 columnas pedidas;
+- [`req023-prototipo-edicion.html`](req023-prototipo-edicion.html): prototipo del discovery, con datos ficticios.
+
+**Implementación:**
+- **Política central del override** (`services/edicion_administrativa.py`). Un `ContextVar` acotado a la Orden, el usuario y la transacción.
+  - `admite_cambios` y `admite_cambios_tras_la_entrega` reemplazan solo las restricciones por estado en `ordenes`, `pagos`, `precio_trabajo`, `descuentos`, `garantias`, `custodia` y `clientes`. Las validaciones de integridad no cambian.
+  - `rol_por_override` es el permiso contextual (16.1, opción D), en un solo punto (`validar_alguno_de`).
+  - Motivo opcional, con referencia automática (16.3).
+  - Fecha efectiva de la entrega (16.7).
+- **Comando compuesto** (`application/edicion_administrativa.py`):
+  - Cada operación es el caso de uso de siempre, ejecutado sobre un contexto con capas en memoria de Órdenes y catálogo.
+  - Una sola escritura al final: el stock acumulado y la Orden con la edición.
+  - Vista previa sin escritura.
+  - Versión esperada (409 `ORDEN_MODIFICADA`) y clave de idempotencia.
+  - La edición se rechaza si algún caso de uso moviera el estado o el proceso.
+  - Endpoints `POST /api/orders/{id}/administrative-edit` y `/preview`.
+  - Operaciones:
+
+    | Grupo | Operaciones |
+    |---|---|
+    | Datos | cliente, equipo, IMEI, ingreso, nota, check-in (con `aplicar_checkin`, 16.4) |
+    | Trabajos | precio, trabajo realizado sin registrar (T-02), anulación (T-03), información de la Ejecución (T-05, solo en el detalle de la edición) |
+    | Repuestos | devolución (I-01), repuesto usado sin registrar (I-03, sin stock negativo, 16.8) |
+    | Dinero | pago (PARCIAL o FINAL por el saldo, 16.5), anulación, devolución, descuento o cortesía, reversión y corrección de ajustes |
+    | Garantía | de la Orden y del trabajo |
+    | Entrega | corrección (D-01, D-02) |
+    | Documentos | reemisión del comprobante de entrega (X-01) y de la Orden de Recepción (X-02), manual (16.10) |
+- **Servicios nuevos solo donde no había uno** (`services/correcciones_administrativas.py`): T-02, T-03 (reutiliza `_cancelar` y `_recalcular_ajustes`, con aviso de Garantía RMA vinculada, 16.11), I-03, D-01 y D-02.
+- **Persistencia:** JSON y PostgreSQL. Tres migraciones aditivas, M1, M2 y M3 ([`postgresql/diseno-fisico.md`](postgresql/diseno-fisico.md)). La Orden sigue ENTREGADA y `cerrada_en` no cambia.
+- **Reportes (16.7):** la fecha efectiva en JSON y PostgreSQL. Una edición no es una entrega ni un cierre nuevo.
+- **Frontend:**
+  - «Editar Orden», con el permiso y en una Orden entregada;
+  - secciones para preparar cada corrección, la lista de cambios, el motivo opcional, «Revisar cambios» (vista previa) y «Guardar cambios»;
+  - el historial de modificaciones y el aviso de documentos desactualizados (16.10).
+
+  Los pagos y devoluciones posteriores (16.6) usan la misma edición con una operación.
+- **Contingencia (16.13):** `RMA_EDICION_ADMINISTRATIVA=false` desactiva la edición y sigue leyendo todo lo guardado ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 36).
+- **Fuera de alcance (decisiones del PO):** fotos (16.9), Órdenes RT devueltas (16.2) y notificaciones automáticas (16.15). Sin límite de antigüedad (16.14).
+- **Pruebas:** `tests/test_req023_edicion_administrativa.py`, `tests/postgres/test_req023_edicion_postgres.py` y `app/frontend/tests/req023-edicion-administrativa.test.ts`. Resultados en [`ESTADO_PROYECTO.md`](ESTADO_PROYECTO.md).
+
+**Controles de cierre (aprobados por el PO el 21/12/2026), implementados:**
+- **Permisos:** el comando de edición exige `ORDENES_CONSULTAR` además de `ORDEN_ENTREGADA_EDITAR`. La consulta se exige en el comando y no como requisito del catálogo, para que los dos se configuren por separado. Pruebas de API con sesión real (`tests/postgres/test_req023_permisos_postgres.py`): Administración y Recepción hacen la edición integral; sin consulta no se ve ni se edita, ni con la vista previa; Técnico no edita; los permisos se configuran por separado; el override no amplía permisos fuera de la edición.
+- **Inventario (I-03):** reutiliza la selección de lotes de DEC-MI-10 (`estado_de_lotes`, `validar_salidas` y `SelectorLote` en la pantalla). Sale de un lote con saldo o del stock sin lote identificado, sin dejar negativos el disponible ni el lote. `estado_de_lotes` ahora cuenta todas las Órdenes con movimientos del insumo; antes contaba solo las que tenían una RESERVA, y con los datos existentes es el mismo conjunto. Pruebas de stock negativo con reservas y de lotes.
+- **Corrección de ejecuciones (T-05):** la Ejecución registrada no cambia y no se crea otra. El dato corregido se valida (técnico existente, activo y con `EJECUCION`; fechas con zona, no futuras, inicio antes del fin) y se consulta como dato vigente (`correccion_vigente` en la API y «Dato vigente» en el detalle). Los reportes atribuyen la Orden al técnico vigente, en JSON y en PostgreSQL.
+- **Reportes:** la fecha de cierre en JSON es la registrada (`entrega.fecha`, el instante que PostgreSQL guarda en `cerrada_en`) o la efectiva corregida. La equivalencia con PostgreSQL la prueba `tests/postgres/test_req023_reportes_postgres.py`.
+- **Auditoría:** el detalle JSONB usa una lista cerrada de campos. Una prueba con PIN cargado verifica que no aparecen el PIN ni credenciales.
+- **Contingencia:** ensayo local completo de compatibilidad, vuelta atrás y redespliegue ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 36.5).
+
+**Riesgos residuales:**
+- Un `CONSUMO_POR_CORRECCION` no se devuelve con una DEVOLUCIÓN; se corrige con otra edición.
+- La huella de concurrencia es la de la Orden completa: cualquier cambio en otra pestaña obliga a recargar.
+- El backend desplegado (`ab14c1d`) no lee las Órdenes con los valores nuevos (comprobado en el ensayo): una vez que existan, la vuelta atrás es la revisión de contingencia, nunca `00077-tuz`.
+- La corrección del inicio o el fin de una ejecución no cambia el orden con que los reportes eligen la «última» ejecución (usa el inicio registrado, igual en JSON y en PostgreSQL).
+
+**Revisión independiente (20/12/2026), corregida:** sin hallazgos graves. Se resolvieron los 12:
+- la versión devuelta tras guardar en PostgreSQL no coincidía con la siguiente lectura: ahora se persiste la fecha del dominio, el override usa el `xid8` de la transacción y la Orden se relee al guardar (prueba PG de dos ediciones seguidas);
+- el script de regularización ignoraba el interruptor de contingencia;
+- faltaban campos en el detalle de los cambios (receptor, retiro por otra persona, observación del check-in, versión de documentos);
+- I-03 validaba contra el stock físico y no contra el disponible;
+- el desempate de la fecha efectiva en los reportes no respetaba el orden de las correcciones;
+- `PRECIO_MANUAL` no pasaba por el override en `actor_valido`;
+- T-05 tomaba el valor anterior del pedido y no de la Ejecución registrada;
+- datos malformados respondían 500 y no 422;
+- la detección de la transacción del override no era robusta (ahora `xid8`);
+- `version_nueva` quedó documentada como reservada;
+- la regularización recalcula las candidatas por Orden, junta los errores y exige un usuario activo;
+- la heurística de `cerrada_en` en JSON se aceptó como riesgo residual (arriba).
 
 ## Nota técnica: `capacidad` como texto
 

@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ023 — Prototipo: edición de una Orden entregada (datos ficticios)</title>
+<style>
+  :root {
+    --fondo: #f4f5f7; --panel: #fff; --borde: #d9dce1; --texto: #1d2330; --suave: #5b6372;
+    --acento: #5b3fa8; --edicion: #b35c00; --edicion-fondo: #fff4e5; --ok: #1f7a3d; --aviso: #8a5a00;
+    --aviso-fondo: #fff8e1; --error: #a62323; --mod: #fde9c8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--fondo); color: var(--texto); }
+  .nota-prototipo { background: #222; color: #fff; padding: 6px 16px; font-size: 12px; }
+  header.barra { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--borde); position: sticky; top: 0; z-index: 5; }
+  header.barra h1 { font-size: 1.25rem; margin: 0; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .chip.entregada { background: #e3f3e8; color: var(--ok); }
+  .chip.edicion { background: var(--edicion); color: #fff; }
+  .espacio { flex: 1; }
+  button { font: inherit; border-radius: 6px; border: 1px solid var(--borde); background: #fff; padding: 7px 14px; cursor: pointer; }
+  button.primario { background: var(--acento); border-color: var(--acento); color: #fff; }
+  button.edicion { background: var(--edicion); border-color: var(--edicion); color: #fff; }
+  button.enlace { border: 0; background: none; color: var(--acento); padding: 0; text-decoration: underline; }
+  button:disabled { opacity: .5; cursor: default; }
+  .franja { display: none; background: var(--edicion-fondo); border-bottom: 2px solid var(--edicion); padding: 10px 20px; color: #5a2e00; position: sticky; top: 57px; z-index: 4; }
+  body.editando .franja { display: flex; gap: 12px; align-items: center; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px 20px 80px; display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+  section.panel { background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; padding: 14px 16px; }
+  body.editando section.panel.editable { border-color: var(--edicion); box-shadow: 0 0 0 1px var(--edicion) inset; }
+  section.ancho { grid-column: 1 / -1; }
+  section.panel h2 { font-size: 1rem; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; }
+  .fila { display: grid; grid-template-columns: 170px 1fr; gap: 8px; padding: 4px 0; align-items: center; }
+  .fila .et { color: var(--suave); }
+  .valor-edit { display: none; }
+  body.editando .valor-edit { display: block; }
+  body.editando .valor-ver { display: none; }
+  input, select { font: inherit; padding: 5px 8px; border: 1px solid var(--borde); border-radius: 5px; width: 100%; }
+  .modificado input, .modificado select { background: var(--mod); border-color: var(--edicion); }
+  .marca-mod { display: none; font-size: 11px; color: var(--edicion); font-weight: 700; }
+  .modificado .marca-mod { display: inline; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+  th { color: var(--suave); font-weight: 600; font-size: 12px; }
+  .acciones-edit { display: none; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  body.editando .acciones-edit { display: flex; }
+  .aviso { background: var(--aviso-fondo); border-left: 4px solid var(--aviso); padding: 8px 10px; margin-top: 10px; color: #4a3200; border-radius: 4px; }
+  .aviso[hidden] { display: none; }
+  .tachado { text-decoration: line-through; color: var(--suave); }
+  .etiqueta-corr { font-size: 11px; background: #ece6fb; color: var(--acento); padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+  .modal-fondo { display: none; position: fixed; inset: 0; background: rgba(20,24,33,.45); z-index: 10; align-items: flex-start; justify-content: center; padding-top: 50px; }
+  .modal-fondo.abierto { display: flex; }
+  .modal { background: #fff; width: min(820px, 94vw); max-height: 86vh; overflow: auto; border-radius: 10px; padding: 18px 20px; }
+  .modal h3 { margin: 0 0 6px; }
+  .pie { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
+  .saldo-neg { color: var(--error); font-weight: 700; }
+  .historial-item { border: 1px solid var(--borde); border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+  .historial-item summary { cursor: pointer; }
+  .gris { color: var(--suave); font-size: 12px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ok); color: #fff; padding: 10px 18px; border-radius: 6px; display: none; z-index: 20; }
+</style>
+</head>
+<body>
+<div class="nota-prototipo">Prototipo de REQ023 con datos ficticios, sin conexión con la aplicación. Ninguna acción guarda nada.</div>
+
+<header class="barra">
+  <h1>OR-000123</h1>
+  <span class="chip entregada">Entregada</span>
+  <span class="chip edicion" id="chipEdicion" hidden>Modo edición</span>
+  <span class="espacio"></span>
+  <span class="gris" id="contador" hidden></span>
+  <button class="edicion" id="btnEditar" title="Visible solo con la Orden entregada y el permiso «Editar Órdenes entregadas»">Editar Orden</button>
+  <button id="btnCancelar" hidden>Cancelar</button>
+  <button class="primario" id="btnRevisar" hidden disabled>Guardar modificaciones…</button>
+</header>
+
+<div class="franja" role="status">
+  <strong>Editando una Orden entregada.</strong>
+  <span>La Orden sigue entregada y no vuelve al circuito operativo. Los cambios se guardan juntos al confirmar el resumen.</span>
+</div>
+
+<main>
+  <section class="panel editable" id="panelCliente">
+    <h2>Cliente y equipo</h2>
+    <div class="fila" data-campo="cliente.telefono" data-entidad="Cliente" data-nombre="Teléfono">
+      <span class="et">Teléfono <span class="marca-mod">Modificado</span></span>
+      <span><span class="valor-ver">341 000-0001</span><input class="valor-edit" value="341 000-0001"></span>
+    </div>
+    <div class="fila"><span class="et">Cliente</span><span>Cliente Ficticio Uno · DNI 00.000.001</span></div>
+    <div class="fila" data-campo="equipo.color" data-entidad="Equipo" data-nombre="Color">
+      <span class="et">Color <span class="marca-mod">Modificado</span></span>
+      <span><span class="valor-ver">Negro</span><input class="valor-edit" value="Negro"></span>
+    </div>
+    <div class="fila"><span class="et">Equipo</span><span>Teléfono Demo X · IMEI 000000000000001</span></div>
+    <div class="fila" data-campo="ingreso.falla" data-entidad="Recepción" data-nombre="Falla declarada">
+      <span class="et">Falla declarada <span class="marca-mod">Modificado</span></span>
+      <span><span class="valor-ver">No enciende</span><input class="valor-edit" value="No enciende"></span>
+    </div>
+  </section>
+
+  <section class="panel editable" id="panelEntrega">
+    <h2>Entrega</h2>
+    <div class="fila" data-campo="entrega.fecha" data-entidad="Entrega" data-nombre="Fecha efectiva de entrega">
+      <span class="et">Fecha efectiva <span class="marca-mod">Modificado</span></span>
+      <span><span class="valor-ver">18/12/2026 17:40</span><input class="valor-edit" type="datetime-local" value="2026-12-18T17:40"></span>
+    </div>
+    <div class="fila"><span class="et">Registrada en el sistema</span><span>18/12/2026 17:40 · no cambia</span></div>
+    <div class="fila"><span class="et">Retiró</span><span>Titular · DNI 00.000.001</span></div>
+    <p class="aviso" id="avisoFecha" hidden>La garantía se recalcula desde la fecha efectiva: vence el <strong id="venceNuevo"></strong> (antes, 17/03/2027). La Garantía RMA <strong>OR-000140</strong>, ya creada desde esta Orden, conserva su vencimiento de referencia.</p>
+  </section>
+
+  <section class="panel ancho editable" id="panelTrabajos">
+    <h2>Trabajos</h2>
+    <table>
+      <thead><tr><th>Trabajo</th><th>Estado</th><th>Precio</th><th>Garantía</th><th></th></tr></thead>
+      <tbody id="tablaTrabajos">
+        <tr data-id="D1"><td>Cambio de pantalla · Original</td><td>Realizado</td>
+          <td><span class="valor-ver">$ 80.000</span><input class="valor-edit precio" data-entidad="Trabajo" data-nombre="Precio de «Cambio de pantalla»" data-orig="80000" value="80000"></td>
+          <td>90 días</td><td><button class="enlace valor-edit anular" data-trabajo="Cambio de pantalla" data-precio="80000">Anular (no se realizó)</button></td></tr>
+        <tr data-id="D2"><td>Cambio de batería</td><td>Realizado</td>
+          <td><span class="valor-ver">$ 30.000</span><input class="valor-edit precio" data-entidad="Trabajo" data-nombre="Precio de «Cambio de batería»" data-orig="30000" value="30000"></td>
+          <td>90 días</td><td><button class="enlace valor-edit anular" data-trabajo="Cambio de batería" data-precio="30000">Anular (no se realizó)</button></td></tr>
+      </tbody>
+    </table>
+    <div class="acciones-edit">
+      <button id="btnHistorico">+ Registrar un trabajo realizado y no registrado</button>
+      <span class="gris">¿Hace falta un trabajo nuevo, todavía por hacer? Va por <button class="enlace">Iniciar garantía RMA</button> o por una Orden nueva.</span>
+    </div>
+    <p class="aviso" id="avisoRma" hidden>La Garantía RMA <strong>OR-000140</strong> reclama «Cambio de pantalla». La referencia se conserva; la Orden RMA no cambia.</p>
+  </section>
+
+  <section class="panel editable" id="panelRepuestos">
+    <h2>Repuestos</h2>
+    <table>
+      <thead><tr><th>Repuesto</th><th>Cant.</th><th></th></tr></thead>
+      <tbody id="tablaRepuestos">
+        <tr><td>Pantalla demo X (lote L-01)</td><td>1</td><td><button class="enlace valor-edit devolver" data-rep="Pantalla demo X">Devolver al stock</button></td></tr>
+        <tr><td>Batería demo X (lote L-07)</td><td>1</td><td><button class="enlace valor-edit devolver" data-rep="Batería demo X">Devolver al stock</button></td></tr>
+      </tbody>
+    </table>
+    <div class="acciones-edit"><button id="btnConsumo">+ Repuesto usado y no registrado</button></div>
+    <p class="aviso" id="avisoStock" hidden>«Adhesivo demo» no tiene stock físico: registrá antes un ingreso o un ajuste de stock.</p>
+  </section>
+
+  <section class="panel editable" id="panelCobros">
+    <h2>Cobros y movimientos</h2>
+    <div class="fila"><span class="et">Total</span><span id="total">$ 110.000</span></div>
+    <div class="fila"><span class="et">Pagado</span><span id="pagado">$ 110.000</span></div>
+    <div class="fila"><span class="et">Saldo</span><span id="saldo">$ 0</span></div>
+    <table style="margin-top:8px">
+      <thead><tr><th>Pago</th><th>Medio</th><th>Importe</th><th></th></tr></thead>
+      <tbody id="tablaPagos">
+        <tr><td>PAG-01 · 18/12</td><td>Efectivo</td><td>$ 110.000</td><td><button class="enlace valor-edit anularPago">Anular</button></td></tr>
+      </tbody>
+    </table>
+    <div class="acciones-edit"><button id="btnPago">+ Registrar pago</button><button id="btnDevolucion">+ Devolver dinero</button></div>
+    <p class="aviso" id="avisoSaldo" hidden></p>
+  </section>
+
+  <section class="panel ancho" id="panelDocumentos">
+    <h2>Documentos</h2>
+    <div class="fila"><span class="et">Comprobante de entrega y garantía</span><span>OR-000123-CEG-01 · 18/12/2026 · firmado <span class="gris">(no cambia)</span></span></div>
+    <div class="fila"><span class="et">Orden de Recepción</span><span>OR-000123-OR-01 · 10/12/2026</span></div>
+    <p class="aviso" id="avisoDocs" hidden>Al guardar, estos documentos van a quedar <strong>desactualizados</strong>: <span id="docsLista"></span>. Lo emitido no cambia; la versión nueva se emite a pedido, con el motivo de esta edición.</p>
+  </section>
+
+  <section class="panel ancho" id="panelHistorial">
+    <h2>Historial de modificaciones</h2>
+    <p class="gris" id="sinHistorial">Esta Orden no tiene modificaciones posteriores a la entrega.</p>
+    <div id="historial"></div>
+  </section>
+</main>
+
+<div class="modal-fondo" id="modal">
+  <div class="modal" role="dialog" aria-labelledby="tituloResumen">
+    <h3 id="tituloResumen">Resumen de las modificaciones</h3>
+    <p class="gris">Vista previa calculada por el servidor sobre la versión 14 de la Orden. Todavía no se guardó nada.</p>
+    <table>
+      <thead><tr><th>Entidad</th><th>Campo u operación</th><th>Antes</th><th>Después</th></tr></thead>
+      <tbody id="tablaResumen"></tbody>
+    </table>
+    <div id="efectos"></div>
+    <label style="display:block;margin-top:12px">Motivo (opcional)
+      <input id="motivo" placeholder="Por ejemplo: error de carga al entregar">
+    </label>
+    <div class="pie">
+      <button id="btnVolver">Volver a editar</button>
+      <button class="primario" id="btnGuardar">Guardar modificaciones</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast">Modificaciones guardadas. La Orden sigue entregada.</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const pesos = (n) => (n < 0 ? "−$ " : "$ ") + Math.abs(Math.round(n)).toLocaleString("es-AR");
+  const dd = { day: "2-digit", month: "2-digit", year: "numeric" };
+  const fechaHora = (v) => { const d = new Date(v); return isNaN(d) ? v : d.toLocaleDateString("es-AR", dd) + " " + d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }); };
+  let ops = [];            // borrador de operaciones
+  let historial = [];
+
+  const original = new Map();
+  $$("[data-campo] input").forEach((i) => original.set(i, i.value));
+  $$("input.precio").forEach((i) => original.set(i, i.value));
+
+  function recalcular() {
+    // campos simples
+    const cambios = [];
+    $$("[data-campo]").forEach((fila) => {
+      const i = $("input", fila);
+      const mod = i.value !== original.get(i);
+      fila.classList.toggle("modificado", mod);
+      const fmt = i.type === "datetime-local" ? fechaHora : (x) => x;
+      if (mod) cambios.push({ entidad: fila.dataset.entidad, campo: fila.dataset.nombre, antes: fmt(original.get(i)), despues: fmt(i.value), campoId: fila.dataset.campo });
+    });
+    let total = 0;
+    $$("input.precio").forEach((i) => {
+      const fila = i.closest("tr");
+      const anulado = fila.classList.contains("anulado");
+      const mod = !anulado && i.value !== original.get(i);
+      i.parentElement.classList.toggle("modificado", mod);
+      if (!anulado) total += Number(i.value || 0);
+      if (mod) cambios.push({ entidad: "Trabajo", campo: i.dataset.nombre, antes: pesos(original.get(i)), despues: pesos(i.value) });
+    });
+    ops.filter((o) => o.tipo === "historico").forEach((o) => (total += o.precio));
+    const pagado = 110000 - (ops.some((o) => o.tipo === "anularPago") ? 110000 : 0)
+      + ops.filter((o) => o.tipo === "pago").reduce((a, o) => a + o.monto, 0)
+      - ops.filter((o) => o.tipo === "devolucion").reduce((a, o) => a + o.monto, 0);
+    const saldo = total - pagado;
+    $("#total").textContent = pesos(total);
+    $("#pagado").textContent = pesos(pagado);
+    $("#saldo").textContent = pesos(saldo);
+    $("#saldo").className = saldo !== 0 ? "saldo-neg" : "";
+    const aviso = $("#avisoSaldo");
+    if (saldo > 0) { aviso.hidden = false; aviso.textContent = `La Orden va a quedar entregada con saldo pendiente de ${pesos(saldo)}. Podés registrar el pago en esta misma edición.`; }
+    else if (saldo < 0) { aviso.hidden = false; aviso.textContent = `La Orden va a quedar entregada con un crédito a favor del cliente de ${pesos(-saldo)}. Podés registrar la devolución de dinero en esta misma edición.`; }
+    else aviso.hidden = true;
+
+    const fecha = cambios.find((c) => c.campoId === "entrega.fecha");
+    $("#avisoFecha").hidden = !fecha;
+    if (fecha) {
+      const d = new Date($("[data-campo='entrega.fecha'] input").value);
+      d.setDate(d.getDate() + 89);
+      $("#venceNuevo").textContent = d.toLocaleDateString("es-AR", dd);
+    }
+    $("#avisoRma").hidden = !ops.some((o) => o.tipo === "anular" && o.trabajo === "Cambio de pantalla");
+
+    const todos = cambios.concat(ops.map(describir));
+    const docs = new Set();
+    todos.forEach((c) => {
+      if (["Trabajo", "Cobros", "Entrega", "Garantía"].includes(c.entidad)) docs.add("Comprobante de entrega y garantía");
+      if (["Cliente", "Equipo", "Recepción"].includes(c.entidad)) { docs.add("Orden de Recepción"); docs.add("Comprobante de entrega y garantía"); }
+    });
+    $("#avisoDocs").hidden = docs.size === 0;
+    $("#docsLista").textContent = [...docs].join(" y ");
+    const n = todos.length;
+    $("#contador").textContent = n === 0 ? "Sin cambios" : `${n} cambio${n === 1 ? "" : "s"}`;
+    $("#btnRevisar").disabled = n === 0;
+    return { todos, saldo, docs: [...docs] };
+  }
+
+  function describir(o) {
+    switch (o.tipo) {
+      case "anular": return { entidad: "Trabajo", campo: `Anular «${o.trabajo}» (no se realizó)`, antes: "Realizado", despues: "Anulado por corrección" };
+      case "historico": return { entidad: "Trabajo", campo: "Registrar trabajo realizado y no registrado", antes: "—", despues: `${o.trabajo} · ${pesos(o.precio)} · sin Ejecución` };
+      case "devolver": return { entidad: "Repuestos", campo: `Devolver al stock «${o.rep}»`, antes: "Consumido: 1", despues: "Devolución: 1 (vuelve al lote)" };
+      case "anularPago": return { entidad: "Cobros", campo: "Anular PAG-01", antes: "Vigente $ 110.000", despues: "Anulado" };
+      case "pago": return { entidad: "Cobros", campo: "Registrar pago", antes: "—", despues: `${pesos(o.monto)} · Transferencia · FINAL` };
+      case "devolucion": return { entidad: "Cobros", campo: "Devolver dinero", antes: "—", despues: `${pesos(o.monto)} · Efectivo` };
+      default: return { entidad: "—", campo: o.tipo, antes: "", despues: "" };
+    }
+  }
+
+  function entrar() {
+    document.body.classList.add("editando");
+    $("#btnEditar").hidden = true;
+    ["#btnCancelar", "#btnRevisar", "#chipEdicion", "#contador"].forEach((s) => ($(s).hidden = false));
+    recalcular();
+  }
+  function salir() {
+    document.body.classList.remove("editando");
+    $("#btnEditar").hidden = false;
+    ["#btnCancelar", "#btnRevisar", "#chipEdicion", "#contador"].forEach((s) => ($(s).hidden = true));
+    $$("[data-campo] input, input.precio").forEach((i) => (i.value = original.get(i)));
+    $$("tr.anulado").forEach((tr) => { tr.classList.remove("anulado"); tr.children[1].textContent = "Realizado"; tr.children[0].classList.remove("tachado"); });
+    $$("tr.nuevo").forEach((tr) => tr.remove());
+    $$(".tachado").forEach((e) => e.classList.remove("tachado"));
+    $$("#tablaRepuestos tr").forEach((tr) => (tr.children[1].textContent = "1"));
+    $$("[data-campo], .modificado").forEach((e) => e.classList.remove("modificado"));
+    $("#avisoStock").hidden = true;
+    ops = [];
+    recalcular();
+    ["#avisoFecha", "#avisoRma", "#avisoSaldo", "#avisoDocs"].forEach((s) => ($(s).hidden = true));
+  }
+
+  $("#btnEditar").onclick = entrar;
+  $("#btnCancelar").onclick = () => {
+    const n = recalcular().todos.length;
+    if (n === 0 || confirm(`Se descartan ${n} cambio${n === 1 ? "" : "s"} sin guardar. ¿Salir del modo edición?`)) salir();
+  };
+  document.addEventListener("input", (e) => { if (e.target.closest("main")) recalcular(); });
+
+  $$("button.anular").forEach((b) => (b.onclick = () => {
+    const tr = b.closest("tr");
+    if (tr.classList.contains("anulado")) return;
+    tr.classList.add("anulado"); tr.children[1].innerHTML = '<span class="etiqueta-corr">Anulado por corrección</span>'; tr.children[0].classList.add("tachado");
+    ops.push({ tipo: "anular", trabajo: b.dataset.trabajo }); recalcular();
+  }));
+  $("#btnHistorico").onclick = () => {
+    if (ops.some((o) => o.tipo === "historico")) return;
+    const tr = document.createElement("tr"); tr.className = "nuevo";
+    tr.innerHTML = '<td>Limpieza de conector <span class="etiqueta-corr">Registrado por corrección</span></td><td>Realizado (sin Ejecución)</td><td>$ 12.000</td><td>90 días</td><td></td>';
+    $("#tablaTrabajos").appendChild(tr);
+    ops.push({ tipo: "historico", trabajo: "Limpieza de conector", precio: 12000 }); recalcular();
+  };
+  $$("button.devolver").forEach((b) => (b.onclick = () => {
+    if (ops.some((o) => o.tipo === "devolver" && o.rep === b.dataset.rep)) return;
+    b.closest("tr").children[1].innerHTML = '1 <span class="etiqueta-corr">Devolución en el borrador</span>';
+    ops.push({ tipo: "devolver", rep: b.dataset.rep }); recalcular();
+  }));
+  $("#btnConsumo").onclick = () => { $("#avisoStock").hidden = false; };
+  $$("button.anularPago").forEach((b) => (b.onclick = () => {
+    if (ops.some((o) => o.tipo === "anularPago")) return;
+    b.closest("tr").children[0].classList.add("tachado");
+    ops.push({ tipo: "anularPago" }); recalcular();
+  }));
+  $("#btnPago").onclick = () => {
+    const s = recalcular().saldo; if (s <= 0) { alert("No hay saldo pendiente para cobrar."); return; }
+    ops.push({ tipo: "pago", monto: s }); recalcular();
+  };
+  $("#btnDevolucion").onclick = () => {
+    const s = recalcular().saldo; if (s >= 0) { alert("No hay crédito a favor del cliente."); return; }
+    ops.push({ tipo: "devolucion", monto: -s }); recalcular();
+  };
+
+  $("#btnRevisar").onclick = () => {
+    const { todos, saldo, docs } = recalcular();
+    $("#tablaResumen").innerHTML = todos.map((c) => `<tr><td>${c.entidad}</td><td>${c.campo}</td><td>${c.antes}</td><td><strong>${c.despues}</strong></td></tr>`).join("");
+    const efectos = [];
+    efectos.push(`<li>Saldo resultante: <strong>${pesos(saldo)}</strong>${saldo > 0 ? " (pendiente de cobro)" : saldo < 0 ? " (crédito a devolver)" : ""}</li>`);
+    if (ops.some((o) => o.tipo === "devolver")) efectos.push("<li>Movimientos de inventario: devolución al stock, con la fecha de hoy.</li>");
+    if (docs.length) efectos.push(`<li>Documentos que quedan desactualizados: ${docs.join(" y ")}.</li>`);
+    efectos.push("<li>No cuenta como Orden nueva, entrega ni ejecución en los reportes.</li>");
+    $("#efectos").innerHTML = `<h4 style="margin:14px 0 4px">Consecuencias</h4><ul style="margin:0;padding-left:18px">${efectos.join("")}</ul>`;
+    $("#modal").classList.add("abierto");
+  };
+  $("#btnVolver").onclick = () => $("#modal").classList.remove("abierto");
+  $("#btnGuardar").onclick = () => {
+    const { todos } = recalcular();
+    historial.unshift({ fecha: new Date().toLocaleString("es-AR"), motivo: $("#motivo").value.trim(), cambios: todos });
+    $("#modal").classList.remove("abierto");
+    $("#motivo").value = "";
+    salir();
+    $("#sinHistorial").hidden = true;
+    $("#historial").innerHTML = historial.map((h, i) => `<details class="historial-item" ${i === 0 ? "open" : ""}><summary><strong>Edición administrativa ED-OR-000123-${String(historial.length - i).padStart(2, "0")}</strong> · ${h.fecha} · Usuario Demo (Administración)${h.motivo ? " · Motivo: " + h.motivo : " · Sin motivo"} · ${h.cambios.length} cambios</summary><table style="margin-top:6px"><thead><tr><th>Entidad</th><th>Campo u operación</th><th>Antes</th><th>Después</th></tr></thead><tbody>${h.cambios.map((c) => `<tr><td>${c.entidad}</td><td>${c.campo}</td><td>${c.antes}</td><td>${c.despues}</td></tr>`).join("")}</tbody></table></details>`).join("");
+    const t = $("#toast"); t.style.display = "block"; setTimeout(() => (t.style.display = "none"), 2600);
+  };
+})();
+</script>
+</body>
+</html>

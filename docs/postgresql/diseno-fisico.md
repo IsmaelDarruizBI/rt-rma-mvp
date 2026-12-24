@@ -268,6 +268,40 @@ Con ella el esquema `rma` tiene una tabla más.
 
 Con ella quedan 74 migraciones; las tablas siguen siendo 92.
 
+**`20261220000100_p50_autorizacion_automatica.sql`** (P-50, REQ007.6; DEC-AJ-98). Revisión del PO del 20/12/2026; **sin aplicar** en ninguna base remota. En el cierre conjunto con REQ023 se aplicó en PostgreSQL 17 local, con las pruebas de PostgreSQL. Idempotente, sin tablas ni columnas nuevas y sin cambiar datos:
+- **Por qué hace falta:** en Cliente Externo todo trabajo con precio queda autorizado al definirse, también el del Taller. Esa autorización se registra en `rma.decision_cliente` con el origen nuevo `AUTOMATICA`. Los `CHECK` de la migración `20261125000100` solo admitían `DECISION_REGISTRADA` y `TRABAJO_DE_RECEPCION`, así que la primera autorización de ese tipo se rechazaría al guardar.
+- **Cambios:**
+  - `decision_cliente_origen_valido` admite `AUTOMATICA`;
+  - `decision_cliente_canal_segun_origen` exige para `AUTOMATICA` lo mismo que para `TRABAJO_DE_RECEPCION`: sin canal y `AUTORIZADO`;
+  - los comentarios de `canal` y `origen` describen el valor nuevo.
+- **Datos:** no modifica ninguna fila (`decision_cliente` es inmutable). Las decisiones ya registradas conservan su origen.
+- **Compatibilidad:** el backend anterior no escribe `AUTOMATICA`, pero tampoco lo lee: su modelo valida el origen. Después del corte, la vuelta atrás de DEC-AJ-98 es funcional, con el parámetro de la política desactivado ([`DESPLIEGUE_UAT.md`](../DESPLIEGUE_UAT.md), 35.3).
+- **Vuelta atrás:** no se revierte. Volver a los `CHECK` anteriores fallaría si ya hay filas `AUTOMATICA`.
+- **Pruebas pendientes (cierre técnico):** aplicar y reaplicar en local, guardar y releer una autorización `AUTOMATICA` en PostgreSQL, y comprobar que los `CHECK` rechazan `AUTOMATICA` con canal o con `RECHAZADO`.
+
+Con ella quedarán 75 migraciones; las tablas siguen siendo 92.
+
+**REQ023 (P-51, DEC-AJ-99): edición administrativa de Órdenes entregadas.** Autorización de implementación del PO del 20/12/2026. Tres migraciones aditivas, separadas a pedido del PO y **sin aplicar** en ninguna base remota. Probadas en PostgreSQL 17 local con `tests/postgres/test_req023_edicion_postgres.py`. No modifican filas ni permisos. Procedimiento y vuelta atrás: [`DESPLIEGUE_UAT.md`](../DESPLIEGUE_UAT.md), sección 36.
+
+- **`20261221000100_req023_edicion_administrativa.sql` (M1, núcleo, auditoría y override):**
+  - **`rma.edicion_administrativa`:** una fila por edición guardada, append-only (`impedir_modificacion`). Guarda la Orden, el usuario, el rol, el motivo (opcional, 16.3), la huella anterior y la nueva, y `cambios` y `referencias` en JSONB (16.12). `posicion` es única por Orden. `rma_backend` tiene `SELECT` e `INSERT`.
+  - **`rma.override_vigente(orden)`:** verdadero solo si la transacción en curso registró una edición de esa Orden: la columna `transaccion xid8` (por omisión `pg_current_xact_id()`) coincide con `pg_current_xact_id()`. `registrada_en` guarda el instante del comando del dominio, independiente del control. No usa variables de sesión: el registro de consultas del backend prohíbe `set_config`.
+  - **Guardas reemplazadas,** sin cambios cuando no hay override:
+    - `exigir_orden_abierta`: lista blanca `recepcion_nota`, `checkin`, `detalle`, `pago`, `devolucion_dinero`, `descuento`, `descuento_recalculo` y `ajuste_garantia_orden`;
+    - `orden_cerrada_no_cambia`: con override nunca cambian `codigo`, `origen`, `estado_workflow`, `posicion_proceso`, `cerrada_en`, `creada_en` ni `orden_origen_id`;
+    - `descuento_validar`: la reversión de un ajuste de una Orden cerrada, solo con override.
+  - **Historial:** EV-REP-053 («Edición administrativa de una Orden entregada») y su equivalencia con ACC-REP-088.
+- **`20261221000200_req023_correccion_entrega.sql` (M2, fecha efectiva):** `rma.correccion_entrega`, append-only. Guarda la fecha efectiva y los datos corregidos de quien retiró, enlazados a su edición de la misma Orden. Un trigger exige el override y la salida registrada. `rma.salida` no cambia (16.7).
+- **`20261221000300_req023_trabajos_movimientos_correccion.sql` (M3, trabajos e inventario):**
+  - `rma.detalle.registrado_por_correccion` (T-02), con FK a `edicion_administrativa.codigo`;
+  - `detalle_cancelacion_origen_check` admite `CORRECCION_ADMINISTRATIVA` (T-03);
+  - `movimiento_inventario` admite `CONSUMO_POR_CORRECCION` (I-03), sin Ejecución ni reserva y con usuario;
+  - `aplicar_movimiento_inventario`: en una Orden cerrada solo admite `DEVOLUCION` y `CONSUMO_POR_CORRECCION` con override; el consumo baja el físico y el disponible nunca queda negativo (16.8);
+  - `v_saldo_lote` y `v_conciliacion_inventario` lo restan como un consumo.
+- **Escritura del backend:** `storage/postgres/ordenes.py` inserta la edición **antes** de cualquier otra escritura y conserva `cerrada_en` (`coalesce`). La lectura (`ordenes_lectura.py`) reconstruye las ediciones, las correcciones y la marca de los Detalles. Los reportes usan la fecha efectiva (`coalesce` con la última corrección).
+
+Con ellas quedarán 78 migraciones y 94 tablas.
+
 Las dos se aplicaron en São Paulo el 12/11/2026, con 23 migraciones y 47 tablas ([`ESTADO_PROYECTO.md`](../ESTADO_PROYECTO.md), sección B).
 
 **Datos de referencia (en las migraciones):** iguales en todos los entornos.

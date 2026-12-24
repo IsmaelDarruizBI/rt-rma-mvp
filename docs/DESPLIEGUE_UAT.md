@@ -4101,19 +4101,24 @@ No se crearon datos de prueba en el UAT ni se modificaron Órdenes reales, docum
 
 ## 35. P-50, REQ007.6: precio no obligatorio en Nueva Orden (preparado, sin publicar)
 
-Commit local autorizado por el PO el 17/12/2026 (validaciones finales). **Sin push, integración, migración remota ni despliegue:** cada paso remoto necesita su autorización. Decisiones: DEC-AJ-96 y DEC-AJ-97 ([`pendientes-producto.md`](pendientes-producto.md), P-50).
+Commit local autorizado por el PO el 17/12/2026 (validaciones finales); rama publicada en el PR #13, sin integrar. Revisión del PO del 20/12/2026 (DEC-AJ-98, autorización automática) y cierre aprobado el 21/12/2026: commit local `57870ba`, sin publicar. **Sin integración, migración remota ni despliegue:** cada paso remoto necesita su autorización. Decisiones: DEC-AJ-96 y DEC-AJ-98, que reemplaza a DEC-AJ-97 ([`pendientes-producto.md`](pendientes-producto.md), P-50).
 
 ### 35.1 Compatibilidad
 
-- **Una migración:** `20261217000100_p50_precio_pendiente.sql`, la 74. Reemplaza la vista `rma.v_orden_saldo` y actualiza dos comentarios ([`postgresql/diseno-fisico.md`](postgresql/diseno-fisico.md)).
-  - No agrega tablas ni columnas y no cambia datos: siguen 92 tablas. Es idempotente.
+- **Dos migraciones** ([`postgresql/diseno-fisico.md`](postgresql/diseno-fisico.md)):
+  - `20261217000100_p50_precio_pendiente.sql`, la 74: reemplaza la vista `rma.v_orden_saldo` y actualiza dos comentarios.
+  - `20261220000100_p50_autorizacion_automatica.sql`, la 75 (DEC-AJ-98): amplía los `CHECK` `decision_cliente_origen_valido` y `decision_cliente_canal_segun_origen` de `rma.decision_cliente` con el origen `AUTOMATICA` (sin canal y siempre AUTORIZADO) y actualiza dos comentarios. Sin ella, la primera autorización automática de un trabajo del Taller se rechazaría al guardar.
+  - Ninguna de las dos agrega tablas ni columnas ni cambia datos: siguen 92 tablas. Las dos son idempotentes.
   - La vista conserva columnas, orden, tipos, dueño, permisos y comentarios.
   - Solo cambia `estado_pago` de las Órdenes de Cliente Externo con trabajos vigentes de precio pendiente y saldo 0: deja de decir `PAGADO`.
-- **Backend desplegado (`00077-tuz`, `3dba549`) con la migración:** no consulta `v_orden_saldo`, así que funciona igual. La migración se puede aplicar antes del corte y no se revierte en una vuelta atrás del backend.
+- **Backend desplegado (`00077-tuz`, `3dba549`) con las migraciones:** no consulta `v_orden_saldo` y no escribe `AUTOMATICA`, así que funciona igual. Las dos se pueden aplicar antes del corte y no se revierten.
+- **Backend anterior con filas `AUTOMATICA`:** no las lee, porque su modelo solo admite `DECISION_REGISTRADA` y `TRABAJO_DE_RECEPCION`. Una vez que el backend nuevo registra la primera autorización automática, volver al código anterior deja sin poder abrir esas Órdenes (ver 35.3).
 - **Backend nuevo con datos existentes:** no cambia el almacenamiento: el precio pendiente sigue siendo `origen_precio = 'PENDIENTE'` con importe 0. Las Órdenes abiertas no se modifican ni se migran, y los documentos emitidos no cambian.
 - **Cambios de comportamiento que ven los usuarios:**
   - el ingreso no exige precio y la Orden de Recepción muestra «Precio pendiente de definición»;
-  - un trabajo incorporado sin precio, cuando se le define el precio, espera la autorización del cliente (DEC-AJ-97);
+  - DEC-AJ-98: todo trabajo con precio queda autorizado al definirse, también el del Taller, y uno sin precio se autoriza al definirle el precio. Ninguna Orden nueva espera la autorización del cliente;
+  - las Órdenes anteriores que ya esperan la decisión conservan la bandeja «Autorizar trabajos del taller» hasta decidirse (tratamiento definitivo: decisión del PO, [`pendientes-producto.md`](pendientes-producto.md), P-50);
+  - situación y etapa del tablero nuevas: «Precio pendiente de definición»;
   - con precios pendientes, Cobros muestra «saldo parcial» y no «cuenta saldada».
 - **Frontend:** los textos y el formulario «+ Trabajo» cambian. Con el backend anterior, el frontend nuevo dejaría crear una Orden sin precio y el backend la rechazaría: se publican juntos.
 
@@ -4122,22 +4127,26 @@ Commit local autorizado por el PO el 17/12/2026 (validaciones finales). **Sin pu
 1. **Integración** en `mvp-v2` (rama `feat/p50-precio-pendiente`), con el CI en verde. Antes, `business/` sincronizado desde el commit de `spec/p50-precio-pendiente` integrado en `rt-rma-app`.
 2. **Preflight de solo lectura:**
    - 73 migraciones (la última, `20261216000100`) y 92 tablas;
+   - la definición de los `CHECK` de `rma.decision_cliente` (`pg_get_constraintdef`) y el conteo de `decision_cliente` por `origen`;
+   - con autorización de lectura, el conteo de las Órdenes abiertas de Cliente Externo con trabajos que esperan la decisión del cliente (insumo de la decisión del PO sobre su tratamiento);
    - la revisión actual;
    - la definición, el dueño y los permisos actuales de `rma.v_orden_saldo`: `pg_get_viewdef`, `relacl` y `has_table_privilege('rma_backend', 'rma.v_orden_saldo', 'SELECT')`;
    - el conteo de `estado_pago` de la vista;
    - huellas md5 de `orden`, `detalle`, `detalle_version`, `pago`, `devolucion_dinero` y `documento_emitido`;
    - `verificar_integridad()` vacío.
-3. **Respaldo previo y su ensayo de restauración** ([`RESPALDOS.md`](RESPALDOS.md)): `ENSAYO_RESTAURACION_OK` con 73 migraciones. Anotar `uat/<marca>`. `restaurar.sh` exige las mismas migraciones que el manifiesto, así que este respaldo se restaura sobre una base sin la 74.
-4. **Migración 74:**
+3. **Respaldo previo y su ensayo de restauración** ([`RESPALDOS.md`](RESPALDOS.md)): `ENSAYO_RESTAURACION_OK` con 73 migraciones. Anotar `uat/<marca>`. `restaurar.sh` exige las mismas migraciones que el manifiesto, así que este respaldo se restaura sobre una base sin la 74 ni la 75.
+4. **Migraciones 74 y 75:**
 
    ```bash
-   npx -y supabase@3.1.0 db push --dry-run --remote=pcdnmhzwhzymznojndrn   # SOLO 20261217000100
+   npx -y supabase@3.1.0 db push --dry-run --remote=pcdnmhzwhzymznojndrn   # SOLO 20261217000100 y 20261220000100
    npx -y supabase@3.1.0 db push --remote=pcdnmhzwhzymznojndrn
    gcloud storage cp supabase/migrations/20261217000100_p50_precio_pendiente.sql gs://rt-rma-uat-respaldos/_herramientas/migraciones/
+   gcloud storage cp supabase/migrations/20261220000100_p50_autorizacion_automatica.sql gs://rt-rma-uat-respaldos/_herramientas/migraciones/
    ```
 
    Verificación:
-   - 74 migraciones y 92 tablas;
+   - 75 migraciones y 92 tablas;
+   - los `CHECK` de `rma.decision_cliente` admiten `AUTOMATICA`; el conteo por `origen`, igual al paso 2;
    - columnas, tipos, dueño y `relacl` de la vista, iguales al paso 2;
    - `rma_backend` conserva el `SELECT`;
    - las huellas del paso 2, idénticas;
@@ -4152,18 +4161,118 @@ Commit local autorizado por el PO el 17/12/2026 (validaciones finales). **Sin pu
    - Nueva Orden deja continuar sin precio y se cierra sin guardar;
    - en una Orden con precios pendientes, Cobros muestra el saldo parcial;
    - Reportes muestra la cantidad de Órdenes abiertas con precios pendientes.
-10. **Respaldo posterior y su ensayo de restauración:** `ENSAYO_RESTAURACION_OK` con 74 migraciones.
+10. **Respaldo posterior y su ensayo de restauración:** `ENSAYO_RESTAURACION_OK` con 75 migraciones.
 
 ### 35.3 Vuelta atrás
 
 - **Falla antes del corte:** no se mueve el tráfico y se borra la etiqueta. La migración queda, porque el backend anterior no lee la vista.
-- **Problema después del corte:**
-  - `update-traffic` a la revisión anterior y `vercel promote` del despliegue anterior;
-  - **la migración no se revierte:** el backend anterior no la usa.
+- **Problema después del corte con DEC-AJ-98 (autorización automática):** la vuelta atrás es **funcional, no de código**. Desde el cierre conjunto con REQ023 es un ajuste: una revisión nueva de la misma imagen con `RMA_AUTORIZACION_AUTOMATICA=false` (sección 36.3). Antes era un cambio de una línea en `domain/politicas.py`. Vuelve la regla anterior: los trabajos del Taller esperan la autorización de Recepción y el trabajo sin precio se autoriza al definirse solo si lo agregó Recepción. Las filas `AUTOMATICA` ya guardadas se siguen leyendo.
+- **Problema después del corte, fuera de DEC-AJ-98:**
+  - si todavía no hay ninguna fila `AUTOMATICA` en `rma.decision_cliente`, `update-traffic` a la revisión anterior y `vercel promote` del despliegue anterior;
+  - si ya las hay, el backend anterior no puede abrir esas Órdenes. Se corrige hacia adelante, sobre el backend nuevo. Convertir las filas exigiría modificar `rma.decision_cliente`, que es inmutable, y solo se haría con autorización expresa y un respaldo previo;
+  - **las migraciones no se revierten:** el backend anterior no usa la vista, y los `CHECK` ampliados no rechazan nada de lo que escribe.
 - **Lo que cambia al volver:**
   - con el backend anterior, el ingreso vuelve a pedir el precio;
   - una Orden creada con precios pendientes sigue abierta y se completa con «Definir precio», como cualquier Orden anterior con precio pendiente;
-  - un trabajo que se incorporó sin precio vuelve a quedar autorizado al definirse si lo agregó Recepción (DEC-AJ-23 anterior); se anotan las Órdenes en las que pase durante la vuelta atrás;
+  - un trabajo que se incorporó sin precio vuelve a quedar autorizado al definirse si lo agregó Recepción (DEC-AJ-23 anterior), y los del Taller vuelven a esperar a Recepción; se anotan las Órdenes en las que pase durante la vuelta atrás;
   - las Órdenes de Recepción emitidas con precios pendientes se leen igual, porque la lista nueva es opcional en el JSON.
 - **Revertir solo la vista:** solo si se pide expresamente y con autorización. Se ejecuta el bloque `create or replace view rma.v_orden_saldo` de `20261124000100_ajuste_comercial_reversion.sql`. No toca datos ni permisos y está probado en `tests/postgres/test_p50_precio_pendiente_postgres.py`. La fila de la migración queda en `supabase_migrations.schema_migrations`; el próximo despliegue vuelve a aplicar la definición nueva con `psql` (la migración es idempotente).
-- **Restaurar el respaldo del paso 3:** solo como último recurso y con autorización, porque pierde todo lo operado después. Exige un destino sin la migración 74.
+- **Restaurar el respaldo del paso 3:** solo como último recurso y con autorización, porque pierde todo lo operado después. Exige un destino sin las migraciones 74 y 75.
+
+## 36. Cierre conjunto de P-50 y REQ023 (P-51): edición de Órdenes entregadas (preparado, sin publicar)
+
+Autorización de implementación del PO del 20/12/2026 (REQ023, decisiones 16.1 a 16.15; cierre funcional de P-50); aprobación funcional del PO del 21/12/2026 con controles de cierre, resueltos. Commits locales en `feat/p50-precio-pendiente`: `57870ba` (código, pruebas y migraciones) y `bcea4f1` (`business/` desde `rt-rma-app` `60d3411`). **Sin push, integración, migración remota ni despliegue:** cada paso remoto necesita su autorización. Decisiones: DEC-AJ-98 y DEC-AJ-99 ([`pendientes-producto.md`](pendientes-producto.md), P-50 y P-51). Se publica junto con la sección 35: la misma rama lleva las dos. Totales después de publicar: 78 migraciones (5 nuevas desde el UAT actual) y 94 tablas.
+
+### 36.1 Compatibilidad
+
+- **Tres migraciones nuevas, aditivas** ([`postgresql/diseno-fisico.md`](postgresql/diseno-fisico.md)), después de las dos de P-50:
+
+  | # | Archivo | Qué hace |
+  |---|---|---|
+  | 76 | `20261221000100_req023_edicion_administrativa.sql` | M1, núcleo: tabla `rma.edicion_administrativa` (JSONB de cambios), función `rma.override_vigente(orden)`, `exigir_orden_abierta`, `orden_cerrada_no_cambia` y `descuento_validar` con el override, y el evento EV-REP-053 (ACC-REP-088) |
+  | 77 | `20261221000200_req023_correccion_entrega.sql` | M2: tabla `rma.correccion_entrega` (fecha efectiva, 16.7) |
+  | 78 | `20261221000300_req023_trabajos_movimientos_correccion.sql` | M3: `rma.detalle.registrado_por_correccion`, `cancelacion_origen` con `CORRECCION_ADMINISTRATIVA`, el tipo de movimiento `CONSUMO_POR_CORRECCION`, `aplicar_movimiento_inventario` y las vistas `v_saldo_lote` y `v_conciliacion_inventario` |
+
+  - No modifican filas ni permisos. Pasan de 92 a 94 tablas.
+  - Las dos tablas nuevas quedan clasificadas como dependientes de las Órdenes en las herramientas que se detienen ante una tabla sin revisar: `scripts/inicializacion_uat.py` (`TABLAS_DEPENDIENTES`), los scripts de `supabase/scripts/reinicio_uat/` (`00_exportar`, `01_reiniciar`, `02_restaurar`, que restaura `edicion_administrativa` antes de `detalle` por `registrado_por_correccion`, y `06_limpiar_e2e`) y `supabase/tests/10_esquema.sql` (94 entidades).
+  - El permiso `ORDEN_ENTREGADA_EDITAR` no necesita migración: sus roles predeterminados (Administración y Recepción) viven en el código y `rma.permiso` guarda solo las excepciones que se configuren.
+- **El override en la base:** `rma.override_vigente(orden)` es verdadero solo si la transacción en curso registró una fila de `rma.edicion_administrativa` de esa Orden (su columna `transaccion xid8` es `pg_current_xact_id()`). Sin esa fila, todos los guardas de Orden cerrada se comportan como antes. Con ella:
+  - solo se admiten altas en la lista blanca: notas, check-in, Detalles, pagos, devoluciones de dinero, ajustes comerciales, sus recálculos y ajustes de garantía. Fotos, tomas, ejecuciones y overrides de recursos se siguen rechazando;
+  - en `rma.orden` nunca cambian `codigo`, `origen`, `estado_workflow`, `posicion_proceso`, `cerrada_en`, `creada_en` ni `orden_origen_id`;
+  - en el libro de inventario solo `DEVOLUCION` y `CONSUMO_POR_CORRECCION`, que nunca deja el disponible negativo (16.8).
+- **Backend desplegado (`00077-tuz`) sobre el esquema nuevo:** no escribe ni lee lo nuevo y nunca registra una edición, así que funciona igual. Las migraciones se pueden aplicar antes del corte.
+- **Backend anterior después de las primeras ediciones:** no lee `CORRECCION_ADMINISTRATIVA`, `CONSUMO_POR_CORRECCION` ni `AUTOMATICA` (sus enums no los conocen), así que no podría abrir esas Órdenes. Por eso la vuelta atrás después del corte es la revisión de contingencia (36.3), no el código anterior.
+- **Frontend:** «Editar Orden» aparece solo con `edicion_administrativa_disponible` y el permiso. Con el backend anterior el campo no existe y el botón no aparece.
+
+### 36.2 Publicación en dos etapas
+
+1. **Integración y CI** como en 35.2, paso 1, con `business/` sincronizado desde `rt-rma-app` `60d3411` (DEC-AJ-98 y DEC-AJ-99; ya en `bcea4f1`).
+2. **Preflight de solo lectura,** el de 35.2, paso 2, más:
+   - las definiciones actuales de `rma.exigir_orden_abierta`, `rma.orden_cerrada_no_cambia`, `rma.descuento_validar` y `rma.aplicar_movimiento_inventario` (`pg_get_functiondef`), para comparar después;
+   - el conteo de `movimiento_inventario` por `tipo` y `v_conciliacion_inventario` sin filas que no concilien.
+3. **Respaldo previo y su ensayo** con 73 migraciones (35.2, paso 3).
+4. **Etapa 1, esquema:** las migraciones 74 a 78, en orden (`db push --dry-run` debe listar solo esas cinco). Verificación:
+   - 78 migraciones y 94 tablas;
+   - huellas del paso 2 idénticas;
+   - `v_conciliacion_inventario` sigue conciliando;
+   - `select rma.override_vigente(id) from rma.orden limit 1` devuelve `false`;
+   - `verificar_integridad()` vacío y `00077-tuz` sigue atendiendo.
+5. **Etapa 2a, revisión de contingencia (intermedia):** la imagen nueva sin tráfico (`--no-traffic --tag p51c`) con `RMA_EDICION_ADMINISTRATIVA=false` y `RMA_AUTORIZACION_AUTOMATICA=false`; frontend con `--skip-domain`.
+   - Validaciones sin escribir contra la URL etiquetada: la misma muestra de Órdenes reales que en 35.2, paso 7.
+   - Corte coordinado (35.2, paso 8).
+   - Con las funciones nuevas apagadas, la operación es la de `00077-tuz` y la revisión ya lee todos los valores nuevos.
+   - Esta revisión queda registrada como **revisión de contingencia**: es el destino de toda vuelta atrás posterior.
+5.1. **Etapa 2b, versión nueva:** `gcloud run services update ... --update-env-vars=RMA_EDICION_ADMINISTRATIVA=true,RMA_AUTORIZACION_AUTOMATICA=true` (revisión nueva, misma imagen).
+   - Validaciones sin escribir: en una Orden entregada, `version_edicion` presente y «Editar Orden» visible para Recepción y Administración.
+6. **Validación pública sin modificar Órdenes reales:** abrir «Editar Orden» en una entregada, preparar un cambio, pedir «Revisar cambios» (vista previa, no escribe) y cancelar.
+7. **Respaldo posterior y su ensayo** con 78 migraciones.
+
+### 36.3 Contingencia, vuelta atrás y redespliegue
+
+- **Revisión de contingencia** (16.13): la misma imagen del backend nuevo, en una revisión nueva, con los dos ajustes apagados (la de la etapa 2a). Se puede apagar uno solo. Es compatible con `AUTOMATICA`, `CORRECCION_ADMINISTRATIVA`, `CONSUMO_POR_CORRECCION` y los campos y tablas nuevos. Lee correctamente las Órdenes ya modificadas: fechas efectivas, datos vigentes de las ejecuciones, trabajos registrados por corrección y consumos con lote. No hace falta revertir migraciones y se conservan todos los datos registrados después del corte.
+  - `RMA_EDICION_ADMINISTRATIVA=false`: la edición responde 409 `EDICION_DESACTIVADA` y «Editar Orden» desaparece. Las ediciones, correcciones de la entrega, trabajos y movimientos ya guardados se siguen leyendo y mostrando.
+  - `RMA_AUTORIZACION_AUTOMATICA=false`: vuelve la regla anterior a DEC-AJ-98. Las autorizaciones `AUTOMATICA` guardadas se siguen leyendo.
+
+  ```bash
+  gcloud run services update rt-rma-uat-api --region=<región> \
+    --update-env-vars=RMA_EDICION_ADMINISTRATIVA=false   # o RMA_AUTORIZACION_AUTOMATICA=false
+  ```
+
+  Volver a activar es el mismo comando con `true` (redespliegue sin cambio de código).
+- **Falla antes del corte:** no se mueve el tráfico; las migraciones quedan, porque el backend anterior las tolera (36.1).
+- **Después del corte, sin ninguna edición ni autorización automática registrada:** `update-traffic` a `00077-tuz` (`ab14c1d`) y `vercel promote` del despliegue anterior. Antes de hacerlo, comprobar que no existan valores nuevos: `select count(*) from rma.decision_cliente where origen = 'AUTOMATICA'`, `select count(*) from rma.edicion_administrativa`, y lo mismo con `rma.detalle where cancelacion_origen = 'CORRECCION_ADMINISTRATIVA'` y `rma.movimiento_inventario where tipo = 'CONSUMO_POR_CORRECCION'`. Los cuatro tienen que dar 0.
+- **Después del corte, con datos nuevos:** `update-traffic` a la revisión de contingencia (etapa 2a), **nunca** a `00077-tuz`. En el ensayo (36.5), el código desplegado no pudo leer el listado, el tablero, el inventario ni las Órdenes con esos valores (error de validación, un 500 en el UAT).
+- **Las migraciones no se revierten.** Restaurar el respaldo del paso 3 solo como último recurso y con autorización, porque pierde todo lo operado después.
+- **Ensayo local:** hecho el 21/12/2026 (36.5).
+
+### 36.4 Regularización de las Órdenes que esperan la autorización (opción B)
+
+Solo con autorización expresa, después del corte, con un respaldo y sin usuarios operando. **No se ejecutó en ninguna base.**
+
+```bash
+cd app/backend   # con la persistencia del entorno configurada como la de la app
+python -m scripts.regularizar_autorizaciones --usuario <USR-...>             # vista previa, solo lectura
+python -m scripts.regularizar_autorizaciones --usuario <USR-...> --aplicar   # con autorización
+```
+
+- La vista previa lista las Órdenes y sus trabajos: con precio (se autorizarían con origen `AUTOMATICA` y seguirían a factibilidad y habilitación) y sin precio (quedan pendientes de la definición del precio). Solo códigos, nunca datos de clientes.
+- `--aplicar` exige `RMA_AUTORIZACION_AUTOMATICA=true`, registra cada Orden en su transacción y es idempotente: repetido, no encuentra nada.
+- No toca cancelaciones, desistimientos ni Órdenes en el ingreso inicial.
+- Después, la bandeja «Autorizar trabajos del taller» y la etapa «Autorización del cliente» del tablero desaparecen solas (se muestran solo con alguna Orden).
+
+### 36.5 Ensayo local de compatibilidad, contingencia, vuelta atrás y redespliegue (21/12/2026)
+
+Hecho en PostgreSQL 17 local (127.0.0.1), con una base descartable `rma_ensayo_contingencia` y datos sintéticos. No se tocaron el UAT ni producción. Cada fase corrió en su propio proceso, con el código de la revisión que corresponde: el desplegado es `3dba549`, con el mismo `app/` y `supabase/` que `ab14c1d`, el commit de `00077-tuz`; el nuevo es el de esta rama. Script en el scratchpad de la sesión, sin versionar.
+
+| # | Fase | Resultado |
+|---|---|---|
+| 1 | Migraciones hasta la 73 y después las cinco nuevas (74 a 78) | 92 → 94 tablas |
+| 2 | Código desplegado, antes de que existan valores nuevos | Crea, entrega y lee sin fallas |
+| 3 | Revisión de contingencia (funciones apagadas) | Lee todo; el trabajo del Taller queda PENDIENTE (regla anterior); la edición responde 409 `EDICION_DESACTIVADA` |
+| 4 | Versión nueva | Autorización `AUTOMATICA`; ediciones con trabajo registrado y anulado, precio, anulación y registro de pago, repuesto con lote, garantía, ejecución corregida y entrega corregida con reemisión |
+| 5 | Código desplegado con los valores nuevos | **No los lee:** `/api/orders`, el tablero, el inventario, los lotes y las Órdenes con `AUTOMATICA` o `CORRECCION_ADMINISTRATIVA` fallan con un error de validación |
+| 6 | Vuelta a la revisión de contingencia | Lee todo: fechas efectivas, ejecución corregida, `CORRECCION_ADMINISTRATIVA`, `AUTOMATICA` y `registrado_por_correccion`. Opera (crea y entrega) y rechaza la edición |
+| 7 | Redespliegue de la versión nueva | Lee todo; edita otra vez una Orden editada (3 ediciones) y una entregada durante la contingencia |
+| 8 | Integridad | `verificar_integridad()` vacío en cada fase; ningún conteo de tabla bajó; las huellas de las filas con valores nuevos no cambiaron desde la fase 4 |
+
+Conclusión: la vuelta atrás a `00077-tuz` solo es segura mientras no exista ningún valor nuevo (36.3). Desde el primero, el destino es la revisión de contingencia.

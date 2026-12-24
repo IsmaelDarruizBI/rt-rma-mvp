@@ -146,3 +146,15 @@ Comandos y revisiones actuales: [`CHECKPOINT_UAT_OPTIMIZADO.md`](CHECKPOINT_UAT_
 - Supabase no tiene un modo «solo administración» para cambiar contraseñas: una persona autenticada puede cambiar la suya llamando a Supabase directamente, sin pasar por RMA. Lo que RMA controla sigue valiendo (`debe_cambiar_contrasena` solo se quita desde RMA), pero esa contraseña solo cumple el mínimo de Supabase.
 - La verificación de la contraseña actual abre y cierra una sesión en Supabase desde el backend: cuenta para el límite por IP del servidor.
 - El restablecimiento corta las sesiones al segundo: un ingreso en el mismo segundo del restablecimiento no se rechaza.
+
+## 8. Permiso contextual de la edición de Órdenes entregadas (REQ023, DEC-AJ-99)
+
+- **Permiso nuevo `ORDEN_ENTREGADA_EDITAR`** («Editar Órdenes entregadas (corrección administrativa integral)»), grupo «Custodia, check-in y entrega». Predeterminado: Administración y Recepción. No declara `ORDENES_CONSULTAR` como requisito del catálogo: declararlo impediría restringir la consulta sin revocar antes la edición. El comando de edición (y su vista previa) exige los dos permisos, así que quien no puede consultar la Orden tampoco la edita por una llamada directa. Lo prueba `tests/postgres/test_req023_permisos_postgres.py`, con sesión real. Es configurable desde Configuración → Permisos: revocarlo a un rol corta la edición de inmediato. No necesita migración, porque `rma.permiso` guarda solo las excepciones.
+- **Opción D (16.1):** dentro de la edición de **una** Orden entregada, el permiso habilita los permisos específicos de sus correcciones aunque el usuario no los tenga: `INGRESO_CORREGIR`, `CUSTODIA`, `ENTREGA`, `CHECKIN`, `PRECIO_MODIFICAR`, `PRECIO_MANUAL`, `PAGO_REGISTRAR`, `PAGO_ANULAR`, `DEVOLUCION_DINERO`, `DESCUENTO`, `CORTESIA`, `AJUSTE_REVERTIR`, `GARANTIA_AJUSTAR`, `DEVOLUCION_STOCK` y `CANCELACION`.
+- **Dónde se decide:** en un solo punto, `services/autorizacion.py` (`validar_alguno_de`), que consulta `services/edicion_administrativa.rol_por_override`. Fuera del override devuelve siempre `None`, así que nada cambia.
+- **Alcance:** el override (un `ContextVar`) vale solo para la Orden editada, el usuario que guarda y la transacción del comando. Se cierra siempre al salir. Además:
+  - el repositorio de la edición rechaza guardar cualquier otra Orden;
+  - el catálogo de la edición rechaza los movimientos generales de stock (`STOCK_GESTIONAR` sigue con su permiso);
+  - en la base, `rma.override_vigente` solo admite la lista blanca de la Orden con una edición registrada en esa transacción.
+- **Sin el permiso:** la edición se rechaza antes de leer la Orden. «Editar Orden» no se muestra.
+- **Pruebas:** `tests/test_req023_edicion_administrativa.py` (Recepción anula un pago solo dentro del override; fuera de él la Orden entregada sigue cerrada; Técnico rechazado) y `app/frontend/tests/req023-edicion-administrativa.test.ts` (revocación desde Configuración).

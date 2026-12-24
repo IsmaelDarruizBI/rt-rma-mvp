@@ -2,7 +2,7 @@
 
 Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y enlaza la documentación que es fuente de verdad de cada tema; no la reemplaza.
 
-**Última actualización:** 17/12/2026.
+**Última actualización:** 24/12/2026.
 
 - **Hecho:**
   - autenticación real y DC31 desplegadas en UAT (10/11, `00020-tux`);
@@ -96,7 +96,7 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
     - Próximo paso: la validación funcional del PO en el UAT de las Entregas 3, 4 y 5 ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 33.5 y 34.3, paso 12). P-47, P-48 y P-49 quedan pendientes de su aprobación.
   - **P-50, REQ007.6: precio no obligatorio en Nueva Orden** (16 y 17/12, `feat/p50-precio-pendiente` desde `mvp-v2` `3dba549`, worktree `rt-rma-mvp-p50`). Aprobada por el PO en tres revisiones: implementación, revisión funcional y validaciones finales del 17/12/2026. **Commiteada en local, sin push, integración, migración remota ni despliegue** ([`pendientes-producto.md`](pendientes-producto.md), P-50; [`registro-maestro-requerimientos.md`](registro-maestro-requerimientos.md)).
     - El ingreso no exige precio: la Orden se crea y la Orden de Recepción se emite con «Precio pendiente de definición», nunca $0, y total estimado parcial. «Otros» también puede ingresar sin precio.
-    - DEC-AJ-97 (resuelve P-19): un trabajo que se incorpora sin precio, en cualquier momento, al definirse queda pendiente de la autorización del cliente. Con precio se conserva DEC-AJ-23.
+    - DEC-AJ-97 (17/12, resolvía P-19): un trabajo que se incorporaba sin precio, al definirse quedaba pendiente de la autorización del cliente. **Reemplazada el 20/12 por DEC-AJ-98** (ver más abajo).
     - Consistencia financiera: `SALDO_PARCIAL_CERO`; una Orden con trabajos vigentes de precio pendiente no figura pagada ni saldada, no tiene cierre financiero y no llega a la entrega. Los recorridos de cancelación, desistimiento y devolución no cambian.
     - Migración `20261217000100` (la 74): solo la vista `v_orden_saldo` y dos comentarios, sin datos; aplicada en PostgreSQL local. Procedimiento y vuelta atrás: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 35.
     - Especificación: DEC-AJ-96 y DEC-AJ-97 en `rt-rma-app` `spec/p50-precio-pendiente` `13b9e4f` (local, sin publicar); `business/` sincronizado desde ese commit.
@@ -105,7 +105,32 @@ Punto de entrada para retomar el desarrollo. Resume dónde está el proyecto y e
       - `tests/postgres` completa: 945 pasan y 1 falla, sin omitidas. La falla es la intermitente conocida del pool de conexiones ([`DEUDA_TECNICA.md`](DEUDA_TECNICA.md), P2-28): también falla 2 de 6 veces con la base `3dba549` y no la toca P-50;
       - frontend 690/690, con `tsc` y build sin errores; `ruff` sin observaciones; `npm run validate:all` sin errores.
     - Base `3dba549`: 2953 y 29 omitidas, 940 de PostgreSQL y 671 de frontend. La diferencia son las pruebas nuevas; no se quitó ni se desactivó ninguna (comparación con `--collect-only`). Las expectativas cambiadas por decisión del PO: «Otros» sin precio (backend y frontend) y el trabajo de Recepción sin precio de VAL-15 (DEC-AJ-97).
-    - Próximo paso: con autorización, push de las dos ramas, integración en `rt-rma-app` y en `mvp-v2`, y el despliegue de la sección 35.
+    - Publicadas después las dos ramas: PR #13 en `rt-rma-mvp` (base `mvp-v2`, cabeza `c5fbeaa`, CI verde), sin integrar.
+    - **Revisión del PO del 20/12/2026, DEC-AJ-98 (commit local `57870ba`, sin publicar):** la autorización del cliente deja de ser una etapa bloqueante. El PO modifica su decisión del 17/12 (DEC-AJ-97).
+      - Reglas: todo trabajo con precio queda autorizado al definirse, lo agregue Recepción o el Taller y en cualquier momento. El trabajo sin precio queda «Precio pendiente de definición» y se autoriza al definirse el precio, sin otra autorización del cliente.
+      - Implementación: regla única parametrizada en la política del origen (`autoriza_trabajos_al_definirse`), origen nuevo `AUTOMATICA` y situación y etapa «Precio pendiente de definición».
+      - Migración `20261220000100_p50_autorizacion_automatica.sql`, sin aplicar: amplía los `CHECK` de `rma.decision_cliente`.
+      - Las Órdenes anteriores que esperan la decisión del cliente conservan su circuito hasta que se modifica, redefine o determina el precio del trabajo, que lo autoriza (confirmado por el PO el 21/12). El PO aprobó regularizarlas con REQ023 (opción B, **sin ejecutar**). Un trabajo sin precio ya no se rechaza como decisión del cliente: se cancela; la cancelación y el desistimiento no cambian ([`pendientes-producto.md`](pendientes-producto.md), P-50).
+      - Detalle: [`pendientes-producto.md`](pendientes-producto.md), P-50, «Revisión del PO del 20/12/2026»; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 35.
+      - Especificación: DEC-AJ-98 en `rt-rma-app-p50` `spec/p50-precio-pendiente` `60d3411` (local, sin publicar); `business/` sincronizado desde ese commit en `bcea4f1`.
+    - **Cierre funcional (20 y 21/12/2026, commit local `57870ba`):** regularización idempotente de las Órdenes anteriores (opción B, **sin ejecutar**), leyenda de la Orden de Recepción con el texto aprobado por el PO el 21/12, bandeja y etapa de transición que se retiran vacías, y la contingencia `RMA_AUTORIZACION_AUTOMATICA` ([`pendientes-producto.md`](pendientes-producto.md), P-50, «Cierre conjunto implementado»).
+    - Próximo paso: el cierre conjunto con P-51 (ver la entrada siguiente).
+  - **P-51, REQ023: edición de Órdenes entregadas con override administrativo** (20/12, worktree `rt-rma-mvp-p50`, sobre `feat/p50-precio-pendiente`). Discovery aprobado por el PO el 20/12 con las 15 decisiones de DEC-AJ-99. **Aprobada funcionalmente por el PO el 21/12 con controles de cierre, resueltos. Commits locales `57870ba` (código) y `bcea4f1` (`business/`), sin push, integración, migración remota ni despliegue** ([`pendientes-producto.md`](pendientes-producto.md), P-51).
+    - Funcionalidad: «Editar Orden entregada» para Administración y Recepción (permiso `ORDEN_ENTREGADA_EDITAR`): cliente y equipo, ingreso y check-in, trabajos (registrar realizado, anular, corregir ejecución, repuestos), pagos, devoluciones y ajustes comerciales, garantía, corrección de la entrega con fecha efectiva y reemisión de documentos. Vista previa, motivo opcional, una transacción, idempotencia y control de concurrencia (409). La Orden sigue ENTREGADA.
+    - Diseño: override contextual centralizado (`services/edicion_administrativa.py`) sobre los servicios existentes; comando compuesto (`application/edicion_administrativa.py`); detalle de los cambios en JSONB.
+    - Migraciones aditivas `20261221000100`, `000200` y `000300` (de 92 a 94 tablas), aplicadas solo en PostgreSQL local ([`postgresql/diseno-fisico.md`](postgresql/diseno-fisico.md)). Publicación en dos etapas, contingencia y vuelta atrás: [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 36.
+    - Especificación: DEC-AJ-99 en `rt-rma-app-p50` `spec/p50-precio-pendiente` `60d3411` (local, sin publicar); `business/` sincronizado en `bcea4f1`.
+    - Controles de cierre del PO del 21/12 (P-51, «Controles de cierre»): permisos probados por API en PostgreSQL; I-03 con stock no negativo y lotes, con los servicios y componentes de lotes existentes; corrección de ejecución que conserva la original y expone el dato vigente; fecha de cierre de los reportes con las fechas registradas y efectivas, equivalente en JSON y PostgreSQL; auditoría sin el PIN ni secretos; recorrido real en el navegador del comprobante y de WhatsApp, sin enviar mensajes.
+    - Pruebas finales, sobre el código de `57870ba` (21 a 24/12/2026):
+      - backend sin PostgreSQL: 3054 pasan y 29 omitidas (las de siempre), sin fallas;
+      - `tests/postgres` completa: 966 pasan, sin fallas ni omitidas (P-50 cerraba con 945 y la base `3dba549` con 940);
+      - frontend 708/708, `tsc` y build sin errores; `ruff` sin observaciones; `npm run validate:all` y `validate:v1.4` sin errores;
+      - ensayo local de contingencia y vuelta atrás con datos nuevos ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), 36.5): el código desplegado `ab14c1d` **no** lee las Órdenes con los valores nuevos; la revisión de contingencia (imagen nueva con los interruptores apagados) lee y opera, y el redespliegue conserva todos los registros;
+      - migraciones: aplicadas y reaplicadas sobre una base nueva, con la huella del esquema igual y sin constraints sin validar;
+      - vuelta atrás: el backend `3dba549` sobre el esquema con las cinco migraciones nuevas, 116/116 en las pruebas PG de Órdenes, entrega, finanzas, movimientos y garantía;
+      - revisión independiente sin hallazgos graves; los 12 hallazgos se resolvieron (P-51, «Revisión independiente»).
+    - Totales: 78 migraciones (5 nuevas desde el UAT: `20261217000100`, `20261220000100`, `20261221000100`, `000200` y `000300`) y 94 tablas.
+    - Próximo paso: con autorización del PO, push de las dos ramas, integración del PR #13 y la publicación en dos etapas de la sección 36 (contingencia primero). La regularización de las Órdenes reales sigue sin ejecutar.
 - **Falta:**
   - la validación manual en local de los ajustes funcionales: los ocho bloques ([`ajustes-funcionales-discovery.md`](ajustes-funcionales-discovery.md), sección 12), la iteración 3 (sección 13.8), las correcciones VAL-12 a VAL-16 (sección 14.8) el flujo de ingreso VAL-17 y VAL-18 (sección 15.5) y el alta sin trabajos VAL-19 a VAL-21 (sección 16.6); después, el QA integral con E2E y, con autorización, el despliegue en el UAT;
   - UAT 1 ([`UAT1_PREPARACION.md`](UAT1_PREPARACION.md), «RC6» y «RC5»): la configuración de usuarios y contraseñas (la clave secreta de Supabase en Secret Manager; [`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), secciones 13.4 y 13.5) y la inicialización limpia del UAT con `uat1-rc7`, que reemplaza la carga y la depuración ([`DESPLIEGUE_UAT.md`](DESPLIEGUE_UAT.md), sección 13.3), la pasada en el navegador y la adaptación de los E2E al catálogo CR; y los datos que faltan: el listado completo de módulos Multimarca, baterías y demás piezas Multimarca, precios, puntajes e insumos (P-23 a P-26);
