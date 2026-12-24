@@ -33,6 +33,10 @@ from app.repositories.reportes import (
     TipoCierre,
     Ventana,
 )
+from app.services.edicion_administrativa import (
+    fecha_efectiva_corregida,
+    tecnico_vigente,
+)
 
 __all__ = [
     "CIERRE_EXITOSO",
@@ -266,6 +270,27 @@ def anulada_en(orden: OrdenReparacion) -> datetime | None:
     return None
 
 
+def cerrada_en(orden: OrdenReparacion) -> datetime | None:
+    """La fecha de cierre de los reportes, la misma que PostgreSQL.
+
+    PostgreSQL guarda en ``rma.orden.cerrada_en`` el instante del primer
+    guardado con la Orden cerrada (``updated_at``) y no lo cambia despues.
+    REQ023 (DEC-AJ-99, 16.7): con la entrega corregida rige su fecha
+    efectiva; una edicion administrativa no es un cierre nuevo. Una Orden
+    editada siempre esta ENTREGADA y su cierre fue el registro de la
+    entrega: ``entrega.fecha`` es ese instante (el comando usa la misma
+    fecha para la entrega, sus pasos y ``updated_at``).
+    """
+    if not orden.esta_cerrada:
+        return None
+    efectiva = fecha_efectiva_corregida(orden)
+    if efectiva is not None:
+        return efectiva
+    if orden.ediciones_administrativas and orden.entrega is not None:
+        return orden.entrega.fecha
+    return orden.updated_at
+
+
 def hechos_de(orden: OrdenReparacion) -> HechosOrden:
     ultima = max(
         orden.ejecuciones, key=lambda e: (e.inicio, e.id), default=None
@@ -275,14 +300,16 @@ def hechos_de(orden: OrdenReparacion) -> HechosOrden:
         origen=orden.origen.value,
         estado_workflow=orden.estado_workflow.value,
         creada_en=orden.created_at,
-        # Lo que PostgreSQL guarda en rma.orden.cerrada_en al cerrar.
-        cerrada_en=orden.updated_at if orden.esta_cerrada else None,
+        cerrada_en=cerrada_en(orden),
         tipo_cierre=tipo_de_cierre(orden),
         anulada_en=anulada_en(orden),
         lista_en=_ultimo_paso(orden, "PROC-REP-240"),
         equipo=f"{orden.equipo.marca} {orden.equipo.modelo}".strip(),
-        tecnicos=frozenset(e.usuario_id for e in orden.ejecuciones),
-        tecnico_ultimo=ultima.usuario_id if ultima else None,
+        # REQ023 (T-05): el tecnico vigente, con la correccion aplicada.
+        tecnicos=frozenset(
+            tecnico_vigente(orden, e) for e in orden.ejecuciones
+        ),
+        tecnico_ultimo=tecnico_vigente(orden, ultima) if ultima else None,
         tipos=frozenset(
             d.tipo_reparacion_id
             for d in orden.reparaciones_detail

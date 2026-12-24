@@ -68,3 +68,29 @@ def modelo_garantia(request, monkeypatch) -> str:
             ingreso, "parametros_garantia", lambda contexto: None
         )
     return request.param
+
+
+@pytest.fixture
+def autorizacion_anterior_a_dec_aj_98(monkeypatch):
+    """DEC-AJ-98 (P-50): las Ordenes nuevas de Cliente Externo ya no esperan
+    la decision del cliente (todo trabajo con precio queda autorizado al
+    definirse). Las pruebas del circuito de la decision (autorizar,
+    rechazar, desistir, el comprobante de autorizacion), que sigue vigente
+    para las Ordenes anteriores con trabajos que la esperan, crean las
+    Ordenes con la regla anterior (DEC-AJ-23 y DEC-AJ-97), como las que ya
+    existen al desplegar."""
+    from dataclasses import replace
+
+    from app.domain import politicas
+    from app.domain.models import OrigenOrden
+
+    anterior = replace(
+        politicas._POLITICAS[OrigenOrden.CLIENTE_EXTERNO],
+        autoriza_trabajos_al_definirse=False,
+    )
+    monkeypatch.setitem(
+        politicas._POLITICAS, OrigenOrden.CLIENTE_EXTERNO, anterior
+    )
+    # La app que arme el test vuelve a leer el ajuste al crearse
+    # (``create_app``, contingencia RMA_AUTORIZACION_AUTOMATICA).
+    monkeypatch.setenv("RMA_AUTORIZACION_AUTOMATICA", "false")

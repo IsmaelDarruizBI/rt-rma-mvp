@@ -49,6 +49,7 @@ def _con_adicional_durante_la_ejecucion(cliente) -> tuple[str, str]:
     return orden_id, ejecucion_id
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_adicional_pendiente_es_del_sector_de_recepcion(cliente):
     orden_id, _ = _con_adicional_durante_la_ejecucion(cliente)
 
@@ -65,6 +66,7 @@ def test_el_adicional_pendiente_es_del_sector_de_recepcion(cliente):
     assert "RECEPCION" in _del_listado(cliente, orden_id)["situacion"]["roles"]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_sin_autorizacion_no_se_inicia_y_con_ella_si(cliente):
     orden_id, ejecucion_id = _con_adicional_durante_la_ejecucion(cliente)
 
@@ -89,6 +91,7 @@ def test_sin_autorizacion_no_se_inicia_y_con_ella_si(cliente):
     assert activa["id"] == nueva
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_rechazo_tambien_saca_la_orden_del_sector_de_recepcion(cliente):
     orden_id, _ = _con_adicional_durante_la_ejecucion(cliente)
 

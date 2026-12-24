@@ -19,7 +19,13 @@ from fastapi.testclient import TestClient
 
 from app.application import documentos as documentos_app
 from app.core.config import Settings
-from app.domain.models import DatosEmpresa, OrdenReparacion, TipoEntrega
+from app.domain import politicas
+from app.domain.models import (
+    DatosEmpresa,
+    OrdenReparacion,
+    OrigenOrden,
+    TipoEntrega,
+)
 from app.main import create_app
 from app.services import ContextoDocumentos, registrar_documento
 from app.services.documentos import contenido_garantia
@@ -533,8 +539,18 @@ def armar_corpus(directorio: Path) -> list[OrdenReparacion]:
         parche.setattr(
             documentos_app, "EMISION_COMPROBANTE_AUTORIZACION", True
         )
+        # DEC-AJ-98 (P-50): el corpus conserva Ordenes con la decision del
+        # cliente, como las que ya existen al desplegar (la base las sigue
+        # guardando y leyendo). La politica se restaura al salir.
+        parche.setitem(
+            politicas._POLITICAS,
+            OrigenOrden.CLIENTE_EXTERNO,
+            politicas._POLITICAS[OrigenOrden.CLIENTE_EXTERNO],
+        )
         configuracion = Settings(
-            data_dir=directorio, fotos_dir=directorio / "fotos"
+            data_dir=directorio,
+            fotos_dir=directorio / "fotos",
+            autorizacion_automatica=False,
         )
         with TestClient(create_app(configuracion)) as cliente:
             _flujos(cliente)

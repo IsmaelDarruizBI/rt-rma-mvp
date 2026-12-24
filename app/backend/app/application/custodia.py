@@ -34,7 +34,9 @@ from app.services import (
     registrar_equipo_no_recibido,
 )
 from app.services import registrar_imei_real as registrar_imei_real_servicio
+from app.services.edicion_administrativa import override_vigente_para
 
+from .autorizacion_cliente import continuar_si_se_autorizaron
 from .catalogo_equipos import equipo_desde_catalogo
 from .contexto import ApplicationContext
 from .modificacion import orden_para_modificar
@@ -95,6 +97,7 @@ def registrar_recepcion(
             motivo=motivo,
         )
         # DEC-AJ-12 (D-12.6): otro modelo, otro precio antes de autorizar.
+        previa = orden
         orden = redeterminar_precios(
             contexto,
             orden,
@@ -109,6 +112,12 @@ def registrar_recepcion(
             orden = conciliar(
                 contexto, orden, usuario_id=usuario.id, fecha=fecha
             )
+        # DEC-AJ-98: un trabajo que quedo autorizado con el precio del
+        # modelo nuevo sigue a su factibilidad, con las piezas ya
+        # conciliadas.
+        orden = continuar_si_se_autorizaron(
+            contexto, previa, orden, usuario_id=usuario.id, fecha=fecha
+        )
         contexto.ordenes.guardar(orden)
     return orden
 
@@ -286,17 +295,31 @@ def editar_equipo(
             coincidencias=coincidencias,
             confirmado=confirmado,
         )
-        orden = redeterminar_precios(
-            contexto,
-            orden,
-            modelo_anterior=modelo_anterior,
-            usuario=usuario,
-            fecha=fecha,
-        )
-        if orden.equipo.modelo_tecnico_id != modelo_anterior:
+        previa = orden
+        # REQ023 (Q-01): en una Orden entregada los precios cobrados y los
+        # repuestos consumidos no se recalculan por el cambio de modelo.
+        corrige_entregada = override_vigente_para(orden)
+        if not corrige_entregada:
+            orden = redeterminar_precios(
+                contexto,
+                orden,
+                modelo_anterior=modelo_anterior,
+                usuario=usuario,
+                fecha=fecha,
+            )
+        if (
+            not corrige_entregada
+            and orden.equipo.modelo_tecnico_id != modelo_anterior
+        ):
             orden = conciliar(
                 contexto, orden, usuario_id=usuario.id, fecha=fecha
             )
+        # DEC-AJ-98: un trabajo que quedo autorizado con el precio del
+        # modelo nuevo sigue a su factibilidad, con las piezas ya
+        # conciliadas.
+        orden = continuar_si_se_autorizaron(
+            contexto, previa, orden, usuario_id=usuario.id, fecha=fecha
+        )
         contexto.ordenes.guardar(orden)
     return orden
 

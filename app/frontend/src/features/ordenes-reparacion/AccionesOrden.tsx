@@ -470,9 +470,9 @@ function FormularioAccion({
         />
       );
 
-    // VAL-07: el mismo formulario. VAL-15: en Cliente Externo el trabajo
-    // queda autorizado al agregarlo (lo agrega Recepción); no se ejecuta
-    // sin la evaluación técnica.
+    // VAL-07: el mismo formulario. DEC-AJ-98: en Cliente Externo el trabajo
+    // con precio queda autorizado al agregarlo; no se ejecuta sin la
+    // evaluación técnica.
     case "AGREGAR_TRABAJO_RECEPCION":
       return (
         <>
@@ -1902,9 +1902,9 @@ function FormularioFinalizarDefinicion({
         <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: colores.suave }}>
           {/* VAL-18 (DEC-AJ-27): una sola operación. */}
           Genera el comprobante de ingreso con estos trabajos y deja la Orden
-          en la cola del taller. Los trabajos agregados por el taller siguen
-          esperando la autorización de Recepción; el técnico evalúa los de
-          Recepción antes de iniciarlos.
+          en la cola del taller. Los trabajos con precio quedan autorizados;
+          los que no lo tienen, pendientes de definición. El técnico evalúa
+          los de Recepción antes de iniciarlos.
         </p>
       )}
       <Boton disabled={deshabilitado} onClick={onConfirmar}>
@@ -1931,7 +1931,8 @@ function FormularioSolicitarRevision({
     <div>
       <p style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: colores.suave }}>
         Solo si no se sabe qué trabajo corresponde: la Orden pasa al taller,
-        que revisa el equipo y define los trabajos; Recepción los autoriza.
+        que revisa el equipo y define los trabajos; los que tienen precio
+        quedan autorizados.
         {orden.origen === "CLIENTE_EXTERNO" &&
           !orden.recepcion?.confirmacion &&
           " Genera además el comprobante de recepción y confirma que el equipo quedó en el local."}
@@ -3161,8 +3162,8 @@ function FormularioResultadoRevision({
  * BR-REP-035/036 (PROC-REP-183): el técnico evalúa un trabajo que
  * diagnosticó Recepción antes de iniciarlo. CONFIRMADO lo deja listo;
  * DESCARTADO lo cancela (motivo obligatorio); REQUIERE_REDEFINICION
- * registra en el mismo acto la nueva definición (motivo obligatorio) y,
- * si el cliente autoriza, Recepción le consulta otra vez.
+ * registra en el mismo acto la nueva definición (motivo obligatorio), que
+ * queda autorizada al tener precio (DEC-AJ-98).
  */
 function FormularioEvaluacionTecnica({
   tipos,
@@ -3268,8 +3269,8 @@ function FormularioEvaluacionTecnica({
       </Campo>
       {redefine && (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
-          La definición anterior queda en el historial y no se ejecuta. Si el
-          cliente autoriza los trabajos, Recepción le consulta la nueva.
+          La definición anterior queda en el historial y no se ejecuta. La
+          nueva queda autorizada si tiene precio; sin precio, al definirlo.
         </p>
       )}
       {resultado === "DESCARTADO" && (
@@ -3315,10 +3316,9 @@ function FormularioEvaluacionTecnica({
       )}
       {adicionales.length > 0 && (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.suave }}>
-          Cada una queda como un trabajo nuevo. Si el cliente autoriza los
-          trabajos, Recepción le consulta; no hace falta esperar su respuesta.
+          Cada una queda como un trabajo nuevo, autorizado si tiene precio.
           Las que no tienen precio para este modelo quedan con el precio
-          pendiente de definir.
+          pendiente de definir y se autorizan al definirlo.
         </p>
       )}
       <Boton
@@ -3366,8 +3366,8 @@ function FormularioTrabajoAdicional({
     <div>
       <p style={{ margin: "0 0 0.5rem", fontSize: "0.85rem" }}>
         Un trabajo nuevo que descubriste en el equipo. El que estás haciendo
-        sigue igual; si el cliente autoriza los trabajos, Recepción le
-        consulta el nuevo.
+        sigue igual; el nuevo queda autorizado si tiene precio y, si no, al
+        definirlo.
       </p>
       <Campo etiqueta="Tipo de reparación">
         <select

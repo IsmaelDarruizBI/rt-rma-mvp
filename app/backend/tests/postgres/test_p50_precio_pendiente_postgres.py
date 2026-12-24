@@ -70,6 +70,7 @@ def _matriz(base):
     )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_ingreso_con_precio_pendiente_se_guarda_y_se_relee(admin, base):
     precios._tipo_por_modelo(admin, base)
     f.ok(precios._precios(admin, (CON_PRECIO, "50000")))
@@ -342,6 +343,7 @@ def test_la_migracion_conserva_columnas_permisos_y_vuelta_atras(admin, base):
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_otros_sin_precio_se_guarda_y_se_define_despues(admin, base):
     orden = f.ok(
         _alta(
@@ -378,6 +380,42 @@ def test_otros_sin_precio_se_guarda_y_se_define_despues(admin, base):
     ]
 
 
+def test_dec_aj_98_definir_el_precio_lo_autoriza_y_se_relee(admin, base):
+    """DEC-AJ-98: con la regla vigente, definir el precio de un trabajo que
+    ingreso sin precio lo deja autorizado solo. La autorizacion se guarda
+    sin canal (lo agrego Recepcion: TRABAJO_DE_RECEPCION) y se relee de
+    la base."""
+    orden = f.ok(
+        _alta(
+            admin,
+            [{"tipo_reparacion_id": "TR-OTROS", "descripcion": "Tornillos"}],
+        )
+    )
+    orden_id = orden["id"]
+    assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "PENDIENTE"
+    f.ok(
+        admin.post(
+            f"/api/orders/{orden_id}/details/DET-001/price",
+            json={"usuario_id": f.RECEPCION, "precio": "5000"},
+        )
+    )
+    releida = f.ok(admin.get(f"/api/orders/{orden_id}"))
+    assert f.detalle(releida, "DET-001")["estado_autorizacion"] == "AUTORIZADO"
+    assert _sql(
+        base,
+        """
+        select c.origen, c.canal, c.resultado
+          from rma.decision_cliente c
+          join rma.detalle_version v on v.id = c.detalle_version_id
+          join rma.detalle d on d.id = v.detalle_id
+          join rma.orden o on o.id = d.orden_id
+         where o.codigo = %s and d.codigo = 'DET-001'
+        """,
+        (orden_id,),
+    ) == [("TRABAJO_DE_RECEPCION", None, "AUTORIZADO")]
+
+
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_agregado_despues_sin_precio_espera_al_cliente(admin, base):
     """DEC-AJ-97 ampliada (validaciones finales del PO): «+ Trabajo» sin
     precio con la carga cerrada. La primera version guardada (PENDIENTE)

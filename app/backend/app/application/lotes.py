@@ -29,7 +29,10 @@ def estado_de_lotes(
         for m in contexto.catalogos.listar_movimientos_stock()
         if m.insumo_id == insumo.id
     ]
-    for orden in contexto.ordenes.listar_con_reservas([insumo.id]):
+    # Toda Orden con movimientos del insumo. Hasta REQ023 coincidia con las
+    # que tienen una RESERVA (todo movimiento de una Orden nacia de una);
+    # el consumo por correccion (I-03) no la tiene y tambien cuenta.
+    for orden in contexto.ordenes.listar_con_movimientos(insumo.id):
         movimientos.extend(
             m for m in orden.movimientos_insumo if m.insumo_id == insumo.id
         )

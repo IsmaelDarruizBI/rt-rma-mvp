@@ -31,12 +31,14 @@ declare
     -- DEC-AJ-85: PIN de desbloqueo cifrado.
     'orden_pin_desbloqueo',
     -- DEC-AJ-93: ajustes manuales de la garantía de cada Orden.
-    'ajuste_garantia_orden'
+    'ajuste_garantia_orden',
+    -- DEC-AJ-99: edición administrativa de Órdenes entregadas.
+    'edicion_administrativa', 'correccion_entrega'
   ];
   v_faltan text[];
   v_sobran text[];
 begin
-  perform rma_pruebas.debe_ser(cardinality(v_esperadas), 92, 'el diseño lógico tiene 92 entidades');
+  perform rma_pruebas.debe_ser(cardinality(v_esperadas), 94, 'el diseño lógico tiene 94 entidades');
   select array_agg(t) into v_faltan from unnest(v_esperadas) t
    where not exists (select 1 from information_schema.tables
                       where table_schema = 'rma' and table_name = t and table_type = 'BASE TABLE');
@@ -95,7 +97,7 @@ $$;
 do $$
 begin
   perform rma_pruebas.debe_ser((select count(*)::int from rma.rol), 4, 'cuatro roles');
-  perform rma_pruebas.debe_ser((select count(*)::int from rma.tipo_evento where es_negocio), 52, '52 tipos de evento de negocio (51 de la base y EV-REP-052, iteracion 1)');
+  perform rma_pruebas.debe_ser((select count(*)::int from rma.tipo_evento where es_negocio), 53, '53 tipos de evento de negocio (51 de la base, EV-REP-052 de la iteracion 1 y EV-REP-053 de DEC-AJ-99)');
   perform rma_pruebas.debe_ser((select count(*)::int from rma.tipo_evento where not es_negocio), 1, 'un tipo técnico');
   perform rma_pruebas.debe_ser(
     (select count(*)::int from rma.tipo_evento where codigo like 'ACC-REP-%'), 0, 'ningún tipo reutiliza ACC-REP');

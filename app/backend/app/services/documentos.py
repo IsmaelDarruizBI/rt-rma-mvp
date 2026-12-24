@@ -118,10 +118,14 @@ _CON_TRABAJOS_AUTORIZADOS = (
 # Lo emite quien registra la decision del cliente (PROC-REP-046).
 ROLES_COMPROBANTE_AUTORIZACION = permisos.COMPROBANTE_AUTORIZACION
 
+# DEC-AJ-98 (P-50): la autorizacion del cliente ya no es una etapa; el
+# comprobante de custodia no lista trabajos ni importes, asi que solo deja de
+# decir que cada trabajo requiere la autorizacion del cliente. «No es un
+# comprobante de pago.» lo anteponen el visor y el PDF a toda leyenda. Solo
+# cambia lo que se emita desde ahora (cada documento conserva su leyenda).
 LEYENDA_RECEPCION = (
-    "Este comprobante acredita la recepcion del equipo en las condiciones "
-    "indicadas. No implica autorizacion de reparaciones ni aceptacion de "
-    "presupuesto: cada trabajo requiere la autorizacion del cliente."
+    "Este comprobante acredita la recepción del equipo en las condiciones "
+    "indicadas."
 )
 LEYENDA_RECEPCION_GARANTIA = (
     "Este comprobante acredita la recepcion del equipo en las condiciones "
@@ -140,13 +144,15 @@ LEYENDA_ORDEN_RECEPCION = (
     "comprobante de pago ni una factura."
 )
 # P-50 (REQ007.6): la Orden de Recepcion con trabajos de precio pendiente.
+# Texto aprobado por el PO en el cierre conjunto con REQ023 (21/12/2026),
+# tal cual. «No es un comprobante de pago.» lo anteponen el visor y el PDF a
+# toda leyenda: repetirlo al final lo duplicaba. Solo cambia lo que se emita
+# desde ahora: cada documento emitido conserva su leyenda.
 LEYENDA_ORDEN_RECEPCION_PRECIOS_PENDIENTES = (
-    "Constancia de recepción del equipo en las condiciones indicadas y de "
-    "la autorización de los trabajos detallados con su precio. Los trabajos "
-    "con «Precio pendiente de definición» todavía no tienen precio ni "
-    "están autorizados: cuando se defina el precio, se le informará al "
-    "cliente para que los autorice. No es un comprobante de pago ni una "
-    "factura."
+    "Los trabajos e importes indicados corresponden a las reparaciones "
+    "registradas al momento del ingreso. Los precios pendientes de "
+    "definición serán determinados posteriormente. El importe total podrá "
+    "variar según los trabajos y repuestos necesarios."
 )
 LEYENDA_AUTORIZACION = (
     "Este comprobante detalla los trabajos que el cliente autorizó y su "
@@ -868,6 +874,9 @@ def _trabajos_autorizados(
             agregado_por_recepcion=(
                 decision.origen is OrigenAutorizacion.TRABAJO_DE_RECEPCION
             ),
+            autorizacion_automatica=(
+                decision.origen is OrigenAutorizacion.AUTOMATICA
+            ),
             registrado_por=_usuario(contexto, decision.usuario_id),
             garantia_dias=detalle.garantia_dias,
         )
@@ -881,8 +890,8 @@ def _trabajos_precio_pendiente(
     """P-50 (REQ007.6): los trabajos vigentes (no cancelados) que cargo
     Recepcion con el precio pendiente de definicion, en un Origen que pide
     la autorizacion del cliente. No estan autorizados: el cliente no acepta
-    un precio que todavia no existe (DEC-AJ-12). Un trabajo del Taller
-    sigue esperando a Recepcion y no figura, como hasta ahora."""
+    un precio que todavia no existe (DEC-AJ-12); se autoriza al definirse
+    (DEC-AJ-98). Un trabajo del Taller no figura, como hasta ahora."""
     if not requiere_autorizacion_cliente(orden):
         return []
     return [
@@ -900,9 +909,10 @@ def _trabajos_precio_pendiente(
 
 def precio_pendiente_en_orden_de_recepcion(detalle: ReparacionDetail) -> bool:
     """P-50: el trabajo figura en la Orden de Recepcion con «Precio
-    pendiente de definicion». No el que definio el tecnico (espera la
-    decision de Recepcion); si uno anterior a la evaluacion tecnica, sin
-    ``origen_diagnostico``, que cargo Recepcion en el ingreso."""
+    pendiente de definicion». No el que definio el tecnico (no estuvo en el
+    ingreso; DEC-AJ-98: se autoriza al definir su precio); si uno anterior
+    a la evaluacion tecnica, sin ``origen_diagnostico``, que cargo
+    Recepcion en el ingreso."""
     return (
         detalle.precio_pendiente
         and detalle.estado is not EstadoReparacionDetail.CANCELADO

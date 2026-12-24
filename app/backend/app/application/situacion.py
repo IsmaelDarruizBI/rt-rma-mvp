@@ -54,10 +54,6 @@ from app.services import (
     situacion_de_la_orden,
     toma_activa,
 )
-from app.services.autorizacion_cliente import (
-    es_trabajo_de_recepcion,
-    se_incorporo_sin_precio,
-)
 from app.services.cancelaciones import anulacion_de, sin_trabajos_vigentes
 from app.services.precio_trabajo import (
     detalles_con_precio_de_otro_modelo,
@@ -85,7 +81,12 @@ class CodigoSituacion:
     PENDIENTE_DEFINICION = "PENDIENTE_DEFINICION"
     # VAL-20 (DEC-AJ-29): Cliente Externo recien creada, sin trabajos.
     REQUIERE_AGREGAR_TRABAJOS = "REQUIERE_AGREGAR_TRABAJOS"
+    # DEC-AJ-98 (P-50): solo trabajos de una Orden anterior que esperan la
+    # decision del cliente; las nuevas ya no la esperan.
     ESPERANDO_AUTORIZACION = "ESPERANDO_AUTORIZACION"
+    # DEC-AJ-98 (P-50): lo unico que falta para seguir es el precio de algun
+    # trabajo; al definirlo queda autorizado.
+    PRECIO_PENDIENTE = "PRECIO_PENDIENTE"
     ESPERANDO_RECURSOS = "ESPERANDO_RECURSOS"
     PENDIENTE_PRIORIDAD = "PENDIENTE_PRIORIDAD"
     EN_COLA = "EN_COLA"
@@ -980,41 +981,34 @@ def _recursos(datos: _Datos) -> _Principal | None:
     )
 
 
-def _despues_del_precio(orden: OrdenReparacion, ids: Iterable[str]) -> str:
-    """P-50: que sigue cuando se define el precio de esos trabajos.
+#: DEC-AJ-98 (P-50): que sigue cuando se define el precio de un trabajo.
+DESPUES_DEL_PRECIO = (
+    ". Al definir el precio, el trabajo queda autorizado y sigue su curso."
+)
 
-    Un trabajo de Recepcion queda autorizado al definirse (DEC-AJ-23),
-    salvo que se haya incorporado sin precio (DEC-AJ-97). En ese caso, y
-    siempre en el del Taller o el de una Orden anterior sin origen, el
-    precio definido espera la decision del cliente.
-    """
-    elegidos = set(ids)
-    automaticos = [
-        es_trabajo_de_recepcion(detalle)
-        and not se_incorporo_sin_precio(detalle)
-        for detalle in orden.reparaciones_detail
-        if detalle.id in elegidos
-    ]
-    if all(automaticos):
-        return ". El trabajo se autoriza cuando se define su precio."
-    if any(automaticos):
-        return (
-            ". Con el precio definido, los que se agregaron con precio "
-            "quedan autorizados y los demás los autoriza el cliente."
-        )
-    return ". Con el precio definido, lo autoriza el cliente."
+
+def _pendientes_de_decision(orden: OrdenReparacion) -> list[str]:
+    """Los trabajos que esperan la decision del cliente con su precio ya
+    definido: con DEC-AJ-98 solo los de una Orden anterior (los de precio
+    pendiente esperan el precio, no al cliente)."""
+    sin_precio = set(detalles_con_precio_pendiente(orden))
+    return sorted(
+        d
+        for d in detalles_pendientes_de_autorizacion(orden)
+        if d not in sin_precio
+    )
 
 
 def _autorizacion(datos: _Datos) -> _Principal | None:
-    decision = datos.cliente("REGISTRAR_DECISION_CLIENTE")
-    if not decision or (
+    if (
         situacion_de_la_orden(datos.orden)
         is not ResultadoEvaluacionOrden.PENDIENTE_AUTORIZACION
     ):
         return None
     pendientes = sorted(detalles_pendientes_de_autorizacion(datos.orden))
-    # P-50 (REQ007.6): un trabajo sin precio no se autoriza todavia
-    # (DEC-AJ-12); si es lo unico que espera, la tarea es definir el precio.
+    # P-50 (REQ007.6) y DEC-AJ-98: un trabajo sin precio no se autoriza
+    # todavia (DEC-AJ-12); si es lo unico que espera, la tarea es definir el
+    # precio, y al definirlo queda autorizado.
     sin_precio = set(detalles_con_precio_pendiente(datos.orden))
     if pendientes and all(d in sin_precio for d in pendientes):
         definir = [
@@ -1024,11 +1018,10 @@ def _autorizacion(datos: _Datos) -> _Principal | None:
             and accion.detalle_id in sin_precio
         ]
         return _Principal(
-            codigo=CodigoSituacion.ESPERANDO_AUTORIZACION,
+            codigo=CodigoSituacion.PRECIO_PENDIENTE,
             titulo="Precio pendiente de definición",
             descripcion=f"Falta definir el precio de "
-            f"{datos.nombres_de(pendientes)}"
-            + _despues_del_precio(datos.orden, pendientes),
+            f"{datos.nombres_de(pendientes)}" + DESPUES_DEL_PRECIO,
             desde=_ultimo_paso(datos.orden, "PROC-REP-129"),
             tareas=(
                 _tarea(
@@ -1039,13 +1032,16 @@ def _autorizacion(datos: _Datos) -> _Principal | None:
                 ),
             ),
         )
+    decision = datos.cliente("REGISTRAR_DECISION_CLIENTE")
+    if not decision:
+        return None
     return _Principal(
         codigo=CodigoSituacion.ESPERANDO_AUTORIZACION,
-        # VAL-15 (DEC-AJ-23): trabajos del Taller o, DEC-AJ-97, que se
-        # incorporaron sin precio; Recepcion registra la decision.
+        # DEC-AJ-98 (P-50): solo trabajos de una Orden anterior a la
+        # autorizacion automatica; Recepcion registra la decision.
         titulo="Trabajos por autorizar",
         descripcion="Recepción tiene que autorizar o rechazar "
-        f"{datos.nombres_de(pendientes)}.",
+        f"{datos.nombres_de(_pendientes_de_decision(datos.orden))}.",
         desde=_ultimo_paso(datos.orden, "PROC-REP-129"),
         tareas=(
             _tarea(
@@ -1277,8 +1273,9 @@ def _avisos(datos: _Datos, principal: str) -> tuple[AvisoOperativo, ...]:
             )
         )
     # Solo despues de presentarle los trabajos al cliente (definicion
-    # finalizada): antes nadie espera su decision.
-    pendientes = sorted(detalles_pendientes_de_autorizacion(orden))
+    # finalizada): antes nadie espera su decision. DEC-AJ-98: solo los de
+    # una Orden anterior; los de precio pendiente los avisa PRECIO_PENDIENTE.
+    pendientes = _pendientes_de_decision(orden)
     if (
         pendientes
         and definicion_finalizada(orden)
@@ -1315,8 +1312,9 @@ def _avisos(datos: _Datos, principal: str) -> tuple[AvisoOperativo, ...]:
                 f"{datos.nombres_de(sin_precio)}"
                 + (
                     # P-50 (REQ007.6): no frena el ingreso ni la Orden de
-                    # Recepcion; lo que espera el precio es la autorizacion.
-                    _despues_del_precio(orden, sin_precio)
+                    # Recepcion; definido el precio, queda autorizado
+                    # (DEC-AJ-98).
+                    DESPUES_DEL_PRECIO
                     if precio_pendiente_bloquea(orden)
                     else "."
                 ),
@@ -1459,7 +1457,16 @@ def _etapa_ingreso(datos: _Datos) -> EtapaOperativa:
 
 def _etapa_autorizacion(datos: _Datos) -> EtapaOperativa:
     orden = datos.orden
-    titulo = "Autorización"
+    # DEC-AJ-98 (cierre conjunto con REQ023): con la autorizacion automatica
+    # lo que espera un trabajo es su precio; «Autorización» queda para las
+    # Ordenes anteriores con decisiones del cliente pendientes. La clave no
+    # cambia.
+    titulo = (
+        "Precio"
+        if politica_de(orden.origen).autoriza_trabajos_al_definirse
+        and not _pendientes_de_decision(orden)
+        else "Autorización"
+    )
     if not politica_de(orden.origen).requiere_autorizacion_cliente:
         return _etapa(
             "AUTORIZACION", titulo, EstadoEtapa.NO_APLICA, "No requiere"
@@ -1485,12 +1492,18 @@ def _etapa_autorizacion(datos: _Datos) -> EtapaOperativa:
         return _etapa("AUTORIZACION", titulo, EstadoEtapa.PENDIENTE)
     pendientes = detalles_pendientes_de_autorizacion(orden)
     if pendientes and not _es_cancelada(orden):
-        cantidad = len(pendientes)
+        # DEC-AJ-98 (P-50): un trabajo de precio pendiente espera el precio,
+        # no al cliente.
+        por_decidir = len(_pendientes_de_decision(orden))
+        cantidad = por_decidir or len(pendientes)
+        plural = "s" if cantidad > 1 else ""
         return _etapa(
             "AUTORIZACION",
             titulo,
             EstadoEtapa.EN_CURSO,
-            f"{cantidad} trabajo{'s' if cantidad > 1 else ''} por autorizar",
+            f"{cantidad} trabajo{plural} por autorizar"
+            if por_decidir
+            else f"{cantidad} trabajo{plural} con precio pendiente",
         )
     decididos = [
         detalle

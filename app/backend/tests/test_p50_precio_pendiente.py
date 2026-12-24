@@ -5,8 +5,9 @@ con reparaciones sin precio configurado y sin precio manual. La Orden de
 Recepcion se emite igual: las reparaciones sin precio figuran con «Precio
 pendiente de definicion» (nunca $0) y el total suma solo los definidos.
 Lo que exige el precio es la autorizacion del trabajo (DEC-AJ-12, sin
-cambios): se autoriza cuando se define el precio, con el circuito de
-siempre. La matriz de precios no cambia.
+cambios). DEC-AJ-98 (20/12/2026, reemplaza DEC-AJ-97): al definirse el
+precio el trabajo queda autorizado solo y sigue a factibilidad y cola, sin
+pedir otra autorizacion al cliente. La matriz de precios no cambia.
 
 Modo JSON, con el catalogo de ``test_precio_por_modelo``: ``TR-010`` con
 precio por modelo, con precio solo para ``MOD-0001``.
@@ -132,7 +133,9 @@ def test_sin_ningun_precio_definido_se_crea_y_emite_la_orden_de_recepcion(
         "DET-001",
         "Cambio de modulo",
     )
-    assert "Precio pendiente de definición" in contenido["leyenda"]
+    # Leyenda aprobada por el PO el 21/12/2026.
+    assert "precios pendientes de definición" in contenido["leyenda"]
+    assert "El importe total podrá variar" in contenido["leyenda"]
     pdf = _pdf(cliente, orden["id"], ingreso["id"])
     assert TEXTO_PENDIENTE in pdf
     assert b"Total estimado" in pdf
@@ -335,10 +338,11 @@ def test_la_autorizacion_sigue_exigiendo_el_precio(cliente):
     assert "precio" in f.conflicto(respuesta, "PRECIO_PENDIENTE")
 
 
-def test_definir_el_precio_despues_pide_la_autorizacion_del_cliente(cliente):
-    """P-19 (DEC-AJ-97): definir el precio de un trabajo que ingreso sin
-    precio no es la aceptacion del cliente. Queda pendiente de su
-    autorizacion, con el circuito de siempre, y despues sigue el flujo."""
+def test_definir_el_precio_despues_lo_autoriza_y_sigue_el_flujo(cliente):
+    """DEC-AJ-98 (reemplaza DEC-AJ-97, P-19): al definirse el precio de un
+    trabajo que ingreso sin precio, queda autorizado solo y la Orden sigue:
+    factibilidad, habilitacion y cola. No se pide la autorizacion del
+    cliente."""
     orden = f.ok(
         _alta(cliente, SIN_PRECIO, [{"tipo_reparacion_id": POR_MODELO}])
     )
@@ -361,29 +365,34 @@ def test_definir_el_precio_despues_pide_la_autorizacion_del_cliente(cliente):
     detalle = f.detalle(orden, "DET-001")
     assert (detalle["precio"], detalle["origen_precio"]) == ("70000", "MANUAL")
     assert detalle["precio_pendiente"] is False
-    # No queda autorizado solo: espera al cliente y no entra a la cola.
-    assert detalle["estado_autorizacion"] == "PENDIENTE"
-    assert all(
-        a.get("origen") != "TRABAJO_DE_RECEPCION"
-        for a in detalle.get("autorizaciones", [])
-    )
-    assert orden["prioridad"] == 0
-    assert orden["current_process"] == "PROC-REP-129"
-    assert orden["resumen"]["total"] == "70000"
-    assert orden["situacion"]["titulo"] != "Precio pendiente de definición"
-
-    # El cliente lo autoriza (PROC-REP-046/047) y la Orden sigue:
-    # factibilidad, habilitacion y cola.
-    orden = f.ok(f.decidir(cliente, orden_id, {"DET-001": "AUTORIZADO"}))
-    assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "AUTORIZADO"
+    # Queda autorizado solo (lo agrego Recepcion) y entra a la cola.
+    assert detalle["estado_autorizacion"] == "AUTORIZADO"
+    (registro,) = detalle["autorizaciones"]
+    assert registro["origen"] == "TRABAJO_DE_RECEPCION"
+    assert registro["canal"] is None
     assert orden["prioridad"] == 4
+    assert orden["resumen"]["total"] == "70000"
+    assert orden["situacion"]["codigo"] not in (
+        "PRECIO_PENDIENTE",
+        "ESPERANDO_AUTORIZACION",
+    )
+    # Ya no hay una decision del cliente que registrar (si desistir).
+    assert "REGISTRAR_DECISION_CLIENTE" not in {
+        a["codigo"] for a in orden["acciones_autorizacion"]
+    }
+    assert "autorizado" in f.conflicto(
+        f.decidir(cliente, orden_id, {"DET-001": "AUTORIZADO"})
+    ).lower()
     # La Orden de Recepcion emitida no cambia (documento historico).
     vigente = _orden_de_recepcion(cliente, orden_id)
     assert vigente == emitida
     assert vigente["contenido"]["trabajos"] == []
 
 
-def test_el_cliente_puede_rechazar_el_precio_definido(cliente):
+def test_si_el_cliente_no_quiere_el_precio_definido_desiste(cliente):
+    """DEC-AJ-98: autorizado al definirse, el cliente que no acepta el precio
+    desiste del trabajo con el circuito de siempre (se cancela con origen
+    DESISTIMIENTO_CLIENTE)."""
     orden = f.ok(
         _alta(cliente, SIN_PRECIO, [{"tipo_reparacion_id": POR_MODELO}])
     )
@@ -396,8 +405,19 @@ def test_el_cliente_puede_rechazar_el_precio_definido(cliente):
             motivo="Cotizado con el proveedor",
         )
     )
-    orden = f.ok(f.decidir(cliente, orden["id"], {"DET-001": "RECHAZADO"}))
-    assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "RECHAZADO"
+    orden = f.ok(
+        cliente.post(
+            f"/api/orders/{orden['id']}/details/DET-001/withdrawal",
+            json={
+                "usuario_id": f.RECEPCION,
+                "canal": "TELEFONO",
+                "motivo": "No acepta el precio.",
+            },
+        )
+    )
+    detalle = f.detalle(orden, "DET-001")
+    assert detalle["estado"] == "CANCELADO"
+    assert detalle["cancelacion"]["origen"] == "DESISTIMIENTO_CLIENTE"
 
 
 def test_con_precio_en_el_ingreso_sigue_autorizado_como_siempre(cliente):
@@ -423,13 +443,13 @@ def test_tomar_el_precio_de_la_configuracion_cuando_se_carga(
         "65000",
         "CATALOGO_MODELO",
     )
-    # P-19 (DEC-AJ-97): tambien con el precio de la configuracion, el
-    # trabajo que ingreso sin precio espera la autorizacion del cliente.
-    assert detalle["estado_autorizacion"] == "PENDIENTE"
+    # DEC-AJ-98: con el precio de la configuracion tambien queda autorizado.
+    assert detalle["estado_autorizacion"] == "AUTORIZADO"
+    assert orden["prioridad"] == 4
 
 
-def test_rechazar_un_trabajo_sin_precio_sigue_permitido(cliente):
-    orden = f.ok(
+def _alta_con_uno_sin_precio(cliente):
+    return f.ok(
         _alta(
             cliente,
             SIN_PRECIO,
@@ -439,6 +459,52 @@ def test_rechazar_un_trabajo_sin_precio_sigue_permitido(cliente):
             ],
         )
     )
+
+
+def test_un_trabajo_sin_precio_no_se_rechaza_como_decision(cliente):
+    """Cierre de P-50 (PO, 21/12/2026): con DEC-AJ-98 el trabajo sin precio
+    no espera la decision del cliente; tampoco se rechaza como decision.
+    Si el cliente no lo quiere, se cancela el trabajo."""
+    orden = _alta_con_uno_sin_precio(cliente)
+    respuesta = f.decidir(
+        cliente,
+        orden["id"],
+        {"DET-002": "RECHAZADO"},
+        observaciones="No lo quiere.",
+    )
+    assert "cancela el trabajo" in f.conflicto(respuesta, "PRECIO_PENDIENTE")
+    releida = f.ok(cliente.get(f"/api/orders/{orden['id']}"))
+    assert f.detalle(releida, "DET-002")["estado"] != "CANCELADO"
+    # La cancelacion del trabajo sigue disponible.
+    cancelada = f.ok(f.cancelar_detalle(cliente, orden["id"], "DET-002"))
+    assert f.detalle(cancelada, "DET-002")["estado"] == "CANCELADO"
+    assert cancelada["resumen"]["estado_pago"] == "PENDIENTE"
+
+
+def test_un_trabajo_sin_precio_se_cancela_y_no_se_desiste(cliente):
+    """El desistimiento exige una autorizacion previa (sin cambios): un
+    trabajo sin precio no la tiene. El mensaje ya no deriva al rechazo, que
+    no existe para el: indica cancelar el trabajo."""
+    orden = _alta_con_uno_sin_precio(cliente)
+    respuesta = cliente.post(
+        f"/api/orders/{orden['id']}/details/DET-002/withdrawal",
+        json={
+            "usuario_id": f.RECEPCION,
+            "canal": "TELEFONO",
+            "motivo": "No lo quiere.",
+        },
+    )
+    mensaje = f.conflicto(respuesta)
+    assert "cancela el trabajo" in mensaje
+    assert "rechazo" not in mensaje
+
+
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
+def test_con_la_regla_anterior_el_rechazo_sin_precio_sigue_permitido(cliente):
+    """Contingencia (``RMA_AUTORIZACION_AUTOMATICA=false``): rige el
+    circuito anterior y el rechazo de un trabajo sin precio se admite como
+    antes."""
+    orden = _alta_con_uno_sin_precio(cliente)
     orden = f.ok(
         f.decidir(
             cliente,
@@ -535,69 +601,22 @@ def test_variables_de_whatsapp_no_dicen_cero_con_precio_pendiente(
     assert variables(definido["id"])["total"] == "$ 60.000"
 
 
-def test_la_situacion_no_promete_la_autorizacion_automatica(
-    cliente, directorio
-):
-    """Un trabajo que se incorporo sin precio lo autoriza el cliente, con la
-    carga cerrada o abierta (DEC-AJ-97). Solo el de Recepcion que se
-    incorporo con precio y lo perdio (cambio de modelo) se autoriza al
-    definirse (DEC-AJ-23)."""
-    from app.application.situacion import _despues_del_precio
-    from app.domain.models import OrigenPrecio
-    from app.services.precio_trabajo import definicion_anterior
-
+def test_la_situacion_anuncia_la_autorizacion_al_definir_el_precio(cliente):
+    """DEC-AJ-98: lo unico que espera la Orden es el precio (situacion
+    PRECIO_PENDIENTE, no la del cliente) y, al definirlo, el trabajo queda
+    autorizado; asi lo dice la situacion, sin importar quien lo agrego."""
     orden = f.ok(
         _alta(cliente, SIN_PRECIO, [{"tipo_reparacion_id": POR_MODELO}])
     )
-    cerrada = _modelo(directorio, orden["id"])
-    assert "lo autoriza el cliente" in _despues_del_precio(
-        cerrada, ["DET-001"]
-    )
-    abierta = cerrada.model_copy(
-        update={
-            "historial": [
-                paso
-                for paso in cerrada.historial
-                if paso.process_id not in ("PROC-REP-080", "PROC-REP-129")
-            ]
-        }
-    )
-    assert "lo autoriza el cliente" in _despues_del_precio(
-        abierta, ["DET-001"]
-    )
-    (detalle,) = abierta.reparaciones_detail
-    con_precio = detalle.model_copy(
-        update={"origen_precio": OrigenPrecio.CATALOGO_MODELO}
-    )
-    perdio_el_precio = detalle.model_copy(
-        update={
-            "definiciones_anteriores": [
-                definicion_anterior(
-                    con_precio,
-                    fecha=cerrada.historial[-1].fecha,
-                    usuario_id="X",
-                )
-            ]
-        }
-    )
-    assert "se autoriza cuando se define" in _despues_del_precio(
-        abierta.model_copy(
-            update={"reparaciones_detail": [perdio_el_precio]}
-        ),
-        ["DET-001"],
-    )
-    sin_origen = abierta.model_copy(
-        update={
-            "reparaciones_detail": [
-                perdio_el_precio.model_copy(
-                    update={"origen_diagnostico": None}
-                )
-            ]
-        }
-    )
-    assert "lo autoriza el cliente" in _despues_del_precio(
-        sin_origen, ["DET-001"]
-    )
+    situacion = orden["situacion"]
+    assert situacion["codigo"] == "PRECIO_PENDIENTE"
+    assert situacion["titulo"] == "Precio pendiente de definición"
+    assert "queda autorizado" in situacion["descripcion"]
+    assert "cliente" not in situacion["descripcion"]
+    # Ni la bandeja de Recepcion ni la Orden ofrecen «Autorizar o rechazar».
+    assert "REGISTRAR_DECISION_CLIENTE" not in {
+        a["codigo"] for a in orden["acciones_autorizacion"]
+    }
 
 
 # --- «Otros» sin precio (revision del PO) ------------------------------------
@@ -629,10 +648,9 @@ def test_otros_sin_precio_se_crea_y_se_define_despues(cliente):
     detalle = f.detalle(orden, "DET-001")
     assert (detalle["precio"], detalle["origen_precio"]) == ("5000", "OTROS")
     assert detalle["descripcion"] == "Tornillos"
-    # P-19 (DEC-AJ-97): definido el precio, lo autoriza el cliente.
-    assert detalle["estado_autorizacion"] == "PENDIENTE"
-    orden = f.ok(f.decidir(cliente, orden_id, {"DET-001": "AUTORIZADO"}))
-    assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "AUTORIZADO"
+    # DEC-AJ-98: definido el precio, queda autorizado y la Orden sigue.
+    assert detalle["estado_autorizacion"] == "AUTORIZADO"
+    assert orden["prioridad"] == 4
 
 
 def test_otros_con_precio_sigue_como_siempre(cliente):
@@ -698,7 +716,8 @@ def test_el_tecnico_no_fija_el_precio_de_otros(cliente):
     assert f.detalle(orden, "DET-001")["origen_precio"] == "OTROS"
 
 
-# --- DEC-AJ-97 ampliada: cualquier trabajo incorporado sin precio ----------
+# --- DEC-AJ-98: cualquier trabajo incorporado sin precio se autoriza al ----
+# --- definir su precio (reemplaza DEC-AJ-97) -------------------------------
 
 
 def _agregar_por_recepcion(cliente, orden_id, **trabajo):
@@ -711,9 +730,11 @@ def _agregar_por_recepcion(cliente, orden_id, **trabajo):
     return agregado["reparaciones_detail"][-1]
 
 
-def test_un_trabajo_agregado_despues_sin_precio_espera_al_cliente(cliente):
-    """Validaciones finales del PO: la regla de P-19 vale tambien para el
-    trabajo que Recepcion agrega sin precio con la carga cerrada."""
+def test_un_trabajo_agregado_despues_sin_precio_se_autoriza_al_definirlo(
+    cliente,
+):
+    """DEC-AJ-98: el trabajo que Recepcion agrega sin precio con la carga
+    cerrada espera el precio y, al definirlo, queda autorizado."""
     orden = f.ok(
         _alta(cliente, CON_PRECIO, [{"tipo_reparacion_id": POR_MODELO}])
     )
@@ -731,17 +752,11 @@ def test_un_trabajo_agregado_despues_sin_precio_espera_al_cliente(cliente):
     )
     definido = f.detalle(orden, nuevo["id"])
     assert definido["precio_pendiente"] is False
-    assert definido["estado_autorizacion"] == "PENDIENTE"
-    assert all(
-        a.get("origen") != "TRABAJO_DE_RECEPCION"
-        for a in definido.get("autorizaciones", [])
-    )
+    assert definido["estado_autorizacion"] == "AUTORIZADO"
+    (registro,) = definido["autorizaciones"]
+    assert registro["origen"] == "TRABAJO_DE_RECEPCION"
     # El que ingreso con precio sigue autorizado.
     assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "AUTORIZADO"
-    orden = f.ok(f.decidir(cliente, orden_id, {nuevo["id"]: "AUTORIZADO"}))
-    assert f.detalle(orden, nuevo["id"])["estado_autorizacion"] == (
-        "AUTORIZADO"
-    )
 
 
 def test_un_trabajo_agregado_despues_con_precio_conserva_dec_aj_23(cliente):
@@ -759,10 +774,10 @@ def test_un_trabajo_agregado_despues_con_precio_conserva_dec_aj_23(cliente):
 
 
 @pytest.mark.usefixtures("ordenes_por_detalle")
-def test_con_la_carga_abierta_tampoco_se_autoriza_solo(cliente):
-    """Antes del cierre de la carga (Orden creada en pasos), el trabajo que
-    Recepcion agrega sin precio tampoco queda autorizado al definirlo ni al
-    modificar despues su precio (REQ011)."""
+def test_con_la_carga_abierta_se_autoriza_al_definirlo(cliente):
+    """DEC-AJ-98: antes del cierre de la carga (Orden creada en pasos), el
+    trabajo que Recepcion agrega sin precio queda autorizado al definirlo, y
+    modificar despues su precio (REQ011) no vuelve a pedir al cliente."""
     from tests.test_precio_por_modelo import _agregar, _crear
 
     orden_id = f.ok(_crear(cliente, SIN_PRECIO))["id"]
@@ -777,7 +792,7 @@ def test_con_la_carga_abierta_tampoco_se_autoriza_solo(cliente):
             motivo="Cotizado",
         )
     )
-    assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "PENDIENTE"
+    assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "AUTORIZADO"
     orden = f.ok(
         cliente.post(
             f"/api/orders/{orden_id}/details/DET-001/price-change",
@@ -790,11 +805,17 @@ def test_con_la_carga_abierta_tampoco_se_autoriza_solo(cliente):
     )
     detalle = f.detalle(orden, "DET-001")
     assert detalle["precio"] == "72000"
-    assert detalle["estado_autorizacion"] == "PENDIENTE"
+    assert detalle["estado_autorizacion"] == "AUTORIZADO"
+    # Cada version con precio tiene su autorizacion (BR-REP-029).
+    assert {a["version_definicion"] for a in detalle["autorizaciones"]} == {
+        2,
+        3,
+    }
 
 
 @pytest.mark.usefixtures("ordenes_por_detalle")
-def test_cambio_de_modelo_no_autoriza_al_incorporado_sin_precio(cliente):
+def test_cambio_de_modelo_autoriza_al_incorporado_sin_precio(cliente):
+    """DEC-AJ-98: el cambio de modelo que le da precio lo deja autorizado."""
     from tests.test_precio_por_modelo import _agregar, _cambiar_modelo, _crear
 
     orden_id = f.ok(_crear(cliente, SIN_PRECIO))["id"]
@@ -805,7 +826,7 @@ def test_cambio_de_modelo_no_autoriza_al_incorporado_sin_precio(cliente):
         "60000",
         "CATALOGO_MODELO",
     )
-    assert detalle["estado_autorizacion"] == "PENDIENTE"
+    assert detalle["estado_autorizacion"] == "AUTORIZADO"
 
 
 @pytest.mark.usefixtures("ordenes_por_detalle")
@@ -835,13 +856,12 @@ def test_cambio_de_modelo_conserva_dec_aj_23_si_ingreso_con_precio(cliente):
 
 
 @pytest.mark.usefixtures("ordenes_por_detalle")
-def test_precio_definido_antes_de_la_orden_de_recepcion_lo_acepta_el_cliente(
+def test_precio_definido_antes_de_la_orden_de_recepcion_figura_en_ella(
     cliente,
 ):
-    """Revision independiente: si el precio se define antes de emitir la
-    Orden de Recepcion (flujo por pasos), el precio figura en ella y el
-    cliente lo autoriza ahi, con el circuito de siempre (decision
-    registrada, con el canal). No es la autorizacion de Recepcion."""
+    """DEC-AJ-98: si el precio se define antes de emitir la Orden de
+    Recepcion (flujo por pasos), el trabajo queda autorizado al definirlo y
+    figura en ella con su precio; el ingreso no registra otra decision."""
     from tests.test_precio_por_modelo import _agregar, _crear, _ingreso
 
     orden_id = f.ok(_crear(cliente, SIN_PRECIO))["id"]
@@ -855,52 +875,40 @@ def test_precio_definido_antes_de_la_orden_de_recepcion_lo_acepta_el_cliente(
             motivo="Cotizado",
         )
     )
-    assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "PENDIENTE"
+    assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "AUTORIZADO"
     orden = f.ok(_ingreso(cliente, orden_id))
     detalle = f.detalle(orden, "DET-001")
     assert detalle["estado_autorizacion"] == "AUTORIZADO"
     (registro,) = detalle["autorizaciones"]
-    assert registro["origen"] == "DECISION_REGISTRADA"
-    assert registro["canal"] == "PRESENCIAL"
+    assert registro["origen"] == "TRABAJO_DE_RECEPCION"
+    assert registro["canal"] is None
     contenido = _orden_de_recepcion(cliente, orden_id)["contenido"]
     assert contenido["trabajos_precio_pendiente"] == []
     (trabajo,) = contenido["trabajos"]
     assert Decimal(trabajo["precio"]) == 70000
 
 
-def test_la_situacion_distingue_un_conjunto_mixto(cliente, directorio):
-    from app.application.situacion import _despues_del_precio
-    from app.domain.models import OrigenPrecio
-    from app.services.precio_trabajo import definicion_anterior
-
+def test_la_situacion_de_un_conjunto_mixto(cliente):
+    """DEC-AJ-98: con un trabajo autorizado y otro de precio pendiente, la
+    Orden sigue con el autorizado y avisa el precio pendiente; no espera al
+    cliente."""
     orden = f.ok(
         _alta(
             cliente,
             SIN_PRECIO,
             [
-                {"tipo_reparacion_id": POR_MODELO},
+                {"tipo_reparacion_id": f.BATERIA},
                 {"tipo_reparacion_id": "TR-OTROS", "descripcion": "Tornillos"},
             ],
         )
     )
-    modelo = _modelo(directorio, orden["id"])
-    primero, segundo = modelo.reparaciones_detail
-    perdio_el_precio = primero.model_copy(
-        update={
-            "definiciones_anteriores": [
-                definicion_anterior(
-                    primero.model_copy(
-                        update={"origen_precio": OrigenPrecio.CATALOGO_MODELO}
-                    ),
-                    fecha=modelo.historial[-1].fecha,
-                    usuario_id="X",
-                )
-            ]
-        }
+    assert f.detalle(orden, "DET-001")["estado_autorizacion"] == "AUTORIZADO"
+    assert f.detalle(orden, "DET-002")["precio_pendiente"] is True
+    assert orden["prioridad"] == 4
+    assert orden["situacion"]["codigo"] not in (
+        "PRECIO_PENDIENTE",
+        "ESPERANDO_AUTORIZACION",
     )
-    mixta = modelo.model_copy(
-        update={"reparaciones_detail": [perdio_el_precio, segundo]}
-    )
-    texto = _despues_del_precio(mixta, ["DET-001", "DET-002"])
-    assert "los que se agregaron con precio quedan autorizados" in texto
-    assert "los demás los autoriza el cliente" in texto
+    avisos = {a["codigo"]: a for a in orden["situacion"]["avisos"]}
+    assert "queda autorizado" in avisos["PRECIO_PENDIENTE"]["titulo"]
+    assert "AUTORIZACION_PENDIENTE" not in avisos

@@ -684,8 +684,9 @@ def _recepcion(lectura: _Lectura) -> list[Bandeja]:
         _bandeja(
             "AUTORIZACION",
             "Autorizar trabajos del taller",
-            "Trabajos que agregó el Taller y esperan que Recepción los "
-            "autorice o rechace.",
+            # DEC-AJ-98: solo las Ordenes anteriores; se retira al vaciarse.
+            "Órdenes anteriores a la autorización automática con trabajos "
+            "que todavía esperan la decisión del cliente.",
             tareas,
             lectura.por_acciones("REGISTRAR_DECISION_CLIENTE"),
         ),
@@ -964,6 +965,11 @@ def _leer_bandejas(
         return usuario, _Lectura(contexto, usuario)
 
 
+#: Bandejas que solo se muestran con alguna Orden (las de las Ordenes
+#: anteriores a DEC-AJ-98, hasta regularizarlas).
+BANDEJAS_DE_TRANSICION = frozenset({"AUTORIZACION"})
+
+
 def bandejas_de_inicio(
     contexto: ApplicationContext, *, usuario_id: str
 ) -> VistaBandejas:
@@ -981,6 +987,12 @@ def bandejas_de_inicio(
     # Equipos RT que el usuario puede definir; no se repiten.
     if "DEFINICION" in bandejas:
         bandejas.pop("DEFINICION_RT", None)
+    # DEC-AJ-98 (cierre conjunto con REQ023): la bandeja de la autorizacion
+    # del cliente se retira cuando no quedan Ordenes anteriores que la
+    # esperan.
+    for codigo in BANDEJAS_DE_TRANSICION:
+        if codigo in bandejas and not bandejas[codigo].ordenes:
+            bandejas.pop(codigo)
     return VistaBandejas(usuario=usuario, bandejas=tuple(bandejas.values()))
 
 

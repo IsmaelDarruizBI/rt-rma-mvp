@@ -131,6 +131,7 @@ def test_camino_a_recepcion_agrega_y_finaliza(cliente):
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_camino_b_solo_la_solicitud_deriva_al_taller(cliente):
     orden_id = _alta(cliente)["id"]
 

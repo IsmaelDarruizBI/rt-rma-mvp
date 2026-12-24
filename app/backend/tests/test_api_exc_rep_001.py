@@ -11,6 +11,7 @@ el stock GLOBAL actual. Mecanismo transversal a los Origenes.
 import json
 from decimal import Decimal
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
@@ -88,6 +89,7 @@ def _revalidar(cliente, orden_id):
 # --- CLIENTE_EXTERNO: ciclo completo ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_cliente_externo_sin_stock_espera_y_se_habilita_al_revalidar(tmp_path):
     with _cliente(tmp_path, stock="0") as cliente:
         orden_id = _crear_orden_cliente(cliente)

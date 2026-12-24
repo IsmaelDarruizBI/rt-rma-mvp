@@ -5,15 +5,16 @@ Un comando del tecnico titular de la toma. Despues del resultado:
 
 - CONFIRMADO: el Detalle queda listo para iniciarse (181 -> 182 -> 174);
 - DESCARTADO: 300 ya cancelo el Detalle; 211 recalcula la Orden;
-- REQUIERE_REDEFINICION: 127 ya registro la definicion nueva. Con
-  autorizacion del cliente (CLIENTE_EXTERNO) 211 deja la solicitud
-  pendiente para Recepcion (129, VAR-REP-019); en los demas Origenes la
-  factibilidad del Detalle redefinido (080) y despues 211.
+- REQUIERE_REDEFINICION: 127 ya registro la definicion nueva; la
+  factibilidad del Detalle redefinido (080) y despues 211. DEC-AJ-98
+  (P-50): en CLIENTE_EXTERNO la definicion nueva con precio ya quedo
+  autorizada, sin esperar a Recepcion ni al cliente; sin precio, 211 la
+  deja esperando la definicion del precio (129).
 
-Las reparaciones adicionales del mismo acto (184 -> 128) nacen pendientes
-de autorizacion en CLIENTE_EXTERNO -las resuelve Recepcion por su carril,
-sin espera del tecnico (BR-REP-037)- y pasan por la factibilidad (080) en
-los demas Origenes.
+Las reparaciones adicionales del mismo acto (184 -> 128) pasan por la
+factibilidad (080) en todos los Origenes; DEC-AJ-98 (P-50): en
+CLIENTE_EXTERNO quedan autorizadas al agregarlas si tienen precio y, sin
+precio, esperan su definicion, sin frenar al tecnico (BR-REP-037).
 """
 
 from collections.abc import Collection, Sequence
@@ -30,7 +31,9 @@ from app.services import (
     evaluar_situacion_orden,
     validar_factibilidad_detalles,
 )
-from app.services.autorizacion_cliente import requiere_autorizacion_cliente
+from app.services.autorizacion_cliente import (
+    detalles_pendientes_de_autorizacion,
+)
 from app.services.evaluacion_tecnica import ReparacionAdicional
 from app.services.evaluacion_tecnica import evaluar_detalle as evaluar_servicio
 from app.services.reparaciones import agregar_detalle_adicional
@@ -131,13 +134,15 @@ def evaluar_detalle(
         )
         # DEC-AJ-14: piezas de los trabajos redefinidos o agregados.
         orden = conciliar(contexto, orden, usuario_id=usuario.id, fecha=fecha)
-        con_autorizacion = requiere_autorizacion_cliente(orden)
-        por_factibilidad = [] if con_autorizacion else list(ids_nuevos)
-        if (
-            resultado is ResultadoEvaluacionTecnica.REQUIERE_REDEFINICION
-            and not con_autorizacion
-        ):
-            por_factibilidad.insert(0, detalle_id)
+        # DEC-AJ-98 (P-50): en Cliente Externo los trabajos redefinidos o
+        # agregados con precio ya quedaron autorizados, asi que siguen a la
+        # factibilidad como en los demas Origenes; los que todavia esperan
+        # (el precio o, con la regla anterior, al cliente) no.
+        candidatos = list(ids_nuevos)
+        if resultado is ResultadoEvaluacionTecnica.REQUIERE_REDEFINICION:
+            candidatos.insert(0, detalle_id)
+        esperando = detalles_pendientes_de_autorizacion(orden)
+        por_factibilidad = [d for d in candidatos if d not in esperando]
         if por_factibilidad:
             orden = _factibilidad(contexto, orden, por_factibilidad, fecha)
         if resultado is not ResultadoEvaluacionTecnica.CONFIRMADO or (
@@ -163,9 +168,11 @@ def agregar_trabajo_adicional(
 ) -> OrdenReparacion:
     """PROC-REP-128 durante la participacion del tecnico (desde 190).
 
-    En CLIENTE_EXTERNO el Detalle queda pendiente de autorizacion y la
-    Ejecucion vigente continua; en los demas Origenes pasa por la
-    factibilidad (080) y, sin Ejecucion activa, el resolver (211) decide.
+    DEC-AJ-98 (P-50): en todos los Origenes pasa por la factibilidad (080)
+    y, sin Ejecucion activa, el resolver (211) decide; la Ejecucion vigente
+    continua. En CLIENTE_EXTERNO queda autorizado al agregarlo si tiene
+    precio; sin precio, espera la definicion del precio (no la decision del
+    cliente).
     """
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     tipo = contexto.catalogos.obtener_tipo_reparacion(tipo_reparacion_id)
@@ -187,7 +194,7 @@ def agregar_trabajo_adicional(
             precio_manual=precio_manual_de(precio, precio_motivo),
         )
         orden = conciliar(contexto, orden, usuario_id=usuario.id, fecha=fecha)
-        if not requiere_autorizacion_cliente(orden):
+        if nuevo_id not in detalles_pendientes_de_autorizacion(orden):
             orden = _factibilidad(contexto, orden, [nuevo_id], fecha)
             if not hay_ejecucion_activa(orden):
                 orden, _ = evaluar_situacion_orden(orden, fecha=fecha)

@@ -47,8 +47,11 @@ from uuid import UUID
 
 from app.domain.models import (
     AjusteGarantiaOrden,
+    CambioEdicion,
     Cliente,
+    CorreccionEntrega,
     DocumentosOrden,
+    EdicionAdministrativa,
     Equipo,
     EstadoWorkflow,
     EvaluacionTecnica,
@@ -337,7 +340,7 @@ _DETALLES = consulta(
            d.desistimiento_solicitado_en, d.desistimiento_motivo,
            d.desistimiento_canal, d.origen_diagnostico,
            d.garantia_con_checkin, d.garantia_sin_checkin,
-           d.politica_garantia_rma
+           d.politica_garantia_rma, d.registrado_por_correccion
     FROM rma.detalle d
     LEFT JOIN rma.usuario uc ON uc.id = d.control_usuario_id
     LEFT JOIN rma.usuario ux ON ux.id = d.cancelado_por
@@ -697,6 +700,38 @@ _CORRECCIONES_EQUIPO = consulta(
     """,
     modo=LECTURA,
 )
+_EDICIONES = consulta(
+    "ordenes.ediciones_administrativas",
+    """
+    SELECT e.orden_id, e.codigo, u.codigo AS usuario, e.rol, e.motivo,
+           e.version_anterior, e.version_nueva, e.cambios, e.referencias,
+           e.registrada_en
+    FROM rma.edicion_administrativa e
+    JOIN rma.usuario u ON u.id = e.usuario_id
+    WHERE e.orden_id = ANY(ARRAY(
+        SELECT id FROM rma.orden WHERE codigo = ANY(%(codigos)s)
+    ))
+    ORDER BY e.orden_id, e.posicion
+    """,
+    modo=LECTURA,
+)
+_CORRECCIONES_ENTREGA = consulta(
+    "ordenes.correcciones_entrega",
+    """
+    SELECT c.orden_id, c.codigo, e.codigo AS edicion, c.fecha_efectiva,
+           c.recibido_por, c.identificacion_receptor, c.telefono_receptor,
+           c.retira_otra_persona, c.observaciones, c.motivo,
+           u.codigo AS usuario, c.registrada_en
+    FROM rma.correccion_entrega c
+    JOIN rma.edicion_administrativa e ON e.id = c.edicion_id
+    JOIN rma.usuario u ON u.id = c.usuario_id
+    WHERE c.orden_id = ANY(ARRAY(
+        SELECT id FROM rma.orden WHERE codigo = ANY(%(codigos)s)
+    ))
+    ORDER BY c.orden_id, c.posicion
+    """,
+    modo=LECTURA,
+)
 _COMUNICACIONES = consulta(
     "ordenes.comunicaciones",
     """
@@ -850,6 +885,8 @@ _HIJAS = (
     _Hija("seguimientos_retiro", _SEGUIMIENTOS_RETIRO),
     _Hija("comunicaciones", _COMUNICACIONES),
     _Hija("correcciones_equipo", _CORRECCIONES_EQUIPO),
+    _Hija("ediciones", _EDICIONES),
+    _Hija("correcciones_entrega", _CORRECCIONES_ENTREGA),
     _Hija("checklists", _CHECKLISTS),
     _Hija("confirmaciones_faltante", _CONFIRMACIONES_FALTANTE),
     _Hija("movimientos", _MOVIMIENTOS),
@@ -1053,6 +1090,36 @@ def _armar(raiz: Any, hijas: dict[str, Any]) -> Instantanea:
                 fecha=utc(fila.registrado_en),
             )
             for fila in hijas["correcciones_equipo"].get(raiz.id, [])
+        ],
+        ediciones_administrativas=[
+            EdicionAdministrativa(
+                id=fila.codigo,
+                usuario_id=fila.usuario,
+                rol=fila.rol,
+                fecha=utc(fila.registrada_en),
+                motivo=fila.motivo,
+                version_anterior=fila.version_anterior,
+                version_nueva=fila.version_nueva,
+                cambios=[CambioEdicion(**c) for c in fila.cambios],
+                referencias=list(fila.referencias),
+            )
+            for fila in hijas["ediciones"].get(raiz.id, [])
+        ],
+        correcciones_entrega=[
+            CorreccionEntrega(
+                id=fila.codigo,
+                edicion_id=fila.edicion,
+                fecha_efectiva=utc(fila.fecha_efectiva),
+                recibido_por=fila.recibido_por,
+                identificacion_receptor=fila.identificacion_receptor,
+                telefono_receptor=fila.telefono_receptor,
+                retira_otra_persona=fila.retira_otra_persona,
+                observaciones=fila.observaciones,
+                usuario_id=fila.usuario,
+                fecha=utc(fila.registrada_en),
+                motivo=fila.motivo,
+            )
+            for fila in hijas["correcciones_entrega"].get(raiz.id, [])
         ],
         checklists_recepcion=[
             RegistroChecklist(
@@ -1433,6 +1500,7 @@ def _detalles(
                 garantia_con_checkin=fila.garantia_con_checkin,
                 garantia_sin_checkin=fila.garantia_sin_checkin,
                 politica_garantia_rma=fila.politica_garantia_rma,
+                registrado_por_correccion=fila.registrado_por_correccion,
                 ajustes_garantia=[
                     AjusteGarantia(
                         dias_anteriores=ajuste.dias_anteriores,

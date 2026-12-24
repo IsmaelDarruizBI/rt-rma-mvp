@@ -53,6 +53,11 @@ NODO_ESPERA_AUTORIZACION = "PROC-REP-129"
 #: VAL-15 (DEC-AJ-23): la autorizacion de un trabajo que agrego Recepcion,
 #: registrada al definirse. Accion transversal: no mueve la posicion.
 ACCION_AUTORIZACION_TRABAJO_RECEPCION = "ACC-REP-086"
+#: DEC-AJ-98: la misma accion transversal, para un trabajo que no agrego
+#: Recepcion y queda autorizado al definirse con precio.
+#: Texto de la accion en el historial (no es un id de nodo: el id es
+#: ACC-REP-086, el mismo de la autorizacion del trabajo de Recepcion).
+ACCION_AUTORIZACION_AUTOMATICA = "AUTORIZAR_TRABAJO_CON_PRECIO"
 
 
 class EstadoAutorizacion(str, Enum):
@@ -230,7 +235,7 @@ def marcar_pendiente_autorizacion(
     )
 
 
-# --- VAL-15 (DEC-AJ-23): trabajos que agrega Recepcion -----------------------
+# --- DEC-AJ-98 (P-50): autorizacion automatica al definirse con precio ------
 
 
 def definicion_cerrada(orden: OrdenReparacion) -> bool:
@@ -242,14 +247,71 @@ def definicion_cerrada(orden: OrdenReparacion) -> bool:
     )
 
 
-def se_incorporo_sin_precio(detalle: ReparacionDetail) -> bool:
-    """P-50 y P-19 (DEC-AJ-97): el trabajo se incorporo sin precio, en el
-    ingreso o despues, con «+ Trabajo». Lo dice su primera definicion (la
-    mas antigua de ``definiciones_anteriores`` o, si nunca se reemplazo, la
-    vigente): definir o modificar el precio despues no la cambia. Un
-    trabajo que se incorporo con precio y lo perdio por un cambio de modelo
-    no cuenta: conserva DEC-AJ-23.
+def es_trabajo_de_recepcion(detalle: ReparacionDetail) -> bool:
+    """La definicion vigente del trabajo la cargo Recepcion (PROC-REP-070 o
+    ACC-REP-085). Una redefinicion del tecnico (127) la pasa al Taller."""
+    return detalle.origen_diagnostico is OrigenDiagnostico.RECEPCION
+
+
+#: Las autorizaciones que se registran solas, sin una respuesta del cliente:
+#: la del trabajo de Recepcion (VAL-15, DEC-AJ-23) y, DEC-AJ-98, la de
+#: cualquier otro trabajo al definirse con precio.
+ORIGENES_AUTOMATICOS = frozenset(
+    {OrigenAutorizacion.TRABAJO_DE_RECEPCION, OrigenAutorizacion.AUTOMATICA}
+)
+
+
+def autorizado_automaticamente(detalle: ReparacionDetail) -> bool:
+    """La autorizacion vigente se registro sola al definirse el trabajo."""
+    vigente = decision_vigente(detalle)
+    return vigente is not None and vigente.origen in ORIGENES_AUTOMATICOS
+
+
+def se_autoriza_al_definirse(
+    orden: OrdenReparacion, detalle: ReparacionDetail
+) -> bool:
+    """DEC-AJ-98 (P-50, 20/12/2026): un trabajo con precio queda autorizado
+    al definirse; la autorizacion del cliente ya no es una etapa que lo
+    detenga.
+
+    Vale donde el Origen la exige (Cliente Externo) para todo trabajo que
+    espera la decision sobre su definicion vigente, sin importar quien lo
+    agrego (Recepcion o el Taller: 070, 075, 085, 128), cuando (en el
+    ingreso, despues o durante la reparacion) ni si nacio de una
+    redefinicion (127) o de un cambio de precio. Un trabajo sin precio no
+    se autoriza: queda pendiente de la definicion del precio y se autoriza
+    cuando se define (DEC-AJ-12 sigue exigiendo el precio). Tampoco uno del
+    que el cliente pidio desistir. Una decision ya registrada nunca se
+    reemplaza. Reemplaza el punto (3) de DEC-AJ-23 y
+    DEC-AJ-97.
+
+    La regla la fija la politica del Origen
+    (``PoliticaOrigen.autoriza_trabajos_al_definirse``); sin ella rige la
+    anterior: solo el trabajo de Recepcion que se incorporo con precio.
     """
+    politica = politica_de(orden.origen)
+    if (
+        not politica.requiere_autorizacion_cliente
+        or detalle.precio_pendiente
+        # El cliente ya pidio desistir (DC07C, se cancela al interrumpir):
+        # una definicion nueva no lo autoriza.
+        or detalle.solicitud_desistimiento is not None
+        or estado_autorizacion(orden, detalle)
+        is not EstadoAutorizacion.PENDIENTE
+    ):
+        return False
+    if politica.autoriza_trabajos_al_definirse:
+        return True
+    return es_trabajo_de_recepcion(detalle) and not se_incorporo_sin_precio(
+        detalle
+    )
+
+
+def se_incorporo_sin_precio(detalle: ReparacionDetail) -> bool:
+    """Regla anterior a DEC-AJ-98 (DEC-AJ-97): el trabajo se incorporo sin
+    precio, en el ingreso o despues. Lo dice su primera definicion (la mas
+    antigua de ``definiciones_anteriores`` o, si nunca se reemplazo, la
+    vigente)."""
     primera = (
         detalle.definiciones_anteriores[0]
         if detalle.definiciones_anteriores
@@ -258,59 +320,25 @@ def se_incorporo_sin_precio(detalle: ReparacionDetail) -> bool:
     return primera.origen_precio is OrigenPrecio.PENDIENTE
 
 
-def es_trabajo_de_recepcion(detalle: ReparacionDetail) -> bool:
-    """La definicion vigente del trabajo la cargo Recepcion (PROC-REP-070 o
-    ACC-REP-085). Una redefinicion del tecnico (127) la pasa al Taller."""
-    return detalle.origen_diagnostico is OrigenDiagnostico.RECEPCION
-
-
-def autorizado_por_ser_de_recepcion(detalle: ReparacionDetail) -> bool:
-    """La autorizacion vigente es la de un trabajo que agrego Recepcion."""
-    vigente = decision_vigente(detalle)
-    return (
-        vigente is not None
-        and vigente.origen is OrigenAutorizacion.TRABAJO_DE_RECEPCION
-    )
-
-
-def se_autoriza_al_definirse(
-    orden: OrdenReparacion, detalle: ReparacionDetail
-) -> bool:
-    """VAL-15: el trabajo de Recepcion queda autorizado al definirse.
-
-    Solo donde se exige la autorizacion (Cliente Externo), en un trabajo
-    que agrego Recepcion, con precio (el cliente no acepta un precio que
-    todavia no existe, DEC-AJ-12) y que espera la decision sobre su
-    definicion vigente. Una decision ya registrada nunca se reemplaza.
-    P-50 y P-19 (DEC-AJ-97): un trabajo que se incorporo sin precio nunca
-    se autoriza solo; con el precio definido, lo autoriza el cliente.
-    """
-    return (
-        requiere_autorizacion_cliente(orden)
-        and es_trabajo_de_recepcion(detalle)
-        and not detalle.precio_pendiente
-        and not se_incorporo_sin_precio(detalle)
-        and estado_autorizacion(orden, detalle) is EstadoAutorizacion.PENDIENTE
-    )
-
-
-def autorizar_trabajos_de_recepcion(
+def autorizar_al_definirse(
     orden: OrdenReparacion,
     *,
     detalle_ids: Collection[str],
     usuario_id: str,
     fecha: datetime,
 ) -> OrdenReparacion:
-    """VAL-15 (DEC-AJ-23): registra la autorizacion de los trabajos de
-    Recepcion de ``detalle_ids`` que la esperan (``se_autoriza_al_definirse``).
+    """DEC-AJ-98: registra la autorizacion de los trabajos de
+    ``detalle_ids`` que la esperan con precio (``se_autoriza_al_definirse``).
 
-    La llaman quienes crean una definicion: Recepcion al agregar el trabajo
-    (070, 085) y la definicion del precio de un trabajo suyo (version
-    ``solo_precio``). Cada autorizacion queda en el Detalle (origen
-    ``TRABAJO_DE_RECEPCION``, sin canal, con usuario y fecha) y en el
-    historial (ACC-REP-086). No valida factibilidad ni reserva: lo que sigue
-    lo decide el flujo de siempre. Sin nada que autorizar, la Orden vuelve
-    igual.
+    Es la unica regla de la autorizacion automatica: la llaman todos los
+    caminos que crean una definicion (agregar un trabajo, la definicion del
+    tecnico, el adicional, la redefinicion, definir, modificar o
+    redeterminar el precio). Cada autorizacion queda en el Detalle, sin
+    canal, con usuario y fecha, y en el historial (ACC-REP-086). El origen
+    dice por que: ``TRABAJO_DE_RECEPCION`` si lo cargo Recepcion (VAL-15),
+    ``AUTOMATICA`` en los demas. No valida factibilidad ni reserva: lo que
+    sigue lo decide el flujo de siempre. Sin nada que autorizar, la Orden
+    vuelve igual.
     """
     nueva = orden
     for detalle in orden.reparaciones_detail:
@@ -319,15 +347,23 @@ def autorizar_trabajos_de_recepcion(
         if not se_autoriza_al_definirse(orden, detalle):
             continue
         version = detalle.version_definicion
+        de_recepcion = es_trabajo_de_recepcion(detalle)
         nueva = registrar_accion_funcional(
             nueva,
             accion_id=ACCION_AUTORIZACION_TRABAJO_RECEPCION,
-            accion="AUTORIZAR_TRABAJO_DE_RECEPCION",
+            accion=(
+                "AUTORIZAR_TRABAJO_DE_RECEPCION"
+                if de_recepcion
+                else ACCION_AUTORIZACION_AUTOMATICA
+            ),
             fecha=fecha,
             usuario_id=usuario_id,
             reparacion_detail_id=detalle.id,
             observacion=(
                 f"Autorizado: lo agrego Recepcion (definicion v{version})"
+                if de_recepcion
+                else f"Autorizado al definirse con precio "
+                f"(definicion v{version})"
             ),
         )
         copia = next(
@@ -339,7 +375,11 @@ def autorizar_trabajos_de_recepcion(
                 resultado=ResultadoAutorizacion.AUTORIZADO,
                 usuario_id=usuario_id,
                 fecha=fecha,
-                origen=OrigenAutorizacion.TRABAJO_DE_RECEPCION,
+                origen=(
+                    OrigenAutorizacion.TRABAJO_DE_RECEPCION
+                    if de_recepcion
+                    else OrigenAutorizacion.AUTOMATICA
+                ),
             )
         )
     return nueva

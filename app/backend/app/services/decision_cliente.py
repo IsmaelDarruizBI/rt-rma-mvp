@@ -48,6 +48,7 @@ from app.domain.models import (
     SolicitudDesistimiento,
     Usuario,
 )
+from app.domain.politicas import politica_de
 
 from . import permisos
 from .autorizacion import validar_actor
@@ -67,11 +68,35 @@ from .cancelaciones import (
     validar_cancelacion_detalle,
 )
 from .exceptions import EntidadNoEncontradaError, PrecondicionInvalidaError
-from .precio_trabajo import exigir_precio_definido
+from .precio_trabajo import PrecioPendienteError, exigir_precio_definido
 from .reparaciones import definicion_finalizada
 from .workflow import registrar_paso
 
 NODO_DECISION_CLIENTE = "PROC-REP-046"
+
+
+def _exigir_precio_para_rechazar(
+    orden: OrdenReparacion, rechazados: Sequence[str]
+) -> None:
+    """Cierre de P-50 (PO, 21/12/2026): con DEC-AJ-98 el trabajo sin precio
+    no espera la decision del cliente, asi que tampoco se rechaza como
+    decision. Si el cliente no lo quiere, se cancela el trabajo o se
+    registra su desistimiento. Con la regla anterior (contingencia
+    ``RMA_AUTORIZACION_AUTOMATICA=false``) se sigue admitiendo, como antes.
+    Las decisiones ya registradas no cambian."""
+    if not politica_de(orden.origen).autoriza_trabajos_al_definirse:
+        return
+    sin_precio = [
+        detalle.id
+        for detalle in orden.reparaciones_detail
+        if detalle.id in rechazados and detalle.precio_pendiente
+    ]
+    if sin_precio:
+        raise PrecioPendienteError(
+            f"{', '.join(sin_precio)} tiene el precio pendiente de "
+            "definicion: no espera la decision del cliente. Si el cliente no "
+            "lo quiere, cancela el trabajo."
+        )
 NODO_RESULTADO_CLIENTE = "PROC-REP-047"
 
 
@@ -247,6 +272,7 @@ def registrar_decision_cliente(
         for decision in decisiones
         if decision.resultado is ResultadoAutorizacion.RECHAZADO
     ]
+    _exigir_precio_para_rechazar(orden, rechazados)
     for detalle_id in rechazados:
         validar_cancelacion_detalle(
             orden,
@@ -656,10 +682,21 @@ def registrar_desistimiento_cliente(
                 f"La Orden {orden.id} no tiene el Detalle {detalle_id}."
             )
         if pendiente_de_autorizacion(orden, detalle):
+            # Cierre de P-50: el trabajo sin precio ya no se rechaza como
+            # decision (DEC-AJ-98); el camino es cancelar el trabajo.
+            sin_precio = (
+                detalle.precio_pendiente
+                and politica_de(orden.origen).autoriza_trabajos_al_definirse
+            )
             raise PrecondicionInvalidaError(
                 f"El Detalle {detalle_id} sigue pendiente de autorizacion: no "
-                "hubo autorizacion de la que desistir. Corresponde registrar "
-                "el rechazo del cliente."
+                "hubo autorizacion de la que desistir. "
+                + (
+                    "Tiene el precio pendiente de definicion: si el cliente "
+                    "no lo quiere, cancela el trabajo."
+                    if sin_precio
+                    else "Corresponde registrar el rechazo del cliente."
+                )
             )
         if tiene_ejecucion_activa(orden, detalle_id):
             # VAR-REP-042: solicitud ahora, cancelacion despues de

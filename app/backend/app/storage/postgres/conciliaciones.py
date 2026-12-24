@@ -59,14 +59,16 @@ _PRODUCTOS_AL_CORTE = consulta(
                count(*) FILTER (
                  WHERE m.tipo IN
                        ('INGRESO', 'AJUSTE_POSITIVO', 'DEVOLUCION',
-                        'CONSUMO', 'DESPERDICIO', 'AJUSTE_NEGATIVO')
+                        'CONSUMO', 'CONSUMO_POR_CORRECCION', 'DESPERDICIO',
+                        'AJUSTE_NEGATIVO')
                ) AS operaciones,
                SUM(CASE
                      WHEN m.tipo IN
                           ('INGRESO', 'AJUSTE_POSITIVO', 'DEVOLUCION')
                        THEN m.cantidad
                      WHEN m.tipo IN
-                          ('CONSUMO', 'DESPERDICIO', 'AJUSTE_NEGATIVO')
+                          ('CONSUMO', 'CONSUMO_POR_CORRECCION',
+                           'DESPERDICIO', 'AJUSTE_NEGATIVO')
                        THEN -m.cantidad
                      ELSE 0
                    END) AS efecto

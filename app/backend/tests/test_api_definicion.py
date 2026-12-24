@@ -68,6 +68,7 @@ def _generar_ingreso(cliente, orden_id):
     )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_agregar_no_finaliza_y_el_comprobante_cierra_la_definicion(cliente):
     orden_id = _crear_orden_cliente(cliente)
     assert _codigos(cliente.get(f"/api/orders/{orden_id}").json()) == [
@@ -189,6 +190,7 @@ def test_sin_stock_autorizar_deja_la_orden_en_100_sin_error(tmp_path):
         assert _codigos(orden)[:2] == ["ESPERAR_RECURSOS", "OVERRIDE_RECURSOS"]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_camino_de_revision_finaliza_sin_regenerar_el_comprobante(cliente):
     orden_id = _crear_orden_cliente(cliente)
     enviar_a_revision(cliente, orden_id, RECEPCION)

@@ -293,6 +293,13 @@ MATRIZ = {
         "PAGO_ANULAR"
     ),
     ("POST", "/api/orders/{orden_id}/refunds"): SERVICIO("DEVOLUCION_DINERO"),
+    # REQ023 (DEC-AJ-99): la edicion de una Orden entregada.
+    ("POST", "/api/orders/{orden_id}/administrative-edit"): SERVICIO(
+        "ORDEN_ENTREGADA_EDITAR"
+    ),
+    ("POST", "/api/orders/{orden_id}/administrative-edit/preview"): SERVICIO(
+        "ORDEN_ENTREGADA_EDITAR"
+    ),
     ("POST", "/api/orders/{orden_id}/photos"): API("FOTOS_CARGAR"),
     ("GET", "/api/orders/{orden_id}/photos/{foto_id}"): API(
         "ORDENES_CONSULTAR"

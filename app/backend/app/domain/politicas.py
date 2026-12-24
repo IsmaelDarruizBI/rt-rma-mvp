@@ -19,7 +19,7 @@ Las tres politicas tienen flujo operativo: ``CLIENTE_EXTERNO``
 (HP-REP-003, que nace de una Orden origen ENTREGADA).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .models.enums import OrigenOrden
 
@@ -66,6 +66,15 @@ class PoliticaOrigen:
     verificar sus funciones basicas), que se registra despues del control
     y define la garantia de cada trabajo. Solo CLIENTE_EXTERNO: RT_INTERNO
     no se entrega a un cliente y la garantia RMA conserva su circuito.
+
+    ``autoriza_trabajos_al_definirse`` (DEC-AJ-98, P-50): donde se exige la
+    autorizacion, todo trabajo con precio queda autorizado al definirse y
+    la decision del cliente deja de ser una etapa que lo detiene. Con
+    ``False`` rige la regla anterior (DEC-AJ-23 y DEC-AJ-97): solo el
+    trabajo que agrego Recepcion con precio se autoriza solo; los del
+    Taller y los que se incorporaron sin precio esperan la decision. Es la
+    regla con la que se crearon las Ordenes anteriores que todavia esperan
+    al cliente.
     """
 
     condicion_comercial: str
@@ -76,6 +85,7 @@ class PoliticaOrigen:
     requiere_autorizacion_cliente: bool
     requiere_confirmacion_recepcion: bool
     requiere_checkin_en_entrega: bool
+    autoriza_trabajos_al_definirse: bool = False
 
 
 _POLITICAS: dict[OrigenOrden, PoliticaOrigen] = {
@@ -88,6 +98,7 @@ _POLITICAS: dict[OrigenOrden, PoliticaOrigen] = {
         requiere_autorizacion_cliente=True,
         requiere_confirmacion_recepcion=True,
         requiere_checkin_en_entrega=True,
+        autoriza_trabajos_al_definirse=True,
     ),
     OrigenOrden.RT_INTERNO: PoliticaOrigen(
         condicion_comercial=CondicionComercial.NO_COBRABLE_AL_CLIENTE,
@@ -110,6 +121,17 @@ _POLITICAS: dict[OrigenOrden, PoliticaOrigen] = {
         requiere_checkin_en_entrega=False,
     ),
 }
+
+
+def configurar_autorizacion_automatica(activa: bool) -> None:
+    """Contingencia de DEC-AJ-98 (P-50): con ``False`` rige la regla
+    anterior (``autoriza_trabajos_al_definirse`` apagada en Cliente
+    Externo). Las autorizaciones AUTOMATICA ya registradas se siguen
+    leyendo. Lo llama el arranque con ``RMA_AUTORIZACION_AUTOMATICA``."""
+    actual = _POLITICAS[OrigenOrden.CLIENTE_EXTERNO]
+    _POLITICAS[OrigenOrden.CLIENTE_EXTERNO] = replace(
+        actual, autoriza_trabajos_al_definirse=activa
+    )
 
 
 def politica_de(origen: OrigenOrden) -> PoliticaOrigen:

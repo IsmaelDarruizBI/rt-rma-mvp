@@ -53,7 +53,7 @@ from .definiciones import (
     inicio_del_dia,
     ventana_de_dias,
 )
-from .etapas import ETAPAS, etapa_de, etapa_por_clave
+from .etapas import ETAPAS, ETAPAS_DE_TRANSICION, etapa_de, etapa_por_clave
 from .referencia import ReportesEnMemoria
 
 DIAS_MINIGRAFICO = 7
@@ -428,7 +428,9 @@ def etapas_dashboard(
         generado_en=ahora,
         pendientes=len(abiertas),
         etapas=tuple(
-            Barra(e.clave, e.nombre, cuenta[e.clave]) for e in ETAPAS
+            Barra(e.clave, e.nombre, cuenta[e.clave])
+            for e in ETAPAS
+            if e.clave not in ETAPAS_DE_TRANSICION or cuenta[e.clave]
         ),
         antiguedad=tuple(
             Barra(t.clave, t.nombre, tramos.get(t.clave, 0))
@@ -667,6 +669,7 @@ SITUACION = {
     "PENDIENTE_DEFINICION": "Pendiente de definición",
     "REQUIERE_AGREGAR_TRABAJOS": "Requiere agregar trabajos",
     "ESPERANDO_AUTORIZACION": "Esperando autorización",
+    "PRECIO_PENDIENTE": "Precio pendiente de definición",
     "ESPERANDO_RECURSOS": "Esperando repuestos",
     "PENDIENTE_PRIORIDAD": "Pendiente de prioridad",
     "EN_COLA": "En cola",

@@ -141,6 +141,7 @@ def _redefinido(cliente, orden_id) -> dict:
 # --- 1. Autorizar todo -------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.usefixtures("comprobante_autorizacion_historico")
 def test_1_autorizar_todo_pasa_a_factibilidad_y_habilita(cliente):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA)
@@ -204,6 +205,7 @@ def test_1_autorizar_todo_pasa_a_factibilidad_y_habilita(cliente):
 # --- 2. Autorizar algunos y rechazar otros -----------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_2_autorizar_algunos_y_rechazar_otros(cliente):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA)
 
@@ -248,6 +250,7 @@ def test_2_autorizar_algunos_y_rechazar_otros(cliente):
 # --- 3. Rechazar todo --------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_3_rechazar_todo_cancela_los_trabajos_y_no_la_orden(cliente):
     """DC31: queda sin trabajos vigentes; se devuelve el equipo y despues
     se cancela la Orden de forma explicita."""
@@ -295,6 +298,7 @@ def test_3_rechazar_todo_cancela_los_trabajos_y_no_la_orden(cliente):
 # --- 4. Pendiente sin respuesta ----------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.usefixtures("comprobante_autorizacion_historico")
 def test_4_sin_respuesta_no_registra_nada_ni_bloquea_a_los_demas(
     cliente, tmp_path
@@ -334,6 +338,7 @@ def test_4_sin_respuesta_no_registra_nada_ni_bloquea_a_los_demas(
 # --- 5. Sin autorizacion no hay ejecucion ------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_5_un_detalle_pendiente_no_se_inicia(cliente, tmp_path):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA)
     ok(decidir(cliente, orden_id, {"DET-001": "AUTORIZADO"}))
@@ -362,6 +367,7 @@ def test_5_un_detalle_pendiente_no_se_inicia(cliente, tmp_path):
 # --- 7. Rechazo y cancelacion individual -------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.usefixtures("comprobante_autorizacion_historico")
 def test_7_rechazo_individual_distinto_de_la_cancelacion_interna(cliente):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA, BATERIA)
@@ -406,6 +412,7 @@ def test_7_rechazo_individual_distinto_de_la_cancelacion_interna(cliente):
 # --- 8. Autorizacion parcial con factibilidad --------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_8_autorizado_sin_stock_no_bloquea_al_factible(cliente, tmp_path):
     _fijar_stock(tmp_path, INSUMO_PANTALLA, "0")
     orden_id = _finalizada(cliente, BATERIA, PANTALLA)
@@ -428,6 +435,7 @@ def test_8_autorizado_sin_stock_no_bloquea_al_factible(cliente, tmp_path):
     assert "OVERRIDE_RECURSOS" in codigos(orden)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_8_un_unico_autorizado_sin_stock_queda_en_100(cliente, tmp_path):
     _fijar_stock(tmp_path, INSUMO_PANTALLA, "0")
     orden_id = _finalizada(cliente, PANTALLA)
@@ -447,6 +455,7 @@ def test_8_un_unico_autorizado_sin_stock_queda_en_100(cliente, tmp_path):
 # --- 9. Varios Detalles en situaciones distintas -----------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_9_varios_detalles_en_situaciones_distintas(cliente, tmp_path):
     _fijar_stock(tmp_path, INSUMO_PANTALLA, "0")
     orden_id = _finalizada(cliente, BATERIA, PANTALLA, BATERIA, PANTALLA)
@@ -491,6 +500,7 @@ def test_9_varios_detalles_en_situaciones_distintas(cliente, tmp_path):
 # --- 10/11/12. Redefinicion y version de la definicion -----------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_10_la_redefinicion_invalida_la_autorizacion(cliente):
     orden_id = _finalizada(cliente, BATERIA)
 
@@ -517,6 +527,7 @@ def test_10_la_redefinicion_invalida_la_autorizacion(cliente):
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_11_la_autorizacion_queda_atada_a_su_version(cliente):
     orden_id = _finalizada(cliente, BATERIA)
     _redefinido(cliente, orden_id)
@@ -549,6 +560,7 @@ def test_11_la_autorizacion_queda_atada_a_su_version(cliente):
     iniciar(cliente, orden_id)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_12_una_respuesta_de_una_version_anterior_se_rechaza(
     cliente, tmp_path
 ):
@@ -582,6 +594,7 @@ def test_12_una_respuesta_de_una_version_anterior_se_rechaza(
 # --- 13. Sin control con Detalles pendientes ---------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_13_no_hay_control_mientras_quede_un_detalle_pendiente(cliente):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA)
     ok(decidir(cliente, orden_id, {"DET-001": "AUTORIZADO"}))
@@ -604,6 +617,7 @@ def test_13_no_hay_control_mientras_quede_un_detalle_pendiente(cliente):
 # --- 14/15. Orden ya habilitada: toma, ejecucion y prioridad -----------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_14_autorizar_con_una_ejecucion_en_curso_no_la_interrumpe(cliente):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA)
     ok(decidir(cliente, orden_id, {"DET-001": "AUTORIZADO"}))
@@ -638,6 +652,7 @@ def test_14_autorizar_con_una_ejecucion_en_curso_no_la_interrumpe(cliente):
     iniciar(cliente, orden_id, "DET-002")
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_15_tras_esperar_al_cliente_vuelve_a_la_cola_con_su_prioridad(
     cliente,
 ):
@@ -661,6 +676,7 @@ def test_15_tras_esperar_al_cliente_vuelve_a_la_cola_con_su_prioridad(
 # --- 16. Orden cerrada -------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_16_una_orden_cerrada_no_registra_decisiones(cliente, tmp_path):
     entregada = definida(cliente, BATERIA)
     tomada(cliente, entregada)
@@ -732,6 +748,7 @@ def test_17_usuario_inexistente_y_request_mal_formado(cliente, tmp_path):
 # --- 18. Reintentos sin duplicacion ------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_18_reintentar_no_duplica_decisiones_ni_cancelaciones(cliente):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA)
     ok(decidir(cliente, orden_id, {"DET-001": "AUTORIZADO"}))
@@ -752,6 +769,7 @@ def test_18_reintentar_no_duplica_decisiones_ni_cancelaciones(cliente):
     assert len(detalle(orden, "DET-002")["autorizaciones"]) == 1
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_18_una_operacion_mixta_invalida_no_aplica_nada(cliente, tmp_path):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA, BATERIA)
     ok(decidir(cliente, orden_id, {"DET-003": "AUTORIZADO"}))
@@ -793,6 +811,7 @@ def test_18_una_operacion_mixta_invalida_no_aplica_nada(cliente, tmp_path):
     assert archivo(tmp_path, orden_id) == antes
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_18_no_se_rechaza_un_detalle_completo_ni_uno_en_ejecucion(cliente):
     orden_id = _finalizada(cliente, BATERIA, PANTALLA, BATERIA)
     ok(
@@ -950,6 +969,7 @@ def test_20_rt_interno_y_garantia_rma_no_piden_autorizacion(tmp_path):
 # --- Circuitos por HTTP ------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_circuito_autorizacion_parcial_hasta_la_entrega(cliente, tmp_path):
     """CE con dos Detalles: uno autorizado, otro pendiente hasta el final.
 

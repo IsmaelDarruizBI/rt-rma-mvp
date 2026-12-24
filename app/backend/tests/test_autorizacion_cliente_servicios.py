@@ -221,6 +221,7 @@ def test_sin_pendientes_el_resolver_es_el_de_siempre():
 # --- 6. Sin autorizacion no se reserva ---------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_6_no_se_reserva_ni_selecciona_un_detalle_pendiente():
     orden = _tomada_con_det_002_pendiente()
     assert pendiente_de_autorizacion(orden, _detalle(orden, "DET-002"))
@@ -259,6 +260,7 @@ def test_6_no_se_reserva_ni_selecciona_un_detalle_pendiente():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_toma_no_cuenta_un_detalle_pendiente_como_trabajable():
     # JSON anterior: una Orden EN_COLA cuyos Detalles nunca se autorizaron.
     en_cola = _con_dos_detalles().model_copy(
@@ -280,6 +282,7 @@ def test_la_toma_no_cuenta_un_detalle_pendiente_como_trabajable():
     )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_override_no_salta_la_autorizacion():
     orden = _con_dos_detalles().model_copy(deep=True)
     # JSON anterior: un Detalle pendiente que quedo bloqueado por recursos.
@@ -298,6 +301,7 @@ def test_el_override_no_salta_la_autorizacion():
 # --- Factibilidad ------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_factibilidad_no_evalua_los_pendientes():
     orden = _con_dos_detalles()
     sin_stock = [
@@ -318,6 +322,7 @@ def test_la_factibilidad_no_evalua_los_pendientes():
     }
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_factibilidad_se_limita_a_los_recien_autorizados():
     orden, _ = _decidir(
         _con_dos_detalles(), {"DET-001": "AUTORIZADO", "DET-002": "AUTORIZADO"}
@@ -349,6 +354,7 @@ def test_la_factibilidad_se_limita_a_los_recien_autorizados():
 # --- Registro de la decision (service) ---------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_decision_exige_la_definicion_finalizada():
     abierta = flujo_mvp.orden_con_detalle()
     assert pendiente_de_autorizacion(abierta, abierta.reparaciones_detail[0])
@@ -360,6 +366,7 @@ def test_la_decision_exige_la_definicion_finalizada():
         _decidir(flujo_mvp.orden_creada(), {"DET-001": "AUTORIZADO"})
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_decision_no_modifica_la_orden_recibida():
     orden = _con_dos_detalles()
     copia = orden.model_copy(deep=True)
@@ -375,6 +382,7 @@ def test_la_decision_no_modifica_la_orden_recibida():
     )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_detalle_que_ya_no_espera_decision_no_se_decide():
     """JSON anterior: lo ejecutado sin decision queda SIN_DECISION."""
     orden = flujo_mvp.orden_esperando_autorizacion().model_copy(deep=True)
@@ -391,6 +399,7 @@ def test_un_detalle_que_ya_no_espera_decision_no_se_decide():
             _decidir(orden, {"DET-001": "RECHAZADO"})
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_211_con_la_definicion_abierta_no_la_cierra():
     """Cancelar un Detalle mientras se cargan: no se espera al cliente."""
     orden = flujo_mvp.orden_con_detalle()
@@ -406,6 +415,7 @@ def test_211_con_la_definicion_abierta_no_la_cierra():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_exigir_autorizacion_avisa_que_la_decision_es_de_otra_version():
     orden, _ = _decidir(_con_dos_detalles(), {"DET-001": "AUTORIZADO"})
     redefinido = orden.model_copy(deep=True)
@@ -430,6 +440,7 @@ def test_exigir_autorizacion_avisa_que_la_decision_es_de_otra_version():
 # --- 19. Datos anteriores ----------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_19_un_detalle_json_anterior_carga_sin_autorizaciones():
     datos = flujo_mvp.orden_en_cola().model_dump(mode="json")
     for detalle in datos["reparaciones_detail"]:

@@ -1087,10 +1087,11 @@ function FormularioEditarEquipo({
           <strong>Cambia el modelo.</strong> Al guardar:
           <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.1rem" }}>
             <li>
-              Los trabajos que esperan la autorización del cliente toman el
-              precio del modelo nuevo (o quedan con el precio pendiente). Los
-              autorizados conservan su precio y se marcan «Precio de otro
-              modelo».
+              Los trabajos sin precio, los que esperan autorización y los
+              que se autorizaron solos con la carga abierta toman el precio
+              del modelo nuevo (o quedan con el precio pendiente); con
+              precio, quedan autorizados. Los demás autorizados conservan su
+              precio y se marcan «Precio de otro modelo».
             </li>
             <li>
               Las piezas elegidas que no sirven para el modelo nuevo se anulan o

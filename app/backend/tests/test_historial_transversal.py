@@ -136,6 +136,7 @@ def test_registrar_accion_funcional_no_toca_el_nodo_actual():
 # --- Persistencia de un historial mixto ---------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_historial_mixto_sobrevive_el_round_trip(tmp_path):
     """PROCESS_NODE -> FUNCTIONAL_ACTION -> PROCESS_NODE."""
     repo = JsonOrdenReparacionRepository(tmp_path / "ordenes")
@@ -180,6 +181,7 @@ def test_un_historial_mixto_sobrevive_el_round_trip(tmp_path):
     assert recuperada.current_process == "PROC-REP-140"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_orden_final_del_happy_path_sigue_siendo_valida(tmp_path):
     """HP-REP-001 completo: nodos mas el pago como accion transversal."""
     repo = JsonOrdenReparacionRepository(tmp_path / "ordenes")
@@ -223,6 +225,7 @@ def test_el_fixture_declarativo_se_construye_con_process_id(tmp_path):
 # --- API ----------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_api_distingue_los_dos_tipos_de_referencia(cliente):  # noqa: F811
     """GET /api/orders/{id} devuelve ambas clases bien diferenciadas."""
     orden_id = _crear_orden(cliente)

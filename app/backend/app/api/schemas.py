@@ -19,6 +19,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from pydantic import (
     AliasChoices,
@@ -47,6 +48,9 @@ from app.application import (
     situacion_financiera,
 )
 from app.application.alta_recepcion import TrabajoDelAlta
+
+# --- Catalogos ---------------------------------------------------------------
+from app.application.edicion_administrativa import version_de  # noqa: E402
 from app.application.piezas import (
     OpcionesDePieza,
     PiezaDelRequisito,
@@ -63,8 +67,10 @@ from app.domain.models import (
     Cliente,
     CondicionReparacionDetail,
     ContenidoDocumento,
+    CorreccionEntrega,
     DatosRecepcion,
     DocumentoEmitido,
+    EdicionAdministrativa,
     EjecucionReparacion,
     EleccionPieza,
     Equipo,
@@ -147,10 +153,14 @@ from app.services import (
     toma_activa,
 )
 from app.services.checklist import advertencia_pendiente
+from app.services.edicion_administrativa import (  # noqa: E402
+    correcciones_de_ejecucion,
+    entrega_vigente,
+    es_editable_administrativamente,
+    fecha_efectiva_corregida,
+)
 from app.services.evaluacion_tecnica import requiere_evaluacion
 from app.services.precio_trabajo import precio_de_otro_modelo
-
-# --- Catalogos ---------------------------------------------------------------
 
 
 class TipoReparacionOut(BaseModel):
@@ -1786,6 +1796,9 @@ class DetalleOut(BaseModel):
     # registro de elecciones de pieza (append-only).
     requisitos_insumo: list[RequisitoInsumoOut] = Field(default_factory=list)
     piezas: list[EleccionPieza] = Field(default_factory=list)
+    # REQ023 (T-02): la edicion administrativa que registro este trabajo
+    # realizado y no registrado; vacio en los demas.
+    registrado_por_correccion: str | None = None
 
     @classmethod
     def desde_dominio(
@@ -1875,10 +1888,18 @@ class EjecucionOut(BaseModel):
     motivo_redefinicion: str | None = None
     estado_trabajo: str | None = None
     reversible: bool | None = None
+    # REQ023 (T-05): los datos corregidos por una edicion administrativa,
+    # por campo, con su valor vigente. Los de arriba son los registrados y
+    # no cambian; no hay una ejecucion nueva.
+    correccion_vigente: dict[str, str | None] | None = None
 
     @classmethod
-    def desde_dominio(cls, ejecucion: EjecucionReparacion) -> "EjecucionOut":
-        return cls(**ejecucion.model_dump())
+    def desde_dominio(
+        cls,
+        ejecucion: EjecucionReparacion,
+        correccion: dict[str, str | None] | None = None,
+    ) -> "EjecucionOut":
+        return cls(**ejecucion.model_dump(), correccion_vigente=correccion)
 
 
 class AnulacionPagoOut(BaseModel):
@@ -2891,6 +2912,20 @@ class OrdenOut(BaseModel):
     # DC12: Tipo de Equipo de la Orden (el del ultimo checklist): el
     # identificador de Ventas y su descripcion al registrarlo (copia).
     tipo_equipo: TipoEquipoOrdenOut | None = None
+    # REQ023 (DEC-AJ-99): edicion administrativa de la Orden entregada.
+    # ``version_edicion``: la huella que la edicion debe enviar (Z-01).
+    # ``entrega`` ya muestra las correcciones; ``entrega_registrada``, la
+    # registrada al entregar, solo si se corrigio (16.7).
+    edicion_administrativa_disponible: bool = False
+    version_edicion: str | None = None
+    ediciones_administrativas: list[EdicionAdministrativa] = Field(
+        default_factory=list
+    )
+    correcciones_entrega: list[CorreccionEntrega] = Field(
+        default_factory=list
+    )
+    entrega_registrada: DevolucionOut | None = None
+    fecha_entrega_efectiva: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -2922,6 +2957,7 @@ class OrdenOut(BaseModel):
         vigentes = _vigentes(orden)
         en_ingreso = es_ingreso_inicial(orden)
         del_ingreso = autorizados_en_el_ingreso(orden)
+        correcciones_ejecucion = correcciones_de_ejecucion(orden)
         return cls(
             id=orden.id,
             origen=orden.origen,
@@ -2987,7 +3023,9 @@ class OrdenOut(BaseModel):
             tomas=[TomaOut.desde_dominio(toma) for toma in orden.tomas],
             toma_activa=_toma_activa_out(orden),
             ejecuciones=[
-                EjecucionOut.desde_dominio(ejecucion)
+                EjecucionOut.desde_dominio(
+                    ejecucion, correcciones_ejecucion.get(ejecucion.id)
+                )
                 for ejecucion in orden.ejecuciones
             ],
             pagos=[
@@ -3053,10 +3091,26 @@ class OrdenOut(BaseModel):
             ),
             custodia=CustodiaOut.desde_dominio(orden),
             entrega=(
-                DevolucionOut(**orden.entrega.model_dump())
+                DevolucionOut(**entrega_vigente(orden).model_dump())
                 if orden.entrega is not None
                 else None
             ),
+            entrega_registrada=(
+                DevolucionOut(**orden.entrega.model_dump())
+                if orden.entrega is not None and orden.correcciones_entrega
+                else None
+            ),
+            fecha_entrega_efectiva=fecha_efectiva_corregida(orden),
+            edicion_administrativa_disponible=(
+                es_editable_administrativamente(orden)
+            ),
+            version_edicion=(
+                version_de(orden)
+                if es_editable_administrativamente(orden)
+                else None
+            ),
+            ediciones_administrativas=orden.ediciones_administrativas,
+            correcciones_entrega=orden.correcciones_entrega,
             documentos_emitidos=[
                 DocumentoResumenOut(
                     **documento.model_dump(exclude={"contenido", "orden_id"}),
@@ -3300,3 +3354,38 @@ class FinanzasOrdenOut(BaseModel):
                 for movimiento in movimientos_financieros(orden)
             ],
         )
+
+
+# --- REQ023 (DEC-AJ-99): edicion administrativa de una Orden entregada ----
+
+
+class OperacionEdicionIn(BaseModel):
+    """Una correccion de la edicion: el tipo (``EDITAR_CLIENTE``,
+    ``REGISTRAR_PAGO``, ``CORREGIR_ENTREGA``...) y sus datos, los mismos
+    que pide la accion de siempre (el motivo de cada una es opcional)."""
+
+    tipo: str = Field(min_length=1, max_length=60)
+    datos: dict[str, Any] = Field(default_factory=dict)
+
+
+class EdicionAdministrativaIn(BaseModel):
+    """``POST /api/orders/{id}/administrative-edit`` (y ``/preview``).
+
+    ``version_esperada``: la ``version_edicion`` de la Orden que vio el
+    usuario; si cambio, 409 ``ORDEN_MODIFICADA``. ``motivo``: opcional
+    (16.3). Todas las operaciones se guardan juntas o ninguna.
+    """
+
+    usuario_id: str = Field(min_length=1)
+    version_esperada: str = Field(min_length=1, max_length=64)
+    motivo: str | None = Field(default=None, max_length=1000)
+    operaciones: list[OperacionEdicionIn] = Field(min_length=1, max_length=50)
+
+
+class EdicionAdministrativaOut(BaseModel):
+    """Resultado de la edicion (o de su vista previa, ``aplicada=False``)."""
+
+    orden: OrdenOut
+    edicion: EdicionAdministrativa
+    avisos: list[str] = Field(default_factory=list)
+    aplicada: bool

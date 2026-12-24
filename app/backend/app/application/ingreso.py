@@ -84,7 +84,7 @@ from app.services.revisiones import (
 )
 from app.services.workflow import registrar_paso
 
-from .autorizacion_cliente import continuar_si_autorizo_trabajos_de_recepcion
+from .autorizacion_cliente import continuar_si_se_autorizaron
 from .catalogo_equipos import equipo_desde_catalogo
 from .clientes import con_datos_vigentes
 from .cola import encolar_si_ingreso_automatico
@@ -448,9 +448,9 @@ def agregar_trabajo_por_recepcion(
             precio_manual=manual,
         )
         orden = conciliar(contexto, orden, usuario_id=usuario.id, fecha=fecha)
-        # VAL-15: con la carga cerrada, el trabajo autorizado sigue a su
-        # factibilidad, como tras una decision registrada.
-        orden = continuar_si_autorizo_trabajos_de_recepcion(
+        # VAL-15 y DEC-AJ-98: con la carga cerrada, el trabajo autorizado
+        # sigue a su factibilidad, como tras una decision registrada.
+        orden = continuar_si_se_autorizaron(
             contexto, anterior, orden, usuario_id=usuario.id, fecha=fecha
         )
         contexto.ordenes.guardar(orden)
@@ -597,9 +597,11 @@ def _validar_y_habilitar(
     en PROC-REP-100 -con los Detalles BLOQUEADO_POR_RECURSOS- y el caller
     la persiste; despues se espera (110 No -> 120) y se revalida.
 
-    Si lo unico por evaluar son Detalles pendientes de autorizacion del
-    cliente, la factibilidad no corre (BR-REP-028): PROC-REP-211 deja la
-    Orden esperando la decision en PROC-REP-129.
+    Si lo unico por evaluar son Detalles pendientes de autorizacion (con
+    DEC-AJ-98, los de precio pendiente o los de una Orden anterior), la
+    factibilidad no corre (BR-REP-028): PROC-REP-211 deja la Orden
+    esperando en PROC-REP-129 (la definicion del precio o, en una Orden
+    anterior, la decision).
     """
     if not hay_detalles_para_factibilidad(
         orden

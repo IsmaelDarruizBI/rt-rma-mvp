@@ -39,9 +39,16 @@ from .transaccion import UnidadDeTrabajoPostgres
 
 # --- Conjunto base: una fila por Orden ---------------------------------------
 
+# REQ023 (16.7): cerrada_en es la fecha efectiva de la entrega corregida, si la
+# hay (rma.correccion_entrega); una edicion no es una entrega nueva.
+
 _HECHOS: LiteralString = """
     SELECT o.id, o.codigo, o.origen, o.estado_workflow, o.creada_en,
-           o.cerrada_en,
+           coalesce((SELECT ce.fecha_efectiva FROM rma.correccion_entrega ce
+                      WHERE ce.orden_id = o.id
+                        AND ce.fecha_efectiva IS NOT NULL
+                      ORDER BY ce.posicion DESC
+                      LIMIT 1), o.cerrada_en) AS cerrada_en,
            btrim(o.equipo_marca || ' ' || o.equipo_modelo) AS equipo,
            CASE
              WHEN o.cerrada_en IS NULL THEN NULL
@@ -71,7 +78,17 @@ _HECHOS: LiteralString = """
        AND (%(tecnico)s::text IS NULL OR EXISTS (
              SELECT 1 FROM rma.ejecucion e
                JOIN rma.usuario u ON u.id = e.usuario_id
-              WHERE e.orden_id = o.id AND u.codigo = %(tecnico)s::text))
+              WHERE e.orden_id = o.id
+                AND coalesce((SELECT c->>'nuevo'
+                                FROM rma.edicion_administrativa ea
+                                CROSS JOIN LATERAL
+                                      jsonb_array_elements(ea.cambios) c
+                               WHERE ea.orden_id = e.orden_id
+                                 AND c->>'operacion' = 'CORREGIR_EJECUCION'
+                                 AND c->>'entidad_id' = e.codigo
+                                 AND c->>'campo' = 'usuario_id'
+                               ORDER BY ea.posicion DESC LIMIT 1),
+                             u.codigo) = %(tecnico)s::text))
        AND (%(tipo)s::text IS NULL OR EXISTS (
              SELECT 1 FROM rma.detalle d
                JOIN rma.detalle_version v ON v.detalle_id = d.id
@@ -412,7 +429,14 @@ def _historico(columna: ColumnaOrden, sentido: LiteralString) -> LiteralString:
         " p.equipo, tec.codigo AS tecnico_id, tec.nombre AS tecnico_nombre"
         " FROM (SELECT 1) uno LEFT JOIN pagina p ON true"
         " LEFT JOIN LATERAL (SELECT u.codigo, u.nombre FROM rma.ejecucion e"
-        " JOIN rma.usuario u ON u.id = e.usuario_id"
+        " JOIN rma.usuario r ON r.id = e.usuario_id"
+        " JOIN rma.usuario u ON u.codigo = coalesce((SELECT c->>'nuevo'"
+        " FROM rma.edicion_administrativa ea"
+        " CROSS JOIN LATERAL jsonb_array_elements(ea.cambios) c"
+        " WHERE ea.orden_id = e.orden_id"
+        " AND c->>'operacion' = 'CORREGIR_EJECUCION'"
+        " AND c->>'entidad_id' = e.codigo AND c->>'campo' = 'usuario_id'"
+        " ORDER BY ea.posicion DESC LIMIT 1), r.codigo)"
         " WHERE e.orden_id = p.id ORDER BY e.inicio DESC, e.codigo DESC"
         " LIMIT 1) tec ON true" + pagina_orden  # type: ignore[operator]
     )

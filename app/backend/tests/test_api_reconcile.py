@@ -261,6 +261,7 @@ def _hasta_habilitada(cliente) -> str:  # noqa: F811
     return orden_id
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_recepcion_puede_ingresar_la_orden_a_la_cola(cliente):  # noqa: F811
     """PROC-REP-150 declara actores_alternativos: [ACT-RECEP]."""
     orden_id = _hasta_habilitada(cliente)
@@ -275,6 +276,7 @@ def test_recepcion_puede_ingresar_la_orden_a_la_cola(cliente):  # noqa: F811
     assert respuesta.json()["prioridad"] == 2
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_coordinador_sigue_pudiendo_encolar(cliente):  # noqa: F811
     orden_id = _hasta_habilitada(cliente)
 
@@ -361,6 +363,7 @@ def test_recepcion_no_entrega_con_saldo_pendiente(cliente):  # noqa: F811
     assert respuesta.status_code == 409
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_happy_path_no_cambio_de_actores(cliente):  # noqa: F811
     """Fuera del ingreso inicial se sigue encolando con COORD."""
     orden_id = _hasta_habilitada(cliente)
@@ -412,6 +415,7 @@ def test_el_cliente_es_un_testclient(cliente):  # noqa: F811
     assert isinstance(cliente, TestClient)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_las_acciones_multi_rol_declaran_sus_dos_actores(cliente):  # noqa: F811
     """La UI recibe los dos roles autorizados, no uno solo."""
     orden_id = _hasta_habilitada(cliente)

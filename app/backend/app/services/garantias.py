@@ -28,6 +28,11 @@ from app.domain.politicas import politica_de
 from . import garantia_orden, permisos
 from .autorizacion import validar_permiso
 from .custodia import checkin_de
+from .edicion_administrativa import (
+    admite_cambios,
+    admite_cambios_tras_la_entrega,
+    override_vigente_para,
+)
 from .exceptions import DatosInvalidosError, PrecondicionInvalidaError
 from .reparaciones import reaplicar_garantia_sugerida
 from .tomas import buscar_detalle
@@ -101,10 +106,16 @@ def checkin_registrable(orden: OrdenReparacion) -> bool:
     """
     return (
         politica_de(orden.origen).requiere_checkin_en_entrega
-        and orden.estado_workflow not in _TERMINADAS
-        and not orden.esta_cerrada
-        and orden.entrega is None
         and orden.recepcion is not None
+        and (
+            # REQ023 (16.4): corregir el check-in de una Orden entregada.
+            override_vigente_para(orden)
+            or (
+                orden.estado_workflow not in _TERMINADAS
+                and not orden.esta_cerrada
+                and orden.entrega is None
+            )
+        )
     )
 
 
@@ -289,9 +300,9 @@ def registrar_checkin_de_entrega(
 def garantia_ajustable(orden: OrdenReparacion) -> bool:
     """La Orden admite ajustar plazos: abierta, sin cancelar ni entregar."""
     return (
-        not orden.esta_cerrada
+        admite_cambios(orden)
         and orden.estado_workflow is not EstadoWorkflow.CANCELADA
-        and orden.entrega is None
+        and admite_cambios_tras_la_entrega(orden)
     )
 
 

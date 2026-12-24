@@ -918,6 +918,7 @@ def test_circuito_b_seña_desistimiento_devoluciones_y_cierre(cliente):
     )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_circuito_c_autorizacion_parcial_credito_y_entrega(cliente):
     # Autorizacion parcial: la decision explicita por Detalle es del camino
     # de revision (el ingreso inicial autoriza todo lo cargado).

@@ -55,7 +55,11 @@ from app.core.autenticacion import (
     parametros_de,
 )
 from app.core.config import Settings, get_settings
+from app.domain.politicas import configurar_autorizacion_automatica
 from app.services import permisos
+from app.services.edicion_administrativa import (
+    configurar_edicion_administrativa,
+)
 
 
 @asynccontextmanager
@@ -71,6 +75,9 @@ async def _ciclo_de_vida(application: FastAPI):
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Construye y configura la instancia de FastAPI."""
     settings = settings or get_settings()
+    # Contingencia de REQ023 y P-50 (16.13): interruptores funcionales.
+    configurar_edicion_administrativa(settings.edicion_administrativa)
+    configurar_autorizacion_automatica(settings.autorizacion_automatica)
 
     # La documentacion interactiva (/docs, /redoc, /openapi.json) solo en
     # desarrollo local: con autenticacion real (UAT y produccion) no se

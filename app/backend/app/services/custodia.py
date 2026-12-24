@@ -55,6 +55,7 @@ from app.domain.politicas import politica_de
 
 from . import permisos
 from .autorizacion import validar_alguno_de
+from .edicion_administrativa import override_vigente_para
 from .exceptions import ConfirmacionRequeridaError, PrecondicionInvalidaError
 from .revisiones import finalizada_sin_reparacion
 from .workflow import registrar_accion_funcional
@@ -607,12 +608,7 @@ def registrar_imei_real(
             "registro de recepcion."
         )
     anterior = _texto(orden.equipo.imei)
-    if (
-        orden.estado_workflow is EstadoWorkflow.ENTREGADA
-        or orden.entrega is not None
-        or orden.devolucion is not None
-        or orden.esta_cerrada
-    ):
+    if not imei_real_registrable(orden):
         raise PrecondicionInvalidaError(
             "El IMEI real se registra hasta la entrega: el equipo ya salio "
             "del local o la Orden esta cerrada."
@@ -951,12 +947,15 @@ def imei_real_registrable(orden: OrdenReparacion) -> bool:
     """La accion «Registrar o corregir el IMEI real» corresponde: el equipo
     todavia no salio del local (DEC-AJ-06). VAL-01: tambien con un IMEI ya
     cargado, para corregirlo."""
-    return (
-        orden.recepcion is not None
-        and orden.estado_workflow is not EstadoWorkflow.ENTREGADA
-        and orden.entrega is None
-        and orden.devolucion is None
-        and not orden.esta_cerrada
+    return orden.recepcion is not None and (
+        # REQ023: corregir los datos del equipo de una Orden entregada.
+        override_vigente_para(orden)
+        or (
+            orden.estado_workflow is not EstadoWorkflow.ENTREGADA
+            and orden.entrega is None
+            and orden.devolucion is None
+            and not orden.esta_cerrada
+        )
     )
 
 

@@ -25,6 +25,7 @@ from app.services import (
     crear_orden_cliente_externo,
     definir_prioridad,
     definir_reparacion_detail,
+    detalles_pendientes_de_autorizacion,
     ejecutar_detalle,
     entregar_equipo,
     evaluar_situacion_orden,
@@ -158,6 +159,12 @@ def autorizar_todo(
     devuelve sin cambios.
     """
     if not requiere_autorizacion_cliente(orden):
+        return orden
+    if not detalles_pendientes_de_autorizacion(orden):
+        # DEC-AJ-98: con precio, los trabajos quedaron autorizados al
+        # definirse; no hay decision del cliente que registrar. Se cierra
+        # la definicion como "Finalizar definicion" (211).
+        orden, _ = evaluar_situacion_orden(orden, fecha=t(minuto))
         return orden
     orden = finalizar_esperando_autorizacion(orden, minuto=minuto)
     orden, _ = registrar_decision_cliente(

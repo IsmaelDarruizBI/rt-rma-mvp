@@ -7,6 +7,8 @@
  */
 
 import type {
+  OperacionEdicion,
+  ResultadoEdicion,
   CanalComunicacion,
   ClaseAjuste,
   Cliente,
@@ -1283,5 +1285,44 @@ export function devolverRt(
 ): Promise<Orden> {
   return post<Orden>(`/api/orders/${ordenId}/return-rt`, {
     usuario_id: usuarioId,
+  });
+}
+
+/**
+ * REQ023 (DEC-AJ-99): edición administrativa de una Orden entregada. Todas
+ * las operaciones se guardan juntas o ninguna; `versionEsperada` es la
+ * `version_edicion` de la Orden que se editó (409 ORDEN_MODIFICADA si
+ * cambió). `vistaPreviaEdicion` aplica todo en memoria y no guarda.
+ */
+export function vistaPreviaEdicion(
+  ordenId: string,
+  usuarioId: string,
+  versionEsperada: string,
+  operaciones: OperacionEdicion[],
+  motivo: string | null,
+): Promise<ResultadoEdicion> {
+  return post<ResultadoEdicion>(
+    `/api/orders/${ordenId}/administrative-edit/preview`,
+    {
+      usuario_id: usuarioId,
+      version_esperada: versionEsperada,
+      operaciones,
+      motivo,
+    },
+  );
+}
+
+export function guardarEdicion(
+  ordenId: string,
+  usuarioId: string,
+  versionEsperada: string,
+  operaciones: OperacionEdicion[],
+  motivo: string | null,
+): Promise<ResultadoEdicion> {
+  return post<ResultadoEdicion>(`/api/orders/${ordenId}/administrative-edit`, {
+    usuario_id: usuarioId,
+    version_esperada: versionEsperada,
+    operaciones,
+    motivo,
   });
 }

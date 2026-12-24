@@ -146,6 +146,7 @@ def _hasta_125(tmp_path, **stock):
 # --- Caso B: unico Detalle -> 125 -> 126 -> 127 -> 080 -> reingreso ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_caso_b_e2e_requiere_redefinicion_125_126_127_080_y_reingreso(
     tmp_path,
 ):
@@ -253,6 +254,7 @@ def test_caso_b_e2e_requiere_redefinicion_125_126_127_080_y_reingreso(
         ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_caso_b_sin_stock_tras_127_espera_recursos_y_admite_override(
     tmp_path,
 ):

@@ -64,6 +64,7 @@ import { RetiroDemorado } from "./RetiroDemorado";
 import { ComunicacionesOrden } from "./ComunicacionesOrden";
 import { FirmasDocumentos } from "./FirmasDocumentos";
 import { DevolucionesInsumo } from "./DevolucionesInsumo";
+import { EdicionOrdenEntregada } from "./EdicionOrdenEntregada";
 import { AdvertenciaFaltante, ChecklistRecepcion } from "./ChecklistRecepcion";
 import { IdentidadDeLaOrden } from "./IdentidadEquipo";
 import { registrarSeguimientoRetiro } from "../../api/operativa";
@@ -1232,6 +1233,16 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                 ocupado={ocupado}
                 ejecutarComando={ejecutarComando}
               />
+              {/* REQ023 (DEC-AJ-99): edición de la Orden entregada. */}
+              <EdicionOrdenEntregada
+                key={`${orden.id}-${orden.version_edicion ?? ""}-edicion`}
+                orden={orden}
+                actor={actor}
+                medios={medios}
+                tipos={tipos}
+                ocupado={ocupado}
+                ejecutarComando={ejecutarComando}
+              />
               <RetiroDemorado
                 orden={orden}
                 actor={actor}
@@ -1758,6 +1769,11 @@ const RESUMEN_AUTORIZACION: Record<string, [string, string]> = {
   ],
   AUTORIZADO: ["autorizado", "autorizados"],
   PENDIENTE: ["esperando al cliente", "esperando al cliente"],
+  // DEC-AJ-98: sin precio no espera al cliente.
+  PRECIO_PENDIENTE: [
+    "se autoriza al definir el precio",
+    "se autorizan al definir el precio",
+  ],
   RECHAZADO: ["rechazado", "rechazados"],
   SIN_DECISION: ["sin decisión", "sin decisión"],
   NO_REQUERIDA: ["sin autorización requerida", "sin autorización requerida"],
@@ -1769,7 +1785,9 @@ function resumenAutorizacion(orden: Orden): string {
     if (detalle.estado === "CANCELADO") continue;
     const estado = detalle.pendiente_comprobante_ingreso
       ? "PENDIENTE_COMPROBANTE_INGRESO"
-      : detalle.estado_autorizacion;
+      : detalle.estado_autorizacion === "PENDIENTE" && detalle.precio_pendiente
+        ? "PRECIO_PENDIENTE"
+        : detalle.estado_autorizacion;
     cuenta.set(estado, (cuenta.get(estado) ?? 0) + 1);
   }
   return (

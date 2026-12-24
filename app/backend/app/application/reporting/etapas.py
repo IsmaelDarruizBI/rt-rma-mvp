@@ -34,6 +34,13 @@ ETAPAS: tuple[Etapa, ...] = (
             S.REQUIERE_REVISION_TECNICA,
         ),
     ),
+    # DEC-AJ-98 (P-50): la autorizacion del cliente ya no detiene a las
+    # Ordenes nuevas; lo que espera es el precio. Decision del PO del
+    # 20/12/2026 (cierre conjunto con REQ023): «Precio pendiente de
+    # definición» reemplaza a «Autorización del cliente», que solo se
+    # muestra mientras queden Ordenes anteriores que la esperan
+    # (``ETAPAS_DE_TRANSICION``).
+    Etapa("PRECIO", "Precio pendiente de definición", (S.PRECIO_PENDIENTE,)),
     Etapa(
         "AUTORIZACION", "Autorización del cliente", (S.ESPERANDO_AUTORIZACION,)
     ),
@@ -58,6 +65,10 @@ ETAPAS: tuple[Etapa, ...] = (
     # deberia aparecer en una Orden abierta.
     Etapa("OTRAS", "Sin tareas asignadas", (S.SIN_TAREAS, S.CERRADA)),
 )
+
+#: Etapas que el tablero muestra solo con alguna Orden (las de las Ordenes
+#: anteriores a DEC-AJ-98, hasta regularizarlas).
+ETAPAS_DE_TRANSICION = frozenset({"AUTORIZACION"})
 
 _POR_SITUACION = {
     situacion: etapa for etapa in ETAPAS for situacion in etapa.situaciones

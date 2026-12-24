@@ -29,6 +29,7 @@ import { CombinacionDelTrabajo, MarcaPrecio } from "./PrecioTrabajo";
 import { tipoDelTrabajo } from "./combinacionTrabajo";
 import { RequisitosTrabajo } from "./PiezasTrabajo";
 import { type PedidoPieza, type PedidoRepuesto, previstosConcretos } from "./piezas";
+import { textoCorreccionEjecucion } from "./edicionAdministrativa";
 import { textoPrecioDelDetalle } from "./precioModelo";
 import { textoDeLaDecision } from "./trabajoRecepcion";
 import {
@@ -963,6 +964,17 @@ export function EjecucionesEInsumos({
             )}
             {ejecucion.motivo_redefinicion && (
               <Linea>Pidió redefinición: {ejecucion.motivo_redefinicion}</Linea>
+            )}
+            {textoCorreccionEjecucion(ejecucion.correccion_vigente, (id) =>
+              nombreDeUsuario(usuarios, id),
+            ) && (
+              <Linea>
+                Dato vigente (corrección administrativa; lo de arriba es lo
+                registrado):{" "}
+                {textoCorreccionEjecucion(ejecucion.correccion_vigente, (id) =>
+                  nombreDeUsuario(usuarios, id),
+                )}
+              </Linea>
             )}
           </li>
         );

@@ -463,6 +463,7 @@ def test_cancelar_un_trabajo_deja_el_recalculo_de_los_ajustes(cliente):
     assert _total(cancelada) == Decimal("72000")
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_redefinir_un_trabajo_deja_el_recalculo(cliente, tmp_path):
     orden_id = f.definida(cliente, f.BATERIA)
     f.ok(_ajustar(cliente, orden_id, "PORCENTAJE", "10", detalle_id="DET-001"))

@@ -749,9 +749,13 @@ def _totales(
 
 
 def _como_se_autorizo(trabajo) -> str:
-    """El canal de la decision o, VAL-15, «Agregado por Recepcion»."""
+    """El canal de la decision o, VAL-15, «Agregado por Recepcion». DEC-AJ-98:
+    «Automática, con precio» si se autorizo al definirse con precio (los
+    documentos anteriores no tienen la marca y se imprimen igual)."""
     canal = getattr(trabajo, "canal", None)
     if canal is None:
+        if getattr(trabajo, "autorizacion_automatica", False):
+            return "Automática, con precio"
         return "Agregado por Recepción"
     return NOMBRE_CANAL.get(canal, canal.value)
 

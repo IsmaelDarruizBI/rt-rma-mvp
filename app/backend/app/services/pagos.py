@@ -50,6 +50,7 @@ from app.domain.recargos import distribuir, recargo_a_devolver, recargo_de
 
 from . import permisos
 from .autorizacion import validar_alguno_de
+from .edicion_administrativa import admite_cambios
 from .exceptions import EntidadNoEncontradaError, PrecondicionInvalidaError
 from .identificadores import nuevo_id
 from .revisiones import finalizada_sin_reparacion, lista_para_cierre
@@ -129,7 +130,7 @@ def admite_pago(orden: OrdenReparacion) -> bool:
     """
     return (
         es_cobrable(orden)
-        and not orden.esta_cerrada
+        and admite_cambios(orden)
         and orden.estado_workflow is not EstadoWorkflow.CANCELADA
         and (orden.saldo > 0 or _sin_total_definido(orden))
     )
@@ -193,7 +194,7 @@ def _motivo_obligatorio(motivo: str, que: str) -> str:
 def _exigir_abierta(orden: OrdenReparacion) -> None:
     # Defensa para invocaciones directas: los comandos ya cargan la Orden
     # con ``orden_para_modificar`` (E1).
-    if orden.esta_cerrada:
+    if not admite_cambios(orden):
         raise PrecondicionInvalidaError(
             f"La Orden {orden.id} esta cerrada: no admite movimientos de "
             "dinero."
@@ -250,7 +251,10 @@ def tipo_de_pago_para(
     "Con resultado" es REPARACION_LISTA o SIN_REPARACION
     (``lista_para_cierre``). Sin ``monto`` se asume que salda la cuenta.
     """
-    if not lista_para_cierre(orden):
+    # REQ023 (16.5): despues de la entrega, PARCIAL o FINAL segun el saldo.
+    if not lista_para_cierre(orden) and (
+        orden.estado_workflow is not EstadoWorkflow.ENTREGADA
+    ):
         return TipoPago.ANTICIPO
     if monto is not None and monto < orden.saldo:
         return TipoPago.PARCIAL
@@ -392,7 +396,7 @@ def anulable(orden: OrdenReparacion, pago: Pago) -> bool:
     return (
         pago.vigente
         and orden.resumen_pago.devuelto_de(pago.id) == 0
-        and not orden.esta_cerrada
+        and admite_cambios(orden)
     )
 
 

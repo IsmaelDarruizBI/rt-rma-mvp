@@ -22,7 +22,10 @@ declare
   c_respaldo constant text := 'rma_respaldo_reinicio';
   -- Orden de inserción compatible con las claves foráneas.
   c_tablas constant text[] := array[
-    'cliente', 'equipo', 'documento_cliente', 'orden', 'accion_usuario',
+    'cliente', 'equipo', 'documento_cliente', 'orden',
+    -- Ediciones administrativas (DEC-AJ-99): después de orden y usuario y
+    -- antes de detalle, que las referencia (registrado_por_correccion).
+    'edicion_administrativa', 'accion_usuario',
     'auditoria_tecnica', 'recepcion', 'recepcion_version', 'recepcion_nota',
     'checkin', 'detalle', 'detalle_version', 'evaluacion_tecnica',
     'orden_detalle_origen',
@@ -53,7 +56,9 @@ declare
     'orden_pin_desbloqueo',
     -- Ajustes manuales de la garantía de cada Orden (DEC-AJ-93): después de
     -- orden y usuario.
-    'ajuste_garantia_orden'
+    'ajuste_garantia_orden',
+    -- Correcciones de la entrega (DEC-AJ-99): después de su edición.
+    'correccion_entrega'
   ];
   v_tabla text;
   v_columnas text;

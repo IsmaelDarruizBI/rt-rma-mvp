@@ -113,6 +113,7 @@ def _ofrecidas(orden: dict) -> list[tuple[str, str | None]]:
 # --- 1. Rechazo de lo pendiente (sin cambios) --------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_1_rechazar_todos_los_pendientes_sigue_siendo_un_rechazo(cliente):
     orden_id = definida(cliente, BATERIA, PANTALLA, autorizar=False)
     # Con solo pendientes no hay de que desistir: se ofrece la decision.
@@ -219,6 +220,7 @@ def test_5_motivo_y_usuario_del_desistimiento(cliente, tmp_path):
 # --- 3/10/11. Desistir de todo: pendientes + autorizados ---------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_3_desistir_de_todo_mezcla_autorizados_y_pendientes(cliente):
     orden_id = _mixta(cliente)
     orden = _orden(cliente, orden_id)
@@ -273,6 +275,7 @@ def test_3_desistir_de_todo_mezcla_autorizados_y_pendientes(cliente):
         ] == ["AUTORIZADO"]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_10_11_todo_cancelado_sin_trabajos_vigentes_y_cancelacion_explicita(
     cliente,
 ):
@@ -301,6 +304,7 @@ def test_10_11_todo_cancelado_sin_trabajos_vigentes_y_cancelacion_explicita(
 # --- 6/13. Ejecucion activa: nada se cancela todavia ------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_6_13_con_una_ejecucion_activa_desistir_de_todo_queda_solicitado(
     cliente, tmp_path
 ):
@@ -329,6 +333,7 @@ def test_6_13_con_una_ejecucion_activa_desistir_de_todo_queda_solicitado(
     assert archivo(tmp_path, orden_id) == con_solicitud
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_6_13_desistir_solo_del_detalle_en_ejecucion(cliente, tmp_path):
     orden_id = _mixta(cliente)
     tomada(cliente, orden_id)
@@ -351,6 +356,7 @@ def test_6_13_desistir_solo_del_detalle_en_ejecucion(cliente, tmp_path):
     assert detalle(orden, "DET-001")["estado"] == "EN_PROGRESO"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_13_no_se_desiste_de_un_detalle_pendiente(cliente, tmp_path):
     orden_id = _mixta(cliente)
     antes = archivo(tmp_path, orden_id)
@@ -364,6 +370,7 @@ def test_13_no_se_desiste_de_un_detalle_pendiente(cliente, tmp_path):
 # --- 8/9. Lo COMPLETO se conserva y sigue al cierre --------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_8_9_lo_completo_se_conserva_y_sigue_al_control_y_cierre(cliente):
     orden_id = _mixta(cliente)
     tomada(cliente, orden_id)
@@ -408,6 +415,7 @@ def test_12_no_se_desiste_en_una_orden_entregada(cliente, tmp_path):
 # --- 14. Reintentos ----------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_14_reintentar_no_duplica_eventos(cliente):
     orden_id = _mixta(cliente)
     ok(desistir(cliente, orden_id, "DET-003"))
@@ -429,6 +437,7 @@ def test_14_reintentar_no_duplica_eventos(cliente):
 # --- 15. Las autorizaciones parciales siguen igual ---------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_15_tras_desistir_de_uno_se_autoriza_el_pendiente(cliente):
     orden_id = _mixta(cliente)
     ok(desistir(cliente, orden_id, "DET-003"))
@@ -463,6 +472,7 @@ def test_15_tras_desistir_de_uno_se_autoriza_el_pendiente(cliente):
 # --- Permisos y Origenes -----------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.parametrize("usuario", ["TECH-001", "COORD-001", "ADMIN-001"])
 def test_solo_recepcion_registra_el_desistimiento(cliente, tmp_path, usuario):
     orden_id = _mixta(cliente)
@@ -508,6 +518,7 @@ def _con_reserva_sin_conciliar() -> OrdenReparacion:
     return orden
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.parametrize("detalle_id", [None, flujo_mvp.DETALLE_ID])
 def test_7_con_reservas_sin_conciliar_no_se_desiste(detalle_id):
     orden = _con_reserva_sin_conciliar()
@@ -529,6 +540,7 @@ def test_7_con_reservas_sin_conciliar_no_se_desiste(detalle_id):
     assert orden == copia
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_desistimiento_no_modifica_la_orden_recibida():
     orden = flujo_mvp.orden_habilitada()
     copia = orden.model_copy(deep=True)
@@ -551,6 +563,7 @@ def test_el_desistimiento_no_modifica_la_orden_recibida():
 # --- 17. Compatibilidad JSON -------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_17_json_anterior_y_round_trip_del_desistimiento(cliente, tmp_path):
     orden_id = _mixta(cliente)
     ok(desistir(cliente, orden_id, "DET-003"))
@@ -589,6 +602,7 @@ def test_17_json_anterior_y_round_trip_del_desistimiento(cliente, tmp_path):
 # --- Circuito por HTTP -------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_circuito_desistimiento_posterior_a_la_autorizacion(cliente, tmp_path):
     """Autoriza, se trabaja e interrumpe, y despues el cliente desiste.
 

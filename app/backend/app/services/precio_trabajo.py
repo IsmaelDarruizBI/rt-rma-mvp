@@ -61,10 +61,14 @@ from . import permisos
 from .autorizacion import actor_valido, validar_alguno_de
 from .autorizacion_cliente import (
     EstadoAutorizacion,
-    autorizado_por_ser_de_recepcion,
-    autorizar_trabajos_de_recepcion,
+    autorizado_automaticamente,
+    autorizar_al_definirse,
     definicion_cerrada,
     estado_autorizacion,
+)
+from .edicion_administrativa import (
+    admite_cambios,
+    admite_cambios_tras_la_entrega,
 )
 from .exceptions import EntidadNoEncontradaError, PrecondicionInvalidaError
 from .pagos import es_cobrable
@@ -463,11 +467,9 @@ def definir_precio(
         usuario_id=usuario.id,
         fecha=fecha,
     )
-    # VAL-15 (DEC-AJ-23): un trabajo de Recepcion queda autorizado cuando
-    # tiene precio; uno del Taller sigue esperando a Recepcion. P-50 y P-19
-    # (DEC-AJ-97): el que se incorporo sin precio queda pendiente de la
-    # autorizacion del cliente (``se_autoriza_al_definirse``).
-    return autorizar_trabajos_de_recepcion(
+    # DEC-AJ-98 (P-50): con el precio definido el trabajo queda autorizado,
+    # sin pedir otra autorizacion al cliente (reemplaza DEC-AJ-97).
+    return autorizar_al_definirse(
         nueva, detalle_ids={detalle_id}, usuario_id=usuario.id, fecha=fecha
     )
 
@@ -480,9 +482,9 @@ def precio_modificable(orden: OrdenReparacion) -> bool:
     antes, durante y despues de la reparacion, con o sin pagos."""
     return (
         es_cobrable(orden)
-        and not orden.esta_cerrada
+        and admite_cambios(orden)
         and orden.estado_workflow is not EstadoWorkflow.CANCELADA
-        and orden.entrega is None
+        and admite_cambios_tras_la_entrega(orden)
     )
 
 
@@ -529,10 +531,10 @@ def modificar_precio(
     deuda o credito a favor. Un ajuste comercial de importe fijo no puede
     superar el precio nuevo.
 
-    La aceptacion del cliente es otro hecho (BR-REP-029: la autorizacion vale
-    para el precio que acepto). ``canal_aceptacion``: ya acepto el precio
-    nuevo, por ese medio. Sin ella, un trabajo sin empezar vuelve a esperar
-    su decision; uno en curso o terminado sigue, sin aceptacion registrada.
+    ``canal_aceptacion``: el cliente ya acepto el precio nuevo, por ese
+    medio (queda como su decision, con el canal). Sin ella, DEC-AJ-98
+    (P-50): la version nueva queda autorizada al definirse, sin volver a
+    esperar al cliente; uno en curso o terminado sigue como estaba.
     """
     from .descuentos import registrar_recalculos, validar_topes
 
@@ -628,13 +630,12 @@ def modificar_precio(
         fecha=fecha,
     )
     validar_topes(nueva)
-    if not definicion_cerrada(nueva):
-        # VAL-15: con la carga abierta el precio todavia no se presento al
-        # cliente; un trabajo de Recepcion sigue autorizado.
-        nueva = autorizar_trabajos_de_recepcion(
-            nueva, detalle_ids={detalle_id}, usuario_id=usuario.id, fecha=fecha
-        )
-    return nueva
+    # DEC-AJ-98 (P-50): el precio nuevo no vuelve a pedir la autorizacion del
+    # cliente; si la version nueva la esperaba, queda autorizada. Con
+    # ``canal_aceptacion`` ya la registro la aceptacion del cliente.
+    return autorizar_al_definirse(
+        nueva, detalle_ids={detalle_id}, usuario_id=usuario.id, fecha=fecha
+    )
 
 
 def _aceptar_precio(
@@ -758,11 +759,9 @@ def redeterminar_por_cambio_de_modelo(
         usuario_id=usuario.id,
         fecha=fecha,
     )
-    # VAL-15: el trabajo de Recepcion con su precio nuevo sigue autorizado
-    # (si el modelo nuevo no tiene precio, queda pendiente del precio).
-    # P-50 y P-19 (DEC-AJ-97): salvo el que se incorporo sin precio, que
-    # espera la autorizacion del cliente (``se_autoriza_al_definirse``).
-    return autorizar_trabajos_de_recepcion(
+    # DEC-AJ-98: el trabajo con su precio nuevo queda autorizado (si el modelo
+    # nuevo no tiene precio, queda pendiente del precio).
+    return autorizar_al_definirse(
         nueva,
         detalle_ids={d.id for d in orden.reparaciones_detail},
         usuario_id=usuario.id,
@@ -773,13 +772,14 @@ def redeterminar_por_cambio_de_modelo(
 def _precio_redeterminable(
     orden: OrdenReparacion, detalle: ReparacionDetail
 ) -> bool:
-    """Espera la decision del cliente o, VAL-15, quedo autorizado por ser de
-    Recepcion, con la carga de trabajos todavia abierta y sin ejecuciones:
-    el precio todavia no se le presento al cliente como definitivo."""
+    """Espera la decision del cliente o quedo autorizado solo al definirse
+    (VAL-15, DEC-AJ-98), con la carga de trabajos todavia abierta y sin
+    ejecuciones: el precio todavia no se le presento al cliente como
+    definitivo."""
     if estado_autorizacion(orden, detalle) is EstadoAutorizacion.PENDIENTE:
         return True
     return (
-        autorizado_por_ser_de_recepcion(detalle)
+        autorizado_automaticamente(detalle)
         and detalle.estado is EstadoReparacionDetail.DEFINIDO
         and not definicion_cerrada(orden)
         and not any(

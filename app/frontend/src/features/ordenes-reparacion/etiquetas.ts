@@ -95,6 +95,8 @@ export const SITUACION: Record<string, string> = {
   PENDIENTE_DEFINICION: "Pendiente de definición",
   // VAL-20 (DEC-AJ-29): Cliente Externo recién creada, sin trabajos.
   REQUIERE_AGREGAR_TRABAJOS: "Requiere agregar trabajos",
+  // DEC-AJ-98: trabajos sin precio; al definirlo quedan autorizados.
+  PRECIO_PENDIENTE: "Precio pendiente de definición",
   ESPERANDO_AUTORIZACION: "Esperando autorización",
   ESPERANDO_RECURSOS: "Esperando repuestos",
   PENDIENTE_PRIORIDAD: "Pendiente de prioridad",
@@ -248,11 +250,35 @@ export function etiquetaAutorizacion(
   detalle: Pick<
     Detalle,
     "estado_autorizacion" | "pendiente_comprobante_ingreso" | "autorizado_en_ingreso"
-  >,
+  > &
+    Partial<Pick<Detalle, "precio_pendiente" | "autorizaciones" | "version_definicion">>,
 ): string {
   if (detalle.pendiente_comprobante_ingreso) return PENDIENTE_COMPROBANTE_INGRESO;
   if (detalle.autorizado_en_ingreso) return "Autorizado";
+  // DEC-AJ-98: sin precio no espera al cliente; se autoriza al definirlo.
+  if (detalle.estado_autorizacion === "PENDIENTE" && detalle.precio_pendiente) {
+    return AUTORIZA_AL_DEFINIR_EL_PRECIO;
+  }
+  if (detalle.estado_autorizacion === "AUTORIZADO" && autorizadoSolo(detalle)) {
+    return "Autorizado";
+  }
   return etiqueta(AUTORIZACION, detalle.estado_autorizacion);
+}
+
+/** DEC-AJ-98: el trabajo sin precio se autoriza solo al definir el precio. */
+export const AUTORIZA_AL_DEFINIR_EL_PRECIO = "Se autoriza al definir el precio";
+
+/** La autorización vigente se registró sola (lo agregó Recepción o,
+ * DEC-AJ-98, al definirse con precio): no la dio el cliente. */
+function autorizadoSolo(
+  detalle: Partial<Pick<Detalle, "autorizaciones" | "version_definicion">>,
+): boolean {
+  const vigente = [...(detalle.autorizaciones ?? [])]
+    .reverse()
+    .find((registro) => registro.version_definicion === detalle.version_definicion);
+  return (
+    vigente?.origen === "AUTOMATICA" || vigente?.origen === "TRABAJO_DE_RECEPCION"
+  );
 }
 
 /**

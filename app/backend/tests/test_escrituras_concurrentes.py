@@ -272,6 +272,7 @@ def test_un_fallo_de_escritura_no_corrompe_ni_deja_temporales(
     assert sorted(p.name for p in repo.directorio.iterdir()) == ["OR-001.json"]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_una_orden_en_formato_json_anterior_se_sigue_modificando(
     cliente, tmp_path
 ):

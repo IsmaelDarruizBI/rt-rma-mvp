@@ -175,6 +175,7 @@ def test_recepcion_finaliza_en_revision_sin_el_tecnico(cliente):
     f.iniciar(cliente, orden_id)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_taller_finaliza_y_sus_trabajos_esperan_a_recepcion(cliente):
     # Lo revisa, define (075) y finaliza el Taller: sus trabajos esperan la
     # autorizacion de Recepcion (129), una sola.
@@ -191,6 +192,7 @@ def test_el_taller_finaliza_y_sus_trabajos_esperan_a_recepcion(cliente):
 # --- B. Trabajo agregado por el Taller ---------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_trabajo_del_taller_espera_a_recepcion_y_se_autoriza_una_vez(cliente):
     orden_id = f.definida(cliente, f.BATERIA)
     f.tomada(cliente, orden_id)
@@ -229,6 +231,7 @@ def test_trabajo_del_taller_espera_a_recepcion_y_se_autoriza_una_vez(cliente):
     f.iniciar(cliente, orden_id, "DET-002")
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_recepcion_rechaza_el_trabajo_del_taller(cliente):
     orden_id = f.definida(cliente, f.BATERIA)
     f.tomada(cliente, orden_id)
@@ -268,9 +271,9 @@ def test_rt_interno_no_registra_autorizaciones(cliente):
     assert AUTOMATICA not in f.ids(orden)
 
 
-def test_sin_precio_lo_autoriza_el_cliente_al_definirlo(cliente_precios):
-    """Antes de P-19 se autorizaba al definirse el precio. DEC-AJ-97
-    (validaciones finales del PO, 17/12/2026): definido el precio, espera la
+def test_sin_precio_se_autoriza_al_definirlo(cliente_precios):
+    """DEC-AJ-98 (20/12/2026, reemplaza DEC-AJ-97): definido el precio, el
+    trabajo de Recepcion queda autorizado (ACC-REP-086), sin esperar la
     decision del cliente."""
     cliente = cliente_precios
     orden_id = f.ok(_crear_con_modelo(cliente, SIN_PRECIO))["id"]
@@ -296,6 +299,8 @@ def test_sin_precio_lo_autoriza_el_cliente_al_definirlo(cliente_precios):
 
     detalle = f.detalle(orden, "DET-001")
     assert detalle["version_definicion"] == 2
-    assert detalle["estado_autorizacion"] == "PENDIENTE"
-    assert detalle["autorizaciones"] == []
-    assert AUTOMATICA not in f.ids(orden)
+    assert detalle["estado_autorizacion"] == "AUTORIZADO"
+    (registro,) = detalle["autorizaciones"]
+    assert registro["version_definicion"] == 2
+    assert registro["origen"] == "TRABAJO_DE_RECEPCION"
+    assert AUTOMATICA in f.ids(orden)

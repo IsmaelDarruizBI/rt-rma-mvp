@@ -79,6 +79,7 @@ from tests.fixtures.catalogos_mvp import (
 from tests.fixtures.flujo_mvp import orden_entregada as construir_orden_final
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_hp_rep_001_end_to_end():
     """Recorre HP-REP-001 completo componiendo services."""
 
@@ -398,6 +399,7 @@ def test_hp_rep_001_end_to_end():
     assert all(paso.process_id != "EVT-REP-999" for paso in orden.historial)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_hp_rep_001_recorre_los_nodos_del_scenario():
     """El historial cubre los nodos que HP-REP-001 atraviesa."""
     orden = construir_orden_final()
@@ -448,6 +450,7 @@ def test_hp_rep_001_recorre_los_nodos_del_scenario():
     assert recorridos.count("PROC-REP-265") == 2
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_orden_final_sobrevive_el_round_trip_json():
     """El resultado de los services sigue siendo serializable."""
     orden = construir_orden_final()
@@ -468,6 +471,7 @@ def orden_entregada():
     return construir_orden_final()
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_estado_final_coincide_con_el_fixture_declarativo(
     orden_entregada,
     orden_hp_rep_001,

@@ -333,6 +333,7 @@ def test_equipo_sin_modelo_tecnico_queda_pendiente(cliente):
 # --- Definir precio ----------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_definir_precio_manual_y_despues_el_comprobante(cliente):
     orden_id = f.ok(_crear(cliente, SIN_PRECIO))["id"]
     f.ok(_agregar(cliente, orden_id))
@@ -430,6 +431,7 @@ def _por_revision_con_pendiente(cliente) -> str:
     return orden_id
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_precio_pendiente_bloquea_la_autorizacion(cliente):
     orden_id = _por_revision_con_pendiente(cliente)
 
@@ -529,6 +531,7 @@ def _cambiar_modelo(cliente, orden_id, modelo):
     )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_cambio_de_modelo_antes_de_autorizar_vuelve_a_determinar(cliente):
     orden_id = f.ok(_crear(cliente, CON_PRECIO))["id"]
     f.ok(_agregar(cliente, orden_id))

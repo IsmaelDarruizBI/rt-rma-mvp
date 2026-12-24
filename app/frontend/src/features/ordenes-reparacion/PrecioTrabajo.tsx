@@ -441,8 +441,9 @@ export function FormularioModificarPrecio({
           </Campo>
           {aceptacion === "NO" && (
             <p role="note" style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", color: colores.alerta }}>
+              {/* DEC-AJ-98: el precio nuevo no vuelve a esperar al cliente. */}
               {detalle.estado === "DEFINIDO"
-                ? "El trabajo queda pendiente de la autorización del cliente y el taller no lo empieza hasta registrarla."
+                ? "El trabajo queda autorizado con el precio nuevo y sigue su curso, sin la aceptación del cliente registrada."
                 : "El trabajo sigue su curso con el precio nuevo, sin la aceptación del cliente registrada."}
             </p>
           )}

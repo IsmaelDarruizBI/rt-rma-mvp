@@ -253,8 +253,8 @@ def _con_precio(
     orden: OrdenReparacion, detalle_id: str, trabajo, *, usuario, fecha
 ) -> OrdenReparacion:
     """Un precio acordado distinto del configurado (REQ011), con motivo.
-    El trabajo todavia espera la decision del cliente: la autoriza, con
-    este precio, el ingreso (en el mostrador, presencial)."""
+    Se aplica antes de completar el ingreso, que autoriza el trabajo con
+    este precio (DEC-AJ-98: con precio, queda autorizado al definirse)."""
     if trabajo.precio is None:
         return orden
     detalle = _detalle(orden, detalle_id)

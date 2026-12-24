@@ -50,6 +50,7 @@ from app.domain.models import (
     HistorialWorkflow,
     OrdenReparacion,
     TipoMovimientoInsumo,
+    extiende_con_edicion,
 )
 from app.repositories.exceptions import (
     ConflictoDeEscrituraError,
@@ -138,7 +139,12 @@ class JsonOrdenReparacionRepository:
         if not ruta.is_file():
             return
         persistida = self._validar(leer_json(ruta), ruta)
-        if persistida.esta_cerrada and persistida != orden:
+        if (
+            persistida.esta_cerrada
+            and persistida != orden
+            # REQ023: la edicion administrativa de una Orden entregada.
+            and not extiende_con_edicion(persistida, orden)
+        ):
             raise ConflictoDeEscrituraError(
                 f"La Orden {orden.id} ya esta cerrada: no se sobrescribe. "
                 "Recarga la Orden para ver su estado actual."

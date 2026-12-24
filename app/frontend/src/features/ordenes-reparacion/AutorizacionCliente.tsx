@@ -132,7 +132,9 @@ export function AutorizacionClienteOrden({
           <p style={{ margin: "0.6rem 0 0", fontSize: "0.85rem", color: colores.suave }}>
             {orden.ingreso_inicial
               ? "La autorización inicial se registra al generar el comprobante de ingreso y autorización."
-              : "Recepción autoriza los trabajos del taller al finalizar la definición."}
+              : soloPreciosPendientes(orden)
+                ? "Los trabajos con precio pendiente quedan autorizados al definir el precio."
+                : "Recepción autoriza los trabajos del taller al finalizar la definición."}
           </p>
         )
       )}
@@ -400,6 +402,13 @@ function hayPendientes(orden: Orden): boolean {
   );
 }
 
+/** DEC-AJ-98: todo lo pendiente es por falta de precio (no espera a nadie). */
+function soloPreciosPendientes(orden: Orden): boolean {
+  return orden.reparaciones_detail
+    .filter((detalle) => detalle.estado_autorizacion === "PENDIENTE")
+    .every((detalle) => detalle.precio_pendiente);
+}
+
 function decisionVigente(detalle: Detalle): AutorizacionCliente | undefined {
   return [...detalle.autorizaciones]
     .reverse()
@@ -465,7 +474,9 @@ function TablaAutorizaciones({
                       {fechaCorta(vigente.fecha)} ·{" "}
                       {vigente.origen === "TRABAJO_DE_RECEPCION"
                         ? "lo agregó Recepción"
-                        : vigente.canal}
+                        : vigente.origen === "AUTOMATICA"
+                          ? "automática, con precio"
+                          : vigente.canal}
                       {vigente.observaciones && ` · ${vigente.observaciones}`}
                     </div>
                   )}
@@ -499,7 +510,11 @@ function TablaAutorizaciones({
                   >
                     {detalle.pendiente_comprobante_ingreso
                       ? "Se autoriza al generar el comprobante de ingreso"
-                      : SITUACION[detalle.situacion_autorizacion]}
+                      : detalle.precio_pendiente &&
+                          detalle.situacion_autorizacion ===
+                            "PENDIENTE_AUTORIZACION"
+                        ? "Precio pendiente: se autoriza al definirlo"
+                        : SITUACION[detalle.situacion_autorizacion]}
                   </span>
                 </td>
               </tr>
@@ -536,8 +551,12 @@ function FormularioDecision({
   ocupado: boolean;
   onRegistrar: Props["onRegistrar"];
 }) {
+  // Cierre de P-50 (PO, 21/12/2026): el trabajo sin precio no espera la
+  // decisión del cliente ni se rechaza como decisión; si el cliente no lo
+  // quiere, se cancela el trabajo.
   const pendientes = orden.reparaciones_detail.filter(
-    (detalle) => detalle.estado_autorizacion === "PENDIENTE",
+    (detalle) =>
+      detalle.estado_autorizacion === "PENDIENTE" && !detalle.precio_pendiente,
   );
   const [elecciones, setElecciones] = useState<Record<string, Eleccion>>(
     () => Object.fromEntries(pendientes.map((d) => [d.id, "PENDIENTE"])),

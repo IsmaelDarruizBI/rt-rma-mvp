@@ -117,6 +117,7 @@ def repos(tmp_path):
     return ordenes_repo, catalogos_repo
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_hp_rep_001_persistido_end_to_end(repos):
     """Recorre HP-REP-001 recargando la Orden desde JSON en cada tramo."""
     ordenes_repo, catalogos_repo = repos
@@ -369,6 +370,7 @@ def test_hp_rep_001_persistido_end_to_end(repos):
     assert len(ordenes_repo.listar()) == 1
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_orden_persistida_recorre_los_nodos_del_scenario(repos):
     """El historial sobrevive intacto a todos los ciclos de guardado."""
     ordenes_repo, _ = repos
@@ -422,6 +424,7 @@ def test_la_orden_persistida_recorre_los_nodos_del_scenario(repos):
     assert recorridos.index("PROC-REP-047") < recorridos.index("PROC-REP-080")
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_archivo_final_es_una_orden_valida(repos, tmp_path):
     """El JSON en disco se valida contra el modelo sin intermediarios."""
     import json
@@ -447,6 +450,7 @@ def test_el_archivo_final_es_una_orden_valida(repos, tmp_path):
     assert reconstruida.puntaje_total == 10
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_json_anterior_a_slice_0_sigue_cargando(repos, tmp_path):
     """Compatibilidad JSON: ``condicion`` es nueva, con default.
 

@@ -489,6 +489,7 @@ def test_13_revalidacion_de_ordenes_esperando_recursos(tmp_path):
         assert archivo(tmp_path, orden_id) == habilitada
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_14_revalidacion_respeta_la_autorizacion_pendiente(tmp_path):
     with _cliente(tmp_path, stock_bateria="0") as cliente:
         # Autorizacion parcial: camino de revision (decision explicita).
@@ -663,6 +664,7 @@ def test_13_parcial_no_toca_la_toma_ni_la_ejecucion(tmp_path):
         assert _situacion(cliente, INSUMO_PANTALLA)["reservado"] == "1"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_13_parcial_respeta_la_autorizacion_pendiente(tmp_path):
     with _cliente(tmp_path, stock_bateria="5", stock_pantalla="0") as cliente:
         orden_id = por_revision(cliente, BATERIA, PANTALLA, PANTALLA)

@@ -154,13 +154,15 @@ class OrigenAutorizacion(str, Enum):
     con el canal; tambien es la confirmacion operativa de Recepcion sobre un
     trabajo que agrego el Taller. ``TRABAJO_DE_RECEPCION``: el trabajo lo
     agrego Recepcion, asi que queda autorizado al definirse, sin canal
-    (ACC-REP-086), salvo que se haya incorporado sin precio (DEC-AJ-97).
-    Default ``DECISION_REGISTRADA``: toda decision anterior se registro
-    asi.
+    (ACC-REP-086). ``AUTOMATICA`` (DEC-AJ-98, P-50): cualquier otro
+    trabajo (del Taller, una redefinicion o un precio definido despues)
+    quedo autorizado al definirse con precio, sin canal. Default
+    ``DECISION_REGISTRADA``: toda decision anterior se registro asi.
     """
 
     DECISION_REGISTRADA = "DECISION_REGISTRADA"
     TRABAJO_DE_RECEPCION = "TRABAJO_DE_RECEPCION"
+    AUTOMATICA = "AUTOMATICA"
 
 
 class CanalComunicacion(str, Enum):
@@ -200,6 +202,10 @@ class OrigenCancelacion(str, Enum):
     # DC08 / BR-REP-036: el tecnico descarta el Detalle en la evaluacion
     # tecnica (PROC-REP-183 -> 300).
     DESCARTE_TECNICO = "DESCARTE_TECNICO"
+    # REQ023 (DEC-AJ-99, T-03): un trabajo de una Orden entregada que figuraba
+    # como realizado y no se realizo (error de carga). Lo anula la edicion
+    # administrativa; su historia (definicion, ejecucion, consumos) queda.
+    CORRECCION_ADMINISTRATIVA = "CORRECCION_ADMINISTRATIVA"
 
 
 class OrigenDiagnostico(str, Enum):
@@ -295,6 +301,10 @@ class TipoMovimientoInsumo(str, Enum):
     LIBERACION_RESERVA = "LIBERACION_RESERVA"
     DEVOLUCION = "DEVOLUCION"
     DESPERDICIO = "DESPERDICIO"
+    # REQ023 (DEC-AJ-99, I-03): un repuesto usado en un trabajo de una Orden
+    # entregada que no se registro. Baja el fisico como un CONSUMO, sin
+    # Ejecucion ni reserva: lo registra la edicion administrativa.
+    CONSUMO_POR_CORRECCION = "CONSUMO_POR_CORRECCION"
     INGRESO = "INGRESO"
     AJUSTE_POSITIVO = "AJUSTE_POSITIVO"
     AJUSTE_NEGATIVO = "AJUSTE_NEGATIVO"

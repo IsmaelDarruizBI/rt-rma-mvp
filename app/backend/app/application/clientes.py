@@ -29,6 +29,7 @@ from app.services import (
     validar_alguno_de,
 )
 from app.services.clientes import modificar_datos_cliente
+from app.services.edicion_administrativa import admite_cambios
 
 from .contexto import ApplicationContext
 
@@ -224,13 +225,16 @@ def editar_cliente_de_orden(
         if resultado is None:
             return previa
         orden, cliente = resultado
+        # REQ023 (C-01): en la edicion administrativa la Orden entregada se
+        # guarda entera, como una abierta.
+        abierta = admite_cambios(previa)
         contexto.ordenes.actualizar_cliente(
             cliente,
             orden_id=orden.id,
             # La Orden abierta se guarda entera, con su historial.
-            paso=orden.historial[-1] if previa.esta_cerrada else None,
+            paso=None if abierta else orden.historial[-1],
         )
-        if not previa.esta_cerrada:
+        if abierta:
             contexto.ordenes.guardar(orden)
     return orden
 

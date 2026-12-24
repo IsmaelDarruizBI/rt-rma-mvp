@@ -95,6 +95,7 @@ def test_enviar_a_revision_deja_la_orden_en_revision_sin_detalles():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_comprobante_depende_solo_de_la_politica_del_origen():
     con = _en_revision(flujo_mvp.orden_creada())
     assert con.documentos.comprobante_recepcion.generado is True
@@ -186,6 +187,7 @@ def test_068_una_sola_vez_y_075_por_detalle():
     assert orden.estado_workflow is EstadoWorkflow.EN_REVISION  # hasta 140
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_definir_luego_de_revision_comparte_el_snapshot_de_070():
     por_070 = definir_reparacion_detail(
         flujo_mvp.orden_creada(),
@@ -232,6 +234,7 @@ def test_definir_luego_de_revision_guards():
         )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_definir_luego_de_revision_no_confunde_detalles_con_el_historial():
     """La procedencia sale de ``detalles_origen_ids``, nunca del historial."""
     garantia = _revisada(_garantia())
@@ -243,6 +246,7 @@ def test_definir_luego_de_revision_no_confunde_detalles_con_el_historial():
     assert orden.reparaciones_detail[0].detalle_origen_id == "DET-001"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_con_varios_detalles_origen_hay_que_elegir_explicitamente():
     garantia = _revisada(_garantia()).model_copy(
         update={"detalles_origen_ids": ["DET-001", "DET-002"]}
@@ -337,6 +341,7 @@ def test_rt_en_revision_ofrece_las_mismas_acciones_sin_garantia():
     assert "INICIAR_GARANTIA_RMA" not in _codigos(flujo_rt.orden_rt_devuelta())
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_orden_entregada_publica_solo_iniciar_garantia():
     # Ya no hay una garantia "directa" y otra "para revision": la revision
     # es obligatoria (BR-REP-019) y hay una sola accion de Orden.
@@ -372,6 +377,7 @@ def test_orden_entregada_publica_solo_iniciar_garantia():
         ),
     ],
 )
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_progreso_de_revision_por_origen(
     orden, origen, inicio, tiene_020, tiene_060
 ):
@@ -411,6 +417,7 @@ def repo(tmp_path) -> JsonOrdenReparacionRepository:
     return JsonOrdenReparacionRepository(tmp_path / "ordenes")
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_json_previo_sin_detalles_origen_ids_carga_con_default_vacio(repo):
     repo.guardar(flujo_mvp.orden_entregada())
     ruta = repo.directorio / "OR-001.json"
@@ -421,6 +428,7 @@ def test_json_previo_sin_detalles_origen_ids_carga_con_default_vacio(repo):
     assert repo.obtener("OR-001").detalles_origen_ids == []
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_detalles_origen_ids_hace_round_trip(repo):
     garantia = _revisada(_garantia())
     repo.guardar(garantia)
@@ -454,6 +462,7 @@ def test_habilitar_no_permite_saltear_080_090_desde_revision():
     assert "PROC-REP-140" not in [p.referencia_id for p in orden.historial]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_habilitar_funciona_desde_revision_tras_080_090_si():
     orden = _definir(_revisada(flujo_mvp.orden_creada()))
     orden = flujo_mvp.autorizar_todo(orden, minuto=5)

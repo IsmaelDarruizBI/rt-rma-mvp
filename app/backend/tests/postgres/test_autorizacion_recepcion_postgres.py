@@ -97,6 +97,7 @@ def test_recepcion_finaliza_y_la_orden_entra_a_la_cola(api, base):
     assert "PROC-REP-129" not in f.ids(leida)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_autorizacion_de_recepcion_de_un_trabajo_del_taller(api, base):
     _, cliente = api
     orden_id = f.por_revision(cliente)

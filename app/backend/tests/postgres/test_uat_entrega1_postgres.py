@@ -150,6 +150,7 @@ def test_anular_queda_abierta_y_se_cierra_al_devolver(api, base):
     )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_modificar_el_precio_se_guarda(api, base):
     _, cliente = api
     orden_id = f.definida(cliente, f.BATERIA)

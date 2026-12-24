@@ -123,6 +123,7 @@ def test_evaluacion_descartado_cancela_por_descarte_tecnico(cliente):
     assert orden["current_process"] == "PROC-REP-307"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.v14_evaluacion
 def test_var_rep_019_evaluacion_requiere_redefinicion(cliente):
     orden_id = f.definida(cliente)
@@ -343,6 +344,7 @@ def _adicional(cliente, orden_id, tipo=f.PANTALLA, usuario=f.TECNICO):
     )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.v14_evaluacion
 def test_evaluacion_confirmada_con_reparaciones_adicionales(cliente):
     orden_id = f.definida(cliente)
@@ -388,6 +390,7 @@ def test_evaluacion_confirmada_con_reparaciones_adicionales(cliente):
     assert orden["ejecuciones"][0]["estado"] == "EN_PROGRESO"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.v14_evaluacion
 def test_descarte_del_unico_detalle_con_una_adicional_no_deja_la_orden_vacia(
     cliente,
@@ -413,6 +416,7 @@ def test_descarte_del_unico_detalle_con_una_adicional_no_deja_la_orden_vacia(
     assert orden["situacion"]["codigo"] != "SIN_TRABAJOS_VIGENTES"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_adicional_durante_la_ejecucion_no_la_interrumpe(cliente):
     orden_id = f.definida(cliente)
     f.tomada(cliente, orden_id)

@@ -93,7 +93,10 @@ declare
     -- PIN de desbloqueo cifrado de cada Orden (DEC-AJ-85): operativo.
     'orden_pin_desbloqueo',
     -- Ajustes manuales de la garantía de cada Orden (DEC-AJ-93): operativos.
-    'ajuste_garantia_orden'
+    'ajuste_garantia_orden',
+    -- Ediciones administrativas de Órdenes entregadas y sus correcciones de
+    -- la entrega (DEC-AJ-99): operativas, se vacían con sus Órdenes.
+    'edicion_administrativa', 'correccion_entrega'
   ];
   c_maestras constant text[] := array[
     'empresa', 'equivalencia_historial', 'insumo', 'medio_pago',

@@ -8,8 +8,9 @@ HTTP y en modo JSON:
 - La entrega no se alcanza mientras haya un trabajo vigente sin precio:
   REPARACION_LISTA exige el control de todos los trabajos vigentes, y uno
   sin precio no se autoriza (DEC-AJ-12) ni se ejecuta. Se destraba
-  definiendo el precio (y el cliente lo autoriza, DEC-AJ-97), o rechazando
-  o cancelando el trabajo. No hay un bloqueo nuevo de la entrega fisica.
+  definiendo el precio (queda autorizado al definirse, DEC-AJ-98), o con
+  el desistimiento o la cancelacion del trabajo. No hay un bloqueo nuevo de
+  la entrega fisica.
 - Cancelacion, desistimiento y devolucion del equipo siguen como siempre.
 
 Catalogo de ``test_precio_por_modelo``: ``TR-010`` con precio solo para
@@ -126,6 +127,21 @@ def _codigos(orden) -> set[str]:
     return set(f.codigos(orden))
 
 
+def _desistir(cliente, orden_id, detalle_id, motivo) -> dict:
+    """DEC-AJ-98: el trabajo con el precio definido ya esta autorizado; si
+    el cliente no lo quiere, desiste de el (se cancela)."""
+    return f.ok(
+        cliente.post(
+            f"/api/orders/{orden_id}/details/{detalle_id}/withdrawal",
+            json={
+                "usuario_id": f.RECEPCION,
+                "canal": "TELEFONO",
+                "motivo": motivo,
+            },
+        )
+    )
+
+
 # --- Saldo parcial cero: no es pagada, ni saldada, ni cierre -----------------
 
 
@@ -218,8 +234,8 @@ def test_saldo_a_favor_provisorio_no_es_cierre(cliente, directorio):
     assert modelo.tiene_precios_pendientes
     assert not cierre_financiero_resuelto(modelo)
 
-    # Definido el precio (y a la espera del cliente), el saldo cambia de
-    # signo: no habia un credito definitivo para devolver.
+    # Definido el precio (y autorizado al definirse, DEC-AJ-98), el saldo
+    # cambia de signo: no habia un credito definitivo para devolver.
     orden = f.ok(
         _precio(
             cliente,
@@ -230,13 +246,13 @@ def test_saldo_a_favor_provisorio_no_es_cierre(cliente, directorio):
             motivo="Cotizado",
         )
     )
-    assert f.detalle(orden, "DET-002")["estado_autorizacion"] == "PENDIENTE"
+    assert f.detalle(orden, "DET-002")["estado_autorizacion"] == "AUTORIZADO"
     assert Decimal(orden["resumen"]["saldo"]) == 50000
     assert orden["resumen"]["situacion_financiera"] == "SALDO_PENDIENTE"
 
 
 @pytest.mark.usefixtures("ordenes_por_detalle")
-def test_si_el_cliente_rechaza_el_saldo_a_favor_se_devuelve(
+def test_si_el_cliente_desiste_el_saldo_a_favor_se_devuelve(
     cliente, directorio
 ):
     orden_id = _con_sena_y_pendiente(cliente)
@@ -250,14 +266,7 @@ def test_si_el_cliente_rechaza_el_saldo_a_favor_se_devuelve(
             motivo="Cotizado",
         )
     )
-    orden = f.ok(
-        f.decidir(
-            cliente,
-            orden_id,
-            {"DET-002": "RECHAZADO"},
-            observaciones="No lo quiere.",
-        )
-    )
+    orden = _desistir(cliente, orden_id, "DET-002", "No lo quiere.")
     assert f.detalle(orden, "DET-002")["estado"] == "CANCELADO"
     # Sin precios pendientes, el credito ya es definitivo.
     assert Decimal(orden["resumen"]["saldo"]) == -20000
@@ -303,12 +312,12 @@ def test_definir_el_precio_despues_y_entregar(cliente):
             motivo="Cotizado",
         )
     )
-    # Ya no hay pendientes, pero el trabajo espera al cliente: la Orden no
-    # esta lista ni saldada.
+    # Ya no hay pendientes y el trabajo quedo autorizado al definirse
+    # (DEC-AJ-98), sin pedirle nada al cliente; falta hacerlo y cobrarlo.
     assert orden["resumen"]["estado_pago"] == "PARCIAL"
     assert Decimal(orden["resumen"]["saldo"]) == 70000
     assert orden["estado_workflow"] != "REPARACION_LISTA"
-    f.ok(f.decidir(cliente, orden_id, {"DET-002": "AUTORIZADO"}))
+    assert f.detalle(orden, "DET-002")["estado_autorizacion"] == "AUTORIZADO"
     f.tomar(cliente, orden_id)
     _ejecutar_sin_insumos(cliente, orden_id, "DET-002")
     orden = _aprobar(cliente, orden_id, "DET-001", "DET-002")
@@ -322,7 +331,7 @@ def test_definir_el_precio_despues_y_entregar(cliente):
 # --- Rechazo del presupuesto por el cliente ----------------------------------
 
 
-def test_rechazo_del_presupuesto_y_entrega_de_lo_hecho(cliente):
+def test_desistimiento_del_presupuesto_y_entrega_de_lo_hecho(cliente):
     orden_id = _mixta(cliente)
     _ejecutar_bateria(cliente, orden_id)
     f.ok(
@@ -335,14 +344,7 @@ def test_rechazo_del_presupuesto_y_entrega_de_lo_hecho(cliente):
             motivo="Cotizado",
         )
     )
-    orden = f.ok(
-        f.decidir(
-            cliente,
-            orden_id,
-            {"DET-002": "RECHAZADO"},
-            observaciones="Muy caro.",
-        )
-    )
+    orden = _desistir(cliente, orden_id, "DET-002", "Muy caro.")
     assert f.detalle(orden, "DET-002")["estado"] == "CANCELADO"
     orden = _aprobar(cliente, orden_id, "DET-001")
     assert orden["estado_workflow"] == "REPARACION_LISTA"
@@ -402,14 +404,9 @@ def test_desistimiento_sin_pagos_cierra_al_devolver_el_equipo(cliente):
     f.ok(_agregar(cliente, orden_id))
     custodia.preparar_ingreso(cliente, orden_id)
     f.ok(_ingreso(cliente, orden_id))
-    f.ok(
-        f.decidir(
-            cliente,
-            orden_id,
-            {"DET-001": "RECHAZADO"},
-            observaciones="No sigue.",
-        )
-    )
+    # Cierre de P-50 (PO, 21/12/2026): el trabajo sin precio ya no se
+    # rechaza como decision del cliente; si no sigue, se cancela.
+    f.ok(f.cancelar_detalle(cliente, orden_id, "DET-001", motivo="No sigue."))
     orden = _orden(cliente, orden_id)
     assert orden["resumen"]["situacion_financiera"] == "SIN_MOVIMIENTOS"
     orden = f.ok(f.devolver(cliente, orden_id))

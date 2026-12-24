@@ -46,6 +46,10 @@ from app.domain.models.descuentos import sin_ceros
 
 from . import permisos
 from .autorizacion import validar_alguno_de
+from .edicion_administrativa import (
+    admite_cambios,
+    admite_cambios_tras_la_entrega,
+)
 from .exceptions import EntidadNoEncontradaError, PrecondicionInvalidaError
 from .identificadores import nuevo_id
 from .pagos import es_cobrable
@@ -91,9 +95,9 @@ def descuento_editable(orden: OrdenReparacion) -> bool:
     trabajos y todavia sin entregar (D-10.3)."""
     return (
         es_cobrable(orden)
-        and not orden.esta_cerrada
+        and admite_cambios(orden)
         and orden.estado_workflow is not EstadoWorkflow.CANCELADA
-        and orden.entrega is None
+        and admite_cambios_tras_la_entrega(orden)
         and orden.subtotal > 0
     )
 

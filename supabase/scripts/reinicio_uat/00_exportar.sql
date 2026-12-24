@@ -32,6 +32,8 @@ select jsonb_build_object(
          'recepcion', 'recepcion_nota', 'recepcion_version', 'salida', 'toma',
          'insumo',
          -- Ajustes manuales de la garantía de cada Orden (DEC-AJ-93).
-         'ajuste_garantia_orden')
+         'ajuste_garantia_orden',
+         -- Ediciones administrativas de Órdenes entregadas (DEC-AJ-99).
+         'edicion_administrativa', 'correccion_entrega')
   )
 ) as respaldo;

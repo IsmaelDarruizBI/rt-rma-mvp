@@ -114,6 +114,10 @@ from app.application.clientes import (
     editar_cliente_de_orden,
 )
 from app.application.custodia import corregir_ingreso, editar_equipo
+from app.application.edicion_administrativa import (
+    OperacionEdicion,
+    editar_orden_entregada,
+)
 from app.application.evaluacion import (
     PedidoAdicional,
     agregar_trabajo_adicional,
@@ -202,6 +206,8 @@ from .schemas import (
     DocumentoEmitidoOut,
     DocumentosOrdenOut,
     DocumentosOut,
+    EdicionAdministrativaIn,
+    EdicionAdministrativaOut,
     EditarClienteIn,
     EditarEquipoIn,
     ElegirPiezaIn,
@@ -2372,3 +2378,58 @@ def post_confirmar_faltantes(
         contexto, orden_id=orden_id, usuario_id=cuerpo.usuario_id
     )
     return _salida(orden, contexto)
+
+
+# --- REQ023 (DEC-AJ-99): edicion administrativa de una Orden entregada ----
+
+
+def _editar_entregada(
+    orden_id: str,
+    cuerpo: EdicionAdministrativaIn,
+    contexto: ApplicationContext,
+    *,
+    aplicar: bool,
+) -> EdicionAdministrativaOut:
+    resultado = editar_orden_entregada(
+        contexto,
+        orden_id=orden_id,
+        usuario_id=cuerpo.usuario_id,
+        version_esperada=cuerpo.version_esperada,
+        motivo=cuerpo.motivo,
+        operaciones=[
+            OperacionEdicion(tipo=op.tipo, datos=op.datos)
+            for op in cuerpo.operaciones
+        ],
+        aplicar=aplicar,
+    )
+    return EdicionAdministrativaOut(
+        orden=_salida(resultado.orden, contexto),
+        edicion=resultado.edicion,
+        avisos=list(resultado.avisos),
+        aplicada=resultado.aplicada,
+    )
+
+
+@router.post("/{orden_id}/administrative-edit/preview")
+def post_vista_previa_edicion(
+    orden_id: str, cuerpo: EdicionAdministrativaIn, contexto: ContextoDep
+) -> EdicionAdministrativaOut:
+    """Vista previa de la edicion administrativa: aplica todo en memoria y
+    devuelve la Orden resultante, los cambios y los avisos. No guarda."""
+    return _editar_entregada(orden_id, cuerpo, contexto, aplicar=False)
+
+
+@router.post("/{orden_id}/administrative-edit")
+@idempotente("EDICION_ADMINISTRATIVA")
+def post_edicion_administrativa(
+    orden_id: str, cuerpo: EdicionAdministrativaIn, contexto: ContextoDep
+) -> EdicionAdministrativaOut:
+    """Edicion administrativa de una Orden entregada (REQ023, DEC-AJ-99).
+
+    Permiso ``ORDEN_ENTREGADA_EDITAR``. Todas las operaciones en una sola
+    transaccion, con la version esperada (409 ``ORDEN_MODIFICADA``) y la
+    clave de idempotencia opcional. La Orden sigue ENTREGADA. Las acciones
+    directas posteriores a la entrega (registrar un pago, devolver dinero)
+    usan este mismo endpoint con una sola operacion (16.6).
+    """
+    return _editar_entregada(orden_id, cuerpo, contexto, aplicar=True)

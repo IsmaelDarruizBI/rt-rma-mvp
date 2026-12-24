@@ -43,7 +43,7 @@ from app.services import (
     DecisionDetalle,
     EstadoAutorizacion,
     analizar_desistimiento,
-    autorizado_por_ser_de_recepcion,
+    autorizado_automaticamente,
     cargar_reservas_externas,
     decision_vigente,
     definicion_finalizada,
@@ -127,7 +127,11 @@ def decision_registrable(orden: OrdenReparacion) -> bool:
     """Recepcion puede registrar ahora la decision del cliente.
 
     El Origen la exige, la definicion ya se finalizo, la Orden sigue
-    abierta y no esta CANCELADA, y algun Detalle la espera.
+    abierta y no esta CANCELADA, y algun Detalle la espera con su precio
+    definido. DEC-AJ-98 (P-50): eso solo ocurre en una Orden anterior a la
+    autorizacion automatica; un trabajo de precio pendiente espera el
+    precio (al definirlo queda autorizado) y, si el cliente no lo quiere,
+    se cancela («Cancelar el Detalle»).
     """
     return (
         requiere_autorizacion_cliente(orden)
@@ -135,9 +139,17 @@ def decision_registrable(orden: OrdenReparacion) -> bool:
         and not orden.esta_cerrada
         and orden.estado_workflow is not EstadoWorkflow.CANCELADA
         and any(
-            pendiente_de_autorizacion(orden, detalle)
+            _espera_decision_con_precio(orden, detalle)
             for detalle in orden.reparaciones_detail
         )
+    )
+
+
+def _espera_decision_con_precio(
+    orden: OrdenReparacion, detalle: ReparacionDetail
+) -> bool:
+    return not detalle.precio_pendiente and pendiente_de_autorizacion(
+        orden, detalle
     )
 
 
@@ -294,7 +306,7 @@ def pendientes_de_autorizacion(
             continue
         nombres = nombres_de_tipo_por_detalle(contexto, orden)
         for detalle in orden.reparaciones_detail:
-            if not pendiente_de_autorizacion(orden, detalle):
+            if not _espera_decision_con_precio(orden, detalle):
                 continue
             pendientes.append(
                 PendienteAutorizacion(
@@ -434,11 +446,12 @@ def continuar_tras_autorizar(
     return orden
 
 
-def autorizados_por_ser_de_recepcion(
+def autorizados_al_definirse(
     antes: OrdenReparacion, despues: OrdenReparacion
 ) -> list[str]:
-    """VAL-15: los trabajos que quedaron autorizados por ser de Recepcion
-    entre ``antes`` y ``despues`` (agregados o con su precio definido)."""
+    """Los trabajos que quedaron autorizados solos entre ``antes`` y
+    ``despues`` (VAL-15 y DEC-AJ-98: agregados, definidos o redefinidos con
+    precio, o con su precio definido o modificado)."""
     previos = {
         detalle.id: len(detalle.autorizaciones)
         for detalle in antes.reparaciones_detail
@@ -447,11 +460,11 @@ def autorizados_por_ser_de_recepcion(
         detalle.id
         for detalle in despues.reparaciones_detail
         if len(detalle.autorizaciones) > previos.get(detalle.id, 0)
-        and autorizado_por_ser_de_recepcion(detalle)
+        and autorizado_automaticamente(detalle)
     ]
 
 
-def continuar_si_autorizo_trabajos_de_recepcion(
+def continuar_si_se_autorizaron(
     contexto: ApplicationContext,
     antes: OrdenReparacion,
     despues: OrdenReparacion,
@@ -459,11 +472,12 @@ def continuar_si_autorizo_trabajos_de_recepcion(
     usuario_id: str,
     fecha: datetime,
 ) -> OrdenReparacion:
-    """VAL-15 (DEC-AJ-23): con la definicion ya cerrada, un trabajo de
-    Recepcion que quedo autorizado sigue el mismo camino que una decision
-    registrada (factibilidad y habilitacion). Con la carga abierta no hace
-    nada: eso llega al finalizar la definicion."""
-    autorizados = autorizados_por_ser_de_recepcion(antes, despues)
+    """VAL-15 y DEC-AJ-98: con la definicion ya cerrada, un trabajo que quedo
+    autorizado al definirse sigue el mismo camino que una decision
+    registrada (factibilidad y habilitacion o reevaluacion), sin esperar al
+    cliente. Con la carga abierta no hace nada: eso llega al finalizar la
+    definicion."""
+    autorizados = autorizados_al_definirse(antes, despues)
     if not autorizados or not definicion_finalizada(despues):
         return despues
     return continuar_tras_autorizar(

@@ -112,7 +112,8 @@ def test_cada_rol_ve_sus_bandejas(tmp_path):
             RECEPCION: [
                 "RECEPCION_FISICA",
                 "DEFINICION",
-                "AUTORIZACION",
+                # DEC-AJ-98: «Autorizar trabajos del taller» se retira vacia
+                # (solo la tienen las Ordenes anteriores que esperan).
                 "CONTROL",
                 "AVISO",
                 "INFORMAR_RT",
@@ -233,6 +234,7 @@ def test_orden_recien_ingresada_en_definicion(tmp_path):
         assert _ids(bandejas["DEFINICION"]) == [orden_id]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_autorizacion_pendiente_del_cliente(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = definida(cliente, autorizar=False)
@@ -410,6 +412,7 @@ def test_factibilidad_parcial_en_la_cola_y_en_recursos(tmp_path):
         assert recursos["destino"] == "INVENTARIO"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_trabajo_pendiente_de_autorizacion_no_frena_al_otro(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = definida(cliente, BATERIA, PANTALLA, autorizar=False)
@@ -693,6 +696,7 @@ def test_avisar_al_cliente_e_informar_a_gestion_rt_por_separado(tmp_path):
 # --- Priorizar desde Recepcion ------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_recepcion_prioriza_desde_su_bandeja_una_sola_vez(tmp_path):
     """Una Orden habilitada fuera del ingreso inicial (revision con la
     autorizacion explicita del cliente) espera que la prioricen."""

@@ -28,8 +28,17 @@ import {
   presentacionTotal,
   textoPrecioDelDetalle,
 } from "../src/features/ordenes-reparacion/precioModelo.ts";
-import { explicacionTrabajoRecepcion } from "../src/features/ordenes-reparacion/trabajoRecepcion.ts";
-import type { Orden } from "../src/types/api.ts";
+import {
+  AUTORIZA_AL_DEFINIR_EL_PRECIO,
+  SITUACION,
+  etiquetaAutorizacion,
+} from "../src/features/ordenes-reparacion/etiquetas.ts";
+import {
+  autorizacionEnComprobante,
+  explicacionTrabajoRecepcion,
+  textoDeLaDecision,
+} from "../src/features/ordenes-reparacion/trabajoRecepcion.ts";
+import type { AutorizacionCliente, Orden } from "../src/types/api.ts";
 
 const BATERIA: TipoDelAlta = {
   id: "TR-001",
@@ -238,14 +247,67 @@ describe("P-50: «Otros» sin precio al agregar un trabajo", () => {
   });
 });
 
-test("P-19 (DEC-AJ-97): «+ Trabajo» sin precio lo autoriza el cliente al definirse", () => {
+test("DEC-AJ-98: «+ Trabajo» sin precio queda autorizado al definirse, sin el cliente", () => {
   const orden = {
     origen: "CLIENTE_EXTERNO",
     estado_workflow: "EN_COLA",
     historial: [{ referencia_id: "PROC-REP-080" }],
   } as unknown as Orden;
   const texto = explicacionTrabajoRecepcion(orden);
-  assert.match(texto, /Queda autorizado al agregarlo \(lo agrega Recepción\) si tiene precio/);
-  assert.match(texto, /sin precio, queda pendiente de definición y, cuando se define, lo autoriza el cliente/);
-  assert.doesNotMatch(texto, /sin precio, cuando se define su precio/);
+  assert.match(texto, /Queda autorizado al agregarlo si tiene precio/);
+  assert.match(texto, /sin precio, queda pendiente de definición y, cuando se define, queda autorizado y sigue su curso/);
+  assert.doesNotMatch(texto, /cliente/);
+});
+
+test("DEC-AJ-98: la autorización automática se muestra como tal", () => {
+  const canal = (valor: string) => valor;
+  assert.equal(autorizacionEnComprobante(null, canal, true), "Automática, con precio");
+  assert.equal(autorizacionEnComprobante(null, canal), "Agregado por Recepción");
+  assert.equal(autorizacionEnComprobante("WHATSAPP", canal, true), "WHATSAPP");
+  const automatica = {
+    origen: "AUTOMATICA",
+    resultado: "AUTORIZADO",
+    canal: null,
+  } as unknown as AutorizacionCliente;
+  assert.equal(textoDeLaDecision(automatica, canal), "Autorizado al definirse con precio");
+  const anterior = {
+    origen: "DECISION_REGISTRADA",
+    resultado: "AUTORIZADO",
+    canal: "TELEFONO",
+  } as unknown as AutorizacionCliente;
+  assert.equal(textoDeLaDecision(anterior, canal), "Autorizado por Recepción (TELEFONO)");
+});
+
+test("DEC-AJ-98: la situación «Precio pendiente de definición» tiene nombre", () => {
+  assert.equal(SITUACION.PRECIO_PENDIENTE, "Precio pendiente de definición");
+});
+
+test("DEC-AJ-98: el trabajo sin precio no figura «Esperando al cliente»", () => {
+  assert.equal(
+    etiquetaAutorizacion({ estado_autorizacion: "PENDIENTE", precio_pendiente: true }),
+    AUTORIZA_AL_DEFINIR_EL_PRECIO,
+  );
+  // Una Orden anterior con precio que espera la decisión conserva su texto.
+  assert.equal(
+    etiquetaAutorizacion({ estado_autorizacion: "PENDIENTE", precio_pendiente: false }),
+    "Esperando al cliente",
+  );
+});
+
+test("DEC-AJ-98: la autorización automática no se atribuye al cliente", () => {
+  const automatica = {
+    estado_autorizacion: "AUTORIZADO",
+    version_definicion: 2,
+    autorizaciones: [
+      { version_definicion: 1, origen: "DECISION_REGISTRADA" },
+      { version_definicion: 2, origen: "AUTOMATICA" },
+    ],
+  } as unknown as Parameters<typeof etiquetaAutorizacion>[0];
+  assert.equal(etiquetaAutorizacion(automatica), "Autorizado");
+  const delCliente = {
+    estado_autorizacion: "AUTORIZADO",
+    version_definicion: 1,
+    autorizaciones: [{ version_definicion: 1, origen: "DECISION_REGISTRADA" }],
+  } as unknown as Parameters<typeof etiquetaAutorizacion>[0];
+  assert.equal(etiquetaAutorizacion(delCliente), "Autorizado por el cliente");
 });

@@ -2,8 +2,10 @@
  * VAL-07 (DEC-AJ-19): Recepción agrega un trabajo a una Orden ya creada.
  * VAL-15 (DEC-AJ-23): el trabajo que agrega Recepción queda autorizado al
  * agregarlo; el que agrega el Taller espera la autorización de Recepción.
- * P-19 (DEC-AJ-97): el que se agrega sin precio lo autoriza el cliente
- * cuando se define el precio.
+ * DEC-AJ-98 (P-50): en una Orden de Cliente Externo todo trabajo con precio
+ * queda autorizado automáticamente al definirse, lo agregue Recepción o el
+ * Taller; el que no tiene precio queda pendiente de definición y se autoriza
+ * al definir el precio, sin otra autorización del cliente.
  * VAL-16 (DEC-AJ-24): Recepción también cierra la carga de trabajos.
  *
  * Cuándo se puede lo decide el backend (la acción AGREGAR_TRABAJO_RECEPCION
@@ -15,13 +17,16 @@
 
 import type { AutorizacionCliente, Orden } from "../../types/api";
 
-/** Texto de la autorización en un comprobante: el canal o, VAL-15, que lo
- * agregó Recepción. */
+/** Texto de la autorización en un comprobante: el canal, que se autorizó
+ * automáticamente con el precio (DEC-AJ-98) o, VAL-15, que lo agregó
+ * Recepción. */
 export function autorizacionEnComprobante(
   canal: string | null,
   nombreCanal: (valor: string) => string,
+  automatica = false,
 ): string {
-  return canal ? nombreCanal(canal) : "Agregado por Recepción";
+  if (canal) return nombreCanal(canal);
+  return automatica ? "Automática, con precio" : "Agregado por Recepción";
 }
 
 /** La carga de trabajos ya se cerró (factibilidad o espera de Recepción). */
@@ -36,7 +41,7 @@ export function definicionCerrada(orden: Orden): boolean {
 export function explicacionTrabajoRecepcion(orden: Orden): string {
   const autorizado =
     orden.origen === "CLIENTE_EXTERNO"
-      ? "Queda autorizado al agregarlo (lo agrega Recepción) si tiene precio; sin precio, queda pendiente de definición y, cuando se define, lo autoriza el cliente. "
+      ? "Queda autorizado al agregarlo si tiene precio; sin precio, queda pendiente de definición y, cuando se define, queda autorizado y sigue su curso. "
       : "";
   const evaluacion =
     "El técnico lo evalúa antes de iniciarlo; no se reserva nada hasta entonces.";
@@ -54,8 +59,10 @@ export function explicacionTrabajoRecepcion(orden: Orden): string {
 
 /**
  * Cómo quedó autorizado (o rechazado) un trabajo, para mostrarlo:
- * agregado por Recepción (sin canal), autorizado o rechazado por Recepción
- * con el canal, o la autorización inicial del comprobante de ingreso.
+ * agregado por Recepción (sin canal), autorizado automáticamente al
+ * definirse con precio (DEC-AJ-98), autorizado o rechazado por Recepción con
+ * el canal (Órdenes anteriores), o la autorización inicial del comprobante
+ * de ingreso.
  */
 export function textoDeLaDecision(
   decision: AutorizacionCliente,
@@ -64,6 +71,9 @@ export function textoDeLaDecision(
 ): string {
   if (decision.origen === "TRABAJO_DE_RECEPCION") {
     return "Autorizado: lo agregó Recepción";
+  }
+  if (decision.origen === "AUTOMATICA") {
+    return "Autorizado al definirse con precio";
   }
   const medio = decision.canal ? ` (${canal(decision.canal)})` : "";
   if (enIngreso) {

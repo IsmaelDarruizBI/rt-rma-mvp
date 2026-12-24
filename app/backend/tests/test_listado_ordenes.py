@@ -6,6 +6,8 @@ operativa -la misma que el detalle, calculada por
 que debe actuar y el tecnico titular. Listar es solo lectura.
 """
 
+import pytest
+
 from tests.fixtures.api_salidas import (
     COORDINADOR,
     RECEPCION,
@@ -115,6 +117,7 @@ def test_la_situacion_del_listado_es_la_del_detalle(tmp_path):
         assert filas[tomada_id]["situacion"]["codigo"] == "TOMADA"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_roles_del_sector_y_tecnico_titular(tmp_path):
     with _cliente(tmp_path, stock_bateria="0") as cliente:
         # Esperando la decision del cliente: camino de revision (el

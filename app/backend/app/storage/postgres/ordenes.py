@@ -120,6 +120,7 @@ from app.domain.models import (
     OrdenReparacion,
     TipoMovimientoInsumo,
     VigenciaGarantiaOrigen,
+    extiende_con_edicion,
 )
 from app.domain.models.pagos import Pago
 from app.domain.models.recepcion import RecepcionEquipo
@@ -172,6 +173,8 @@ _TIPOS_DE_MOVIMIENTO = frozenset(
         # DEC-MI-10.
         TipoMovimientoInsumo.DESPERDICIO,
         TipoMovimientoInsumo.DEVOLUCION,
+        # REQ023 (I-03).
+        TipoMovimientoInsumo.CONSUMO_POR_CORRECCION,
     }
 )
 # Atributo de la Orden entregada por ``obtener_para_modificar`` (QA-A2-H1).
@@ -344,6 +347,33 @@ _INSERTAR_CORRECCION_EQUIPO = consulta(
         (orden_id, equipo_anterior_codigo, equipo_nuevo_codigo, motivo,
          usuario_id, registrado_en, posicion)
     VALUES (%(orden)s, %(anterior)s, %(nuevo)s, %(motivo)s, %(usuario)s,
+            %(fecha)s, %(posicion)s)
+    """,
+    modo=ESCRITURA,
+)
+_INSERTAR_EDICION = consulta(
+    "ordenes.insertar_edicion_administrativa",
+    """
+    INSERT INTO rma.edicion_administrativa
+        (codigo, orden_id, usuario_id, rol, motivo, version_anterior,
+         version_nueva, cambios, referencias, registrada_en, posicion)
+    VALUES (%(codigo)s, %(orden)s, %(usuario)s, %(rol)s, %(motivo)s,
+            %(version_anterior)s, %(version_nueva)s, %(cambios)s::jsonb,
+            %(referencias)s::jsonb, %(fecha)s, %(posicion)s)
+    RETURNING id
+    """,
+    modo=ESCRITURA,
+)
+_INSERTAR_CORRECCION_ENTREGA = consulta(
+    "ordenes.insertar_correccion_entrega",
+    """
+    INSERT INTO rma.correccion_entrega
+        (codigo, orden_id, edicion_id, fecha_efectiva, recibido_por,
+         identificacion_receptor, telefono_receptor, retira_otra_persona,
+         observaciones, motivo, usuario_id, registrada_en, posicion)
+    VALUES (%(codigo)s, %(orden)s, %(edicion)s, %(fecha_efectiva)s,
+            %(recibido_por)s, %(identificacion)s, %(telefono)s,
+            %(otra_persona)s, %(observaciones)s, %(motivo)s, %(usuario)s,
             %(fecha)s, %(posicion)s)
     """,
     modo=ESCRITURA,
@@ -673,6 +703,8 @@ _INSERTAR_ORDEN = consulta(
     """,
     modo=ESCRITURA,
 )
+# REQ023: ``coalesce`` en cerrada_en: una edicion administrativa de una
+# Orden cerrada no mueve el cierre.
 _ACTUALIZAR_ORDEN = consulta(
     "ordenes.actualizar",
     """
@@ -705,7 +737,7 @@ _ACTUALIZAR_ORDEN = consulta(
         garantia_dias = %(garantia_dias)s,
         garantia_vence_referencia = %(garantia_vence_referencia)s,
         actualizado_en = %(actualizado_en)s,
-        cerrada_en = %(cerrada_en)s,
+        cerrada_en = coalesce(cerrada_en, %(cerrada_en)s),
         version = version + 1
     WHERE id = %(id)s AND version = %(version)s
     RETURNING version
@@ -783,7 +815,8 @@ _INSERTAR_DETALLE = consulta(
          cancelado_por, cancelado_en, desistimiento_solicitado_por,
          desistimiento_solicitado_en, desistimiento_motivo,
          desistimiento_canal, origen_diagnostico, garantia_con_checkin,
-         garantia_sin_checkin, politica_garantia_rma)
+         garantia_sin_checkin, politica_garantia_rma,
+         registrado_por_correccion)
     VALUES
         (%(orden)s, %(codigo)s, %(estado)s, %(condicion)s,
          %(control_estado)s, %(control_usuario_id)s, %(control_en)s,
@@ -794,7 +827,8 @@ _INSERTAR_DETALLE = consulta(
          %(desistimiento_solicitado_por)s, %(desistimiento_solicitado_en)s,
          %(desistimiento_motivo)s, %(desistimiento_canal)s,
          %(origen_diagnostico)s, %(garantia_con_checkin)s,
-         %(garantia_sin_checkin)s, %(politica_garantia_rma)s)
+         %(garantia_sin_checkin)s, %(politica_garantia_rma)s,
+         %(registrado_por_correccion)s)
     RETURNING id
     """,
     modo=ESCRITURA,
@@ -1070,7 +1104,9 @@ class PostgresOrdenReparacionRepository:
             if previa is not None:
                 if orden == previa.orden:
                     return  # idempotente: nada cambio
-                if previa.orden.esta_cerrada:
+                if previa.orden.esta_cerrada and not extiende_con_edicion(
+                    previa.orden, orden
+                ):
                     raise ConflictoDeEscrituraError(
                         f"La Orden {orden.id} ya esta cerrada: no se modifica."
                     )
@@ -1576,6 +1612,10 @@ class _Guardado:
     def escribir(self) -> Instantanea:
         orden, previa = self._orden, self._previa
         self._resolver_referencias()
+        if previa is not None:
+            # REQ023: la edicion se registra antes de cualquier otra
+            # escritura; los guardas de Orden cerrada la consultan.
+            self._edicion_administrativa(previa.id)
         cliente_id = self._cliente()
         equipo_id = self._equipo()
         raiz = self._raiz(cliente_id, equipo_id)
@@ -1621,6 +1661,7 @@ class _Guardado:
         self._fotos(orden_id)
         self._documentos_emitidos(orden_id)
         self._salida(orden_id)
+        self._correcciones_entrega(orden_id)
         self._pagos_de(orden_id)
         self._devoluciones(orden_id)
         self._descuentos(orden_id)
@@ -1791,6 +1832,8 @@ class _Guardado:
         usuarios.update(r.usuario_id for r in orden.recalculos_ajuste)
         usuarios.update(s.usuario_id for s in orden.seguimientos_retiro)
         usuarios.update(c.usuario_id for c in orden.correcciones_equipo)
+        usuarios.update(e.usuario_id for e in orden.ediciones_administrativas)
+        usuarios.update(c.usuario_id for c in orden.correcciones_entrega)
         usuarios.update(c.usuario_id for c in orden.checklists_recepcion)
         usuarios.update(
             c.usuario_id for c in orden.confirmaciones_informacion_faltante
@@ -2536,6 +2579,84 @@ class _Guardado:
                 },
             )
 
+    def _edicion_administrativa(self, orden_id: UUID) -> None:
+        """REQ023: la edicion nueva (a lo sumo una por guardado). Registrada
+        en esta transaccion, es la que habilita el override en la base
+        (``rma.override_vigente``)."""
+        nuevas = list(
+            self._con_posicion(
+                "las ediciones administrativas",
+                self._previa.orden.ediciones_administrativas,
+                self._orden.ediciones_administrativas,
+            )
+        )
+        if not nuevas:
+            return
+        if len(nuevas) > 1:
+            raise PersistenciaError(
+                "Un guardado registra a lo sumo una edicion administrativa."
+            )
+        ((posicion, edicion),) = nuevas
+        fila = self._ej.fila(
+            _INSERTAR_EDICION,
+            {
+                "codigo": edicion.id,
+                "orden": orden_id,
+                "usuario": self._id("usuario", edicion.usuario_id),
+                "rol": edicion.rol.value if edicion.rol else None,
+                "motivo": edicion.motivo,
+                "version_anterior": edicion.version_anterior,
+                "version_nueva": edicion.version_nueva,
+                "cambios": json.dumps(
+                    [c.model_dump(mode="json") for c in edicion.cambios],
+                    ensure_ascii=False,
+                ),
+                "referencias": json.dumps(edicion.referencias),
+                "fecha": edicion.fecha,
+                "posicion": posicion,
+            },
+        )
+        self._edicion_id = fila.id
+
+    def _correcciones_entrega(self, orden_id: UUID) -> None:
+        """REQ023 (16.7): las correcciones de la entrega solo crecen, y solo
+        dentro de la edicion que se esta guardando."""
+        nuevas = list(
+            self._con_posicion(
+                "las correcciones de la entrega",
+                (
+                    self._previa.orden.correcciones_entrega
+                    if self._previa
+                    else []
+                ),
+                self._orden.correcciones_entrega,
+            )
+        )
+        for posicion, correccion in nuevas:
+            if getattr(self, "_edicion_id", None) is None:
+                raise PersistenciaError(
+                    "Una correccion de la entrega exige su edicion "
+                    "administrativa en el mismo guardado."
+                )
+            self._ej.ejecutar(
+                _INSERTAR_CORRECCION_ENTREGA,
+                {
+                    "codigo": correccion.id,
+                    "orden": orden_id,
+                    "edicion": self._edicion_id,
+                    "fecha_efectiva": correccion.fecha_efectiva,
+                    "recibido_por": correccion.recibido_por,
+                    "identificacion": correccion.identificacion_receptor,
+                    "telefono": correccion.telefono_receptor,
+                    "otra_persona": correccion.retira_otra_persona,
+                    "observaciones": correccion.observaciones,
+                    "motivo": correccion.motivo,
+                    "usuario": self._id("usuario", correccion.usuario_id),
+                    "fecha": correccion.fecha,
+                    "posicion": posicion,
+                },
+            )
+
     def _correcciones_equipo(self, orden_id: UUID) -> None:
         """DEC-MI-11: las correcciones de la vinculacion solo crecen."""
         for posicion, correccion in self._con_posicion(
@@ -2805,6 +2926,7 @@ class _Guardado:
             detalle.garantia_con_checkin,
             detalle.garantia_sin_checkin,
             detalle.politica_garantia_rma,
+            detalle.registrado_por_correccion,
         )
 
     def _fila_detalle(
@@ -2835,6 +2957,8 @@ class _Guardado:
             "detalle_origen_id": self._detalle_de_origen(
                 detalle.detalle_origen_id
             ),
+            # REQ023 (T-02): solo al insertarlo; despues no cambia.
+            "registrado_por_correccion": detalle.registrado_por_correccion,
             "observaciones": detalle.observaciones,
             "cancelacion_origen": (
                 cancelacion.origen.value if cancelacion else None

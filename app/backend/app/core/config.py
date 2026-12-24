@@ -157,6 +157,12 @@ class Settings(BaseSettings):
     # E8: conectar a un PostgreSQL remoto (Supabase) exige habilitarlo
     # explicitamente; por defecto solo se acepta un servidor local.
     db_remoto_habilitado: bool = False
+    # Contingencia de REQ023 y P-50 (DEC-AJ-99, 16.13; DEC-AJ-98): apagar
+    # una funcion sin revertir migraciones. Con ``False`` la revision sigue
+    # leyendo todo lo registrado (ediciones, correcciones, autorizaciones
+    # AUTOMATICA) pero no genera registros nuevos de ese tipo.
+    edicion_administrativa: bool = True
+    autorizacion_automatica: bool = True
     # CA con que se valida el certificado (``verify-full``) de un
     # servidor remoto.
     db_sslrootcert: Path = CA_POSTGRES_POR_DEFECTO

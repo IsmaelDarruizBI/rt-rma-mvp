@@ -35,6 +35,8 @@ reparacion lista y antes de la entrega, CLIENTE_EXTERNO ofrece
 cambia el recorrido.
 """
 
+import pytest
+
 from app.application import acciones_disponibles, progreso
 from app.domain.models import RolUsuario
 from app.services import (
@@ -120,6 +122,7 @@ def test_requerimiento_sin_detalles():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_habilitada():
     orden = _orden_habilitada()
 
@@ -149,6 +152,7 @@ def test_habilitada():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_en_cola():
     orden = flujo_mvp.orden_en_cola()
 
@@ -176,6 +180,7 @@ def test_en_cola():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_toma_activa_sin_ejecucion():
     orden = flujo_mvp.orden_tomada()
 
@@ -213,6 +218,7 @@ def test_toma_activa_sin_ejecucion():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_en_reparacion():
     orden = flujo_mvp.orden_con_ejecucion_iniciada()
     ejecucion_id = orden.ejecuciones[0].id
@@ -271,6 +277,7 @@ def test_en_reparacion():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_espera_control():
     orden = flujo_mvp.orden_evaluada()
 
@@ -322,6 +329,7 @@ def test_espera_control():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_reparacion_lista_sin_notificar():
     orden = _orden_reparacion_lista_sin_notificar()
 
@@ -363,6 +371,7 @@ def test_reparacion_lista_sin_notificar():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_reparacion_lista_con_saldo():
     orden = flujo_mvp.orden_reparacion_lista()
 
@@ -405,6 +414,7 @@ def test_reparacion_lista_con_saldo():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_reparacion_lista_sin_saldo():
     orden = flujo_mvp.orden_pagada()
 
@@ -453,6 +463,7 @@ def test_reparacion_lista_sin_saldo():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_entregada():
     orden = flujo_mvp.orden_entregada()
 

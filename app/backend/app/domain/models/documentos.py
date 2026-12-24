@@ -358,7 +358,10 @@ class TrabajoAutorizadoEnDocumento(TrabajoEnDocumento):
     autorizo: una redefinicion posterior abre otra version y pide otra
     decision (BR-REP-029). Fecha, canal y quien la registro son los de esa
     decision. VAL-15: un trabajo que agrego Recepcion queda autorizado sin
-    canal (``canal`` ``None``, ``agregado_por_recepcion``).
+    canal (``canal`` ``None``, ``agregado_por_recepcion``). DEC-AJ-98: un
+    trabajo que no agrego Recepcion y quedo autorizado al definirse con
+    precio, tambien sin canal (``autorizacion_automatica``). Los documentos
+    anteriores no tienen el campo y se leen igual.
     """
 
     precio: Decimal
@@ -366,6 +369,7 @@ class TrabajoAutorizadoEnDocumento(TrabajoEnDocumento):
     autorizado_en: datetime
     canal: CanalComunicacion | None = None
     agregado_por_recepcion: bool = False
+    autorizacion_automatica: bool = False
     registrado_por: UsuarioEnDocumento | None = None
     # DEC-AJ-84: la garantia del trabajo en la Orden de Recepcion (dias).
     # ``None`` en los documentos anteriores.

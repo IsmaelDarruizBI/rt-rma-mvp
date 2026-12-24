@@ -29,6 +29,7 @@ from collections.abc import Iterable
 
 from app.domain.models import RolUsuario, Usuario
 
+from .edicion_administrativa import rol_por_override
 from .exceptions import PermisoInsuficienteError, PrecondicionInvalidaError
 from .permisos import Permiso, PermisosCatalogo, anotar_rol_habilitante
 
@@ -49,7 +50,15 @@ def actor_valido(
     Version no excepcional, para los nodos de validacion que devuelven
     un resultado en vez de interrumpir el flujo (PROC-REP-172).
     """
-    return usuario.activo and usuario.tiene_alguno(_roles(rol_requerido))
+    if not usuario.activo:
+        return False
+    if usuario.tiene_alguno(_roles(rol_requerido)):
+        return True
+    # REQ023 (16.1): el mismo permiso contextual que ``validar_alguno_de``.
+    return (
+        isinstance(rol_requerido, Permiso)
+        and rol_por_override(usuario, rol_requerido.codigo) is not None
+    )
 
 
 def validar_actor(
@@ -59,7 +68,12 @@ def validar_actor(
 
     Falla si esta inactivo o si ninguno de sus roles lo habilita.
     """
-    validar_alguno_de(usuario, _roles(rol_requerido))
+    validar_alguno_de(
+        usuario,
+        rol_requerido
+        if isinstance(rol_requerido, Permiso)
+        else _roles(rol_requerido),
+    )
 
 
 def validar_alguno_de(
@@ -81,6 +95,11 @@ def validar_alguno_de(
         )
     permitidos = _roles(roles_autorizados)
     rol = usuario.rol_habilitante(permitidos)
+    if rol is None and isinstance(roles_autorizados, Permiso):
+        # REQ023 (16.1, opcion D): dentro de la edicion administrativa de
+        # una Orden entregada, ``ORDEN_ENTREGADA_EDITAR`` habilita sus
+        # correcciones. Fuera del override devuelve siempre ``None``.
+        rol = rol_por_override(usuario, roles_autorizados.codigo)
     if rol is None:
         esperados = " o ".join(r.value for r in permitidos) or "ninguno"
         propios = ", ".join(r.value for r in usuario.roles)

@@ -123,6 +123,7 @@ export function colorDeSituacion(codigo: string | undefined): string {
   if (
     codigo.startsWith("ESPERANDO") ||
     codigo.startsWith("PENDIENTE") ||
+    codigo === "PRECIO_PENDIENTE" ||
     codigo === "REQUIERE_REVISION_TECNICA"
   ) {
     return colores.alerta;

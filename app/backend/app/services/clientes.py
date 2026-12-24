@@ -16,6 +16,7 @@ from app.domain.models import Cliente, OrdenReparacion, Usuario
 
 from . import permisos
 from .autorizacion import validar_alguno_de
+from .edicion_administrativa import admite_cambios
 from .exceptions import PrecondicionInvalidaError
 from .workflow import registrar_accion_funcional
 
@@ -239,7 +240,8 @@ def modificar_datos_cliente(
     ]
     cliente = orden.cliente.model_copy(update=nuevos)
     # En una Orden cerrada la copia no se toca: solo cuenta el registro.
-    if not cambios and (orden.esta_cerrada or cliente == orden.cliente):
+    # REQ023 (C-01): dentro de la edicion administrativa, si.
+    if not cambios and (not admite_cambios(orden) or cliente == orden.cliente):
         return None
     orden = registrar_accion_funcional(
         orden,
@@ -250,6 +252,6 @@ def modificar_datos_cliente(
         observacion="; ".join(cambios)
         or "La Orden toma los datos vigentes del cliente",
     )
-    if not orden.esta_cerrada:
+    if admite_cambios(orden):
         orden.cliente = cliente
     return orden, cliente

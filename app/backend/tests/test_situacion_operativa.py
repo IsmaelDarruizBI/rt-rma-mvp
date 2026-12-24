@@ -9,6 +9,8 @@ modifica la Orden.
 
 import json
 
+import pytest
+
 from tests.fixtures.api_salidas import (
     BATERIA,
     COORDINADOR,
@@ -201,6 +203,7 @@ def test_con_recepcion_confirmada_queda_pendiente_de_definicion(tmp_path):
         assert situacion["avisos"] == []
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_esperando_autorizacion_del_cliente(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _revisada(cliente)
@@ -245,6 +248,7 @@ def test_esperando_repuestos_en_100_y_en_120(tmp_path):
         assert _codigos(revalidar) == ["REVALIDAR_RECURSOS"]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_pendiente_de_prioridad_en_cola_y_tomada(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         # Fuera del ingreso inicial (revision) no entra sola a la cola.
@@ -284,6 +288,7 @@ def test_pendiente_de_prioridad_en_cola_y_tomada(tmp_path):
         assert situacion["desde"] == toma["inicio"]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_tomada_sin_custodia_la_recepcion_es_lo_que_sigue(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _revisada(cliente)
@@ -482,6 +487,7 @@ def test_rt_interno_informa_a_gestion_rt_sin_autorizacion(tmp_path):
 # --- Estados mixtos y solo lectura -------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_estado_mixto_conserva_los_bloqueos_secundarios(tmp_path):
     with _cliente(tmp_path, stock_bateria="5", stock_pantalla="0") as cliente:
         orden_id = _revisada(cliente, BATERIA, PANTALLA, PANTALLA)

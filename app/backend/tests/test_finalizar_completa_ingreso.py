@@ -177,6 +177,7 @@ def test_en_la_cola_la_ejecucion_sigue_esperando_la_evaluacion(cliente):
     f.iniciar(cliente, orden_id)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_los_trabajos_del_taller_siguen_esperando_a_recepcion(cliente):
     # El Taller revisa, define (075) y finaliza: no hay trabajos
     # autorizados, asi que ni comprobante de ingreso ni cola.

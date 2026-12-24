@@ -221,6 +221,7 @@ def test_rt_interno_sigue_sin_comprobante_ni_confirmacion(cliente):
     assert orden["recepcion"]["confirmacion"] is None
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_despues_el_tecnico_define_y_el_cliente_autoriza(cliente):
     orden_id = f.ok(_crear(cliente))["id"]
     f.ok(_enviar(cliente, orden_id))
@@ -250,6 +251,7 @@ def test_despues_el_tecnico_define_y_el_cliente_autoriza(cliente):
     f.iniciar(cliente, orden_id)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_con_trabajos_sigue_el_comprobante_de_ingreso(cliente):
     orden = f.ok(_crear(cliente, trabajo_inicial=f.BATERIA))
     assert "ENVIAR_A_REVISION" not in f.codigos(orden)
@@ -269,6 +271,7 @@ def test_con_trabajos_sigue_el_comprobante_de_ingreso(cliente):
 # --- DEC-AJ-08: crear y generar (dos comandos idempotentes) ------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_crear_y_generar_con_trabajos_es_idempotente(cliente, tmp_path):
     orden_id = f.ok(_crear(cliente, trabajo_inicial=f.BATERIA))["id"]
     # El canal llega preseleccionado y se puede cambiar: se registra.

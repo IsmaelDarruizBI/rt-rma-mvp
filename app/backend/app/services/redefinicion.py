@@ -18,8 +18,8 @@ Detalle:
   invalida los overrides anteriores del Detalle (BR-REP-003, ver
   ``services.recursos.tiene_override_factibilidad``) y, en un Origen que
   exige autorizacion del cliente, tambien su autorizacion: la definicion
-  nueva es otra version y queda pendiente (BR-REP-029, derivado en
-  ``services.autorizacion_cliente``).
+  nueva es otra version (BR-REP-029) y, DEC-AJ-98 (P-50), con precio queda
+  autorizada al definirse (``services.autorizacion_cliente``).
 
 El ciclo de redefinicion de un Detalle empieza en su ultimo PROC-REP-200
 "Requiere redefinicion": solo un 126 posterior habilita el 127. Todo se
@@ -42,7 +42,7 @@ from app.domain.models import (
 
 from . import garantia_orden, permisos
 from .autorizacion import validar_actor
-from .autorizacion_cliente import situacion_de_la_orden
+from .autorizacion_cliente import autorizar_al_definirse, situacion_de_la_orden
 from .compatibilidad import exigir_compatible
 from .custodia import checkin_de
 from .descuentos import registrar_recalculos
@@ -208,8 +208,8 @@ def redefinir_detalle(
     """PROC-REP-127: el TECNICO redefine el MISMO Detalle (V1.4, DC06).
 
     Toda redefinicion nace de una revision tecnica (PROC-REP-126); Recepcion
-    no registra redefiniciones: gestiona la autorizacion del cliente de la
-    nueva definicion (PROC-REP-046/047).
+    no registra redefiniciones. DEC-AJ-98 (P-50): la nueva definicion con
+    precio queda autorizada al definirse, sin la decision del cliente.
 
     Exige un PROC-REP-126 de ese Detalle en su ciclo actual
     (``revision_vigente``), un Tipo activo y la Orden en el circuito de
@@ -325,10 +325,18 @@ def aplicar_redefinicion(
     redefinido.origen_diagnostico = OrigenDiagnostico.REVISION_TECNICA
     # DEC-AJ-10 (D-10.4): evidencia de los ajustes vigentes cuyo importe
     # cambia con el precio nuevo.
-    return registrar_recalculos(
+    nueva_orden = registrar_recalculos(
         orden,
         nueva_orden,
         causa=CausaRecalculo.REDEFINICION,
+        usuario_id=usuario.id,
+        fecha=fecha,
+    )
+    # DEC-AJ-98 (P-50): la definicion nueva con precio queda autorizada; la
+    # decision anterior sigue en la historia (BR-REP-029).
+    return autorizar_al_definirse(
+        nueva_orden,
+        detalle_ids={detalle_id},
         usuario_id=usuario.id,
         fecha=fecha,
     )

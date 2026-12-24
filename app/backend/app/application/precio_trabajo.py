@@ -31,7 +31,7 @@ from app.services.precio_trabajo import (
 )
 from app.services.resolucion import ResultadoEvaluacionOrden
 
-from .autorizacion_cliente import continuar_si_autorizo_trabajos_de_recepcion
+from .autorizacion_cliente import continuar_si_se_autorizaron
 from .contexto import ApplicationContext
 from .ingreso import precio_manual_de, tipo_para_detalle
 from .modificacion import orden_para_modificar
@@ -86,12 +86,10 @@ def definir_precio_trabajo(
             fecha=fecha,
             manual=manual,
         )
-        # VAL-15: el trabajo de Recepcion que se incorporo con precio y lo
-        # perdio por un cambio de modelo queda autorizado con su precio y,
-        # con la carga cerrada, sigue a su factibilidad. El que se incorporo
-        # sin precio espera al cliente (DEC-AJ-97): no hay nada que
-        # continuar.
-        orden = continuar_si_autorizo_trabajos_de_recepcion(
+        # DEC-AJ-98 (P-50): con el precio definido el trabajo queda autorizado
+        # y, con la carga cerrada, sigue a su factibilidad, sin pedir otra
+        # autorizacion al cliente.
+        orden = continuar_si_se_autorizaron(
             contexto, anterior, orden, usuario_id=usuario.id, fecha=fecha
         )
         contexto.ordenes.guardar(orden)
@@ -110,12 +108,17 @@ def modificar_precio_trabajo(
 ) -> OrdenReparacion:
     """REQ011: cambiar el precio de un trabajo hasta la entrega, con motivo.
 
-    Si el trabajo sin empezar vuelve a esperar al cliente y no queda otro
-    para hacer, la Orden espera su decision (211 -> 129), como siempre.
+    DEC-AJ-98 (P-50): el precio nuevo no vuelve a pedir la autorizacion del
+    cliente; si la version nueva queda autorizada con la carga cerrada,
+    sigue a su factibilidad. Solo un trabajo de una Orden anterior que
+    todavia espera la decision puede dejar la Orden en 129, como siempre.
     """
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
-    with orden_para_modificar(contexto, orden_id) as anterior:
+    with (
+        contexto.transaccion(),
+        orden_para_modificar(contexto, orden_id) as anterior,
+    ):
         orden = modificar_precio(
             anterior,
             detalle_id=detalle_id,
@@ -124,6 +127,9 @@ def modificar_precio_trabajo(
             usuario=usuario,
             fecha=fecha,
             canal_aceptacion=canal_aceptacion,
+        )
+        orden = continuar_si_se_autorizaron(
+            contexto, anterior, orden, usuario_id=usuario.id, fecha=fecha
         )
         esperando = detalles_pendientes_de_autorizacion(orden)
         if (
@@ -163,6 +169,9 @@ def redeterminar_precios(
         for tipo in contexto.catalogos.listar_tipos_reparacion()
         if tipo.id in ids
     }
+    # DEC-AJ-98: si un trabajo quedo autorizado con el precio nuevo, la
+    # continuacion (factibilidad) la hace quien llama, despues de conciliar
+    # las piezas con el modelo nuevo (DEC-AJ-14).
     return redeterminar_por_cambio_de_modelo(
         orden, tipos=tipos, usuario=usuario, fecha=fecha
     )

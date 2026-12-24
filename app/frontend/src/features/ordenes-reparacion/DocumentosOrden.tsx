@@ -1583,7 +1583,7 @@ function TablaAutorizados({
       }
       filas={contenido.trabajos.map((trabajo) => [
         trabajo.nombre,
-        `${fechaHora(trabajo.autorizado_en)} · ${autorizacionEnComprobante(trabajo.canal, (canal) => etiqueta(CANAL, canal))}`,
+        `${fechaHora(trabajo.autorizado_en)} · ${autorizacionEnComprobante(trabajo.canal, (canal) => etiqueta(CANAL, canal), trabajo.autorizacion_automatica)}`,
         importe(trabajo.precio),
         ...(conAjuste
           ? [

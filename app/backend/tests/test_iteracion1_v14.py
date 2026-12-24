@@ -658,6 +658,7 @@ def test_var_rep_042_otro_detalle_no_espera_la_ejecucion(cliente):
 # --- DC06: el Tecnico define; Recepcion gestiona al cliente ------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_dc06_el_tecnico_define_y_recepcion_registra_la_decision(cliente):
     orden_id = f.por_revision(cliente, f.BATERIA)
     orden = _orden(cliente, orden_id)

@@ -87,6 +87,7 @@ def _autorizada(cliente) -> str:
 # --- Cuando se ofrece -------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_no_se_ofrece_antes_de_autorizar_ni_se_emite_solo(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = definida(cliente, autorizar=False)
@@ -143,6 +144,7 @@ def test_solo_recepcion_lo_emite(tmp_path):
 # --- Contenido ---------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_autorizacion_parcial_lista_solo_lo_autorizado(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = por_revision(cliente, BATERIA, PANTALLA, PANTALLA)
@@ -206,6 +208,7 @@ def test_un_cancelado_despues_de_autorizar_no_figura(tmp_path):
 # --- Versiones y duplicados --------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_reintento_no_duplica_el_comprobante(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _autorizada(cliente)
@@ -219,6 +222,7 @@ def test_un_reintento_no_duplica_el_comprobante(tmp_path):
         assert not _ofrecida(orden)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_otro_trabajo_autorizado_da_una_version_nueva(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _dos_trabajos_presentados(cliente)
@@ -257,6 +261,7 @@ def test_otro_trabajo_autorizado_da_una_version_nueva(tmp_path):
         assert not _ofrecida(orden)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_comprobante_de_recepcion_sigue_igual(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _autorizada(cliente)
@@ -276,6 +281,7 @@ def test_el_comprobante_de_recepcion_sigue_igual(tmp_path):
 # --- PDF ---------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_pdf_del_comprobante(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _autorizada(cliente)
@@ -323,6 +329,7 @@ def test_pdf_solo_del_comprobante_de_autorizacion(tmp_path):
 # --- Identificadores de trazabilidad -----------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_cada_emision_con_su_system_action_y_nunca_acc_rep_026(tmp_path):
     """REC a pedido: ACC-REP-002. AUT: ACC-REP-060. ACC-REP-026 es la
     entrega del equipo (hp-rep-001.yaml): ninguna emision la usa, tampoco

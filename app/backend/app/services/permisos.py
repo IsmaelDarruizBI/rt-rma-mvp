@@ -448,6 +448,20 @@ ENTREGA = _definir(
     (ADMIN, RECEP),
     SALIDA,
 )
+# REQ023 (DEC-AJ-99, 16.1 opcion D): edicion integral de una Orden entregada.
+# Dentro de la edicion habilita las correcciones de esa Orden aunque el
+# usuario no tenga el permiso propio de cada una
+# (``services.edicion_administrativa.PERMISOS_DEL_OVERRIDE``); fuera de ella
+# no habilita nada. Como los demas permisos de escritura de las Ordenes, no
+# declara ORDENES_CONSULTAR como requisito: sin consulta no se llega a la
+# Orden, y declararlo impediria restringir la consulta (DC27B) sin revocar
+# antes este permiso.
+ORDEN_ENTREGADA_EDITAR = _definir(
+    "ORDEN_ENTREGADA_EDITAR",
+    "Editar Órdenes entregadas (corrección administrativa integral)",
+    (ADMIN, RECEP),
+    SALIDA,
+)
 
 # --- Inventario y catalogos ---
 INVENTARIO = "Inventario y catálogos"

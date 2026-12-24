@@ -43,6 +43,8 @@ _SUMAN = {
 }
 _RESTAN = {
     TipoMovimientoInsumo.CONSUMO,
+    # REQ023 (I-03): el repuesto usado y no registrado.
+    TipoMovimientoInsumo.CONSUMO_POR_CORRECCION,
     TipoMovimientoInsumo.DESPERDICIO,
     TipoMovimientoInsumo.AJUSTE_NEGATIVO,
 }

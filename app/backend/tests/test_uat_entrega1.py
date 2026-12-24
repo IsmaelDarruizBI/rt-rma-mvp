@@ -372,6 +372,7 @@ def test_recepcion_modifica_el_precio_y_queda_registrado(cliente):
     assert "Acuerdo con el cliente." in paso["observacion"]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_sin_aceptacion_el_trabajo_sin_empezar_espera_al_cliente(cliente):
     orden_id = definida(cliente, BATERIA)
 

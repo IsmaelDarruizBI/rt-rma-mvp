@@ -49,6 +49,7 @@ def _sin_reparacion(orden, usuario=RECEPCION, motivo=MOTIVO, **extra):
 # --- Definicion -----------------------------------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_definicion_se_finaliza_al_validar_la_factibilidad():
     assert definicion_finalizada(flujo_mvp.orden_con_detalle()) is False
     assert definicion_finalizada(flujo_mvp.orden_con_factibilidad()) is True
@@ -72,6 +73,7 @@ def test_finalizar_exige_recepcion_un_detalle_y_definicion_abierta():
         )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_finalizar_desde_revision_exige_el_065_y_un_detalle():
     with pytest.raises(PrecondicionInvalidaError):
         exigir_definicion_finalizable(
@@ -154,6 +156,7 @@ def test_sin_reparacion_guards():
         _sin_reparacion(_sin_reparacion(revisada))
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_lista_para_cierre_sin_069_sigue_siendo_reparacion_lista():
     assert lista_para_cierre(flujo_mvp.orden_reparacion_lista()) is True
     assert lista_para_cierre(flujo_mvp.orden_con_factibilidad()) is False

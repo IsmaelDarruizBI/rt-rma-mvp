@@ -433,6 +433,7 @@ def test_3_comprobante_de_recepcion_emitido(cliente):
     assert marcas["comprobante_recepcion"]["generado"] is True
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_4_el_comprobante_no_implica_autorizacion_comercial(cliente):
     orden_id = _ingresar(cliente)
     ok(_a_revision(cliente, orden_id))
@@ -463,7 +464,12 @@ def test_4_el_comprobante_no_implica_autorizacion_comercial(cliente):
     texto = json.dumps(contenido)
     assert "DET-00" not in texto
     assert "80000" not in texto and "50000" not in texto
-    assert "No implica autorizacion de reparaciones" in contenido["leyenda"]
+    # Cierre de P-50 (DEC-AJ-98): la leyenda ya no dice que cada trabajo
+    # requiere la autorizacion del cliente (los trabajos con precio quedan
+    # autorizados al definirse); solo acredita la recepcion del equipo. «No
+    # es un comprobante de pago.» lo antepone el documento (visor y PDF).
+    assert "acredita la recepción del equipo" in contenido["leyenda"]
+    assert "autorizacion del cliente" not in contenido["leyenda"]
 
 
 # --- 5/6. Custodia independiente del comprobante -----------------------------

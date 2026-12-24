@@ -130,7 +130,8 @@ def test_el_esquema_rma_queda_completo_y_consistente(postgres_descartable):
         # DEC-AJ-68, conciliacion_inventario_cerrojo (fila unica).
         # 91: DEC-AJ-85 suma la tabla del PIN de desbloqueo cifrado.
         # 92: DEC-AJ-93 suma ajuste_garantia_orden.
-        assert conteo == (92, 9)
+        # 94: DEC-AJ-99 suma edicion_administrativa y correccion_entrega.
+        assert conteo == (94, 9)
         diferencias = conexion.execute(
             "select count(*) from rma.verificar_integridad()"
         ).fetchone()

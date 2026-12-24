@@ -108,6 +108,10 @@ TABLAS_DEPENDIENTES = frozenset({
     # DEC-AJ-93 (revisado el 15/12/2026): los ajustes manuales de la garantia
     # de cada Orden (REQ015).
     "ajuste_garantia_orden",
+    # DEC-AJ-99 (revisado el 20/12/2026): las ediciones administrativas de
+    # las Ordenes entregadas (REQ023) y sus correcciones de la entrega. Son
+    # inmutables: se borran solo junto con su Orden.
+    "edicion_administrativa", "correccion_entrega",
 })
 # En algunas (acciones, eventos, movimientos de stock, auditoria tecnica,
 # comunicaciones) hay filas que no son de ninguna Orden: se conservan. La

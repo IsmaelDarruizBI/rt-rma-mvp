@@ -163,6 +163,7 @@ def test_solo_recepcion_puede_definir_detalle(usuario):
 # 4) y 5) PROC-REP-150: ACT-COORD o ACT-RECEP.
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_coordinador_puede_definir_prioridad():
     habilitada = flujo_mvp.orden_habilitada()
 
@@ -173,6 +174,7 @@ def test_coordinador_puede_definir_prioridad():
     assert orden.prioridad == 2
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_recepcion_tambien_puede_definir_prioridad():
     """PROC-REP-150 declara actores_alternativos: [ACT-RECEP]."""
     habilitada = flujo_mvp.orden_habilitada()
@@ -189,6 +191,7 @@ def test_recepcion_tambien_puede_definir_prioridad():
     "usuario",
     [TECNICO, ADMINISTRADOR, COORDINADOR_INACTIVO, RECEPCION_INACTIVA],
 )
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_solo_coordinacion_o_recepcion_definen_prioridad(usuario):
     """Ampliar a dos actores no abre la accion a cualquiera."""
     habilitada = flujo_mvp.orden_habilitada()
@@ -202,6 +205,7 @@ def test_solo_coordinacion_o_recepcion_definen_prioridad(usuario):
 # 6) y 7) PROC-REP-180: ACT-TECH.
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_tecnico_puede_tomar_orden():
     orden = tomar_orden(
         flujo_mvp.orden_en_cola(),
@@ -234,6 +238,7 @@ def test_solo_un_tecnico_puede_tomar_orden(usuario):
 @pytest.mark.parametrize(
     "usuario", [RECEPCION, ADMINISTRADOR, TECNICO_INACTIVO]
 )
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_validacion_de_estacion_rechaza_a_quien_no_es_tecnico(usuario):
     _, valida = validar_estacion_trabajo(
         flujo_mvp.orden_en_cola(),
@@ -250,6 +255,7 @@ def test_la_validacion_de_estacion_rechaza_a_quien_no_es_tecnico(usuario):
 # PROC-REP-181: ACT-TECH.
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.parametrize("usuario", [RECEPCION, COORDINADOR, TECNICO_INACTIVO])
 def test_solo_un_tecnico_puede_seleccionar_detalle(usuario):
     tomada = flujo_mvp.orden_en_cola()
@@ -269,6 +275,7 @@ def test_solo_un_tecnico_puede_seleccionar_detalle(usuario):
 @pytest.mark.parametrize(
     "usuario", [RECEPCION, ADMINISTRADOR, TECNICO_INACTIVO]
 )
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_solo_un_tecnico_puede_ejecutar_el_detalle(usuario):
     orden = reservar_insumos_e_iniciar_ejecucion(
         flujo_mvp.orden_tomada(),
@@ -288,6 +295,7 @@ def test_solo_un_tecnico_puede_ejecutar_el_detalle(usuario):
 # 8) PROC-REP-200: ACT-TECH.
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_tecnico_puede_registrar_la_ejecucion():
     orden = flujo_mvp.orden_con_ejecucion_iniciada()
 
@@ -311,6 +319,7 @@ def test_tecnico_puede_registrar_la_ejecucion():
 @pytest.mark.parametrize(
     "usuario", [RECEPCION, ADMINISTRADOR, TECNICO_INACTIVO]
 )
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_solo_un_tecnico_puede_registrar_la_ejecucion(usuario):
     orden = flujo_mvp.orden_con_ejecucion_iniciada()
 
@@ -329,6 +338,7 @@ def test_solo_un_tecnico_puede_registrar_la_ejecucion(usuario):
 # 9) y 10) PROC-REP-220/230: ACT-RECEP.
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_recepcion_puede_realizar_el_control_tecnico():
     orden = aprobar_control_tecnico(
         flujo_mvp.orden_evaluada(), usuario=RECEPCION, fecha=t(160)
@@ -352,6 +362,7 @@ def test_el_tecnico_no_puede_aprobar_su_propio_control(usuario):
 # 11) PROC-REP-260: ACT-RECEP.
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_recepcion_puede_notificar_al_cliente():
     lista = marcar_reparacion_lista(flujo_mvp.orden_controlada(), fecha=t(170))
 
@@ -360,6 +371,7 @@ def test_recepcion_puede_notificar_al_cliente():
     assert orden.current_process == "PROC-REP-260"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.parametrize("usuario", [TECNICO, COORDINADOR, RECEPCION_INACTIVA])
 def test_solo_recepcion_puede_notificar_al_cliente(usuario):
     lista = marcar_reparacion_lista(flujo_mvp.orden_controlada(), fecha=t(170))
@@ -371,6 +383,7 @@ def test_solo_recepcion_puede_notificar_al_cliente(usuario):
 # 12) y 13) PROC-REP-270: ACT-ADMIN o ACT-RECEP.
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_administrador_puede_entregar_el_equipo():
     orden = entregar_equipo(
         flujo_mvp.orden_documentada(), usuario=ADMINISTRADOR, fecha=t(195)
@@ -380,6 +393,7 @@ def test_administrador_puede_entregar_el_equipo():
     assert orden.current_process == "EVT-REP-999"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_recepcion_tambien_puede_entregar_el_equipo():
     """PROC-REP-270 declara actores_alternativos: [ACT-RECEP]."""
     orden = entregar_equipo(
@@ -401,6 +415,7 @@ def test_solo_administracion_o_recepcion_entregan(usuario):
         )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_recepcion_no_puede_saltear_la_condicion_de_entrega():
     """Ampliar el actor no relaja la regla comercial (BR-REP-017-B)."""
     con_saldo = flujo_mvp.orden_reparacion_lista()
@@ -421,6 +436,7 @@ def test_recepcion_no_puede_saltear_la_condicion_de_entrega():
         (ADMINISTRADOR_INACTIVO, "entregar"),
     ],
 )
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_usuario_inactivo_no_puede_operar(usuario, operacion):
     """El rol correcto no alcanza: la sesion tiene que estar activa."""
     if operacion == "crear":
@@ -467,6 +483,7 @@ def test_los_nodos_de_sistema_no_reciben_usuario(servicio):
     assert "usuario" not in signature(servicio).parameters
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_los_nodos_de_sistema_corren_sin_actor_humano():
     """PROC-REP-060/140/170 avanzan sin que nadie los firme."""
     con_factibilidad = flujo_mvp.orden_con_factibilidad()
@@ -478,6 +495,7 @@ def test_los_nodos_de_sistema_corren_sin_actor_humano():
     assert en_cola.estado_workflow is EstadoWorkflow.EN_COLA
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_historial_de_los_nodos_de_sistema_no_tiene_usuario():
     orden = flujo_mvp.orden_entregada()
     por_nodo = {paso.process_id: paso.usuario_id for paso in orden.historial}
@@ -496,6 +514,7 @@ def test_el_historial_de_los_nodos_de_sistema_no_tiene_usuario():
 # Tecnico incluido- podia registrar un Pago.
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.parametrize("usuario", [ADMINISTRADOR, RECEPCION, COORDINADOR])
 def test_registrar_pago_permite_administrador_recepcion_y_coordinador(
     usuario,
@@ -538,6 +557,7 @@ def test_registrar_pago_rechaza_un_usuario_inactivo():
 # No-mutacion ante una validacion fallida.
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_una_autorizacion_fallida_no_modifica_la_orden():
     original = flujo_mvp.orden_en_cola()
     antes = original.model_dump(mode="json")
@@ -555,6 +575,7 @@ def test_una_autorizacion_fallida_no_modifica_la_orden():
     assert original.historial[-1].process_id == "PROC-REP-170"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_control_rechazado_por_rol_no_aprueba_nada():
     original = flujo_mvp.orden_evaluada()
     antes = original.model_dump(mode="json")
@@ -571,6 +592,7 @@ def test_un_control_rechazado_por_rol_no_aprueba_nada():
 # 15) El E2E sigue pasando con los cuatro actores correctos.
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_happy_path_usa_los_cuatro_actores_correctos():
     orden = flujo_mvp.orden_entregada()
 
@@ -602,6 +624,7 @@ def test_el_happy_path_usa_los_cuatro_actores_correctos():
 # --- Identidad: la Ejecucion pertenece al tecnico que la inicio --------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_tecnico_propietario_puede_ejecutar_y_completar():
     """HP-REP-001: TECH-001 toma, inicia, ejecuta y completa."""
     orden = flujo_mvp.orden_con_ejecucion_iniciada()
@@ -626,6 +649,7 @@ def test_el_tecnico_propietario_puede_ejecutar_y_completar():
     assert por_nodo["PROC-REP-200"] == TECNICO.id
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_otro_tecnico_no_puede_ejecutar_la_ejecucion_activa():
     """PROC-REP-190: la Ejecucion es de quien la inicio."""
     orden = reservar_insumos_e_iniciar_ejecucion(
@@ -643,6 +667,7 @@ def test_otro_tecnico_no_puede_ejecutar_la_ejecucion_activa():
         )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_otro_tecnico_no_puede_completar_la_ejecucion_activa():
     """PROC-REP-200: continuarla exige una Ejecucion nueva.
 
@@ -662,6 +687,7 @@ def test_otro_tecnico_no_puede_completar_la_ejecucion_activa():
         )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_fallo_de_identidad_no_muta_la_orden():
     original = flujo_mvp.orden_con_ejecucion_iniciada()
     antes = original.model_dump(mode="json")
@@ -687,6 +713,7 @@ def test_un_fallo_de_identidad_no_muta_la_orden():
     assert original.ejecuciones[0].fin is None
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_ejecucion_debe_pertenecer_a_la_toma_activa():
     """La Ejecucion, la toma y el tecnico son la misma identidad."""
     orden = flujo_mvp.orden_con_ejecucion_iniciada()

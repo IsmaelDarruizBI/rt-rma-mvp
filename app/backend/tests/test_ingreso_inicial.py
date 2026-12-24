@@ -95,6 +95,7 @@ def test_antes_de_generar_no_hay_confirmacion_ni_autorizacion_sueltas(
     assert generar["bloqueo"] is None
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_generar_confirma_finaliza_autoriza_emite_y_encola(cliente):
     orden_id = crear_con_recepcion(cliente)
     agregar(cliente, orden_id, BATERIA)
@@ -427,6 +428,7 @@ def test_tampoco_los_roles_que_podian_confirmar(cliente, tmp_path):
     assert archivo(tmp_path, orden_id) == antes
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_despues_del_comprobante_no_se_duplica_nada(cliente, tmp_path):
     orden_id = ingresada(cliente)
     antes = archivo(tmp_path, orden_id)
@@ -469,6 +471,7 @@ def test_sin_check_in_se_genera_el_comprobante(cliente):
     assert orden["reparaciones_detail"][0]["garantia_dias"] == 90
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_los_otros_origenes_y_la_revision_siguen_igual(cliente):
     # RT_INTERNO: finaliza sin confirmacion de recepcion.
     # REQ012 (DEC-AJ-87): al habilitarse entra sola a la cola con prioridad 4.
@@ -572,6 +575,7 @@ def test_falla_a_mitad_de_camino_no_deja_estados_parciales(
 # --- Presentacion: pendiente de comprobante y autorizado ---------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_antes_del_comprobante_pendiente_y_despues_autorizado(cliente):
     orden_id = crear_con_recepcion(cliente)
     agregar(cliente, orden_id)
@@ -602,6 +606,7 @@ def test_antes_del_comprobante_pendiente_y_despues_autorizado(cliente):
     assert detalle["autorizado_en_ingreso"] is True
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_una_autorizacion_posterior_no_es_la_del_ingreso(cliente):
     """Redefinido despues del ingreso, el trabajo vuelve a esperar al
     cliente con la representacion de siempre."""

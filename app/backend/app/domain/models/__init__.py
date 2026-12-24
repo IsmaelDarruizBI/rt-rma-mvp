@@ -78,6 +78,12 @@ from .documentos import (
     TrabajoRealizadoEnDocumento,
     UsuarioEnDocumento,
 )
+from .edicion import (
+    CambioEdicion,
+    CorreccionEntrega,
+    EdicionAdministrativa,
+    extiende_con_edicion,
+)
 from .enums import (
     CanalComunicacion,
     CausaEleccionPieza,
@@ -178,6 +184,10 @@ from .textos_legales import (
 from .workflow import HistorialWorkflow
 
 __all__ = [
+    "CambioEdicion",
+    "CorreccionEntrega",
+    "EdicionAdministrativa",
+    "extiende_con_edicion",
     "PoliticaGarantiaRma",
     "CambioDatoIngreso",
     "CambioConfiguracion",

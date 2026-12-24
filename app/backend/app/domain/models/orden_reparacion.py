@@ -15,6 +15,7 @@ from .descuentos import (
     importe_de_descuento,
 )
 from .documentos import DocumentosOrden
+from .edicion import CorreccionEntrega, EdicionAdministrativa
 from .enums import (
     EstadoControl,
     EstadoPago,
@@ -233,6 +234,16 @@ class OrdenReparacion(BaseModel):
     # ``garantia``.
     modelo_garantia: ModeloGarantia = ModeloGarantia.POR_DETALLE
     garantia: GarantiaOrden | None = None
+
+    # REQ023 (DEC-AJ-99): ediciones administrativas de la Orden entregada y
+    # correcciones de su entrega, de la mas antigua a la mas reciente. Vacias
+    # en las Ordenes que nunca se editaron (un JSON anterior carga igual).
+    ediciones_administrativas: list[EdicionAdministrativa] = Field(
+        default_factory=list
+    )
+    correcciones_entrega: list[CorreccionEntrega] = Field(
+        default_factory=list
+    )
 
     created_at: datetime
     updated_at: datetime

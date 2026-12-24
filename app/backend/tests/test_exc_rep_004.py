@@ -213,6 +213,7 @@ def _reautorizar(orden, detalle_id="DET-001", minuto=91):
 # --- 1/2. Tercer resultado de PROC-REP-200 ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_requiere_redefinicion_interrumpe_y_deja_requiere_definicion():
     orden, ejecucion_id = _cerrar_200(
         _en_ejecucion(),
@@ -240,6 +241,7 @@ def test_requiere_redefinicion_interrumpe_y_deja_requiere_definicion():
     assert paso.reparacion_detail_id == "DET-001"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 @pytest.mark.parametrize("motivo", ["", "   "])
 def test_el_motivo_es_obligatorio(motivo):
     with pytest.raises(PrecondicionInvalidaError, match="motivo"):
@@ -250,6 +252,7 @@ def test_el_motivo_es_obligatorio(motivo):
         )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_interrumpido_y_requiere_redefinicion_difieren_solo_en_la_condicion():
     interrumpida, _ = _cerrar_200(
         _en_ejecucion(), registrar_ejecucion_interrumpida, motivo=MOTIVO
@@ -276,6 +279,7 @@ def test_interrumpido_y_requiere_redefinicion_difieren_solo_en_la_condicion():
     assert interrumpida.historial[-1].observacion == "Interrumpido"
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_solo_el_tecnico_propietario_puede_cerrar():
     orden = _en_ejecucion()
     ejecucion = ejecucion_activa(orden)
@@ -295,6 +299,7 @@ def test_solo_el_tecnico_propietario_puede_cerrar():
 # --- 3. Inventario (PROC-REP-210) ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_210_consume_lo_usado_y_libera_el_resto():
     previstos = [
         TipoReparacionInsumos(
@@ -326,6 +331,7 @@ def test_210_consume_lo_usado_y_libera_el_resto():
 # --- 4. Caso A: otro Detalle trabajable ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_caso_a_otro_trabajable_211_abierta_trabajable_y_toma_activa():
     orden = _en_ejecucion(TIPO_BATERIA, TIPO_PANTALLA)
 
@@ -378,6 +384,7 @@ def test_caso_a_otro_trabajable_211_abierta_trabajable_y_toma_activa():
 # --- 5. Caso B: ninguno trabajable ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_caso_b_211_requiere_revision_cierra_toma_y_va_a_125():
     orden = _en_125()
 
@@ -398,6 +405,7 @@ def test_caso_b_211_requiere_revision_cierra_toma_y_va_a_125():
     assert codigos == [("REVISAR_DETALLE", "DET-001", (TECNICO.rol,))]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_125_no_modifica_detalles_ni_workflow():
     orden, ejecucion_id = _cerrar_200(
         _en_ejecucion(),
@@ -417,6 +425,7 @@ def test_125_no_modifica_detalles_ni_workflow():
     assert despues.ejecuciones == antes.ejecuciones
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_125_solo_desde_211_con_requiere_revision():
     with pytest.raises(PrecondicionInvalidaError, match="211"):
         marcar_pendiente_revision(_en_ejecucion(), fecha=t(70))
@@ -425,6 +434,7 @@ def test_125_solo_desde_211_con_requiere_revision():
 # --- 6. Prioridad del resolver ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_requiere_definicion_gana_sobre_bloqueado_por_recursos():
     orden, factible = _validar(
         _con_detalles(TIPO_BATERIA, TIPO_PANTALLA),
@@ -446,6 +456,7 @@ def test_requiere_definicion_gana_sobre_bloqueado_por_recursos():
 # --- 7/8. PROC-REP-126 ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_126_registra_la_revision_sin_tocar_la_definicion():
     orden = _en_125()
     antes = _detalle(orden).model_copy()
@@ -479,6 +490,7 @@ def test_126_solo_tecnico(usuario):
         _revisar(_en_125(), usuario=usuario)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_126_resultado_obligatorio():
     with pytest.raises(PrecondicionInvalidaError, match="vacio"):
         revisar_detalle_pendiente(
@@ -490,6 +502,7 @@ def test_126_resultado_obligatorio():
         )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_126_fuera_del_circuito_o_con_toma_o_ejecucion():
     # En ejecucion (toma y Ejecucion activas, fuera de 125).
     with pytest.raises(PrecondicionInvalidaError):
@@ -524,6 +537,7 @@ def test_126_fuera_del_circuito_o_con_toma_o_ejecucion():
 # --- 9/10/11. PROC-REP-127 e historico ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_127_redefine_el_mismo_detalle_y_conserva_lo_anterior():
     orden = _revisar(_en_125())
     ejecuciones = list(orden.ejecuciones)
@@ -557,6 +571,7 @@ def test_127_redefine_el_mismo_detalle_y_conserva_lo_anterior():
     assert "TREP-001 -> TREP-003" in paso.observacion
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_la_primera_definicion_no_genera_historico():
     assert _detalle(_en_ejecucion()).definiciones_anteriores == []
 
@@ -582,6 +597,7 @@ def _ciclo_completo(orden, tipo, minuto):
     return orden
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_historico_a_b_c_es_append_only():
     orden = _ciclo_completo(_en_125(), TIPO_PLACA, 80)  # A -> B
     assert orden.estado_workflow is EstadoWorkflow.EN_COLA
@@ -600,6 +616,7 @@ def test_historico_a_b_c_es_append_only():
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_mismo_tipo_tambien_es_una_redefinicion_con_snapshot_nuevo():
     orden = _revisar(_en_125())
     catalogo_actual = TIPO_BATERIA.model_copy(
@@ -617,6 +634,7 @@ def test_mismo_tipo_tambien_es_una_redefinicion_con_snapshot_nuevo():
     assert detalle.garantia_dias == 120
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_127_exige_revision_del_mismo_detalle_en_el_ciclo_actual():
     # Sin 126.
     with pytest.raises(PrecondicionInvalidaError, match="PROC-REP-126"):
@@ -639,6 +657,7 @@ def test_127_exige_revision_del_mismo_detalle_en_el_ciclo_actual():
     assert _detalle(redefinida, "DET-002").definiciones_anteriores
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_una_revision_de_un_ciclo_anterior_no_habilita_127():
     orden = _ciclo_completo(_en_125(), TIPO_PLACA, 80)
     orden = _seleccionar(_volver_a_tomar(orden))
@@ -650,6 +669,7 @@ def test_una_revision_de_un_ciclo_anterior_no_habilita_127():
         _redefinir(orden, minuto=101)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_127_valida_rol_y_tipo_activo():
     orden = _revisar(_en_125())
     # V1.4 (DC06): Recepcion ya no redefine; solo el Tecnico.
@@ -680,6 +700,7 @@ def _con_override_y_ejecucion():
     return orden
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_127_invalida_el_override_anterior():
     orden = _con_override_y_ejecucion()
     assert tiene_override_factibilidad(orden, "DET-001")
@@ -701,6 +722,7 @@ def test_un_127_invalida_el_override_anterior():
     )
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_override_posterior_al_127_es_valido():
     orden = _con_override_y_ejecucion()
     orden, _ = _requiere_redefinicion(orden)
@@ -730,6 +752,7 @@ def test_un_override_posterior_al_127_es_valido():
     assert _ids(continuada).count("PROC-REP-140") == 1
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_127_de_otro_detalle_no_invalida_el_override():
     orden = _con_detalles(TIPO_BATERIA, TIPO_PANTALLA)
     orden = registrar_accion_funcional(
@@ -753,6 +776,7 @@ def test_el_127_de_otro_detalle_no_invalida_el_override():
 # --- 15/16. 127 -> 080 ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_127_y_080_con_stock_vuelve_a_la_cola_sin_repetir_140():
     orden = _redefinir(_revisar(_en_125()))
     orden, factible = _validar(_reautorizar(orden), _insumos(a="5"), minuto=95)
@@ -779,6 +803,7 @@ def test_127_y_080_con_stock_vuelve_a_la_cola_sin_repetir_140():
 # --- 17. Precio y pagos ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_nuevo_snapshot_cambia_total_y_saldo_incluso_negativo():
     orden = _revisar(_en_125())
     pagada = registrar_pago(
@@ -804,6 +829,7 @@ def test_el_nuevo_snapshot_cambia_total_y_saldo_incluso_negativo():
 # --- 19. Persistencia JSON ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_json_conserva_varias_definiciones_anteriores(tmp_path):
     orden = _ciclo_completo(_en_125(), TIPO_PLACA, 80)
     orden = _seleccionar(_volver_a_tomar(orden))
@@ -820,6 +846,7 @@ def test_json_conserva_varias_definiciones_anteriores(tmp_path):
     assert recargada.ejecuciones == orden.ejecuciones
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_un_json_sin_el_campo_carga_con_historico_vacio():
     datos = _detalle(_en_ejecucion()).model_dump(mode="json")
     datos.pop("definiciones_anteriores")
@@ -834,6 +861,7 @@ def test_un_json_sin_el_campo_carga_con_historico_vacio():
 # --- Progreso ---
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_progreso_muestra_125_126_127_tras_211_con_evidencia():
     orden = _redefinir(_revisar(_en_125()))
     ruta = [p.process_id for p in progreso(orden)]
@@ -868,6 +896,7 @@ class _RepoEspia:
         return getattr(self._real, nombre)
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_escrituras_de_la_orden_por_comando(tmp_path):
     """126 y 127 (con 080) guardan la Orden una sola vez.
 

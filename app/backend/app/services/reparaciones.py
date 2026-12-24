@@ -50,7 +50,7 @@ from . import garantia_orden, permisos
 from .autorizacion import validar_actor
 from .autorizacion_cliente import (
     NODO_ESPERA_AUTORIZACION,
-    autorizar_trabajos_de_recepcion,
+    autorizar_al_definirse,
     es_trabajable,
     pendiente_de_autorizacion,
 )
@@ -421,9 +421,9 @@ def definir_reparacion_detail(
             descripcion=descripcion,
         )
     )
-    # VAL-15 (DEC-AJ-23): en Cliente Externo, el trabajo que carga Recepcion
-    # queda autorizado al agregarlo (si tiene precio).
-    return autorizar_trabajos_de_recepcion(
+    # VAL-15 y DEC-AJ-98: en Cliente Externo el trabajo queda autorizado al
+    # agregarlo (si tiene precio; si no, al definirse el precio).
+    return autorizar_al_definirse(
         nueva_orden,
         detalle_ids={detalle_id},
         usuario_id=usuario.id,
@@ -527,8 +527,8 @@ def definir_reparacion_detail_luego_revision(
     """PROC-REP-068 ("Si") -> PROC-REP-075 (VAR-REP-001/002).
 
     El TECNICO define un Detalle usando el resultado de la revision
-    tecnica de una Orden EN_REVISION (V1.4, DC06: definir no es autorizar;
-    la decision del cliente la registra Recepcion en PROC-REP-046). Mismo
+    tecnica de una Orden EN_REVISION (V1.4, DC06). DEC-AJ-98 (P-50): con
+    precio queda autorizado al definirse, sin la decision del cliente. Mismo
     snapshot que PROC-REP-070, pero la traza es la del proceso real: NO
     registra PROC-REP-045 "Si" ni PROC-REP-070.
 
@@ -616,7 +616,14 @@ def definir_reparacion_detail_luego_revision(
             origen_diagnostico=OrigenDiagnostico.REVISION_TECNICA,
         )
     )
-    return nueva_orden
+    # DEC-AJ-98 (P-50): con precio queda autorizado al definirse, sin esperar
+    # al cliente; sin precio, al definirse el precio.
+    return autorizar_al_definirse(
+        nueva_orden,
+        detalle_ids={detalle_id},
+        usuario_id=usuario.id,
+        fecha=fecha,
+    )
 
 
 def agregar_detalle_adicional(
@@ -637,12 +644,13 @@ def agregar_detalle_adicional(
     durante su participacion -en la ejecucion (desde 190) o en la
     evaluacion tecnica de otro Detalle (184, ``detectado_en``)-. Lo define
     el tecnico: origen del diagnostico REVISION_TECNICA (BR-REP-026,
-    BR-REP-035) y snapshot del Tipo (BR-REP-015). En CLIENTE_EXTERNO nace
-    pendiente de autorizacion y la resolucion la gestiona Recepcion por su
-    carril (046/047), sin espera del tecnico; en los demas origenes sigue a
-    la factibilidad (080, la compone el caller). No inicia ejecucion, no
-    reserva insumos, no toca la Ejecucion activa ni la toma y no invalida la
-    autorizacion ni la definicion de los demas Detalles.
+    BR-REP-035) y snapshot del Tipo (BR-REP-015). DEC-AJ-98 (P-50): en
+    CLIENTE_EXTERNO queda autorizado al definirse si tiene precio (sin
+    precio, cuando se defina), sin pedir otra autorizacion al cliente; en
+    todos los origenes sigue a la factibilidad (080, la compone el caller).
+    No inicia ejecucion, no reserva insumos, no toca la Ejecucion activa ni
+    la toma y no invalida la autorizacion ni la definicion de los demas
+    Detalles.
 
     Solo Tipos del catalogo: el precio manual de «Otros» lo carga Recepcion
     (``tipo_reparacion_otros``); el tecnico no fija precios. DEC-AJ-12: sin
@@ -711,7 +719,14 @@ def agregar_detalle_adicional(
             origen_diagnostico=OrigenDiagnostico.REVISION_TECNICA,
         )
     )
-    return nueva_orden
+    # DEC-AJ-98 (P-50): el adicional no pide una autorizacion nueva al
+    # cliente; con precio queda autorizado, sin precio espera el precio.
+    return autorizar_al_definirse(
+        nueva_orden,
+        detalle_ids={detalle_id},
+        usuario_id=usuario.id,
+        fecha=fecha,
+    )
 
 
 def definicion_tecnica_iniciada(orden: OrdenReparacion) -> bool:
@@ -791,15 +806,16 @@ def agregar_trabajo_recepcion(
     """VAL-07 (DEC-AJ-19): Recepcion agrega un trabajo estandarizado a una
     Orden ya creada, tambien si ingreso «sin trabajo» y espera la revision.
 
-    Agregar no es autorizar ni ejecutar:
+    Agregar no es ejecutar:
 
     - el Detalle nace DEFINIDO con origen del diagnostico RECEPCION, asi que
       exige la evaluacion tecnica antes de su primera Ejecucion (BR-REP-035);
-    - en Cliente Externo nace pendiente de la decision del cliente; no se
+    - en Cliente Externo queda autorizado al agregarlo si tiene precio
+      (VAL-15, DEC-AJ-98) y, sin precio, al definirse el precio; no se
       reserva nada hasta iniciarlo (PROC-REP-185);
     - EN_REVISION con la definicion abierta, el tecnico sigue revisando
-      (PROC-REP-065) y cierra la carga; con la definicion cerrada, Recepcion
-      registra la decision del cliente por su carril (046/047);
+      (PROC-REP-065) y cierra la carga; con la definicion cerrada, sigue a
+      su factibilidad (la compone la capa de aplicacion);
     - no toca los demas Detalles, su autorizacion ni la Ejecucion activa.
 
     El precio sigue ``resolver_precio`` (DEC-AJ-12). Queda en el historial
@@ -856,8 +872,8 @@ def agregar_trabajo_recepcion(
             origen_diagnostico=OrigenDiagnostico.RECEPCION,
         )
     )
-    # VAL-15 (DEC-AJ-23): lo agrego Recepcion, asi que queda autorizado.
-    return autorizar_trabajos_de_recepcion(
+    # VAL-15 y DEC-AJ-98: queda autorizado al agregarlo, si tiene precio.
+    return autorizar_al_definirse(
         nueva_orden,
         detalle_ids={detalle_id},
         usuario_id=usuario.id,

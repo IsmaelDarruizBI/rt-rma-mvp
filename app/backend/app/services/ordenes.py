@@ -56,6 +56,7 @@ from .custodia import (
     evidencias_de_equipo,
     recepcion_inicial,
 )
+from .edicion_administrativa import admite_cambios, fecha_efectiva_corregida
 from .exceptions import (
     EntidadNoEncontradaError,
     GarantiaVencidaError,
@@ -108,7 +109,8 @@ def exigir_orden_abierta(orden: OrdenReparacion) -> None:
     estado. Consultar la Orden o iniciar una garantia RMA desde ella no
     pasa por aqui: ninguna de las dos la modifica.
     """
-    if not orden.esta_cerrada:
+    if admite_cambios(orden):
+        # REQ023: tambien una Orden entregada bajo el override administrativo.
         return
     if orden.estado_workflow is EstadoWorkflow.ENTREGADA:
         situacion = "ya fue entregada"
@@ -405,8 +407,12 @@ def fecha_de_entrega(orden: OrdenReparacion) -> datetime | None:
     """Cuando se entrego el equipo: desde ahi corre la garantia.
 
     ``entrega`` en las Ordenes entregadas desde que se registra; en una
-    anterior, el ultimo paso PROC-REP-270 del historial.
+    anterior, el ultimo paso PROC-REP-270 del historial. REQ023 (16.7): si
+    una edicion administrativa corrigio la fecha efectiva, esa.
     """
+    efectiva = fecha_efectiva_corregida(orden)
+    if efectiva is not None:
+        return efectiva
     if orden.entrega is not None:
         return orden.entrega.fecha
     pasos = [

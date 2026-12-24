@@ -103,6 +103,7 @@ def _codigos(orden: dict) -> list[str]:
 
 
 # D-G15: con los dos modelos de garantia.
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_var_rep_001_cliente_externo_de_punta_a_punta(
     cliente, modelo_garantia
 ):
@@ -268,6 +269,7 @@ def test_var_rep_002_rt_interno_sin_comprobante(cliente):
 # --- Multi-Detalle luego de revision -----------------------------------
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_multidetalle_luego_de_revision(cliente):
     orden_id = _crear_orden(cliente)
     _enviar(cliente, orden_id)
@@ -453,6 +455,7 @@ def test_hp1_no_registra_nodos_de_revision(cliente):
     } & set(_ids(orden))
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_factibilidad_fallida_luego_de_revision_espera_recursos(tmp_path):
     """Sin stock, 090 no aprueba: EXC-REP-001 (ya no es un 409).
 

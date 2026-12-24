@@ -216,6 +216,7 @@ def test_el_catalogo_propone_4_normal(tmp_path):
     ]
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_habilitada_todavia_no_tiene_prioridad(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _habilitada(cliente)
@@ -230,6 +231,7 @@ def test_habilitada_todavia_no_tiene_prioridad(tmp_path):
     assert fila["prioridad_texto"] is None
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_confirmar_sin_elegir_registra_4(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _habilitada(cliente)
@@ -253,6 +255,7 @@ def test_confirmar_sin_elegir_registra_4(tmp_path):
         (3, "Prioridad 3 · Media"),
     ],
 )
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_se_puede_elegir_1_2_o_3(tmp_path, prioridad, texto):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _habilitada(cliente)
@@ -279,6 +282,7 @@ def test_la_api_rechaza_valores_fuera_de_1_a_4(tmp_path, prioridad):
         assert archivo(tmp_path, orden_id) == antes
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_no_repite_140_ni_la_priorizacion(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _habilitada(cliente)
@@ -314,6 +318,7 @@ def _con_prioridad_historica(tmp_path, cliente, valor: int) -> str:
     return orden_id
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_las_prioridades_historicas_se_conservan(tmp_path):
     with _cliente(tmp_path, stock_bateria="5") as cliente:
         orden_id = _con_prioridad_historica(tmp_path, cliente, 9)
@@ -332,6 +337,7 @@ def test_las_prioridades_historicas_se_conservan(tmp_path):
         assert _orden(cliente, orden_id)["prioridad"] == 9
 
 
+@pytest.mark.usefixtures("autorizacion_anterior_a_dec_aj_98")
 def test_el_listado_trae_el_orden_por_prioridad(tmp_path):
     with _cliente(tmp_path, stock_bateria="9") as cliente:
         normal = _habilitada(cliente)

@@ -151,7 +151,11 @@ export type SituacionAutorizacion =
  * la decisión (con canal) o el trabajo lo agregó Recepción y quedó
  * autorizado al agregarlo (sin canal).
  */
-export type OrigenAutorizacion = "DECISION_REGISTRADA" | "TRABAJO_DE_RECEPCION";
+/** DEC-AJ-98: AUTOMATICA, autorizado al definirse con precio. */
+export type OrigenAutorizacion =
+  | "DECISION_REGISTRADA"
+  | "TRABAJO_DE_RECEPCION"
+  | "AUTOMATICA";
 
 export interface AutorizacionCliente {
   version_definicion: number;
@@ -602,6 +606,8 @@ export interface TrabajoAutorizadoEnDocumento extends TrabajoEnDocumento {
   /** VAL-15: vacío si el trabajo lo agregó Recepción. */
   canal: CanalComunicacion | null;
   agregado_por_recepcion?: boolean;
+  /** DEC-AJ-98: autorizado automáticamente al definirse con precio. */
+  autorizacion_automatica?: boolean;
   registrado_por: UsuarioEnDocumento | null;
   /** DEC-AJ-84: la garantía del trabajo (ausente en los anteriores). */
   garantia_dias?: number | null;
@@ -1182,6 +1188,8 @@ export interface OpcionesPieza {
 }
 
 export interface Detalle {
+  /** REQ023 (T-02): la edición que registró este trabajo realizado. */
+  registrado_por_correccion?: string | null;
   id: string;
   tipo_reparacion_id: string;
   /** Nombre del catálogo, resuelto por la API. No se persiste. */
@@ -1335,6 +1343,12 @@ export interface Ejecucion {
   estado_trabajo?: string | null;
   /** DC07B: si lo hecho puede revertirse. */
   reversible?: boolean | null;
+  /**
+   * REQ023 (T-05): datos corregidos por una edición administrativa, por
+   * campo, con su valor vigente. Los de arriba son los registrados y no
+   * cambian. Ausente en un backend anterior.
+   */
+  correccion_vigente?: Record<string, string | null> | null;
 }
 
 /** BR-REP-035/036: resultado de la evaluación técnica (PROC-REP-183). */
@@ -1845,6 +1859,15 @@ export interface Orden {
     usuario_id: string;
     fecha: string;
   }[];
+  /** REQ023 (DEC-AJ-99): edición administrativa de la Orden entregada. */
+  edicion_administrativa_disponible?: boolean;
+  /** Huella que la edición envía como versión esperada (409 si cambió). */
+  version_edicion?: string | null;
+  ediciones_administrativas?: EdicionAdministrativa[];
+  correcciones_entrega?: CorreccionEntrega[];
+  /** La entrega registrada al entregar, solo si se corrigió (16.7). */
+  entrega_registrada?: Devolucion | null;
+  fecha_entrega_efectiva?: string | null;
   created_at: string;
   updated_at: string;
   /** Solo lo devuelven notificar y registrar pago (PROC-REP-265). */
@@ -2094,4 +2117,53 @@ export interface Bandejas {
   rol: RolUsuario;
   roles?: RolUsuario[];
   bandejas: Bandeja[];
+}
+
+/** REQ023 (DEC-AJ-99): un cambio de una edición administrativa (16.12). */
+export interface CambioEdicion {
+  operacion: string;
+  entidad: string;
+  entidad_id: string | null;
+  campo: string;
+  anterior: string | null;
+  nuevo: string | null;
+}
+
+export interface EdicionAdministrativa {
+  id: string;
+  usuario_id: string;
+  rol: string | null;
+  fecha: string;
+  /** Vacío: el usuario no escribió un motivo (16.3). */
+  motivo: string | null;
+  version_anterior: string;
+  version_nueva: string | null;
+  cambios: CambioEdicion[];
+  referencias: string[];
+}
+
+export interface CorreccionEntrega {
+  id: string;
+  edicion_id: string;
+  fecha_efectiva: string | null;
+  recibido_por: string | null;
+  identificacion_receptor: string | null;
+  telefono_receptor: string | null;
+  retira_otra_persona: boolean | null;
+  observaciones: string | null;
+  usuario_id: string;
+  fecha: string;
+  motivo: string | null;
+}
+
+export interface OperacionEdicion {
+  tipo: string;
+  datos: Record<string, unknown>;
+}
+
+export interface ResultadoEdicion {
+  orden: Orden;
+  edicion: EdicionAdministrativa;
+  avisos: string[];
+  aplicada: boolean;
 }

@@ -277,6 +277,11 @@ class ReparacionDetail(BaseModel):
     # PROC-REP-300/305: solo en un Detalle CANCELADO.
     cancelacion: RegistroCancelacion | None = None
 
+    # REQ023 (DEC-AJ-99, T-02): el trabajo se realizo y no se registro en su
+    # momento; lo registro la edicion administrativa indicada, sin Ejecucion.
+    # ``None`` en todos los demas.
+    registrado_por_correccion: str | None = None
+
     # DC07: solicitud de desistimiento del cliente, aparte de la
     # cancelacion efectiva. Pendiente mientras el Detalle no se cancela.
     solicitud_desistimiento: SolicitudDesistimiento | None = None
