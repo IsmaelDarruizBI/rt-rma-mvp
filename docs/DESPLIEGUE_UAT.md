@@ -4207,7 +4207,7 @@ Autorización de implementación del PO del 20/12/2026 (REQ023, decisiones 16.1 
 ### 36.2 Publicación en dos etapas
 
 1. **Integración y CI:** hecho el 24/12/2026. `mvp-v2` en `0456be1`, con `business/` desde `rt-rma-app` `60d3411` (DEC-AJ-98 y DEC-AJ-99). Las imágenes de las etapas 2a y 2b se construyen desde ese commit.
-2. **Preflight de solo lectura,** el de 35.2, paso 2, más:
+2. **Preflight de solo lectura, dentro de la ventana sin usuarios operando** (lista de control en 36.6): el de 35.2, paso 2, más:
    - las definiciones actuales de `rma.exigir_orden_abierta`, `rma.orden_cerrada_no_cambia`, `rma.descuento_validar` y `rma.aplicar_movimiento_inventario` (`pg_get_functiondef`), para comparar después;
    - el conteo de `movimiento_inventario` por `tipo` y `v_conciliacion_inventario` sin filas que no concilien.
 3. **Respaldo previo y su ensayo** con 73 migraciones (35.2, paso 3).
@@ -4230,7 +4230,7 @@ Autorización de implementación del PO del 20/12/2026 (REQ023, decisiones 16.1 
      --update-env-vars=RMA_EDICION_ADMINISTRATIVA=true,RMA_AUTORIZACION_AUTOMATICA=true
    ```
 
-   - Validaciones sin escribir contra la URL etiquetada: en una Orden entregada, `version_edicion` presente y «Editar Orden» visible para Recepción y Administración.
+   - Validaciones sin escribir contra la URL etiquetada: en una Orden entregada, `version_edicion` presente, «Editar Orden» visible para Recepción y Administración, y oculto, con 403 en la vista previa, para Coordinador RMA y Técnico (36.6).
    - Corte: `gcloud run services update-traffic rt-rma-uat-api --region=<región> --to-revisions=<rev-nueva>=100` y se quita la etiqueta. El frontend no cambia: es el de la etapa 2a.
    - Después del corte el tráfico queda fijado a una revisión con nombre. Un `services update` posterior crea una revisión **sin tráfico**: todo cambio de revisión se hace con `update-traffic`.
 6. **Validación pública sin modificar Órdenes reales:** abrir «Editar Orden» en una entregada, preparar un cambio, pedir «Revisar cambios» (vista previa, no escribe) y cancelar.
@@ -4304,3 +4304,39 @@ Mismas fases, con el código de `mvp-v2` `0456be1` y las migraciones definitivas
 | 8 | Integridad e inventario | `verificar_integridad()` vacío en cada fase y ningún conteo de tabla bajó. Las huellas de las filas con valores nuevos, incluidas las devoluciones de consumos por corrección, no cambiaron. `v_conciliacion_inventario` sin diferencias en cada fase. Stock de INS-001: 197 tras la fase 4, 196 tras la Orden entregada en contingencia y 197 tras la última devolución |
 
 Conclusión: la de 36.5. La revisión de contingencia conserva el inventario registrado por las ediciones, incluidas las devoluciones de consumos por corrección. Después del redespliegue esas correcciones se pueden corregir otra vez.
+
+### 36.6 Lista de control del despliegue
+
+Se usa el día del despliegue, en orden. Cada casilla remite al paso de 36.2 o 36.3 que la detalla. **Requisitos para empezar:** autorización expresa del PO para el despliegue y una ventana confirmada sin usuarios operando. La regularización (36.4) no forma parte de esta lista: necesita su propia autorización.
+
+**Antes de la ventana**
+
+- [ ] `mvp-v2` en el commit autorizado, con el CI en verde, y `business/` verificado contra `rt-rma-app` `60d3411` (`npm run verify:functional-copy:source`).
+- [ ] La revisión actual del backend (`00077-tuz`) y el despliegue actual del frontend, anotados como destino de la vuelta atrás sin datos nuevos.
+
+**Dentro de la ventana, sin usuarios operando**
+
+- [ ] **Preflight definitivo de solo lectura** (36.2, paso 2), hecho ya dentro de la ventana para que las huellas no cambien antes de migrar: 73 migraciones y 92 tablas, definiciones de funciones, huellas md5, movimientos por tipo, conciliación sin diferencias y `verificar_integridad()` vacío.
+- [ ] **Respaldo previo y ensayo de restauración** (36.2, paso 3): `ENSAYO_RESTAURACION_OK` con 73 migraciones. Anotar `uat/<marca>`.
+- [ ] **Las cinco migraciones pendientes** (74 a 78, 36.2, paso 4): `db push --dry-run` lista solo esas cinco y después se aplican.
+- [ ] **78 migraciones y 94 tablas;** huellas del preflight idénticas; conciliación sin diferencias; `override_vigente` en `false`; `verificar_integridad()` vacío; `00077-tuz` sigue atendiendo.
+- [ ] **Revisión de contingencia** (etapa 2a): imagen del commit autorizado, `--no-traffic --tag p51c`, con `RMA_EDICION_ADMINISTRATIVA=false` y `RMA_AUTORIZACION_AUTOMATICA=false`. Validada sin escribir contra su URL etiquetada. Anotar `<rev-contingencia>`.
+- [ ] **Frontend de la etapa 2a:** `vercel deploy --prod --skip-domain` del mismo commit, validado contra la URL etiquetada.
+- [ ] **Corte de la etapa 2a, coordinado:** `update-traffic --to-revisions=<rev-contingencia>=100` y `vercel promote` del frontend nuevo, en el mismo momento; se quita la etiqueta y se pide Ctrl+F5. Con los dos interruptores apagados, «Editar Orden» no aparece.
+- [ ] **Revisión definitiva** (etapa 2b): `--no-traffic --tag p51` con los dos interruptores en `true`, validada sin escribir contra su URL etiquetada. Anotar `<rev-nueva>`.
+- [ ] **Corte de la etapa 2b:** `update-traffic --to-revisions=<rev-nueva>=100` y se quita la etiqueta. El frontend no cambia: es el de la etapa 2a y lee del backend si la edición está disponible (`edicion_administrativa_disponible`).
+- [ ] **Permisos por rol, sin escribir,** con las cuentas del operador sobre una Orden entregada real:
+  - Recepción y Administración ven «Editar Orden» y obtienen la vista previa (`POST /api/orders/{id}/administrative-edit/preview`, que no guarda);
+  - Coordinador RMA y Técnico no ven el botón, y la misma vista previa les responde 403;
+  - si `rma.permiso` tiene excepciones configuradas para `ORDEN_ENTREGADA_EDITAR`, se comprueban esos roles en lugar de los predeterminados.
+- [ ] **Verificación pública sin modificar Órdenes reales** (36.2, paso 6): «Editar Orden», un cambio preparado, «Revisar cambios» (vista previa) y cancelar. Se verifica que la versión de la Orden y su historial no cambiaron.
+- [ ] **Respaldo posterior y ensayo de restauración** (36.2, paso 7): `ENSAYO_RESTAURACION_OK` con 78 migraciones.
+
+**Compatibilidad del frontend en una vuelta atrás** (36.3)
+
+| Vuelta atrás | Backend | Frontend |
+|---|---|---|
+| Antes del corte de 2a | Sin cambios (`00077-tuz`) | Sin cambios: el despliegue `--skip-domain` no recibe el dominio |
+| A la contingencia, con o sin datos nuevos | `update-traffic` a `<rev-contingencia>` | El nuevo, sin cambios: el backend informa que la edición no está disponible y «Editar Orden» desaparece; la edición directa responde 409 `EDICION_DESACTIVADA` |
+| A `00077-tuz`, solo con las cuatro consultas de 36.3 en 0 | `update-traffic` a `00077-tuz` | `vercel promote` del despliegue anterior, en el mismo momento: el frontend nuevo deja continuar sin precio y el backend anterior lo rechazaría |
+| Redespliegue después de una contingencia | `update-traffic` a `<rev-nueva>` | El nuevo, sin cambios |
