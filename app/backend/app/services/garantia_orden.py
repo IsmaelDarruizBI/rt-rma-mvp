@@ -39,6 +39,7 @@ from app.domain.garantia import (
 from app.domain.models import (
     AjusteGarantiaOrden,
     EstadoReparacionDetail,
+    EstadoWorkflow,
     GarantiaOrden,
     ModeloGarantia,
     OrdenReparacion,
@@ -476,3 +477,43 @@ def normalizar(
     orden.garantia.ajustes.append(ajuste)
     orden.garantia.dias = ajuste.dias_nuevos
     return sincronizar_copias(orden)
+
+
+def plazos_actualizables(
+    orden: OrdenReparacion, parametros: ParametrosGarantia
+) -> bool:
+    """C-02 (PO, 29/12/2026): la Orden abierta de Cliente Externo cuya
+    garantia todavia no se otorgo y que copio otros plazos de check-in.
+
+    Quedan como estan: las Ordenes entregadas o cerradas (su garantia ya se
+    otorgo), las canceladas, las que tienen un ajuste manual autorizado
+    (D-G7), las Garantias RMA (conservan el vencimiento original, D-G14), las
+    internas RT (sin garantia comercial, D-G12) y las POR_DETALLE (D-G15)."""
+    garantia = orden.garantia
+    return (
+        es_por_orden(orden)
+        and garantia is not None
+        and orden.origen is OrigenOrden.CLIENTE_EXTERNO
+        and not orden.esta_cerrada
+        and orden.estado_workflow
+        not in (EstadoWorkflow.ENTREGADA, EstadoWorkflow.CANCELADA)
+        and _fecha_de_entrega(orden) is None
+        and not garantia.ajustes
+        and (garantia.dias_ok, garantia.dias_no_ok)
+        != (parametros.dias_ok, parametros.dias_no_ok)
+    )
+
+
+def actualizar_plazos(
+    orden: OrdenReparacion, parametros: ParametrosGarantia
+) -> OrdenReparacion:
+    """C-02: copia a la Orden los plazos de check-in vigentes y recalcula la
+    garantia con la regla de siempre (``aplicar_checkin``: con un resultado
+    de check-in, la sugerida y la definitiva; sin el, sigue a definir).
+    Copia a los trabajos. Sin cambios si la Orden no es actualizable."""
+    if not plazos_actualizables(orden, parametros):
+        return orden
+    nueva = orden.model_copy(deep=True)
+    nueva.garantia.dias_ok = parametros.dias_ok
+    nueva.garantia.dias_no_ok = parametros.dias_no_ok
+    return aplicar_checkin(nueva)

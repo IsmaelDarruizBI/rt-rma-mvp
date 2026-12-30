@@ -50,12 +50,16 @@ _consulta = [exigir_rol(permisos.REPORTES_CONSULTAR)]
 
 
 def _filtros(
-    origen: OrigenOrden | None, tecnico: str | None, tipo: str | None
+    origen: OrigenOrden | None,
+    tecnico: str | None,
+    tipo: str | None,
+    garantia: bool | None = None,
 ) -> Filtros:
     return Filtros(
         origen=origen.value if origen else None,
         tecnico=(tecnico or "").strip() or None,
         tipo=(tipo or "").strip() or None,
+        garantia=garantia,
     )
 
 
@@ -81,6 +85,8 @@ def _cierres(c: Cierres) -> dict:
 
 Origen = Annotated[OrigenOrden | None, Query()]
 Texto = Annotated[str | None, Query(max_length=80)]
+# REQ024 (DEC-AJ-100): el indicador «Es una garantia».
+Garantia = Annotated[bool | None, Query()]
 
 
 @router.get("/options", dependencies=_consulta)
@@ -102,8 +108,9 @@ def get_resumen(
     origen: Origen = None,
     tecnico: Texto = None,
     tipo: Texto = None,
+    garantia: Garantia = None,
 ) -> dict:
-    r = resumen_dashboard(contexto, _filtros(origen, tecnico, tipo))
+    r = resumen_dashboard(contexto, _filtros(origen, tecnico, tipo, garantia))
     c = r.conteos
     return {
         "generado_en": r.generado_en,
@@ -138,10 +145,11 @@ def get_serie(
     origen: Origen = None,
     tecnico: Texto = None,
     tipo: Texto = None,
+    garantia: Garantia = None,
 ):
     try:
         s = serie_dashboard(
-            contexto, _filtros(origen, tecnico, tipo), desde, hasta
+            contexto, _filtros(origen, tecnico, tipo, garantia), desde, hasta
         )
     except ConsultaDashboardInvalida as error:
         return _invalida(error)
@@ -192,8 +200,9 @@ def get_etapas(
     origen: Origen = None,
     tecnico: Texto = None,
     tipo: Texto = None,
+    garantia: Garantia = None,
 ) -> dict:
-    e = etapas_dashboard(contexto, _filtros(origen, tecnico, tipo))
+    e = etapas_dashboard(contexto, _filtros(origen, tecnico, tipo, garantia))
     return {
         "generado_en": e.generado_en,
         "pendientes": e.pendientes,
@@ -249,11 +258,12 @@ def get_historico(
     origen: Origen = None,
     tecnico: Texto = None,
     tipo: Texto = None,
+    garantia: Garantia = None,
 ):
     try:
         h = historico_dashboard(
             contexto,
-            _filtros(origen, tecnico, tipo),
+            _filtros(origen, tecnico, tipo, garantia),
             _pedido(
                 drill, desde, hasta, instante, cierre, situacion, etapa, tramo
             ),
@@ -274,6 +284,7 @@ def get_historico(
             {
                 "codigo": f.fila.codigo,
                 "origen": f.fila.origen,
+                "indicador_garantia": f.fila.indicador_garantia,
                 "estado_workflow": f.fila.estado_workflow,
                 "creada_en": f.fila.creada_en,
                 "cerrada_en": f.fila.cerrada_en,
@@ -306,11 +317,12 @@ def get_historico_csv(
     origen: Origen = None,
     tecnico: Texto = None,
     tipo: Texto = None,
+    garantia: Garantia = None,
 ):
     try:
         texto = csv_dashboard(
             contexto,
-            _filtros(origen, tecnico, tipo),
+            _filtros(origen, tecnico, tipo, garantia),
             _pedido(
                 drill, desde, hasta, instante, cierre, situacion, etapa, tramo
             ),

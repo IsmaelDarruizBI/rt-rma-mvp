@@ -68,6 +68,14 @@ import {
   textoVerificacion,
 } from "./ingresoAjustes";
 import { imprimirPdf } from "./impresion";
+import { estadoPin } from "../../api/entrega2";
+import {
+  AVISO_PIN_ILEGIBLE,
+  type EstadoPinParaAviso,
+  avisoPinAlImprimir,
+  consultaPinParaImprimir,
+  llevaPinAlImprimir,
+} from "./reglasGarantiaPin";
 import { CabeceraInstitucional, PanelPartes } from "./CabeceraInstitucional";
 import { usaPlantillaInstitucional } from "./marca";
 import { nombreDeUsuario } from "./DetalleOrden";
@@ -400,7 +408,13 @@ export function DocumentosOrden({
                   Ver / imprimir
                 </Boton>
                 {tienePdf(documento) && (
-                  <AccionesPdf documento={documento} telefono={telefono} nombreVigente={nombreVigente} />
+                  <AccionesPdf
+                    documento={documento}
+                    telefono={telefono}
+                    nombreVigente={nombreVigente}
+                    actor={actor}
+                    pinAlImprimir={llevaPinAlImprimir(documento, emitidos)}
+                  />
                 )}
                 {/* UX-07: la firma es opcional y nunca bloquea; queda a mano
                     junto al comprobante de ingreso. */}
@@ -510,6 +524,10 @@ export function DocumentosOrden({
           visible={visible}
           telefono={telefono}
           nombreVigente={nombreVigente}
+          actor={actor}
+          pinAlImprimir={
+            visible.clase === "emitido" && llevaPinAlImprimir(visible.documento, emitidos)
+          }
           onCerrar={() => setVisible(null)}
         />
       )}
@@ -726,14 +744,21 @@ function AccionesPdf({
   telefono,
   nombreVigente = null,
   imprimirPrimero = false,
+  actor = null,
+  pinAlImprimir = false,
 }: {
   documento: DocumentoEmitido;
+  /** REQ027 (DEC-AJ-103): quien imprime; el PIN sale si puede verlo. */
+  actor?: Usuario | null;
   /** REQ005: el de la Orden (puede haberse corregido después de emitir). */
   telefono: string | undefined;
   /** REQ016: el nombre vigente del cliente para el mensaje de WhatsApp. */
   nombreVigente?: string | null;
   /** DEC-AJ-08: en el visor, «Imprimir» es la acción principal. */
   imprimirPrimero?: boolean;
+  /** REQ027 (D2 y D5): es la versión vigente del comprobante de ingreso; su
+   * impresión lleva el PIN. Las versiones anteriores, no. */
+  pinAlImprimir?: boolean;
 }) {
   const [trabajando, setTrabajando] = useState(false);
   const [aviso, setAviso] = useState<ReactNode>(null);
@@ -743,12 +768,39 @@ function AccionesPdf({
     | ContenidoIngreso
     | ContenidoRecepcion;
   const ordenDeRecepcion = esOrdenDeRecepcion(contenido);
+  // REQ027 (DEC-AJ-103; D2 y D5): la impresión de la versión vigente del
+  // comprobante de ingreso lleva el PIN vigente (lo agrega el backend al
+  // imprimir; nunca se guarda en el documento). La descarga, WhatsApp y las
+  // versiones anteriores, no.
+  const usuarioPin = actor && pinAlImprimir ? actor.id : null;
+  const [pinIlegible, setPinIlegible] = useState(false);
+  const estadoDelPin = useEstadoPinParaImprimir(documento, actor);
+  const avisoPin = avisoPinAlImprimir({
+    documento,
+    vigente: pinAlImprimir,
+    conPdf: true,
+    estado: estadoDelPin,
+  });
 
-  const conPdf = async (usar: (pdf: Blob) => Promise<void> | void) => {
+  const conPdf = async (
+    usar: (pdf: Blob) => Promise<void> | void,
+    paraImprimir = false,
+  ) => {
     setTrabajando(true);
     setAviso(null);
+    setPinIlegible(false);
     try {
-      await usar(await api.obtenerPdfDocumento(documento.orden_id, documento.id));
+      if (paraImprimir && usuarioPin !== null) {
+        const impresion = await api.obtenerPdfParaImprimir(
+          documento.orden_id,
+          documento.id,
+          usuarioPin,
+        );
+        setPinIlegible(impresion.pinIlegible);
+        await usar(impresion.pdf);
+      } else {
+        await usar(await api.obtenerPdfDocumento(documento.orden_id, documento.id));
+      }
     } catch {
       setAviso("No se pudo obtener el PDF. Probá de nuevo.");
     } finally {
@@ -811,7 +863,7 @@ function AccionesPdf({
               ? null
               : "Se abrió el PDF en otra pestaña: imprimilo desde ahí.",
           );
-        })
+        }, true)
       }
     >
       Imprimir
@@ -841,6 +893,25 @@ function AccionesPdf({
         <Boton variante="secundario" disabled={trabajando} onClick={() => void compartir()}>
           Compartir por WhatsApp
         </Boton>
+      )}
+      {/* REQ027: la impresión salió sin el PIN porque no se pudo leer. */}
+      {pinIlegible && (
+        <span
+          role="alert"
+          style={{ flexBasis: "100%", fontSize: "0.8rem", color: colores.error }}
+        >
+          {AVISO_PIN_ILEGIBLE}
+        </span>
+      )}
+      {/* REQ027: qué lleva la copia (advertencia, sin confirmación
+          obligatoria) o por qué sale sin el PIN. */}
+      {avisoPin && !pinIlegible && (
+        <span
+          role="note"
+          style={{ flexBasis: "100%", fontSize: "0.8rem", color: colores.alerta }}
+        >
+          {avisoPin}
+        </span>
       )}
       {aviso && (
         <span
@@ -946,15 +1017,77 @@ const ESTILO_IMPRESION = `
 }
 `;
 
+/** REQ027: el estado del PIN para avisar qué lleva la copia. Solo para
+ * los comprobantes que pueden llevarlo y si el usuario puede ver el PIN
+ * (si no, la consulta se rechaza y no se avisa nada). */
+function useEstadoPinParaImprimir(
+  documento: DocumentoEmitido,
+  actor: Usuario | null,
+): EstadoPinParaAviso | null {
+  const usuarioId = actor && consultaPinParaImprimir(documento) ? actor.id : null;
+  const [estado, setEstado] = useState<EstadoPinParaAviso | null>(null);
+  useEffect(() => {
+    if (usuarioId === null) {
+      setEstado(null);
+      return;
+    }
+    let vivo = true;
+    estadoPin(documento.orden_id, usuarioId)
+      .then((leido) => vivo && setEstado(leido))
+      .catch(() => vivo && setEstado(null));
+    return () => {
+      vivo = false;
+    };
+  }, [documento.orden_id, usuarioId]);
+  return estado;
+}
+
+/** REQ027: una Orden de Recepción sin PDF se imprime desde el navegador,
+ * sin el PIN; si el equipo tiene uno, se avisa. */
+function AvisoPinSinPdf({
+  documento,
+  actor,
+  vigente,
+}: {
+  documento: DocumentoEmitido;
+  actor: Usuario | null;
+  vigente: boolean;
+}) {
+  const estado = useEstadoPinParaImprimir(documento, actor);
+  const aviso = avisoPinAlImprimir({ documento, vigente, conPdf: false, estado });
+  if (!aviso) return null;
+  return (
+    <span
+      role="note"
+      style={{
+        flexBasis: "100%",
+        textAlign: "center",
+        fontSize: "0.8rem",
+        color: colores.alerta,
+        background: "#fff",
+        padding: "0.3rem 0.5rem",
+        borderRadius: "4px",
+      }}
+    >
+      {aviso}
+    </span>
+  );
+}
+
 function VisorDocumento({
   visible,
   telefono,
   nombreVigente = null,
+  actor = null,
+  pinAlImprimir = false,
   onCerrar,
 }: {
   visible: Visible;
   telefono: string | undefined;
   nombreVigente?: string | null;
+  actor?: Usuario | null;
+  /** REQ027 (D5): es la versión vigente del comprobante de ingreso. */
+  pinAlImprimir?: boolean;
   onCerrar: () => void;
 }) {
   useEffect(() => {
@@ -1001,6 +1134,8 @@ function VisorDocumento({
             telefono={telefono}
             nombreVigente={nombreVigente}
             imprimirPrimero
+            actor={actor}
+            pinAlImprimir={pinAlImprimir}
           />
         ) : (
           <Boton onClick={() => window.print()}>Imprimir / guardar PDF</Boton>
@@ -1008,6 +1143,13 @@ function VisorDocumento({
         <Boton variante="secundario" onClick={onCerrar}>
           Cerrar
         </Boton>
+        {visible.clase === "emitido" && !tienePdf(visible.documento) && (
+          <AvisoPinSinPdf
+            documento={visible.documento}
+            actor={actor}
+            vigente={pinAlImprimir}
+          />
+        )}
       </div>
       <HojaDocumento visible={visible} />
     </div>,

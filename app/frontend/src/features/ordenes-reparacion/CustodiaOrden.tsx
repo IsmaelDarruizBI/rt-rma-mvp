@@ -44,6 +44,7 @@ import { descripcionQuienRetira } from "./entrega";
 import { CUSTODIA, descripcionCheckin, etiqueta } from "./etiquetas";
 import { Confirmacion, Seccion, habilitada } from "./PagosOrden";
 import { BotonDeAccion, UbicacionAccion } from "./presentacion";
+import { IndicadorGarantia } from "./IndicadorGarantia";
 import { cambiaElModelo, datosDelEquipo, equipoElegidoDe } from "./modelosEquipo";
 import { TEXTO_RESULTADO_CHECKIN } from "./garantiaOrden";
 import { SelectorEquipo, useModelosEquipo } from "./SelectorEquipo";
@@ -194,6 +195,7 @@ export function CustodiaOrden(props: Props) {
   const registrarImei = buscar("REGISTRAR_IMEI_REAL");
   const editarEquipo = buscar("EDITAR_DATOS_EQUIPO");
   const corregirIngreso = buscar("CORREGIR_DATOS_INGRESO");
+  const marcarIndicador = buscar("MARCAR_INDICADOR_GARANTIA");
   const avisoDesactualizada = avisoOrdenRecepcionDesactualizada(orden);
   // VAL-30: «Registrar Check-in» vive junto al Equipo (la misma ventana que
   // la barra de acciones). Con la reparación lista el backend lo publica en
@@ -262,6 +264,15 @@ export function CustodiaOrden(props: Props) {
           : descripcionCustodia(orden, usuarios)}
       </p>
       <PendientesDeCierre orden={orden} />
+      {/* REQ024 (DEC-AJ-100) y REQ025 (DEC-AJ-101). */}
+      <IndicadorGarantia
+        marcar={marcarIndicador}
+        orden={orden}
+        actor={props.actor}
+        usuarios={usuarios}
+        ocupado={props.ocupado}
+        ejecutarComando={props.ejecutarComando}
+      />
       {/* REQ017 (F5): la emitida no cambia; la versión nueva, a pedido. */}
       {avisoDesactualizada && (
         <p

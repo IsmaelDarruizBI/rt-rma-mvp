@@ -106,7 +106,10 @@ declare
     'ajuste_garantia_orden',
     -- Ediciones administrativas de Órdenes entregadas y sus correcciones de
     -- la entrega (DEC-AJ-99): operativas, se vacían con sus Órdenes.
-    'edicion_administrativa', 'correccion_entrega'
+    'edicion_administrativa', 'correccion_entrega',
+    -- Reclasificaciones de Garantía RMA a Cliente Externo (DEC-AJ-101):
+    -- operativas, se vacían con sus Órdenes.
+    'reclasificacion_orden'
   ];
   c_maestras constant text[] := array[
     'empresa', 'equivalencia_historial', 'insumo', 'medio_pago',

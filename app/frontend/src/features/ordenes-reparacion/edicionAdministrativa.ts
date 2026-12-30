@@ -52,6 +52,7 @@ export const NOMBRES_OPERACION: Record<string, string> = {
   CORREGIR_AJUSTE: "Corregir un ajuste comercial",
   AJUSTAR_GARANTIA_ORDEN: "Garantía de la Orden",
   AJUSTAR_GARANTIA_TRABAJO: "Garantía de un trabajo",
+  MARCAR_INDICADOR_GARANTIA: "Indicador «Es una garantía»",
   CORREGIR_ENTREGA: "Datos de la entrega",
   REEMITIR_COMPROBANTE_ENTREGA: "Nueva versión del comprobante de entrega",
   REEMITIR_ORDEN_RECEPCION: "Nueva versión de la Orden de Recepción",
@@ -72,6 +73,7 @@ const NOMBRES_ENTIDAD: Record<string, string> = {
   EJECUCION: "Ejecución",
   DOCUMENTO: "Documento",
   ORDEN: "Orden",
+  INDICADOR_GARANTIA: "Indicador",
 };
 
 const NOMBRES_CAMPO: Record<string, string> = {
@@ -101,6 +103,7 @@ const NOMBRES_CAMPO: Record<string, string> = {
   total: "total",
   saldo: "saldo",
   credito_a_favor: "crédito a favor",
+  es_garantia: "es una garantía",
   CONSUMO_POR_CORRECCION: "consumo por corrección",
   version: "versión",
   DEVOLUCION: "devolución al stock",
@@ -142,6 +145,7 @@ export function textoOperacion(operacion: OperacionEdicion): string {
     d.precio !== undefined ? `$ ${String(d.precio)}` : undefined,
     d.cantidad !== undefined ? `cantidad ${String(d.cantidad)}` : undefined,
     d.dias !== undefined ? `${String(d.dias)} días` : undefined,
+    d.es_garantia !== undefined ? (d.es_garantia ? "marcar" : "desmarcar") : undefined,
     d.resultado,
     d.fecha_efectiva,
     d.ejecucion_id,

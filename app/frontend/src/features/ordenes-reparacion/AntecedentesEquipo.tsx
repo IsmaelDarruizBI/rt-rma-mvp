@@ -65,6 +65,7 @@ export function AntecedentesEquipo({ orden }: { orden: Orden }) {
               .reverse()
               .join("/")}`}
           {antecedente.orden_origen_id &&
+            antecedente.origen === "RMA_GARANTIA_REPARACION" &&
             ` · garantía de ${antecedente.orden_origen_id}`}{" "}
           · {antecedente.falla_reportada}
           <span style={{ color: colores.suave }}>

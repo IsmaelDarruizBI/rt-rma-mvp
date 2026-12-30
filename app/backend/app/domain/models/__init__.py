@@ -82,6 +82,7 @@ from .edicion import (
     CambioEdicion,
     CorreccionEntrega,
     EdicionAdministrativa,
+    ReclasificacionOrden,
     extiende_con_edicion,
 )
 from .enums import (
@@ -186,6 +187,7 @@ from .workflow import HistorialWorkflow
 __all__ = [
     "CambioEdicion",
     "CorreccionEntrega",
+    "ReclasificacionOrden",
     "EdicionAdministrativa",
     "extiende_con_edicion",
     "PoliticaGarantiaRma",

@@ -1666,6 +1666,11 @@ export interface OrdenResumen {
   cobrable: boolean;
   /** Entregada o devuelta: solo consulta. */
   cerrada: boolean;
+  /** REQ024 (DEC-AJ-100): marcada «Es una garantía» o Garantía RMA. */
+  es_garantia?: boolean;
+  indicador_garantia?: boolean;
+  /** REQ025 (DEC-AJ-101): Garantía RMA reclasificada como cliente externo. */
+  reclasificada?: boolean;
   /** Titular de la toma activa, si la hay. */
   tecnico_id: string | null;
   /** Situación operativa resumida (la calcula el backend). */
@@ -1823,6 +1828,9 @@ export interface Orden {
   documentos_emitidos: DocumentoResumen[];
   /** Registrar/corregir el ingreso, confirmar (o "no recibido"), observar, re-emitir. */
   acciones_custodia: Accion[];
+  /** REQ025 (DEC-AJ-101): «Reclasificar como cliente externo», si
+   * corresponde ahora. Solo en el detalle; un backend anterior no lo envía. */
+  accion_reclasificacion?: Accion | null;
   /** Cambiar la prioridad, liberar la Orden de otro técnico, ajustar garantía. */
   acciones_complementarias: Accion[];
   /**
@@ -1868,6 +1876,12 @@ export interface Orden {
   /** La entrega registrada al entregar, solo si se corrigió (16.7). */
   entrega_registrada?: Devolucion | null;
   fecha_entrega_efectiva?: string | null;
+  /** REQ024 (DEC-AJ-100): «Es una garantía». `indicador_garantia` también
+   * es verdadero en una Garantía RMA (por su origen). Informativo. */
+  es_garantia?: boolean;
+  indicador_garantia?: boolean;
+  /** REQ025 (DEC-AJ-101): reclasificaciones de Garantía RMA a cliente externo. */
+  reclasificaciones?: ReclasificacionOrden[];
   created_at: string;
   updated_at: string;
   /** Solo lo devuelven notificar y registrar pago (PROC-REP-265). */
@@ -2142,6 +2156,18 @@ export interface EdicionAdministrativa {
   version_nueva: string | null;
   cambios: CambioEdicion[];
   referencias: string[];
+}
+
+/** REQ025 (DEC-AJ-101): la misma Orden pasó de Garantía RMA a cliente externo. */
+export interface ReclasificacionOrden {
+  id: string;
+  origen_anterior: string;
+  origen_nuevo: string;
+  usuario_id: string;
+  fecha: string;
+  motivo: string | null;
+  detalles_cancelados: string[];
+  es_garantia: boolean;
 }
 
 export interface CorreccionEntrega {

@@ -266,8 +266,12 @@ def crear_orden_cliente_externo(
     fecha: datetime,
     datos_recepcion: DatosRecepcion | None = None,
     parametros_garantia: ParametrosGarantia | None = None,
+    es_garantia: bool = False,
 ) -> OrdenReparacion:
     """PROC-REP-010 -> PROC-REP-030 -> PROC-REP-040 (FEAT-REP-001).
+
+    REQ024 (DEC-AJ-100): ``es_garantia`` es el indicador informativo «Es
+    una garantia»; no cambia nada del proceso.
 
     DEC-AJ-93: con ``parametros_garantia`` nace en el modelo de garantia
     unica por Orden (a definir segun el check-in); sin ellos, en el
@@ -289,6 +293,7 @@ def crear_orden_cliente_externo(
         current_process="PROC-REP-010",
         cliente=cliente,
         equipo=equipo,
+        es_garantia=es_garantia,
         **garantia_orden.campos_por_orden(
             OrigenOrden.CLIENTE_EXTERNO, parametros_garantia
         ),
@@ -334,8 +339,12 @@ def crear_orden_rt_interno(
     fecha: datetime,
     datos_recepcion: DatosRecepcion | None = None,
     parametros_garantia: ParametrosGarantia | None = None,
+    es_garantia: bool = False,
 ) -> OrdenReparacion:
     """PROC-REP-010 -> PROC-REP-020 -> PROC-REP-040 (HP-REP-002).
+
+    REQ024 (DEC-AJ-100): ``es_garantia``, informativo, como en Cliente
+    Externo.
 
     DEC-AJ-93 (D-G12): con ``parametros_garantia``, garantia de la Orden
     sin plazo comercial (0 dias): no se entrega a un cliente.
@@ -361,6 +370,7 @@ def crear_orden_rt_interno(
         cliente=None,
         equipo=equipo,
         referencia_rt=referencia_rt,
+        es_garantia=es_garantia,
         **garantia_orden.campos_por_orden(
             OrigenOrden.RT_INTERNO, parametros_garantia
         ),
@@ -1089,11 +1099,25 @@ def ingresar_a_cola(
 
     Nodo ACT-SYSTEM: no lo ejecuta una persona, asi que no recibe
     Usuario y el historial queda sin actor humano.
+
+    Sin trabajos vigentes (todos los Detalles CANCELADO: DC31, o una Orden
+    reclasificada que espera sus trabajos cobrables, REQ025) no entra: no
+    hay nada que ejecutar. Es el mismo criterio con el que las acciones
+    disponibles no ofrecen priorizarla; los trabajos nuevos pasan por su
+    factibilidad (PROC-REP-080) y despues por la cola de siempre.
     """
     if orden.estado_workflow is not EstadoWorkflow.HABILITADA:
         raise PrecondicionInvalidaError(
             f"Solo ingresa a la cola una Orden HABILITADA; "
             f"esta en {orden.estado_workflow.value}."
+        )
+    if orden.reparaciones_detail and all(
+        detalle.estado is EstadoReparacionDetail.CANCELADO
+        for detalle in orden.reparaciones_detail
+    ):
+        raise PrecondicionInvalidaError(
+            "La Orden no tiene trabajos vigentes: no ingresa a la cola hasta "
+            "que se agreguen sus trabajos y superen la factibilidad."
         )
 
     nueva_orden = registrar_paso(

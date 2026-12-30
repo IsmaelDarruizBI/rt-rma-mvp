@@ -15,7 +15,11 @@ from .descuentos import (
     importe_de_descuento,
 )
 from .documentos import DocumentosOrden
-from .edicion import CorreccionEntrega, EdicionAdministrativa
+from .edicion import (
+    CorreccionEntrega,
+    EdicionAdministrativa,
+    ReclasificacionOrden,
+)
 from .enums import (
     EstadoControl,
     EstadoPago,
@@ -244,9 +248,30 @@ class OrdenReparacion(BaseModel):
     correcciones_entrega: list[CorreccionEntrega] = Field(
         default_factory=list
     )
+    # REQ024 (P-53, DEC-AJ-100): «Es una garantia». Puramente informativo:
+    # no cambia el Origen, los precios, los pagos, las autorizaciones, la
+    # garantia, los estados ni la factibilidad. Una Orden de Garantia RMA
+    # lo muestra siempre por su Origen (``indicador_garantia``), sin
+    # guardarlo: las Ordenes historicas no necesitan una correccion.
+    es_garantia: bool = False
+    # REQ025 (P-54, DEC-AJ-101): reclasificaciones de Garantia RMA a
+    # Cliente Externo, de la mas antigua a la mas reciente (append-only).
+    reclasificaciones: list[ReclasificacionOrden] = Field(
+        default_factory=list
+    )
 
     created_at: datetime
     updated_at: datetime
+
+    @property
+    def indicador_garantia(self) -> bool:
+        """REQ024 (DEC-AJ-100): lo que muestran el detalle, los listados y
+        los reportes. Una Orden de Garantia RMA siempre es una garantia por
+        su Origen; las demas, si se marco «Es una garantia»."""
+        return (
+            self.es_garantia
+            or self.origen is OrigenOrden.RMA_GARANTIA_REPARACION
+        )
 
     @property
     def esta_cerrada(self) -> bool:

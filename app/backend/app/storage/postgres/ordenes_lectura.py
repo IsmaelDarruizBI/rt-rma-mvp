@@ -62,6 +62,7 @@ from app.domain.models import (
     ModeloGarantia,
     MovimientoInsumo,
     OrdenReparacion,
+    ReclasificacionOrden,
     SolicitudDesistimiento,
     VigenciaGarantiaOrigen,
 )
@@ -162,7 +163,7 @@ _ORDENES = consulta(
            o.version, o.creada_en, o.actualizado_en, o.modelo_garantia,
            o.garantia_dias_ok, o.garantia_dias_no_ok,
            o.garantia_dias_sugeridos, o.garantia_dias,
-           o.garantia_vence_referencia
+           o.garantia_vence_referencia, o.es_garantia
     FROM rma.orden o
     JOIN rma.equipo e ON e.id = o.equipo_id
     LEFT JOIN rma.orden oo ON oo.id = o.orden_origen_id
@@ -732,6 +733,21 @@ _CORRECCIONES_ENTREGA = consulta(
     """,
     modo=LECTURA,
 )
+_RECLASIFICACIONES = consulta(
+    "ordenes.reclasificaciones",
+    """
+    SELECT r.orden_id, r.codigo, r.origen_anterior, r.origen_nuevo,
+           u.codigo AS usuario, r.motivo, r.detalles_cancelados,
+           r.es_garantia, r.registrada_en
+    FROM rma.reclasificacion_orden r
+    JOIN rma.usuario u ON u.id = r.usuario_id
+    WHERE r.orden_id = ANY(ARRAY(
+        SELECT id FROM rma.orden WHERE codigo = ANY(%(codigos)s)
+    ))
+    ORDER BY r.orden_id, r.registrada_en
+    """,
+    modo=LECTURA,
+)
 _COMUNICACIONES = consulta(
     "ordenes.comunicaciones",
     """
@@ -887,6 +903,7 @@ _HIJAS = (
     _Hija("correcciones_equipo", _CORRECCIONES_EQUIPO),
     _Hija("ediciones", _EDICIONES),
     _Hija("correcciones_entrega", _CORRECCIONES_ENTREGA),
+    _Hija("reclasificaciones", _RECLASIFICACIONES),
     _Hija("checklists", _CHECKLISTS),
     _Hija("confirmaciones_faltante", _CONFIRMACIONES_FALTANTE),
     _Hija("movimientos", _MOVIMIENTOS),
@@ -1120,6 +1137,20 @@ def _armar(raiz: Any, hijas: dict[str, Any]) -> Instantanea:
                 motivo=fila.motivo,
             )
             for fila in hijas["correcciones_entrega"].get(raiz.id, [])
+        ],
+        es_garantia=raiz.es_garantia,
+        reclasificaciones=[
+            ReclasificacionOrden(
+                id=fila.codigo,
+                origen_anterior=fila.origen_anterior,
+                origen_nuevo=fila.origen_nuevo,
+                usuario_id=fila.usuario,
+                fecha=utc(fila.registrada_en),
+                motivo=fila.motivo,
+                detalles_cancelados=list(fila.detalles_cancelados),
+                es_garantia=fila.es_garantia,
+            )
+            for fila in hijas["reclasificaciones"].get(raiz.id, [])
         ],
         checklists_recepcion=[
             RegistroChecklist(

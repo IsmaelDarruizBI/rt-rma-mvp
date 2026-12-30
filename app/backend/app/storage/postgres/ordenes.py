@@ -364,6 +364,20 @@ _INSERTAR_EDICION = consulta(
     """,
     modo=ESCRITURA,
 )
+# REQ025 (DEC-AJ-101): antes de actualizar la raiz, que cambia el origen
+# (``rma.orden_origen_validar`` exige la fila en la misma transaccion).
+_INSERTAR_RECLASIFICACION = consulta(
+    "ordenes.insertar_reclasificacion",
+    """
+    INSERT INTO rma.reclasificacion_orden
+        (codigo, orden_id, origen_anterior, origen_nuevo, usuario_id, motivo,
+         detalles_cancelados, es_garantia, registrada_en)
+    VALUES (%(codigo)s, %(orden)s, %(origen_anterior)s, %(origen_nuevo)s,
+            %(usuario)s, %(motivo)s, %(detalles)s::jsonb, %(es_garantia)s,
+            %(fecha)s)
+    """,
+    modo=ESCRITURA,
+)
 _INSERTAR_CORRECCION_ENTREGA = consulta(
     "ordenes.insertar_correccion_entrega",
     """
@@ -666,6 +680,7 @@ _COLUMNAS_RAIZ = (
     "comprobante_final_generado_en",
     "garantia_generada_en",
     "actualizado_en",
+    "es_garantia",
 )
 _INSERTAR_ORDEN = consulta(
     "ordenes.insertar",
@@ -681,7 +696,8 @@ _INSERTAR_ORDEN = consulta(
          comprobante_recepcion_generado_en, comprobante_final_generado_en,
          garantia_generada_en, actualizado_en, producto_rt_id,
          modelo_garantia, garantia_dias_ok, garantia_dias_no_ok,
-         garantia_dias_sugeridos, garantia_dias, garantia_vence_referencia)
+         garantia_dias_sugeridos, garantia_dias, garantia_vence_referencia,
+         es_garantia)
     VALUES
         (%(codigo)s, %(origen)s, %(orden_origen_id)s, %(creada_en)s,
          %(estado_workflow)s, %(posicion_proceso)s, %(prioridad)s,
@@ -698,7 +714,7 @@ _INSERTAR_ORDEN = consulta(
          %(actualizado_en)s, %(producto_rt_id)s, %(modelo_garantia)s,
          %(garantia_dias_ok)s, %(garantia_dias_no_ok)s,
          %(garantia_dias_sugeridos)s, %(garantia_dias)s,
-         %(garantia_vence_referencia)s)
+         %(garantia_vence_referencia)s, %(es_garantia)s)
     RETURNING id, version
     """,
     modo=ESCRITURA,
@@ -709,6 +725,8 @@ _ACTUALIZAR_ORDEN = consulta(
     "ordenes.actualizar",
     """
     UPDATE rma.orden SET
+        origen = %(origen)s,
+        es_garantia = %(es_garantia)s,
         estado_workflow = %(estado_workflow)s,
         posicion_proceso = %(posicion_proceso)s,
         prioridad = %(prioridad)s, referencia_rt = %(referencia_rt)s,
@@ -1616,6 +1634,8 @@ class _Guardado:
             # REQ023: la edicion se registra antes de cualquier otra
             # escritura; los guardas de Orden cerrada la consultan.
             self._edicion_administrativa(previa.id)
+            # REQ025: la reclasificacion, antes del cambio de origen.
+            self._reclasificaciones(previa.id)
         cliente_id = self._cliente()
         equipo_id = self._equipo()
         raiz = self._raiz(cliente_id, equipo_id)
@@ -1634,8 +1654,11 @@ class _Guardado:
             self._detalles_origen(orden_id)
         else:
             orden_id, version = previa.id, previa.version
-            if orden.origen != previa.orden.origen or (
-                orden.orden_origen_id != previa.orden.orden_origen_id
+            if orden.orden_origen_id != previa.orden.orden_origen_id:
+                self._inmutable("el origen de la Orden")
+            # REQ025: el origen cambia solo con una reclasificacion nueva.
+            if orden.origen != previa.orden.origen and not (
+                self._reclasificacion_nueva() is not None
             ):
                 self._inmutable("el origen de la Orden")
             if orden.detalles_origen_ids != previa.orden.detalles_origen_ids:
@@ -1834,6 +1857,7 @@ class _Guardado:
         usuarios.update(c.usuario_id for c in orden.correcciones_equipo)
         usuarios.update(e.usuario_id for e in orden.ediciones_administrativas)
         usuarios.update(c.usuario_id for c in orden.correcciones_entrega)
+        usuarios.update(r.usuario_id for r in orden.reclasificaciones)
         usuarios.update(c.usuario_id for c in orden.checklists_recepcion)
         usuarios.update(
             c.usuario_id for c in orden.confirmaciones_informacion_faltante
@@ -2054,6 +2078,10 @@ class _Guardado:
                 documentos.garantia_reparacion.fecha_generacion
             ),
             "actualizado_en": orden.updated_at,
+            # REQ025: el origen solo cambia con una reclasificacion.
+            "origen": orden.origen.value,
+            # REQ024: informativo.
+            "es_garantia": orden.es_garantia,
             # DEC-AJ-93: el modelo solo en el alta (un trigger lo fija).
             "modelo_garantia": orden.modelo_garantia.value,
             "garantia_dias_ok": garantia.dias_ok if garantia else None,
@@ -2617,6 +2645,53 @@ class _Guardado:
             },
         )
         self._edicion_id = fila.id
+
+    def _reclasificacion_nueva(self):
+        """REQ025 (DEC-AJ-101): la reclasificacion que agrega este guardado,
+        o ``None``. A lo sumo una por Orden, de Garantia RMA a Cliente
+        Externo, y la lista anterior se conserva."""
+        previas = self._previa.orden.reclasificaciones if self._previa else []
+        nuevas = self._exigir_prefijo(
+            "las reclasificaciones", previas, self._orden.reclasificaciones
+        )
+        if not nuevas:
+            return None
+        if previas or len(nuevas) > 1:
+            raise PersistenciaError(
+                f"La Orden {self._orden.id} se reclasifica una sola vez."
+            )
+        (reclasificacion,) = nuevas
+        if (
+            self._previa is None
+            or self._previa.orden.origen.value
+            != reclasificacion.origen_anterior
+            or self._orden.origen.value != reclasificacion.origen_nuevo
+        ):
+            raise PersistenciaError(
+                f"La reclasificacion de la Orden {self._orden.id} no "
+                "coincide con su origen."
+            )
+        return reclasificacion
+
+    def _reclasificaciones(self, orden_id: UUID) -> None:
+        """REQ025: inserta la reclasificacion nueva, si la hay."""
+        reclasificacion = self._reclasificacion_nueva()
+        if reclasificacion is None:
+            return
+        self._ej.ejecutar(
+            _INSERTAR_RECLASIFICACION,
+            {
+                "codigo": reclasificacion.id,
+                "orden": orden_id,
+                "origen_anterior": reclasificacion.origen_anterior,
+                "origen_nuevo": reclasificacion.origen_nuevo,
+                "usuario": self._id("usuario", reclasificacion.usuario_id),
+                "motivo": reclasificacion.motivo,
+                "detalles": json.dumps(reclasificacion.detalles_cancelados),
+                "es_garantia": reclasificacion.es_garantia,
+                "fecha": reclasificacion.fecha,
+            },
+        )
 
     def _correcciones_entrega(self, orden_id: UUID) -> None:
         """REQ023 (16.7): las correcciones de la entrega solo crecen, y solo

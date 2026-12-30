@@ -323,6 +323,17 @@ export function PantallaOrdenes({
             ),
             "Cualquiera",
           )}
+          {/* REQ024 (DEC-AJ-100): «Es una garantía», informativo. */}
+          {selector(
+            "Es una garantía",
+            filtros.garantia,
+            (garantia) => cambiar({ garantia }),
+            [
+              { valor: "SI", texto: "Sí" },
+              { valor: "NO", texto: "No" },
+            ],
+            "Cualquiera",
+          )}
           {selector(
             "Técnico titular",
             filtros.tecnico,
@@ -469,6 +480,8 @@ function FilaOrden({
             <Etiqueta color={colorDeSituacion(situacion?.codigo)}>
               {situacion?.titulo ?? etiqueta(ESTADO_WORKFLOW, orden.estado_workflow)}
             </Etiqueta>
+            {/* REQ024 (DEC-AJ-100): informativo. */}
+            {orden.indicador_garantia && <Etiqueta color={colores.suave}>Garantía</Etiqueta>}
           </span>
           {orden.cobrable && (
             <span style={{ fontSize: "0.85rem" }}>
@@ -486,6 +499,14 @@ function FilaOrden({
             style={{ display: "block", fontSize: "0.8rem", color: colores.suave }}
           >
             Garantía de la Orden {orden.orden_origen_id}
+          </span>
+        )}
+        {/* REQ025 (DEC-AJ-101): conserva la referencia a la Orden original. */}
+        {orden.reclasificada && orden.orden_origen_id && (
+          <span
+            style={{ display: "block", fontSize: "0.8rem", color: colores.suave }}
+          >
+            Reclasificada a cliente externo · Orden original {orden.orden_origen_id}
           </span>
         )}
         <span
@@ -1266,6 +1287,8 @@ export function FormularioNuevaOrden({
     };
   }, []);
   const [pin, setPin] = useState("");
+  // REQ024 (DEC-AJ-100): indicador informativo, sin efecto operativo.
+  const [esGarantia, setEsGarantia] = useState(false);
 
   // CFG-02 (brecha 18): el permiso configurable ORDEN_CREAR, no el rol.
   const esRecepcion = puede(actor, "ORDEN_CREAR", ["RECEPCION"]);
@@ -1488,6 +1511,7 @@ export function FormularioNuevaOrden({
           ...identificadores,
         },
         recepcion,
+        es_garantia: esGarantia,
       },
       puedeCargarPin ? pin.trim() || null : null,
     );
@@ -1618,6 +1642,24 @@ export function FormularioNuevaOrden({
         onObservacionesCheckin={setObservacionesCheckin}
         puedePrecioManual={puedePrecioManual(actor)}
       />
+      {/* REQ024 (DEC-AJ-100): solo informativo; no cambia el origen, los
+          precios, las autorizaciones ni la garantía. */}
+      <label
+        style={{ display: "flex", gap: "0.4rem", alignItems: "center", margin: "0 0 0.75rem" }}
+      >
+        <input
+          type="checkbox"
+          checked={esGarantia}
+          onChange={(evento) => setEsGarantia(evento.target.checked)}
+          disabled={!esRecepcion || ocupado}
+        />
+        <span>
+          Es una garantía{" "}
+          <span style={{ fontSize: "0.8rem", color: colores.suave }}>
+            (informativo: no cambia precios, cobro ni autorizaciones)
+          </span>
+        </span>
+      </label>
       {faltanDelAlta.length > 0 && (
         <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: colores.alerta }}>
           Para crear la Orden falta {faltanDelAlta.join(", ")}.

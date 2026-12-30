@@ -145,7 +145,11 @@ export function EdicionOrdenEntregada({
           <SeccionIngreso orden={orden} onAgregar={agregar} />
           <SeccionTrabajos orden={orden} tipos={tipos} onAgregar={agregar} />
           <SeccionPagos orden={orden} medios={medios} onAgregar={agregar} />
-          <SeccionGarantiaYEntrega orden={orden} onAgregar={agregar} />
+          <SeccionGarantiaYEntrega
+            orden={orden}
+            onAgregar={agregar}
+            indicadorPreparado={operaciones.some((o) => o.tipo === "MARCAR_INDICADOR_GARANTIA")}
+          />
           <Bloque titulo="Documentos">
             <p style={{ fontSize: "0.85rem", margin: "0 0 0.4rem" }}>
               Los documentos emitidos no cambian. Si corresponde, emití una
@@ -724,7 +728,16 @@ function SeccionPagos({
   );
 }
 
-function SeccionGarantiaYEntrega({ orden, onAgregar }: { orden: Orden; onAgregar: Agregar }) {
+function SeccionGarantiaYEntrega({
+  orden,
+  onAgregar,
+  indicadorPreparado,
+}: {
+  orden: Orden;
+  onAgregar: Agregar;
+  /** Ya hay un cambio del indicador en la edición: uno solo por edición. */
+  indicadorPreparado: boolean;
+}) {
   const [dias, setDias] = useState("");
   const [fecha, setFecha] = useState("");
   const [recibido, setRecibido] = useState("");
@@ -742,6 +755,25 @@ function SeccionGarantiaYEntrega({ orden, onAgregar }: { orden: Orden; onAgregar
             onClick={() => onAgregar({ tipo: "AJUSTAR_GARANTIA_ORDEN", datos: { dias: Number(dias) } })}
           >
             Preparar garantía
+          </Boton>
+        </div>
+      )}
+      {/* REQ024 (DEC-AJ-100): informativo; una Garantía RMA lo es por su origen. */}
+      {orden.origen !== "RMA_GARANTIA_REPARACION" && (
+        <div style={{ margin: "0 0 0.5rem" }}>
+          <Boton
+            variante="secundario"
+            disabled={indicadorPreparado}
+            onClick={() =>
+              onAgregar({
+                tipo: "MARCAR_INDICADOR_GARANTIA",
+                datos: { es_garantia: !orden.es_garantia },
+              })
+            }
+          >
+            {orden.es_garantia
+              ? "Preparar: desmarcar «Es una garantía»"
+              : "Preparar: marcar «Es una garantía»"}
           </Boton>
         </div>
       )}

@@ -44,6 +44,8 @@ from .transaccion import UnidadDeTrabajoPostgres
 
 _HECHOS: LiteralString = """
     SELECT o.id, o.codigo, o.origen, o.estado_workflow, o.creada_en,
+           (o.es_garantia OR o.origen = 'RMA_GARANTIA_REPARACION')
+             AS indicador_garantia,
            coalesce((SELECT ce.fecha_efectiva FROM rma.correccion_entrega ce
                       WHERE ce.orden_id = o.id
                         AND ce.fecha_efectiva IS NOT NULL
@@ -75,6 +77,9 @@ _HECHOS: LiteralString = """
            END AS anulada_en
       FROM rma.orden o
      WHERE (%(origen)s::text IS NULL OR o.origen = %(origen)s::text)
+       AND (%(garantia)s::boolean IS NULL
+            OR (o.es_garantia OR o.origen = 'RMA_GARANTIA_REPARACION')
+               = %(garantia)s::boolean)
        AND (%(tecnico)s::text IS NULL OR EXISTS (
              SELECT 1 FROM rma.ejecucion e
                JOIN rma.usuario u ON u.id = e.usuario_id
@@ -426,7 +431,8 @@ def _historico(columna: ColumnaOrden, sentido: LiteralString) -> LiteralString:
         + " LIMIT %(limite)s OFFSET %(desplazamiento)s)"
         " SELECT (SELECT count(*) FROM f) AS total, p.codigo, p.origen,"
         " p.estado_workflow, p.creada_en, p.cerrada_en, p.tipo_cierre,"
-        " p.equipo, tec.codigo AS tecnico_id, tec.nombre AS tecnico_nombre"
+        " p.equipo, p.indicador_garantia,"
+        " tec.codigo AS tecnico_id, tec.nombre AS tecnico_nombre"
         " FROM (SELECT 1) uno LEFT JOIN pagina p ON true"
         " LEFT JOIN LATERAL (SELECT u.codigo, u.nombre FROM rma.ejecucion e"
         " JOIN rma.usuario r ON r.id = e.usuario_id"
@@ -464,6 +470,7 @@ def _filtros(filtros: Filtros) -> dict:
         "origen": filtros.origen,
         "tecnico": filtros.tecnico,
         "tipo": filtros.tipo,
+        "garantia": filtros.garantia,
     }
 
 
@@ -645,6 +652,7 @@ class PostgresReportesRepository:
                     equipo=f.equipo,
                     tecnico_id=f.tecnico_id,
                     tecnico_nombre=f.tecnico_nombre,
+                    indicador_garantia=bool(f.indicador_garantia),
                 )
                 for f in filas
                 if f.codigo is not None

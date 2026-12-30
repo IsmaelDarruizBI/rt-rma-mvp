@@ -202,7 +202,9 @@ export function CabeceraOrden({
         {orden.equipo.numero_serie ? ` · N.º de serie ${orden.equipo.numero_serie}` : ""}
       </p>
       <ResultadoTecnico orden={orden} />
-      {orden.orden_origen_id && (
+      {/* Una Orden reclasificada (REQ025) conserva la referencia, pero ya no
+          es una garantía: su nota está en «Es una garantía». */}
+      {orden.orden_origen_id && orden.origen === "RMA_GARANTIA_REPARACION" && (
         <p style={{ margin: "0.15rem 0 0", color: colores.suave }}>
           Garantía de la Orden {orden.orden_origen_id}
           {orden.detalles_origen.length > 0 &&

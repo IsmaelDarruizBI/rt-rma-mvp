@@ -22,6 +22,7 @@ porque es una decision funcional, no una configuracion.
 
 from .acciones import (
     AccionDisponible,
+    accion_de_reclasificacion,
     acciones_complementarias,
     acciones_de_autorizacion,
     acciones_de_cancelacion,
@@ -112,6 +113,7 @@ from .documentos import (
     emitir_comprobante_autorizacion,
     emitir_comprobante_recepcion,
     pdf_documento_de_orden,
+    pdf_para_imprimir,
     vista_previa_documento,
 )
 from .finanzas import (
@@ -235,6 +237,7 @@ __all__ = [
     "SituacionAutorizacion",
     "acciones_de_autorizacion",
     "acciones_de_cancelacion",
+    "accion_de_reclasificacion",
     "acciones_de_custodia",
     "acciones_disponibles",
     "acciones_financieras",
@@ -243,6 +246,7 @@ __all__ = [
     "documento_de_orden",
     "documentos_de_orden",
     "pdf_documento_de_orden",
+    "pdf_para_imprimir",
     "vista_previa_documento",
     "MovimientoFinanciero",
     "SituacionFinanciera",

@@ -87,3 +87,24 @@ def extiende_con_edicion(previa, nueva) -> bool:
         and nueva.estado_workflow is previa.estado_workflow
         and nueva.current_process == previa.current_process
     )
+
+
+class ReclasificacionOrden(BaseModel):
+    """REQ025 (P-54, DEC-AJ-101): una Orden de Garantia RMA pasa a Cliente
+    Externo despues de la revision tecnica y antes de ejecutar trabajos.
+
+    Es la MISMA Orden con el mismo identificador: conserva la referencia a
+    la Orden original (``orden_origen_id``, ``detalles_origen_ids``) y su
+    historia. Inmutable: registra el origen anterior, el nuevo, quien,
+    cuando, el motivo (opcional), los trabajos de garantia que se
+    cancelaron y si quedo marcado el indicador «Es una garantia».
+    """
+
+    id: str
+    origen_anterior: str
+    origen_nuevo: str
+    usuario_id: str
+    fecha: datetime
+    motivo: str | None = None
+    detalles_cancelados: list[str] = Field(default_factory=list)
+    es_garantia: bool = False

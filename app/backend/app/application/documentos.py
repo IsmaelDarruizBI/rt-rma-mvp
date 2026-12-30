@@ -51,11 +51,13 @@ from app.services import (
 from app.services import (
     emitir_comprobante_recepcion as emitir_comprobante_recepcion_servicio,
 )
+from app.services.documentos import orden_de_recepcion_vigente
 
 from .consultas import nombres_de_tipo_por_detalle
 from .contexto import ApplicationContext
-from .documentos_pdf import pdf_de_documento
+from .documentos_pdf import es_comprobante_de_ingreso, pdf_de_documento
 from .modificacion import orden_para_modificar
+from .pin_desbloqueo import PinParaImpresion, pin_para_impresion
 
 
 @dataclass(frozen=True)
@@ -294,16 +296,61 @@ def pdf_documento_de_orden(
     contexto: ApplicationContext,
     orden_id: str,
     documento_id: str,
+    *,
+    usuario_id: str | None = None,
+    con_pin: bool = False,
 ) -> tuple[str, bytes]:
     """Nombre de archivo y PDF de un documento emitido (solo lectura).
 
     Se arma desde el snapshot: no modifica la Orden ni deja nada en su
     historial (descargar o compartir no prueba que el cliente lo recibio).
+
+    REQ027 (DEC-AJ-103): ``con_pin`` (la impresion); ver
+    ``pdf_para_imprimir``.
     """
-    documento = documento_emitido(
-        contexto.ordenes.obtener(orden_id), documento_id
+    nombre, contenido, _ = pdf_para_imprimir(
+        contexto,
+        orden_id,
+        documento_id,
+        usuario_id=usuario_id,
+        con_pin=con_pin,
     )
-    return pdf_de_documento(documento, zona_horaria=contexto.zona_horaria)
+    return nombre, contenido
+
+
+def pdf_para_imprimir(
+    contexto: ApplicationContext,
+    orden_id: str,
+    documento_id: str,
+    *,
+    usuario_id: str | None = None,
+    con_pin: bool = True,
+) -> tuple[str, bytes, PinParaImpresion]:
+    """REQ027 (DEC-AJ-103; D2 y D5 del PO, 29/12/2026): la impresion de la
+    VERSION VIGENTE del comprobante de ingreso (la Orden de Recepcion
+    vigente, DEC-AJ-84) lleva el PIN de desbloqueo vigente, leido en este
+    momento: solo si existe, el equipo sigue en el servicio y
+    ``usuario_id`` puede verlo. Una version anterior se reimprime sin PIN.
+    El documento emitido no cambia y nunca lo guarda; si el PIN ya se
+    elimino, ninguna impresion lo recupera. El tercer valor dice si habia
+    un PIN que no se pudo leer (para avisarlo)."""
+    orden = contexto.ordenes.obtener(orden_id)
+    documento = documento_emitido(orden, documento_id)
+    pin = PinParaImpresion()
+    vigente = orden_de_recepcion_vigente(orden)
+    if (
+        con_pin
+        and es_comprobante_de_ingreso(documento.contenido)
+        and vigente is not None
+        and vigente.id == documento.id
+    ):
+        pin = pin_para_impresion(
+            contexto, orden_id=orden_id, usuario_id=usuario_id
+        )
+    nombre, contenido = pdf_de_documento(
+        documento, zona_horaria=contexto.zona_horaria, pin=pin.pin
+    )
+    return nombre, contenido, pin
 
 
 def vista_previa_documento(

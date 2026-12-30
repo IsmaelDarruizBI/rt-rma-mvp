@@ -17,6 +17,7 @@ from decimal import Decimal
 from app.domain.models import (
     EstacionTrabajo,
     OrdenReparacion,
+    OrigenOrden,
     TipoReparacion,
     Usuario,
 )
@@ -288,8 +289,16 @@ def detalles_origen_de(
     Se leen de la Orden origen (que nunca se modifica). Si esa Orden o un
     Detalle ya no se encuentra, se devuelve el ID como nombre en vez de
     romper la lectura.
+
+    Una Orden reclasificada a cliente externo (REQ025, DEC-AJ-101) conserva
+    la referencia, pero ya no es una garantia: sus trabajos nuevos no tienen
+    Detalle origen, asi que no se ofrecen.
     """
-    if orden.orden_origen_id is None or not orden.detalles_origen_ids:
+    if (
+        orden.origen is not OrigenOrden.RMA_GARANTIA_REPARACION
+        or orden.orden_origen_id is None
+        or not orden.detalles_origen_ids
+    ):
         return []
     try:
         origen = contexto.ordenes.obtener(orden.orden_origen_id)

@@ -32,6 +32,7 @@ from app.domain.models import (
     EstadoWorkflow,
     ModeloGarantia,
     OrdenReparacion,
+    OrigenOrden,
     RolUsuario,
     TipoDocumento,
     Usuario,
@@ -105,6 +106,10 @@ from app.services.precio_trabajo import (
     roles_para_precio_de_otros,
     roles_para_tomar_precio_de_catalogo,
 )
+from app.services.reclasificacion import (
+    impedimento_reclasificacion,
+    reclasificacion_habilitada,
+)
 from app.services.reparaciones import (
     definicion_finalizada,
     motivo_sin_trabajo_recepcion,
@@ -174,6 +179,10 @@ ACCION_REGISTRAR_IMEI_REAL = "REGISTRAR_IMEI_REAL"
 ACCION_EDITAR_DATOS_EQUIPO = "EDITAR_DATOS_EQUIPO"
 # REQ017 (F1): falla, estado fisico y observaciones, confirmada la recepcion.
 ACCION_CORREGIR_DATOS_INGRESO = "CORREGIR_DATOS_INGRESO"
+# REQ024 (DEC-AJ-100): «Es una garantia», informativo.
+ACCION_MARCAR_INDICADOR_GARANTIA = "MARCAR_INDICADOR_GARANTIA"
+# REQ025 (DEC-AJ-101): Garantia RMA -> Cliente Externo.
+ACCION_RECLASIFICAR_ORDEN = "RECLASIFICAR_ORDEN"
 ACCION_EMITIR_COMPROBANTE_RECEPCION = "EMITIR_COMPROBANTE_RECEPCION"
 ACCION_EMITIR_COMPROBANTE_AUTORIZACION = "EMITIR_COMPROBANTE_AUTORIZACION"
 # MVP v2 (iteracion 1 del UAT).
@@ -1166,6 +1175,24 @@ def acciones_complementarias(
     return acciones
 
 
+def accion_de_reclasificacion(
+    orden: OrdenReparacion,
+) -> AccionDisponible | None:
+    """REQ025 (DEC-AJ-101): «Reclasificar como cliente externo», despues de
+    la revision tecnica y antes de ejecutar trabajos. Va aparte de la
+    custodia: la pantalla la muestra arriba del detalle de la Orden."""
+    if (
+        not reclasificacion_habilitada()
+        or impedimento_reclasificacion(orden) is not None
+    ):
+        return None
+    return AccionDisponible(
+        codigo=ACCION_RECLASIFICAR_ORDEN,
+        etiqueta="Reclasificar como cliente externo",
+        roles=permisos.ORDEN_RECLASIFICAR,
+    )
+
+
 def acciones_de_custodia(orden: OrdenReparacion) -> list[AccionDisponible]:
     """Recepcion fisica y comprobante de recepcion, si corresponden ahora.
 
@@ -1266,6 +1293,16 @@ def acciones_de_custodia(orden: OrdenReparacion) -> list[AccionDisponible]:
             AccionDisponible(
                 codigo=ACCION_CORREGIR_DATOS_INGRESO,
                 etiqueta="Corregir falla y observaciones del ingreso",
+                roles=permisos.INGRESO_CORREGIR,
+            )
+        )
+    # REQ024 (DEC-AJ-100): hasta la entrega; despues, en la edicion
+    # administrativa (REQ023). Una Garantia RMA lo es por su Origen.
+    if orden.origen is not OrigenOrden.RMA_GARANTIA_REPARACION:
+        acciones.append(
+            AccionDisponible(
+                codigo=ACCION_MARCAR_INDICADOR_GARANTIA,
+                etiqueta="Marcar o desmarcar «Es una garantía»",
                 roles=permisos.INGRESO_CORREGIR,
             )
         )

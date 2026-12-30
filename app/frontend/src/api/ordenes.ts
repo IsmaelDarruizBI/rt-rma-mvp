@@ -34,7 +34,7 @@ import type {
   VistaPreviaDocumento,
 } from "../types/api";
 import type { PedidoModificarPrecio } from "../features/ordenes-reparacion/precioModelo";
-import { get, getArchivo, post, postArchivo, put } from "./client";
+import { get, getArchivo, getArchivoConEncabezados, post, postArchivo, put } from "./client";
 
 // --- Catalogos ---------------------------------------------------------
 
@@ -137,6 +137,8 @@ export interface DatosNuevaOrden {
   sena?: { monto: string; metodo: string; referencia: string | null } | null;
   /** D-G7 (DEC-AJ-93): la garantía de la Orden distinta de la sugerida. */
   garantia?: { dias: number; motivo: string } | null;
+  /** REQ024 (DEC-AJ-100): «Es una garantía», solo informativo. */
+  es_garantia?: boolean;
 }
 
 /** DEC-AJ-93: los días de garantía de check-in OK y NO OK vigentes. */
@@ -1262,8 +1264,57 @@ export function emitirComprobanteAutorizacion(
 export function obtenerPdfDocumento(
   ordenId: string,
   documentoId: string,
+  /** REQ027 (DEC-AJ-103): solo la impresión del comprobante de ingreso pide
+   * el PIN vigente (si existe y el usuario puede verlo). Nunca la descarga
+   * ni WhatsApp. */
+  impresionConPin: { usuarioId: string } | null = null,
 ): Promise<Blob> {
-  return getArchivo(`/api/orders/${ordenId}/documents/${documentoId}/pdf`);
+  const ruta = `/api/orders/${ordenId}/documents/${documentoId}/pdf`;
+  if (impresionConPin === null) return getArchivo(ruta);
+  return obtenerPdfParaImprimir(ordenId, documentoId, impresionConPin.usuarioId).then(
+    (impresion) => impresion.pdf,
+  );
+}
+
+/** REQ027 (DEC-AJ-103): el PDF para imprimir con el PIN vigente. `pinIlegible`:
+ * el equipo tiene PIN pero no se pudo leer, y el PDF salió sin él. */
+export async function obtenerPdfParaImprimir(
+  ordenId: string,
+  documentoId: string,
+  usuarioId: string,
+): Promise<{ pdf: Blob; pinIlegible: boolean }> {
+  const consulta = new URLSearchParams({ usuario_id: usuarioId, con_pin: "true" });
+  const { archivo, encabezados } = await getArchivoConEncabezados(
+    `/api/orders/${ordenId}/documents/${documentoId}/pdf?${consulta.toString()}`,
+  );
+  return { pdf: archivo, pinIlegible: encabezados.get("X-Aviso-Pin") === "ILEGIBLE" };
+}
+
+/** REQ024 (DEC-AJ-100): marca o desmarca «Es una garantía» (informativo). */
+export function marcarIndicadorGarantia(
+  ordenId: string,
+  usuarioId: string,
+  esGarantia: boolean,
+  motivo: string | null = null,
+): Promise<Orden> {
+  return put<Orden>(`/api/orders/${ordenId}/warranty-indicator`, {
+    usuario_id: usuarioId,
+    es_garantia: esGarantia,
+    motivo,
+  });
+}
+
+/** REQ025 (DEC-AJ-101): Garantía RMA -> cliente externo, la misma Orden. */
+export function reclasificarOrden(
+  ordenId: string,
+  usuarioId: string,
+  motivo: string | null,
+): Promise<Orden> {
+  // D4 (PO, 29/12/2026): «Es una garantía» se desmarca siempre.
+  return post<Orden>(`/api/orders/${ordenId}/reclassification`, {
+    usuario_id: usuarioId,
+    motivo,
+  });
 }
 
 /** Versión nueva del comprobante de recepción (con motivo si ya hay una). */

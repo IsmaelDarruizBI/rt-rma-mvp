@@ -194,9 +194,11 @@ export function crearOrdenDesdeProducto(
   usuarioId: string,
   observacion: string | null,
   confirmado = false,
+  esGarantia = false,
 ): Promise<Orden> {
   return post<Orden>(
     `/api/rt-products/${encodeURIComponent(productoId)}/orders`,
-    { usuario_id: usuarioId, observacion, confirmado },
+    // REQ024 (DEC-AJ-100, D3): «Es una garantía», informativo.
+    { usuario_id: usuarioId, observacion, confirmado, es_garantia: esGarantia },
   );
 }

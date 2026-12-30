@@ -161,6 +161,12 @@ LEYENDA_AUTORIZACION = (
 )
 
 
+
+def _es_garantia_rma(orden: OrdenReparacion) -> bool:
+    """El Origen vigente es Garantia RMA (REQ025: una Orden reclasificada
+    conserva ``orden_origen_id`` pero ya es de Cliente Externo)."""
+    return orden.origen is OrigenOrden.RMA_GARANTIA_REPARACION
+
 def generar_comprobante_recepcion(
     orden: OrdenReparacion,
     *,
@@ -377,11 +383,17 @@ def _datos_comunes(
         ),
         "referencia_rt": orden.referencia_rt,
         "equipo": orden.equipo.model_copy(deep=True),
-        "orden_origen_id": orden.orden_origen_id,
+        # REQ025 (DEC-AJ-101): una Orden reclasificada conserva su Orden
+        # original, pero sus documentos nuevos ya no son de una garantia.
+        "orden_origen_id": (
+            orden.orden_origen_id if _es_garantia_rma(orden) else None
+        ),
         "detalles_reclamados": [
             trabajo.model_copy(deep=True)
             for trabajo in contexto.detalles_reclamados
-        ],
+        ]
+        if _es_garantia_rma(orden)
+        else [],
     }
 
 
@@ -437,7 +449,7 @@ def contenido_comprobante_recepcion(
         confirmada_en=confirmacion.fecha if confirmacion else None,
         leyenda=(
             LEYENDA_RECEPCION_GARANTIA
-            if orden.orden_origen_id
+            if _es_garantia_rma(orden)
             else LEYENDA_RECEPCION
         ),
         # DEC-AJ-84: sin trabajos todavia no hay total; solo la sena.

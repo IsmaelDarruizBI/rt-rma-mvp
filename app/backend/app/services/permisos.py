@@ -185,6 +185,15 @@ INGRESO_CORREGIR = _definir(
     (RECEP, COORD, ADMIN),
     INGRESO,
 )
+# REQ025 (P-54, DEC-AJ-101): reclasificar una Orden de Garantia RMA como
+# Cliente Externo cuando la revision tecnica concluye que no esta cubierta.
+# Configurable; inicialmente Recepcion, Coordinacion RMA y Administracion.
+ORDEN_RECLASIFICAR = _definir(
+    "ORDEN_RECLASIFICAR",
+    "Reclasificar una Orden de garantía RMA como cliente externo",
+    (RECEP, COORD, ADMIN),
+    INGRESO,
+)
 # REQ002 (DEC-AJ-85, modificada el 10/12/2026): el PIN de desbloqueo. Lo
 # ven, cargan, modifican y eliminan Recepcion, Tecnico, Coordinacion y
 # Administracion.

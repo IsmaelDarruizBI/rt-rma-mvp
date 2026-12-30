@@ -205,7 +205,10 @@ export function IdentidadDeLaOrden({
           <li key={item.orden_id}>
             {item.orden_id} · {item.origen} · {item.estado_workflow} · ingresó{" "}
             {fechaCorta(item.creada_en)}
-            {item.orden_origen_id ? ` · garantía de ${item.orden_origen_id}` : ""} ·{" "}
+            {item.orden_origen_id && item.origen === "RMA_GARANTIA_REPARACION"
+              ? ` · garantía de ${item.orden_origen_id}`
+              : ""}{" "}
+            ·{" "}
             {item.trabajos.length} trabajo(s) · {CUSTODIA[item.custodia]}
           </li>
         ))}

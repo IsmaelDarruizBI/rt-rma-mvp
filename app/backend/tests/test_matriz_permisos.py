@@ -253,6 +253,14 @@ MATRIZ = {
     ("PUT", "/api/orders/{orden_id}/reception/correction"): SERVICIO(
         "INGRESO_CORREGIR"
     ),
+    # REQ024 (DEC-AJ-100): «Es una garantia», informativo.
+    ("PUT", "/api/orders/{orden_id}/warranty-indicator"): SERVICIO(
+        "INGRESO_CORREGIR"
+    ),
+    # REQ025 (DEC-AJ-101): Garantia RMA -> Cliente Externo.
+    ("POST", "/api/orders/{orden_id}/reclassification"): SERVICIO(
+        "ORDEN_RECLASIFICAR"
+    ),
     ("POST", "/api/orders/{orden_id}/reception/not-received"): SERVICIO(
         "CUSTODIA"
     ),

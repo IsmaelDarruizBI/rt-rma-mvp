@@ -139,6 +139,7 @@ import {
 import { IconoCancelar, IconoWhatsapp } from "../../components/iconos";
 import { Layout, MenuAcciones, type Seccion } from "../../components/layout";
 import { Modal } from "../../components/Modal";
+import { ReclasificarOrden } from "./IndicadorGarantia";
 import {
   type CambiarContrasena,
   VentanaCambioContrasena,
@@ -1240,6 +1241,13 @@ export function PanelOrdenes({ sesion }: { sesion?: SesionReal } = {}) {
                 actor={actor}
                 medios={medios}
                 tipos={tipos}
+                ocupado={ocupado}
+                ejecutarComando={ejecutarComando}
+              />
+              {/* REQ025 (DEC-AJ-101): visible arriba del detalle. */}
+              <ReclasificarOrden
+                orden={orden}
+                actor={actor}
                 ocupado={ocupado}
                 ejecutarComando={ejecutarComando}
               />

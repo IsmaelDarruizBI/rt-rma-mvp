@@ -81,12 +81,15 @@ class Filtros:
 
     ``tecnico``: codigo de un usuario con alguna Ejecucion en la Orden.
     ``tipo``: codigo de un Tipo de reparacion de algun trabajo vigente (no
-    cancelado) de la Orden. ``origen``: el de la Orden.
+    cancelado) de la Orden. ``origen``: el de la Orden. ``garantia``
+    (REQ024, DEC-AJ-100): el indicador «Es una garantia» (marcado, o una
+    Garantia RMA por su Origen); ``None`` no filtra.
     """
 
     origen: str | None = None
     tecnico: str | None = None
     tipo: str | None = None
+    garantia: bool | None = None
 
 
 class TipoProfundizacion(StrEnum):
@@ -194,6 +197,8 @@ class FilaHistorico:
     equipo: str
     tecnico_id: str | None
     tecnico_nombre: str | None
+    # REQ024 (DEC-AJ-100): informativo.
+    indicador_garantia: bool = False
 
 
 @dataclass(frozen=True)

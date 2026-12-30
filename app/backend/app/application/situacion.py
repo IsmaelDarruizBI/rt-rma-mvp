@@ -54,16 +54,23 @@ from app.services import (
     situacion_de_la_orden,
     toma_activa,
 )
-from app.services.cancelaciones import anulacion_de, sin_trabajos_vigentes
+from app.services.cancelaciones import (
+    anulacion_de,
+    espera_trabajos_tras_reclasificar,
+    sin_trabajos_vigentes,
+)
 from app.services.precio_trabajo import (
     detalles_con_precio_de_otro_modelo,
     detalles_con_precio_pendiente,
     precio_pendiente_bloquea,
 )
+from app.services.reclasificacion import espera_trabajos_cobrables
 
 from .acciones import (
+    ACCION_AGREGAR_TRABAJO_RECEPCION,
     ACCION_DEFINIR_PRECIO,
     AccionDisponible,
+    acciones_complementarias,
     acciones_de_autorizacion,
     acciones_de_cancelacion,
     acciones_de_custodia,
@@ -408,6 +415,9 @@ def _principal(datos: _Datos) -> _Principal:
         return _cerrada(datos)
     if orden.estado_workflow is EstadoWorkflow.CANCELADA:
         return _cancelada(datos)
+    reclasificada = _reclasificada_sin_trabajos(datos)
+    if reclasificada is not None:
+        return reclasificada
     if sin_trabajos_vigentes(orden):
         return _sin_trabajos_vigentes(datos)
     if lista_para_cierre(orden):
@@ -471,6 +481,44 @@ def _cerrada(datos: _Datos) -> _Principal:
         titulo=titulo,
         descripcion=descripcion,
         desde=salida.fecha if salida else None,
+    )
+
+
+def _reclasificada_sin_trabajos(datos: _Datos) -> _Principal | None:
+    """REQ025 (DEC-AJ-101): reclasificada a cliente externo, con los
+    trabajos de garantia cancelados y sin trabajos nuevos todavia."""
+    orden = datos.orden
+    if not espera_trabajos_cobrables(orden):
+        return None
+    if espera_trabajos_tras_reclasificar(orden):
+        # Definicion abierta: el tecnico, desde la revision.
+        agregar = datos.flujo(
+            "AGREGAR_DETALLE_DESDE_REVISION", "AGREGAR_DETALLE"
+        )
+        como = "y después finalizar la definición."
+    else:
+        # Definicion cerrada: Recepcion, con «Agregar un trabajo» (VAL-07).
+        agregar = [
+            accion
+            for accion in acciones_complementarias(orden)
+            if accion.codigo == ACCION_AGREGAR_TRABAJO_RECEPCION
+        ]
+        como = "con la definición cerrada: siguen a su factibilidad."
+    return _Principal(
+        codigo=CodigoSituacion.REQUIERE_AGREGAR_TRABAJOS,
+        titulo="Requiere agregar trabajos",
+        descripcion=(
+            "La Orden se reclasificó a cliente externo y sus trabajos de "
+            "garantía se cancelaron: faltan los trabajos cobrables."
+        ),
+        desde=orden.reclasificaciones[-1].fecha,
+        tareas=(
+            _tarea(
+                "Agregar los trabajos cobrables",
+                f"Agregar uno o varios trabajos con «+ Trabajo» {como}",
+                agregar,
+            ),
+        ),
     )
 
 
@@ -566,10 +614,7 @@ def _texto_anulacion(orden: OrdenReparacion) -> str:
         SolicitanteAnulacion.CLIENTE: " a pedido del cliente",
         SolicitanteAnulacion.INTERNA: " internamente",
     }.get(anulacion.solicitada_por, "")
-    return (
-        f"La Orden se anuló{quien}. "
-        f"Motivo: {anulacion.motivo.rstrip('.')}."
-    )
+    return f"La Orden se anuló{quien}. Motivo: {anulacion.motivo.rstrip('.')}."
 
 
 def _cancelada(datos: _Datos) -> _Principal:
@@ -634,8 +679,8 @@ def _cancelada(datos: _Datos) -> _Principal:
         descripcion=f"{_texto_anulacion(orden)} Para cerrarla falta "
         f"{_unir(faltan, 'y')}.",
         desde=_ultimo_paso(
-                orden, "PROC-REP-305", "PROC-REP-306", "PROC-REP-308"
-            ),
+            orden, "PROC-REP-305", "PROC-REP-306", "PROC-REP-308"
+        ),
         tareas=tuple(tareas),
     )
 

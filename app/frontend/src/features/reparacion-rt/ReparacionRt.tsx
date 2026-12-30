@@ -411,6 +411,7 @@ function CrearOrdenProductoRt({
   const [error, setError] = useState<string | null>(null);
   const [pideConfirmar, setPideConfirmar] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
+  const [esGarantia, setEsGarantia] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const identificacion = identificacionPrincipalRt(producto);
   const crear = (evento: FormEvent) => {
@@ -422,6 +423,7 @@ function CrearOrdenProductoRt({
       actor.id,
       observacionParaEnviar(observacion),
       confirmado,
+      esGarantia,
     )
       .then((orden) => onCreada(orden.id))
       .catch((causa: unknown) => {
@@ -457,6 +459,19 @@ function CrearOrdenProductoRt({
             disabled={ocupado}
             style={{ ...estiloInput, resize: "vertical" }}
           />
+        </label>
+        {/* REQ024 (DEC-AJ-100, D3): informativo. */}
+        <label style={{ fontSize: "0.85rem" }}>
+          <input
+            type="checkbox"
+            checked={esGarantia}
+            onChange={(e) => setEsGarantia(e.target.checked)}
+            disabled={ocupado}
+          />{" "}
+          Es una garantía{" "}
+          <span style={{ color: colores.suave }}>
+            (informativo: no cambia precios, cobro ni autorizaciones)
+          </span>
         </label>
         {pideConfirmar && (
           <label style={{ fontSize: "0.85rem" }}>

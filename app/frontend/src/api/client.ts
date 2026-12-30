@@ -130,6 +130,13 @@ export function get<T>(ruta: string): Promise<T> {
 
 /** Un archivo (por ejemplo, un PDF) en vez de JSON. */
 export async function getArchivo(ruta: string): Promise<Blob> {
+  return (await getArchivoConEncabezados(ruta)).archivo;
+}
+
+/** Un archivo y los encabezados de la respuesta (los que CORS expone). */
+export async function getArchivoConEncabezados(
+  ruta: string,
+): Promise<{ archivo: Blob; encabezados: Headers }> {
   let respuesta: Response;
   try {
     respuesta = await fetch(`${API_BASE_URL}${ruta}`, {
@@ -155,7 +162,7 @@ export async function getArchivo(ruta: string): Promise<Blob> {
     }
     throw new ApiError(respuesta.status, codigo, mensaje);
   }
-  return respuesta.blob();
+  return { archivo: await respuesta.blob(), encabezados: respuesta.headers };
 }
 
 /** E6 (B3): las claves de las operaciones que crean registros. */

@@ -660,6 +660,9 @@ COLUMNAS_CSV = (
     "Cierre",
     "Tipo de cierre",
     "Resolución (días)",
+    # REQ024 (DEC-AJ-100): al final, para no correr las columnas de
+    # siempre en las planillas que ya las usan.
+    "Es una garantía",
 )
 
 
@@ -766,6 +769,7 @@ def csv_dashboard(
                     ""
                     if fila.resolucion_dias is None
                     else f"{fila.resolucion_dias:.1f}".replace(".", ","),
+                    "Sí" if f.indicador_garantia else "No",
                 )
             ]
         )

@@ -111,6 +111,7 @@ def crear_orden(
     trabajo_inicial: str | None = None,
     trabajo_inicial_precio: Decimal | None = None,
     trabajo_inicial_motivo: str | None = None,
+    es_garantia: bool = False,
 ) -> OrdenReparacion:
     """Ingreso de un equipo de CLIENTE_EXTERNO (PROC-REP-010/030/040).
 
@@ -151,6 +152,7 @@ def crear_orden(
             equipo=equipo,
             datos_recepcion=datos_recepcion,
             cliente_reutilizado=cliente_reutilizado,
+            es_garantia=es_garantia,
         )
         contexto.ordenes.guardar(orden)
 
@@ -166,9 +168,11 @@ def nueva_orden_cliente_externo(
     equipo: Equipo,
     datos_recepcion: DatosRecepcion | None,
     cliente_reutilizado: bool,
+    es_garantia: bool = False,
 ) -> OrdenReparacion:
     """La Orden recien creada, en memoria, dentro de la transaccion del
-    comando (que la guarda). ``equipo`` ya completado desde el catalogo."""
+    comando (que la guarda). ``equipo`` ya completado desde el catalogo.
+    ``es_garantia``: REQ024, informativo."""
     # DEC-MI-11: reusar una identidad exige el mismo IMEI o serie.
     validar_equipo_del_ingreso(contexto, equipo)
     cliente = cliente_para_orden(
@@ -191,6 +195,7 @@ def nueva_orden_cliente_externo(
         fecha=fecha,
         datos_recepcion=datos_recepcion,
         parametros_garantia=parametros_garantia(contexto),
+        es_garantia=es_garantia,
     )
     # DEC-AJ-14: la pieza de los requisitos con una sola compatible.
     orden = conciliar(contexto, orden, usuario_id=usuario.id, fecha=fecha)
@@ -251,6 +256,7 @@ def crear_orden_rt(
     trabajo_inicial_precio: Decimal | None = None,
     trabajo_inicial_motivo: str | None = None,
     producto_rt_id: str | None = None,
+    es_garantia: bool = False,
 ) -> OrdenReparacion:
     """Ingreso de un equipo RT_INTERNO (PROC-REP-010/020/040, HP-REP-002).
 
@@ -287,6 +293,7 @@ def crear_orden_rt(
             fecha=fecha,
             datos_recepcion=datos_recepcion,
             parametros_garantia=parametros_garantia(contexto),
+            es_garantia=es_garantia,
         )
         if producto_rt_id is not None:
             orden = orden.model_copy(update={"producto_rt_id": producto_rt_id})

@@ -50,6 +50,10 @@ def cumple(h: HechosOrden, filtros: Filtros) -> bool:
         (filtros.origen is None or h.origen == filtros.origen)
         and (filtros.tecnico is None or filtros.tecnico in h.tecnicos)
         and (filtros.tipo is None or filtros.tipo in h.tipos)
+        and (
+            filtros.garantia is None
+            or h.indicador_garantia == filtros.garantia
+        )
     )
 
 
@@ -306,6 +310,7 @@ class ReportesEnMemoria:
                         if h.tecnico_ultimo
                         else None
                     ),
+                    indicador_garantia=h.indicador_garantia,
                 )
                 for h in ordenadas[desplazamiento:fin]
             ),

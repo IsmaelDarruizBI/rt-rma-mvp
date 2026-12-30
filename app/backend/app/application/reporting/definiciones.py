@@ -233,6 +233,8 @@ class HechosOrden:
     tecnicos: frozenset[str]
     tecnico_ultimo: str | None
     tipos: frozenset[str]
+    # REQ024 (DEC-AJ-100).
+    indicador_garantia: bool = False
 
 
 def _ultimo_paso(orden: OrdenReparacion, *nodos: str) -> datetime | None:
@@ -315,6 +317,7 @@ def hechos_de(orden: OrdenReparacion) -> HechosOrden:
             for d in orden.reparaciones_detail
             if d.estado is not EstadoReparacionDetail.CANCELADO
         ),
+        indicador_garantia=orden.indicador_garantia,
     )
 
 

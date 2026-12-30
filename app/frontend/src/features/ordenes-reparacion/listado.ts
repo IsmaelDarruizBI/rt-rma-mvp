@@ -27,6 +27,8 @@ export interface FiltrosListado {
   sector: string;
   estado: string;
   origen: string;
+  /** REQ024 (DEC-AJ-100): "SI", "NO" o "" (cualquiera). */
+  garantia: string;
   tecnico: string;
   orden: CriterioOrden;
 }
@@ -38,6 +40,7 @@ export const FILTROS_INICIALES: FiltrosListado = {
   sector: "",
   estado: "",
   origen: "",
+  garantia: "",
   tecnico: "",
   orden: "INGRESO_RECIENTE",
 };
@@ -68,6 +71,7 @@ export function filtrosValidos(valor: unknown): FiltrosListado {
     sector: texto("sector"),
     estado: texto("estado"),
     origen: texto("origen"),
+    garantia: ["SI", "NO"].includes(texto("garantia")) ? texto("garantia") : "",
     tecnico: texto("tecnico"),
     orden: CRITERIOS.includes(datos.orden as CriterioOrden)
       ? (datos.orden as CriterioOrden)
@@ -161,6 +165,10 @@ export function filtrarOrdenes(
       return false;
     }
     if (filtros.origen && orden.origen !== filtros.origen) return false;
+    // REQ024: el indicador informativo (marcada o Garantía RMA).
+    if (filtros.garantia && Boolean(orden.indicador_garantia) !== (filtros.garantia === "SI")) {
+      return false;
+    }
     if (filtros.tecnico && orden.tecnico_id !== filtros.tecnico) return false;
     return coincide(orden, filtros.texto);
   });
@@ -220,6 +228,7 @@ export function filtrosActivos(filtros: FiltrosListado): number {
     filtros.sector,
     filtros.estado,
     filtros.origen,
+    filtros.garantia,
     filtros.tecnico,
   ].filter(Boolean).length;
 }

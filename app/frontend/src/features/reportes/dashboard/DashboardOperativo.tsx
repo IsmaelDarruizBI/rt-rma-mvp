@@ -362,6 +362,18 @@ export function DashboardOperativo({ actor }: { actor?: Usuario | null }) {
             ))}
           </select>
         </label>
+        {/* REQ024 (DEC-AJ-100): informativo. */}
+        <label className="rd-filtros__grupo">
+          <span className="rd-filtros__rotulo">Es una garantía</span>
+          <select
+            value={filtros.garantia ?? ""}
+            onChange={(ev) => cambiarFiltro({ garantia: ev.target.value as "" | "true" | "false" })}
+          >
+            <option value="">Todas</option>
+            <option value="true">Sí</option>
+            <option value="false">No</option>
+          </select>
+        </label>
         <label className="rd-filtros__grupo">
           <span className="rd-filtros__rotulo">Técnico</span>
           <select value={filtros.tecnico} onChange={(ev) => cambiarFiltro({ tecnico: ev.target.value })}>
@@ -744,7 +756,10 @@ export function DashboardOperativo({ actor }: { actor?: Usuario | null }) {
                     </td>
                     <td className="rd-num">{fechaHora(o.creada_en).slice(0, 10)}</td>
                     <td>{o.equipo || "—"}</td>
-                    <td>{ORIGEN[o.origen] ?? o.origen}</td>
+                    <td>
+                      {ORIGEN[o.origen] ?? o.origen}
+                      {o.indicador_garantia ? " · Garantía" : ""}
+                    </td>
                     <td>{o.tipo_cierre ? CIERRE_ETIQUETA[o.tipo_cierre] : (ESTADO_WORKFLOW[o.estado_workflow] ?? o.estado_workflow)}</td>
                     <td>{o.situacion ? (SITUACION[o.situacion] ?? o.situacion) : "—"}</td>
                     <td>{o.tecnico_ultima_ejecucion ?? "—"}</td>

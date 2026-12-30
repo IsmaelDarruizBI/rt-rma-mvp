@@ -58,7 +58,12 @@ declare
     -- orden y usuario.
     'ajuste_garantia_orden',
     -- Correcciones de la entrega (DEC-AJ-99): después de su edición.
-    'correccion_entrega'
+    'correccion_entrega',
+    -- Reclasificaciones (DEC-AJ-101): después de orden y usuario. Con los
+    -- triggers de usuario desactivados, la Orden reclasificada (Cliente
+    -- Externo con Orden de origen) y su reclasificación vuelven tal como
+    -- estaban.
+    'reclasificacion_orden'
   ];
   v_tabla text;
   v_columnas text;

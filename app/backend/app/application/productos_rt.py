@@ -341,6 +341,7 @@ def crear_orden_desde_producto_rt(
     usuario_id: str,
     observacion: str | None = None,
     confirmado: bool = False,
+    es_garantia: bool = False,
 ) -> OrdenReparacion:
     """VAL-09 (DEC-AJ-20): «+ Crear Orden de Reparacion» desde Equipos RT.
 
@@ -423,6 +424,8 @@ def crear_orden_desde_producto_rt(
         referencia_rt=producto_id,
         datos_recepcion=datos,
         producto_rt_id=producto_id,
+        # REQ024 (DEC-AJ-100, D3 del PO): informativo.
+        es_garantia=es_garantia,
     )
 
 

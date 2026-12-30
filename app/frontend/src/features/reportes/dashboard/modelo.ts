@@ -15,9 +15,11 @@ export interface FiltrosDashboard {
   origen: OrigenOrden | "";
   tecnico: string;
   tipo: string;
+  /** REQ024 (DEC-AJ-100): «Es una garantía» ("true", "false" o "" = todas). */
+  garantia?: "" | "true" | "false";
 }
 
-export const SIN_FILTROS: FiltrosDashboard = { origen: "", tecnico: "", tipo: "" };
+export const SIN_FILTROS: FiltrosDashboard = { origen: "", tecnico: "", tipo: "", garantia: "" };
 
 export interface Cierres {
   total: number;
@@ -98,6 +100,8 @@ export interface EtapasDashboard {
 export interface FilaHistorico {
   codigo: string;
   origen: OrigenOrden;
+  /** REQ024 (DEC-AJ-100): marcada o Garantía RMA. */
+  indicador_garantia?: boolean;
   estado_workflow: string;
   creada_en: string;
   cerrada_en: string | null;
@@ -146,6 +150,7 @@ export function parametrosDeFiltros(filtros: FiltrosDashboard): URLSearchParams 
   if (filtros.origen) p.set("origen", filtros.origen);
   if (filtros.tecnico) p.set("tecnico", filtros.tecnico);
   if (filtros.tipo) p.set("tipo", filtros.tipo);
+  if (filtros.garantia) p.set("garantia", filtros.garantia);
   return p;
 }
 
@@ -257,7 +262,7 @@ export function etiquetaBalde(p: { desde: string; hasta: string }, granularidad:
 export const NOMBRE_GRANULARIDAD: Record<Granularidad, string> = { dia: "día", semana: "semana", mes: "mes" };
 
 export function filtrosActivos(filtros: FiltrosDashboard): number {
-  return [filtros.origen, filtros.tecnico, filtros.tipo].filter(Boolean).length;
+  return [filtros.origen, filtros.tecnico, filtros.tipo, filtros.garantia].filter(Boolean).length;
 }
 
 /** Diferencia contra la referencia (ayer al mismo horario). */

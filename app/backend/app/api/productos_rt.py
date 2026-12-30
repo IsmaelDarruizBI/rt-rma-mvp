@@ -417,6 +417,8 @@ class CrearOrdenDesdeProductoIn(BaseModel):
     usuario_id: str = Field(min_length=1)
     observacion: str | None = None
     confirmado: bool = False
+    # REQ024 (DEC-AJ-100, D3 del PO): «Es una garantia», informativo.
+    es_garantia: bool = False
 
 
 @router.post("/{producto_id}/orders", dependencies=_consulta)
@@ -438,5 +440,6 @@ def post_crear_orden_desde_producto(
         usuario_id=cuerpo.usuario_id,
         observacion=cuerpo.observacion,
         confirmado=cuerpo.confirmado,
+        es_garantia=cuerpo.es_garantia,
     )
     return _salida(orden, contexto)

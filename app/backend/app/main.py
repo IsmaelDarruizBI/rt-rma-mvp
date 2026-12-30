@@ -60,6 +60,7 @@ from app.services import permisos
 from app.services.edicion_administrativa import (
     configurar_edicion_administrativa,
 )
+from app.services.reclasificacion import configurar_reclasificacion
 
 
 @asynccontextmanager
@@ -78,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Contingencia de REQ023 y P-50 (16.13): interruptores funcionales.
     configurar_edicion_administrativa(settings.edicion_administrativa)
     configurar_autorizacion_automatica(settings.autorizacion_automatica)
+    configurar_reclasificacion(settings.reclasificacion)
 
     # La documentacion interactiva (/docs, /redoc, /openapi.json) solo en
     # desarrollo local: con autenticacion real (UAT y produccion) no se
@@ -98,6 +100,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        # REQ027: la impresion avisa si el PIN existe pero no se pudo leer.
+        expose_headers=["X-Aviso-Pin"],
     )
     # Respuestas comprimidas si el navegador las acepta: el catalogo de
     # equipos del alta pesa ~150 KB en JSON y ~7 KB comprimido. Las

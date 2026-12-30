@@ -22,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from app.application import (
     AccionDisponible,
     ApplicationContext,
+    accion_de_reclasificacion,
     acciones_complementarias,
     acciones_de_autorizacion,
     acciones_de_cancelacion,
@@ -73,7 +74,7 @@ from app.application import (
     nombres_de_tipo_por_detalle,
     notificar,
     obtener_orden,
-    pdf_documento_de_orden,
+    pdf_para_imprimir,
     pendientes_de_autorizacion,
     progreso,
     realizar_revision,
@@ -123,6 +124,7 @@ from app.application.evaluacion import (
     agregar_trabajo_adicional,
     evaluar_detalle,
 )
+from app.application.indicador_garantia import marcar_indicador_garantia
 from app.application.ingreso import agregar_trabajo_por_recepcion
 from app.application.lotes import registrar_devolucion_insumo
 from app.application.operativa import (
@@ -141,6 +143,9 @@ from app.application.piezas import (
 from app.application.precio_trabajo import (
     definir_precio_trabajo,
     modificar_precio_trabajo,
+)
+from app.application.reclasificacion import (
+    reclasificar_como_cliente_externo,
 )
 from app.domain.models import (
     EstadoWorkflow,
@@ -225,6 +230,7 @@ from .schemas import (
     GarantiaOrdenOut,
     GenerarComprobanteIngresoIn,
     ImpactoOverrideOut,
+    IndicadorGarantiaIn,
     IniciarDetalleIn,
     IniciarGarantiaRmaIn,
     InterrumpirEjecucionIn,
@@ -243,6 +249,7 @@ from .schemas import (
     RecepcionOut,
     RechazarControlIn,
     RecibirEquipoAltaIn,
+    ReclasificarOrdenIn,
     RedefinirDetalleIn,
     RegistrarCheckinIn,
     RegistrarDecisionClienteIn,
@@ -307,6 +314,7 @@ def _salida(orden: OrdenReparacion, contexto: ApplicationContext) -> OrdenOut:
         acciones_financieras=financieras,
         acciones_custodia=custodia,
         acciones_complementarias=acciones_complementarias(orden),
+        accion_reclasificacion=accion_de_reclasificacion(orden),
         situacion=situacion_operativa(
             orden,
             acciones=acciones,
@@ -546,6 +554,10 @@ def get_vista_previa_documento(
     )
 
 
+# REQ027: la impresion salio sin el PIN porque no se pudo leer. El
+# frontend lo lee (CORS lo expone en ``main.py``).
+ENCABEZADO_AVISO_PIN = "X-Aviso-Pin"
+
 @router.get(
     "/{orden_id}/documents/{documento_id}/pdf",
     dependencies=_consulta,
@@ -556,20 +568,37 @@ def get_documento_pdf(
     orden_id: str,
     documento_id: str,
     contexto: ContextoDep,
+    usuario_id: str | None = None,
+    con_pin: bool = False,
 ) -> Response:
     """El PDF de un documento emitido (ingreso o autorizacion).
 
     Se arma del snapshot cada vez: la misma version da el mismo PDF. Solo
     lectura: descargarlo o compartirlo no registra que el cliente lo
     recibio.
+
+    REQ027 (DEC-AJ-103): ``con_pin`` lo pide la impresion del comprobante
+    de ingreso: lleva el PIN vigente si existe y ``usuario_id`` (el de la
+    sesion) puede verlo. Esa respuesta no se guarda en cache. La descarga
+    y el envio por WhatsApp no lo piden.
     """
-    nombre, contenido = pdf_documento_de_orden(
-        contexto, orden_id, documento_id
+    nombre, contenido, pin = pdf_para_imprimir(
+        contexto,
+        orden_id,
+        documento_id,
+        usuario_id=usuario_id,
+        con_pin=con_pin,
     )
+    encabezados = {"Content-Disposition": f'attachment; filename="{nombre}"'}
+    if con_pin:
+        encabezados.update({"Cache-Control": "no-store", "Pragma": "no-cache"})
+        if pin.ilegible:
+            # Hay un PIN vigente que no se pudo leer: salio sin el.
+            encabezados[ENCABEZADO_AVISO_PIN] = "ILEGIBLE"
     return Response(
         content=contenido,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+        headers=encabezados,
     )
 
 
@@ -668,6 +697,7 @@ def post_crear_orden(
                 if cuerpo.garantia
                 else None
             ),
+            es_garantia=cuerpo.es_garantia,
         )
         return _salida(orden, contexto)
     if cuerpo.trabajos or cuerpo.checkin or cuerpo.sena or cuerpo.garantia:
@@ -687,6 +717,7 @@ def post_crear_orden(
         trabajo_inicial=cuerpo.trabajo_inicial,
         trabajo_inicial_precio=cuerpo.trabajo_inicial_precio,
         trabajo_inicial_motivo=cuerpo.trabajo_inicial_motivo,
+        es_garantia=cuerpo.es_garantia,
     )
     return _salida(orden, contexto)
 
@@ -713,6 +744,7 @@ def post_crear_orden_rt(
         trabajo_inicial=cuerpo.trabajo_inicial,
         trabajo_inicial_precio=cuerpo.trabajo_inicial_precio,
         trabajo_inicial_motivo=cuerpo.trabajo_inicial_motivo,
+        es_garantia=cuerpo.es_garantia,
     )
     return _salida(orden, contexto)
 
@@ -1679,6 +1711,43 @@ def put_equipo(
         equipo=cuerpo.equipo.a_dominio(),
         motivo=cuerpo.motivo,
         confirmado=cuerpo.confirmado,
+    )
+    return _salida(orden, contexto)
+
+
+@router.put("/{orden_id}/warranty-indicator")
+def put_indicador_garantia(
+    orden_id: str, cuerpo: IndicadorGarantiaIn, contexto: ContextoDep
+) -> OrdenOut:
+    """REQ024 (DEC-AJ-100): marca o desmarca «Es una garantia», hasta la
+    entrega (despues, en la edicion administrativa). Informativo: no cambia
+    el Origen, los precios, los pagos, las autorizaciones, la garantia, los
+    estados ni la factibilidad. Queda en el historial."""
+    orden = marcar_indicador_garantia(
+        contexto,
+        orden_id=orden_id,
+        usuario_id=cuerpo.usuario_id,
+        es_garantia=cuerpo.es_garantia,
+        motivo=cuerpo.motivo,
+    )
+    return _salida(orden, contexto)
+
+
+@router.post("/{orden_id}/reclassification")
+@idempotente("RECLASIFICAR_ORDEN")
+def post_reclasificar_orden(
+    orden_id: str, cuerpo: ReclasificarOrdenIn, contexto: ContextoDep
+) -> OrdenOut:
+    """REQ025 (DEC-AJ-101): reclasifica una Orden de Garantia RMA como
+    Cliente Externo, despues de la revision tecnica y antes de ejecutar
+    trabajos. Misma Orden e identificador; cancela los trabajos de
+    garantia pendientes con el servicio de siempre; todo en una
+    transaccion. Permiso ``ORDEN_RECLASIFICAR``."""
+    orden = reclasificar_como_cliente_externo(
+        contexto,
+        orden_id=orden_id,
+        usuario_id=cuerpo.usuario_id,
+        motivo=cuerpo.motivo,
     )
     return _salida(orden, contexto)
 

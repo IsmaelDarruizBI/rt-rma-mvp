@@ -86,6 +86,44 @@ def ver_pin(
     return cifrador.descifrar(orden_id, registro.cifrado)
 
 
+@dataclass(frozen=True)
+class PinParaImpresion:
+    """REQ027: el PIN para la impresion, o por que no sale. ``ilegible``:
+    hay un PIN vigente pero no se pudo leer (sin clave o con una clave
+    rotada); la impresion sale sin el y la pantalla lo avisa."""
+
+    pin: str | None = None
+    ilegible: bool = False
+
+
+def pin_para_impresion(
+    contexto: ApplicationContext, *, orden_id: str, usuario_id: str | None
+) -> PinParaImpresion:
+    """REQ027 (DEC-AJ-103): el PIN para imprimir el comprobante de
+    ingreso. Sin PIN (y sin error) si no hay usuario, si no tiene
+    PIN_DESBLOQUEO_VER, si el entorno no guarda PIN, si no hay PIN o si el
+    equipo ya salio del local: el comprobante se imprime igual. Si hay un
+    PIN vigente que no se puede leer, tampoco falla: sale sin PIN y
+    ``ilegible`` lo informa. Nunca devuelve ni registra el texto cifrado."""
+    if usuario_id is None or contexto.pines is None:
+        return PinParaImpresion()
+    usuario = contexto.catalogos.obtener_usuario(usuario_id)
+    if not usuario.activo or not usuario.tiene_alguno(
+        tuple(permisos.PIN_DESBLOQUEO_VER)
+    ):
+        return PinParaImpresion()
+    with contexto.lectura():
+        orden = contexto.ordenes.obtener(orden_id)
+        registro = _vigente(orden, contexto.pines.obtener(orden_id))
+    if registro is None:
+        return PinParaImpresion()
+    try:
+        pin = ver_pin(contexto, orden_id=orden_id, usuario_id=usuario_id)
+    except PinNoDisponibleError:
+        return PinParaImpresion(ilegible=True)
+    return PinParaImpresion(pin=pin)
+
+
 def _vigente(orden: OrdenReparacion, registro):
     """Con el equipo fuera del local no hay PIN que mostrar, aunque quede
     la fila (p. ej., una entrega registrada por una version anterior, que

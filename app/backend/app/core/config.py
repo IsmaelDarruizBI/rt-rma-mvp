@@ -163,6 +163,9 @@ class Settings(BaseSettings):
     # AUTOMATICA) pero no genera registros nuevos de ese tipo.
     edicion_administrativa: bool = True
     autorizacion_automatica: bool = True
+    # Contingencia del despliegue conjunto (REQ025, DEC-AJ-101): con
+    # ``False`` no se reclasifican Ordenes; las reclasificadas se leen igual.
+    reclasificacion: bool = True
     # CA con que se valida el certificado (``verify-full``) de un
     # servidor remoto.
     db_sslrootcert: Path = CA_POSTGRES_POR_DEFECTO

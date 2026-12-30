@@ -34,6 +34,8 @@ select jsonb_build_object(
          -- Ajustes manuales de la garantía de cada Orden (DEC-AJ-93).
          'ajuste_garantia_orden',
          -- Ediciones administrativas de Órdenes entregadas (DEC-AJ-99).
-         'edicion_administrativa', 'correccion_entrega')
+         'edicion_administrativa', 'correccion_entrega',
+         -- Reclasificaciones de Garantía RMA a Cliente Externo (DEC-AJ-101).
+         'reclasificacion_orden')
   )
 ) as respaldo;

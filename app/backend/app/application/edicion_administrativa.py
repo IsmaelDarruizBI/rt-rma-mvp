@@ -105,6 +105,7 @@ from .finanzas import (
 )
 from .garantias import ajustar_garantia, ajustar_garantia_orden
 from .identificadores import siguiente_detalle_id
+from .indicador_garantia import marcar_indicador_garantia
 from .ingreso import tipo_para_detalle
 from .lotes import estado_de_lotes, registrar_devolucion_insumo
 from .precio_trabajo import modificar_precio_trabajo
@@ -519,6 +520,20 @@ def _ajustar_garantia_orden(contexto, orden_id, usuario_id, datos) -> None:
     )
 
 
+def _marcar_indicador_garantia(contexto, orden_id, usuario_id, datos) -> None:
+    """REQ024 (DEC-AJ-100): «Es una garantia», informativo."""
+    valor = datos.get("es_garantia")
+    if not isinstance(valor, bool):
+        raise DatosInvalidosError("Falta «es_garantia» (verdadero o falso).")
+    marcar_indicador_garantia(
+        contexto,
+        orden_id=orden_id,
+        usuario_id=usuario_id,
+        es_garantia=valor,
+        motivo=datos.get("motivo"),
+    )
+
+
 def _ajustar_garantia_trabajo(contexto, orden_id, usuario_id, datos) -> None:
     ajustar_garantia(
         contexto,
@@ -708,6 +723,7 @@ OPERACIONES: dict[str, Manejador] = {
     "CORREGIR_AJUSTE": _corregir_ajuste,
     "AJUSTAR_GARANTIA_ORDEN": _ajustar_garantia_orden,
     "AJUSTAR_GARANTIA_TRABAJO": _ajustar_garantia_trabajo,
+    "MARCAR_INDICADOR_GARANTIA": _marcar_indicador_garantia,
     "CORREGIR_ENTREGA": _corregir_entrega,
     "REEMITIR_COMPROBANTE_ENTREGA": _reemitir_comprobante_entrega,
     "REEMITIR_ORDEN_RECEPCION": _reemitir_orden_recepcion,
@@ -797,6 +813,8 @@ def _resumen(orden: OrdenReparacion) -> dict[tuple[str, str | None, str], Any]:
             )
     for documento in orden.documentos.emitidos:
         datos[("DOCUMENTO", documento.id, "version")] = documento.version
+    # REQ024: fuera de "ORDEN" (resumen financiero, que no se lista).
+    datos[("INDICADOR_GARANTIA", None, "es_garantia")] = orden.es_garantia
     datos[("ORDEN", None, "total")] = orden.total
     datos[("ORDEN", None, "saldo")] = orden.saldo
     datos[("ORDEN", None, "credito_a_favor")] = orden.credito_a_favor

@@ -369,8 +369,14 @@ def sin_trabajos_vigentes(orden: OrdenReparacion) -> bool:
     ya se devolvio. No es un estado de workflow: se deriva. No habilita
     trabajo tecnico; solo resolver custodia, devolucion y dinero, y
     cancelar la Orden.
+
+    REQ025 (DEC-AJ-101): una Orden recien reclasificada a cliente externo
+    tiene sus trabajos de garantia cancelados, pero la definicion sigue
+    abierta para agregar los trabajos cobrables: no esta sin trabajos.
     """
     if orden.esta_cerrada or orden.estado_workflow is EstadoWorkflow.CANCELADA:
+        return False
+    if espera_trabajos_tras_reclasificar(orden):
         return False
     if orden.reparaciones_detail:
         return all(
@@ -378,6 +384,19 @@ def sin_trabajos_vigentes(orden: OrdenReparacion) -> bool:
             for detalle in orden.reparaciones_detail
         )
     return orden.devolucion is not None
+
+
+def espera_trabajos_tras_reclasificar(orden: OrdenReparacion) -> bool:
+    """REQ025 (DEC-AJ-101): reclasificada, en revision, con la definicion
+    abierta y sin ejecuciones: falta agregar los trabajos cobrables."""
+    from .reparaciones import definicion_finalizada
+
+    return (
+        bool(orden.reclasificaciones)
+        and orden.estado_workflow is EstadoWorkflow.EN_REVISION
+        and not orden.ejecuciones
+        and not definicion_finalizada(orden)
+    )
 
 
 def admite_devolucion_sin_reparar(orden: OrdenReparacion) -> bool:

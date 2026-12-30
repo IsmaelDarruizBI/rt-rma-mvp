@@ -574,10 +574,17 @@ def _recepcion(
     hoja: _Hoja,
     contenido: ContenidoComprobanteIngreso | ContenidoComprobanteRecepcion,
     zona: tzinfo,
+    pin: str | None = None,
 ) -> None:
-    """Como se recibio el equipo. Solo lo visible: nunca notas internas."""
+    """Como se recibio el equipo. Solo lo visible: nunca notas internas.
+
+    REQ027 (DEC-AJ-103): ``pin``, el PIN de desbloqueo vigente, solo al
+    imprimir y solo si existe y el usuario puede verlo. No viene del
+    documento emitido (que nunca lo guarda): lo pasa quien arma el PDF."""
     hoja.titulo("Recepción del equipo")
     hoja.bajar(2)
+    if pin:
+        _dato(hoja, "PIN de desbloqueo", pin)
     # DEC-AJ-05: lo que pidio el cliente, en texto libre.
     if contenido.trabajo_solicitado:
         _dato(hoja, "Trabajo solicitado", contenido.trabajo_solicitado)
@@ -1095,7 +1102,10 @@ def _pies(pdf: Pdf, documento: DocumentoEmitido) -> None:
 
 
 def pdf_comprobante_autorizacion(
-    documento: DocumentoEmitido, *, zona_horaria: tzinfo
+    documento: DocumentoEmitido,
+    *,
+    zona_horaria: tzinfo,
+    pin: str | None = None,
 ) -> bytes:
     """PDF del comprobante de autorizacion o del de ingreso.
 
@@ -1120,7 +1130,7 @@ def pdf_comprobante_autorizacion(
     if isinstance(
         contenido, ContenidoComprobanteIngreso | ContenidoComprobanteRecepcion
     ):
-        _recepcion(hoja, contenido, zona_horaria)
+        _recepcion(hoja, contenido, zona_horaria, pin)
     if isinstance(contenido, ContenidoComprobanteRecepcion):
         _sin_reparaciones(hoja, contenido)
     else:
@@ -1136,8 +1146,20 @@ def pdf_comprobante_autorizacion(
     return pdf.bytes()
 
 
+def es_comprobante_de_ingreso(contenido) -> bool:
+    """REQ027: el comprobante de ingreso del equipo (o la Orden de
+    Recepcion que lo reemplaza, DEC-AJ-84), el unico que lleva el PIN al
+    imprimirse."""
+    return tiene_pdf(contenido) and isinstance(
+        contenido, ContenidoComprobanteIngreso | ContenidoComprobanteRecepcion
+    )
+
+
 def pdf_de_documento(
-    documento: DocumentoEmitido, *, zona_horaria: tzinfo
+    documento: DocumentoEmitido,
+    *,
+    zona_horaria: tzinfo,
+    pin: str | None = None,
 ) -> tuple[str, bytes]:
     """Nombre de archivo y PDF de un documento emitido.
 
@@ -1151,5 +1173,11 @@ def pdf_de_documento(
         )
     return (
         f"{documento.id}.pdf",
-        pdf_comprobante_autorizacion(documento, zona_horaria=zona_horaria),
+        pdf_comprobante_autorizacion(
+            documento,
+            zona_horaria=zona_horaria,
+            pin=(
+                pin if es_comprobante_de_ingreso(documento.contenido) else None
+            ),
+        ),
     )

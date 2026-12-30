@@ -95,6 +95,7 @@ from app.domain.models import (
     OrigenPrecio,
     RecalculoAjuste,
     RecepcionEquipo,
+    ReclasificacionOrden,
     RegistroAutorizacionCliente,
     RegistroDescuento,
     RegistroRecepcion,
@@ -525,6 +526,8 @@ class CrearOrdenIn(BaseModel):
     checkin: CheckinAltaIn | None = None
     sena: SenaAltaIn | None = None
     garantia: GarantiaAltaIn | None = None
+    # REQ024 (P-53, DEC-AJ-100): «Es una garantia», solo informativo.
+    es_garantia: bool = False
 
 
 class CrearOrdenRtIn(BaseModel):
@@ -546,6 +549,8 @@ class CrearOrdenRtIn(BaseModel):
         default=None, ge=0, decimal_places=2
     )
     trabajo_inicial_motivo: str | None = None
+    # REQ024 (DEC-AJ-100): como en ``CrearOrdenIn``.
+    es_garantia: bool = False
 
 
 class DefinirReparacionIn(BaseModel):
@@ -1367,6 +1372,24 @@ class EditarEquipoIn(BaseModel):
     equipo: EquipoCorreccionIn
     motivo: str = Field(min_length=1, max_length=500)
     confirmado: bool = False
+
+
+class IndicadorGarantiaIn(BaseModel):
+    """``PUT .../warranty-indicator`` (REQ024, DEC-AJ-100): marca o desmarca
+    «Es una garantia». Informativo; el motivo es opcional."""
+
+    usuario_id: str = Field(min_length=1)
+    es_garantia: bool
+    motivo: str | None = Field(default=None, max_length=500)
+
+
+class ReclasificarOrdenIn(BaseModel):
+    """``POST .../reclassification`` (REQ025, DEC-AJ-101): la Garantia RMA
+    pasa a Cliente Externo. El motivo es opcional. «Es una garantia» se
+    desmarca siempre (D4 del PO, 29/12/2026)."""
+
+    usuario_id: str = Field(min_length=1)
+    motivo: str | None = Field(default=None, max_length=500)
 
 
 class CorregirIngresoIn(BaseModel):
@@ -2504,6 +2527,13 @@ class OrdenResumenOut(BaseModel):
     estado_pago: EstadoPago
     cobrable: bool = False
     cerrada: bool = False
+    # REQ024 (DEC-AJ-100): «Es una garantia» (marcado, o Garantia RMA por
+    # su Origen). Informativo.
+    es_garantia: bool = False
+    indicador_garantia: bool = False
+    # REQ025 (DEC-AJ-101): una Garantia RMA reclasificada como Cliente
+    # Externo.
+    reclasificada: bool = False
     # Titular de la toma activa, si la hay.
     tecnico_id: str | None = None
     situacion: SituacionResumenOut | None = None
@@ -2546,6 +2576,9 @@ class OrdenResumenOut(BaseModel):
                 == CondicionComercial.COBRABLE
             ),
             cerrada=orden.esta_cerrada,
+            es_garantia=orden.es_garantia,
+            indicador_garantia=orden.indicador_garantia,
+            reclasificada=bool(orden.reclasificaciones),
             tecnico_id=toma.usuario_id if toma is not None else None,
             situacion=(
                 SituacionResumenOut.desde_aplicacion(situacion)
@@ -2875,6 +2908,9 @@ class OrdenOut(BaseModel):
     # "Equipo no recibido", observacion complementaria, nueva version del
     # comprobante de recepcion.
     acciones_custodia: list[AccionOut] = Field(default_factory=list)
+    # REQ025 (DEC-AJ-101): «Reclasificar como cliente externo», si
+    # corresponde ahora (solo en el detalle de la Orden).
+    accion_reclasificacion: AccionOut | None = None
     # Cambiar la prioridad, liberar la Orden de otro tecnico y ajustar la
     # garantia de un trabajo (MVP v2): no avanzan el proceso.
     acciones_complementarias: list[AccionOut] = Field(default_factory=list)
@@ -2931,6 +2967,12 @@ class OrdenOut(BaseModel):
     )
     entrega_registrada: DevolucionOut | None = None
     fecha_entrega_efectiva: datetime | None = None
+    # REQ024 (DEC-AJ-100) y REQ025 (DEC-AJ-101).
+    es_garantia: bool = False
+    indicador_garantia: bool = False
+    reclasificaciones: list[ReclasificacionOrden] = Field(
+        default_factory=list
+    )
     created_at: datetime
     updated_at: datetime
 
@@ -2950,6 +2992,7 @@ class OrdenOut(BaseModel):
         acciones_financieras: Sequence[AccionDisponible] = (),
         acciones_custodia: Sequence[AccionDisponible] = (),
         acciones_complementarias: Sequence[AccionDisponible] = (),
+        accion_reclasificacion: AccionDisponible | None = None,
         situacion: SituacionOperativa | None = None,
         fotos_habilitadas: bool = False,
         garantia_por_detalle: Sequence[VigenciaGarantiaOrigen] = (),
@@ -3116,6 +3159,9 @@ class OrdenOut(BaseModel):
             ),
             ediciones_administrativas=orden.ediciones_administrativas,
             correcciones_entrega=orden.correcciones_entrega,
+            es_garantia=orden.es_garantia,
+            indicador_garantia=orden.indicador_garantia,
+            reclasificaciones=list(orden.reclasificaciones),
             documentos_emitidos=[
                 DocumentoResumenOut(
                     **documento.model_dump(exclude={"contenido", "orden_id"}),
@@ -3130,6 +3176,11 @@ class OrdenOut(BaseModel):
                 AccionOut.desde_dominio(accion)
                 for accion in acciones_complementarias
             ],
+            accion_reclasificacion=(
+                AccionOut.desde_dominio(accion_reclasificacion)
+                if accion_reclasificacion is not None
+                else None
+            ),
             descuentos=list(orden.descuentos),
             recalculos_ajuste=list(orden.recalculos_ajuste),
             pendientes_de_cierre=pendientes_para_cerrar(orden),

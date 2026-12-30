@@ -112,6 +112,10 @@ TABLAS_DEPENDIENTES = frozenset({
     # las Ordenes entregadas (REQ023) y sus correcciones de la entrega. Son
     # inmutables: se borran solo junto con su Orden.
     "edicion_administrativa", "correccion_entrega",
+    # DEC-AJ-101 (revisado el 30/12/2026): la reclasificacion de una Orden de
+    # Garantia RMA como Cliente Externo (REQ025). Inmutable: se borra solo
+    # junto con su Orden.
+    "reclasificacion_orden",
 })
 # En algunas (acciones, eventos, movimientos de stock, auditoria tecnica,
 # comunicaciones) hay filas que no son de ninguna Orden: se conservan. La

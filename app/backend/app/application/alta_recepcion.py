@@ -110,8 +110,10 @@ def ingresar_orden(
     checkin: CheckinDelAlta | None = None,
     sena: SenaDelAlta | None = None,
     garantia: GarantiaDelAlta | None = None,
+    es_garantia: bool = False,
 ) -> OrdenReparacion:
-    """La Orden ingresada, con su Orden de Recepcion emitida."""
+    """La Orden ingresada, con su Orden de Recepcion emitida.
+    ``es_garantia``: REQ024 (DEC-AJ-100), informativo."""
     usuario = contexto.catalogos.obtener_usuario(usuario_id)
     fecha = contexto.ahora()
     equipo = equipo_desde_catalogo(contexto, equipo)
@@ -127,6 +129,7 @@ def ingresar_orden(
             equipo=equipo,
             datos_recepcion=datos_recepcion,
             cliente_reutilizado=cliente_reutilizado,
+            es_garantia=es_garantia,
         )
         agregados: list[tuple[str, TrabajoDelAlta]] = []
         for trabajo in trabajos:
