@@ -4417,8 +4417,11 @@ decisions:
       la Orden se muestra a los usuarios autorizados sin tener que pedirlo
       (sin el boton Ver), en el alta y en Cliente y equipo; antes estaba
       oculto por defecto y se mostraba solo a pedido. No figura en
-      documentos, reportes, registros del servidor, respuestas generales de
-      las Ordenes ni en el historial de valores. Confirmado el 13/12/2026:
+      documentos (salvo la impresion de la version vigente del comprobante de
+      ingreso, DEC-AJ-103, modificado el 28/12/2026 y precisado el 29/12/2026
+      por el responsable de producto), reportes,
+      registros del servidor, respuestas generales de las Ordenes ni en el
+      historial de valores. Confirmado el 13/12/2026:
       D-9 incluye el formulario de carga, donde el PIN se ve mientras se
       escribe, y se pide al navegador que no lo autocomplete ni lo guarde en
       la medida en que lo permita; al cerrar la seccion o cambiar de Orden no
@@ -4763,11 +4766,21 @@ decisions:
       datos invalidos o incompletos (dias fuera de 0 a 730, motivo faltante
       en un ajuste o en una correccion, resultado faltante o contradictorio);
       403 para la falta del permiso (GARANTIA_AJUSTAR, CHECKIN); 404 para una
-      Orden inexistente.
+      Orden inexistente. Ampliada el 29/12/2026 por el responsable de
+      producto (C-02, reunion del 22/12/2026): (22) check-in OK 180 dias y
+      NO OK 30, desde Configuracion. Como excepcion a (2), los plazos
+      vigentes se aplican tambien a las Ordenes abiertas de Cliente Externo
+      cuya garantia todavia no se otorgo, con una regularizacion unica,
+      idempotente y auditada (ACC-REP-090, evento EV-REP-055), con vista
+      previa de solo lectura y ejecutada solo con autorizacion: recalcula la
+      garantia con la regla del check-in. No cambian las garantias
+      entregadas, los ajustes manuales autorizados, los vencimientos
+      originales de las Garantias RMA, las Ordenes internas RT, las Ordenes
+      con garantia por trabajo ni los documentos emitidos.
     implementation:
       status: IMPLEMENTADO
-      evidence: "rt-rma-mvp feat/garantias-e4 (cambios locales de la Entrega 4, sin commit, identificados por REQ015 o REQ007.3): domain/garantia.py ParametrosGarantia; domain/models/orden_reparacion.py ModeloGarantia, GarantiaOrden y AjusteGarantiaOrden; services/garantia_orden.py (garantia inicial por origen, copia sincronizada a los trabajos, aplicar_checkin, ajustar, aplicar_garantia_rma, vencimiento y normalizar); services/garantias.py ajustar_garantia_de_orden; services/ordenes.py trabajo_con_garantia_elegible; services/documentos.py garantia_orden en la Orden de Recepcion y el comprobante de entrega y garantia_en_orden_de_recepcion_desactualizada; api/ordenes.py GET /api/orders/warranty-parameters y POST /api/orders/{id}/warranty (GARANTIA_AJUSTAR); migracion 20261216000100_req015_garantia_orden (columnas nulas en rma.orden con modelo_garantia POR_DETALLE por defecto, rma.ajuste_garantia_orden inalterable y los parametros GARANTIA_CHECKIN_OK_DIAS y GARANTIA_CHECKIN_NO_OK_DIAS); app/frontend garantiaOrden.ts, SeccionesAlta.tsx, DetalleOrden.tsx, AccionesOrden.tsx, DocumentosOrden.tsx y Configuracion (Garantia de las Ordenes); pruebas test_garantia_orden*.py (incluidas test_garantia_orden_compatibilidad.py y test_garantia_orden_cobertura.py), tests/postgres/test_garantia_orden_postgres.py, frontend tests/garantia-orden.test.ts; codigos 422 y 403 en services/exceptions.py (DatosInvalidosError, PermisoInsuficienteError), api/errores.py y services/autorizacion.py validar_permiso"
-      gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion; el despliegue aplica la migracion 20261216000100 y carga los Terminos v3 desde Configuracion; GARANTIA_AJUSTAR para Administracion solo con autorizacion del responsable de producto"
+      evidence: "rt-rma-mvp feat/garantias-e4 (cambios locales de la Entrega 4, sin commit, identificados por REQ015 o REQ007.3): domain/garantia.py ParametrosGarantia; domain/models/orden_reparacion.py ModeloGarantia, GarantiaOrden y AjusteGarantiaOrden; services/garantia_orden.py (garantia inicial por origen, copia sincronizada a los trabajos, aplicar_checkin, ajustar, aplicar_garantia_rma, vencimiento y normalizar); services/garantias.py ajustar_garantia_de_orden; services/ordenes.py trabajo_con_garantia_elegible; services/documentos.py garantia_orden en la Orden de Recepcion y el comprobante de entrega y garantia_en_orden_de_recepcion_desactualizada; api/ordenes.py GET /api/orders/warranty-parameters y POST /api/orders/{id}/warranty (GARANTIA_AJUSTAR); migracion 20261216000100_req015_garantia_orden (columnas nulas en rma.orden con modelo_garantia POR_DETALLE por defecto, rma.ajuste_garantia_orden inalterable y los parametros GARANTIA_CHECKIN_OK_DIAS y GARANTIA_CHECKIN_NO_OK_DIAS); app/frontend garantiaOrden.ts, SeccionesAlta.tsx, DetalleOrden.tsx, AccionesOrden.tsx, DocumentosOrden.tsx y Configuracion (Garantia de las Ordenes); pruebas test_garantia_orden*.py (incluidas test_garantia_orden_compatibilidad.py y test_garantia_orden_cobertura.py), tests/postgres/test_garantia_orden_postgres.py, frontend tests/garantia-orden.test.ts; codigos 422 y 403 en services/exceptions.py (DatosInvalidosError, PermisoInsuficienteError), api/errores.py y services/autorizacion.py validar_permiso. C-02 (22): rt-rma-mvp feat/pen-reunion-2212 (sin commit) services/garantia_orden.py plazos_actualizables y actualizar_plazos, application/regularizacion_garantias.py, scripts/regularizar_garantias.py, EV-REP-055 y ACC-REP-090 en la migracion 20261228000100; pruebas tests/test_c02_regularizacion_garantias.py y tests/postgres/test_reunion_2212_postgres.py"
+      gap: "integracion en mvp-v2 y despliegue en el UAT segun la autorizacion; el despliegue aplica la migracion 20261216000100 y carga los Terminos v3 desde Configuracion; GARANTIA_AJUSTAR para Administracion solo con autorizacion del responsable de producto. C-02 (22): el parametro de 180 dias se cambia desde Configuracion y la regularizacion se ejecuta solo con autorizacion, despues del despliegue conjunto; no se ejecuto en ninguna base real"
 
   - id: DEC-AJ-94
     block: AJ
@@ -5120,6 +5133,146 @@ decisions:
       status: IMPLEMENTADO
       evidence: "rt-rma-mvp feat/p50-precio-pendiente (commit local del cierre conjunto del 21/12/2026, sobre c5fbeaa): services/edicion_administrativa.py (politica central del override, ContextVar, rol_por_override, referencia automatica, fecha efectiva); services/autorizacion.py (permiso contextual en validar_alguno_de); services/permisos.py ORDEN_ENTREGADA_EDITAR; guardas por estado en services/ordenes.py, pagos.py, precio_trabajo.py, descuentos.py, garantias.py, custodia.py y clientes.py; services/correcciones_administrativas.py (T-02, T-03, I-03, D-01, D-02); application/edicion_administrativa.py (comando compuesto con capas en memoria, vista previa, version, reemision X-01 y X-02); POST /api/orders/{id}/administrative-edit y /preview; storage JSON y PostgreSQL; migraciones 20261221000100, 20261221000200 y 20261221000300; reportes con la fecha efectiva; ajustes RMA_EDICION_ADMINISTRATIVA y RMA_AUTORIZACION_AUTOMATICA; frontend EdicionOrdenEntregada.tsx y edicionAdministrativa.ts; pruebas tests/test_req023_edicion_administrativa.py, tests/postgres/test_req023_edicion_postgres.py y app/frontend/tests/req023-edicion-administrativa.test.ts"
       gap: "Sin push, integracion ni despliegue: requieren autorizacion. Las migraciones se probaron solo en PostgreSQL local (con el ensayo de contingencia, vuelta atras y redespliegue). Un CONSUMO_POR_CORRECCION no se devuelve con DEVOLUCION: se corrige con otra edicion"
+
+  - id: DEC-AJ-100
+    block: AJ
+    title: Indicador informativo «Es una garantia» en la Orden, sin origen nuevo ni efecto operativo
+    status: CONFIRMADA
+    rules: [BR-REP-019, BR-REP-046]
+    nodes: [PROC-REP-030]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada por el responsable de producto el 28/12/2026 (REQ024, P-53,
+      reunion del 22/12/2026, PEN-01). (1) La Orden tiene la casilla «Es una
+      garantia», desmarcada por omision, para identificar los ingresos que el
+      negocio considera una garantia (de venta o de servicio tecnico) sin
+      crear un origen nuevo: el origen sigue siendo Cliente Externo o RT
+      interno y RT_GARANTIA_VENTA sigue sin implementarse. (2) Se marca al
+      crear la Orden y se cambia despues por los mecanismos existentes de
+      correccion del ingreso (permiso INGRESO_CORREGIR) y, en una Orden
+      entregada, por la edicion administrativa (DEC-AJ-99); cada cambio queda
+      en el historial con su valor anterior, el nuevo, el usuario, la fecha y
+      el motivo opcional. (3) Se ve en el detalle y en el listado de
+      Ordenes, que lo filtran, y en los reportes (filtro, historico y
+      exportacion). (4) Es solo informativo: no pide numero ni fecha de venta
+      y no cambia precio, autorizacion, garantia, prioridad, documentos ni
+      circuito. (5) Una Orden de Garantia RMA cuenta como garantia por su
+      origen: el indicador se deriva, sin completar datos historicos ni
+      modificar Ordenes reales. Cierre tecnico aprobado por el responsable de
+      producto el 29/12/2026: (6) la casilla tambien esta en el alta de una
+      Orden de Equipos RT, con el mismo efecto nulo (D3); (7) reclasificar
+      una Orden (DEC-AJ-101) desmarca el indicador y el historial conserva el
+      valor anterior (D4). Cierre aprobado el 30/12/2026: (8) en la edicion
+      administrativa de una Orden entregada alcanza ORDEN_ENTREGADA_EDITAR,
+      sin exigir ademas INGRESO_CORREGIR (DEC-AJ-99, permiso contextual solo
+      dentro de esa edicion; fuera de ella no amplia nada).
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/pen-reunion-2212 (commits locales sin push, desde mvp-v2 bde134a): supabase/migrations/20261228000100_req024_indicador_garantia.sql (rma.orden.es_garantia, sin completar datos); domain/models/orden_reparacion.py es_garantia e indicador_garantia; services/indicador_garantia.py y application/indicador_garantia.py; PUT /api/orders/{id}/warranty-indicator; alta de Cliente Externo y RT con es_garantia, tambien desde un Producto RT (application/productos_rt.py, api/productos_rt.py, frontend ReparacionRt.tsx); frontend acciones.ts FORMULARIOS_DE_CUSTODIA y CustodiaOrden.tsx; application/edicion_administrativa.py operacion MARCAR_INDICADOR_GARANTIA; reportes (repositories/reportes.py, storage/postgres/reporting.py, application/reporting, api/reportes.py filtro garantia y columna del CSV); frontend ListadoOrdenes.tsx, listado.ts, IndicadorGarantia.tsx, EdicionOrdenEntregada.tsx, dashboard/modelo.ts y DashboardOperativo.tsx; pruebas tests/test_reunion_2212.py, tests/postgres/test_reunion_2212_postgres.py, tests/postgres/test_reunion_2212_equipos_rt_postgres.py y app/frontend/tests/reunion-2212.test.ts"
+      gap: "Sin push, integracion en mvp-v2 ni despliegue: requieren autorizacion. La migracion solo se aplico en PostgreSQL local"
+
+  - id: DEC-AJ-101
+    block: AJ
+    title: Reclasificacion de una Orden de Garantia RMA como Cliente Externo en la misma Orden, despues de la revision tecnica y antes de ejecutar trabajos
+    status: CONFIRMADA
+    rules: [BR-REP-014, BR-REP-019, BR-REP-039]
+    nodes: [PROC-REP-065, PROC-REP-075]
+    features: [FEAT-REP-002]
+    notes: >
+      Aprobada por el responsable de producto el 28/12/2026 (REQ025, P-54,
+      reunion del 22/12/2026, PEN-02). (1) Cuando la revision tecnica de una
+      Orden de Garantia RMA muestra que la garantia no cubre la falla, la
+      misma Orden, con el mismo identificador, pasa a ser de Cliente Externo:
+      no se crea otra Orden, ni movimientos, ejecuciones o entregas que no
+      existieron. (2) Se puede despues de registrar la revision tecnica y
+      antes de ejecutar trabajos: con la Orden abierta, sin ejecuciones ni
+      trabajos ejecutados, y una sola vez. Ampliado el 29/12/2026 por el
+      responsable de producto (D1): tambien con la definicion cerrada (Orden
+      habilitada o en cola), siempre que no haya comenzado la ejecucion de
+      ningun trabajo; una ejecucion interrumpida cuenta como comenzada. Las
+      reservas de insumos solo existen con una Ejecucion (PROC-REP-185), asi
+      que no hay reservas que liberar; si apareciera una reserva activa sin
+      Ejecucion, o la Orden estuviera tomada por un tecnico, se rechaza con
+      el motivo y se resuelve primero con los mecanismos de siempre
+      (liberarla el tecnico o Coordinacion). (3) Se registran el origen anterior y
+      el nuevo, el usuario, la fecha y un motivo opcional; la referencia a la
+      Orden original y a sus trabajos reclamados se conserva. (4) Los
+      trabajos de garantia pendientes se cancelan con el servicio de
+      cancelacion existente; despues valen las reglas de Cliente Externo: los
+      trabajos son cobrables, se autorizan al definirse sin una autorizacion
+      adicional (DEC-AJ-98) y pueden quedar sin precio (DEC-AJ-96); la
+      definicion, los precios y las reservas usan los servicios de siempre.
+      Con la definicion abierta se agregan los trabajos y se finaliza la
+      definicion; con la definicion cerrada, Recepcion los agrega con el
+      mecanismo de trabajos de recepcion (VAL-07), que se autorizan al
+      definirse y siguen a su factibilidad. La situacion de la Orden indica
+      «Requiere agregar trabajos» hasta entonces. (5) Modificado el 29/12/2026
+      por el responsable de producto (D4): reclasificar desmarca siempre el
+      indicador «Es una garantia» (DEC-AJ-100); el historial conserva el
+      origen y el valor anterior del indicador. (6) Los
+      documentos ya emitidos se conservan; los nuevos se emiten como Cliente
+      Externo, sin la referencia ni la leyenda de garantia. (7) Permiso nuevo
+      y configurable ORDEN_RECLASIFICAR, por omision de Recepcion,
+      Coordinacion RMA y Administracion. (8) Todo en una sola transaccion,
+      registrada en el historial como ACC-REP-089 (evento EV-REP-054); la
+      base rechaza cualquier cambio de origen sin su registro inmutable de
+      reclasificacion en la misma transaccion y, al confirmarla, cualquier
+      registro de reclasificacion sin el cambio de origen (sin registros
+      huerfanos). (9) La accion «Reclasificar como cliente externo» se ve
+      arriba del detalle de la Orden, para quien tiene el permiso. (10)
+      Contingencia del despliegue: RMA_RECLASIFICACION=false la apaga sin
+      revertir migraciones (409 RECLASIFICACION_DESACTIVADA); las Ordenes ya
+      reclasificadas se siguen leyendo. Cierre aprobado el 30/12/2026: (11)
+      reclasificada con la definicion cerrada, la Orden queda pendiente de
+      los trabajos cobrables y no esta disponible para ejecutar: no se
+      prioriza ni entra a la cola sin trabajos vigentes ni se toma sin un
+      trabajo trabajable; si ya estaba en cola conserva su prioridad, y el
+      trabajo nuevo sigue la factibilidad, la habilitacion y la cola de
+      siempre. (12) Las funciones trigger de la reclasificacion no se
+      ejecutan desde PUBLIC ni desde los roles de la API.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/pen-reunion-2212 (commits locales sin push, desde mvp-v2 bde134a): supabase/migrations/20261228000200_req025_reclasificacion_orden.sql (rma.reclasificacion_orden inmutable, trigger rma.orden_origen_validar, trigger diferido rma.reclasificacion_orden_sin_huerfanas, restriccion orden_garantia_con_origen, EV-REP-054 y ACC-REP-089); domain/models/edicion.py ReclasificacionOrden; services/reclasificacion.py (ventana con la definicion abierta o cerrada, rechazo con ejecucion, toma o reserva, cancelacion con cancelar_detalle, indicador desmarcado, garantia por check-in, interruptor RMA_RECLASIFICACION); application/reclasificacion.py (409 RECLASIFICACION_DESACTIVADA); services/cancelaciones.py espera_trabajos_tras_reclasificar y application/situacion.py (REQUIERE_AGREGAR_TRABAJOS con la definicion abierta o cerrada); application/consultas.py detalles_origen_de (sin Detalles de origen fuera de Garantia RMA); services/permisos.py ORDEN_RECLASIFICAR; application/acciones.py accion_de_reclasificacion y campo accion_reclasificacion de la Orden; core/config.py y main.py RMA_RECLASIFICACION; POST /api/orders/{id}/reclassification (idempotente); storage/postgres/ordenes.py y ordenes_lectura.py; services/documentos.py; frontend IndicadorGarantia.tsx ReclasificarOrden, PanelOrdenes.tsx y ListadoOrdenes.tsx; services/ordenes.py ingresar_a_cola (sin trabajos vigentes no entra a la cola); supabase/scripts/validacion_uat/control_vuelta_atras_00077.sql; scripts/inicializacion_uat.py y supabase/scripts/reinicio_uat (tabla operativa); pruebas tests/test_reunion_2212.py, tests/postgres/test_reunion_2212_postgres.py, tests/test_matriz_permisos.py"
+      gap: "Sin push, integracion en mvp-v2 ni despliegue: requieren autorizacion. La migracion solo se aplico en PostgreSQL local"
+
+  - id: DEC-AJ-103
+    block: AJ
+    title: El PIN de desbloqueo se imprime en el comprobante de ingreso, solo al imprimir y para quien puede verlo, sin guardarse en el documento
+    status: CONFIRMADA
+    rules: [BR-REP-046, BR-REP-039]
+    nodes: [PROC-REP-030]
+    features: [FEAT-REP-001]
+    notes: >
+      Aprobada por el responsable de producto el 28/12/2026 (REQ027, P-56,
+      reunion del 22/12/2026, PEN-04). Modifica DEC-AJ-85, punto 3. (1) Toda
+      impresion del comprobante de ingreso existente (comprobante de ingreso
+      y autorizacion y Orden de Recepcion), tambien la copia del cliente,
+      incluye el PIN, con el documento y el circuito de impresion de siempre.
+      (2) Solo si la Orden tiene PIN y el usuario tiene PIN_DESBLOQUEO_VER;
+      se obtiene al imprimir y nunca se guarda en el documento emitido. (3)
+      No figura en la descarga, el adjunto de WhatsApp ni su texto, los
+      registros del servidor, la auditoria, los reportes ni las
+      exportaciones; la respuesta de la impresion no se guarda en cache. (4)
+      Se sigue eliminando al entregar, devolver o registrar que el equipo no
+      se recibio; una reimpresion posterior sale sin PIN. (5) Los documentos
+      emitidos no se modifican. (6) La pantalla avisa que la copia impresa
+      incluye el PIN, sin una confirmacion obligatoria. Cierre tecnico
+      aprobado por el responsable de producto el 29/12/2026: (7) el PIN
+      vigente sale solo en la impresion de la VERSION VIGENTE del comprobante
+      de ingreso (la Orden de Recepcion vigente, DEC-AJ-84); una version
+      anterior se reimprime sin PIN (D2, D5). (8) Si hay un PIN vigente pero
+      no se puede recuperar (por ejemplo, sin la clave o con una clave
+      rotada), la impresion sale sin el y la pantalla lo avisa con claridad;
+      el aviso no revela el PIN ni el texto cifrado. Cierre aprobado el
+      30/12/2026: (9) la pantalla informa cada limitacion a quien puede ver
+      el PIN: la descarga y WhatsApp no lo incluyen, una version anterior se
+      imprime sin el y una Orden de Recepcion sin PDF se imprime desde el
+      navegador sin el. A quien no puede ver el PIN no se le avisa nada,
+      para no revelar que existe.
+    implementation:
+      status: IMPLEMENTADO
+      evidence: "rt-rma-mvp feat/pen-reunion-2212 (commits locales sin push, desde mvp-v2 bde134a): application/pin_desbloqueo.py pin_para_impresion; application/documentos.py pdf_documento_de_orden con usuario_id y con_pin; application/documentos_pdf.py (dato PIN en el comprobante de ingreso y la Orden de Recepcion, es_comprobante_de_ingreso); application/documentos.py pdf_para_imprimir (solo la version vigente, orden_de_recepcion_vigente); application/pin_desbloqueo.py PinParaImpresion (ilegible); api/ordenes.py GET del PDF con usuario_id y con_pin, Cache-Control no-store y encabezado X-Aviso-Pin; main.py CORS expose_headers; frontend api/client.ts getArchivoConEncabezados, api/ordenes.ts obtenerPdfDocumento y obtenerPdfParaImprimir, DocumentosOrden.tsx (impresion con PIN, aviso y aviso de PIN ilegible), reglasGarantiaPin.ts ordenDeRecepcionVigente, llevaPinAlImprimir y avisoPinAlImprimir; pruebas tests/test_reunion_2212.py y app/frontend/tests/reunion-2212.test.ts"
+      gap: "Sin push, integracion en mvp-v2 ni despliegue: requieren autorizacion. Sin migraciones"
 
   # ------------------------------------------------------------------ Baseline y sincronizacion
   - id: DC01
@@ -6317,6 +6470,20 @@ open_items:
       exigiendo ademas la consulta de Inventario. El historial y la descarga
       del PDF, con el mismo permiso de conciliar (alternativa: la consulta de
       Inventario para el historial y conciliar para descargar).
+
+  - id: ABI-62
+    title: Firma del comprobante de entrega con un nombre predeterminado editable (REQ026, P-55)
+    impact: POSTERIOR
+    decisions: [DEC-MI-06]
+    rules: [BR-REP-042]
+    features: [FEAT-REP-008]
+    needed: >
+      Postergado por el responsable de producto el 28/12/2026 (reunion del
+      22/12/2026, PEN-03): no se implementa en esta iteracion. Queda
+      reservado DEC-AJ-102 para su decision. El discovery (rt-rma-mvp
+      docs/reunion-2212-discovery.md, REQ026) deja las preguntas abiertas:
+      que nombre se propone, quien puede cambiarlo y como queda en el
+      documento firmado.
 
 improvements:
 
