@@ -56,6 +56,10 @@ Registrado el 28/10/2026, con `mvp-v2` en `a8dd74b`.
 | P-50 | REQ007.6 — Precio no obligatorio en Nueva Orden | Órdenes y Precios | **PUBLICADO EN LA RAMA (PR #13, sin integrar); REVISIÓN DEL 20/12 Y CIERRE APROBADOS POR EL PO EL 21/12/2026, INTEGRADO EN `mvp-v2` EL 24/12/2026 (`0456be1`, PR #13; spec `60d3411`), SIN DESPLEGAR.** Rama `feat/p50-precio-pendiente`; DEC-AJ-96 y DEC-AJ-98 (reemplaza a DEC-AJ-97 y resuelve P-19: la autorización del cliente deja de ser una etapa bloqueante); migraciones `20261217000100` y `20261220000100` (aplicadas solo en PostgreSQL local). Cierre conjunto con REQ023 en esos commits; la regularización (opción B) está preparada y no se ejecutó. Pendiente: migraciones remotas, despliegue y la regularización, con autorización. Ver la sección P-50 |
 | P-51 | REQ023 — Edición de Órdenes entregadas con override administrativo | Órdenes, Cobros, Inventario, Garantías y Documentos | **APROBADO FUNCIONALMENTE POR EL PO EL 21/12/2026; CONTROLES DE CIERRE RESUELTOS; INTEGRADO EN `mvp-v2` EL 24/12/2026 (`0456be1`, PR #13; spec `60d3411`), SIN DESPLEGAR.** DEC-AJ-99; rama `feat/p50-precio-pendiente`, junto con el cierre de P-50; migraciones `20261221000100`, `0200` y `0300` (solo PostgreSQL local; 78 migraciones y 94 tablas). Pendiente: migraciones remotas y despliegue en dos etapas, con autorización. Ver la sección P-51 |
 | P-52 | Indicador de consumo por insumo del reporte operativo con consumos por corrección y devoluciones | Reportes e Inventario | **PENDIENTE DE REVISIÓN, FUERA DE ESTA ITERACIÓN (registrado por el PO el 24/12/2026).** Hoy suma solo los `CONSUMO`. Ver la sección P-52 |
+| P-53 | REQ024 — Indicador «Es una garantía» | Órdenes y Reportes | **IMPLEMENTADO EN LOCAL (`feat/pen-reunion-2212`, 28/12/2026; cierre técnico del 29/12/2026; cierre aprobado el 30/12/2026), COMMITS LOCALES SIN PUSH NI DESPLIEGUE.** Indicador informativo, sin origen nuevo (DEC-AJ-100). Ver la sección «P-53 a P-56» |
+| P-54 | REQ025 — Reclasificar una Orden de Garantía RMA como Cliente Externo | Órdenes, Cobros, Garantías, Documentos y Reportes | **IMPLEMENTADO EN LOCAL (`feat/pen-reunion-2212`, 28/12/2026; cierre técnico del 29/12/2026; cierre aprobado el 30/12/2026), COMMITS LOCALES SIN PUSH NI DESPLIEGUE.** Misma Orden, después de la revisión técnica y antes de ejecutar (DEC-AJ-101). Ver la sección «P-53 a P-56» |
+| P-55 | REQ026 — Firma del comprobante de entrega con nombre predeterminado editable | Documentos | **POSTERGADO POR EL PO (28/12/2026). SIN IMPLEMENTAR.** Pendiente ABI-62 en `rt-rma-app`; DEC-AJ-102 reservada. Ver la sección «P-53 a P-56» |
+| P-56 | REQ027 — PIN en la impresión del comprobante de ingreso | Documentos y Seguridad | **IMPLEMENTADO EN LOCAL (`feat/pen-reunion-2212`, 28/12/2026; cierre técnico del 29/12/2026; cierre aprobado el 30/12/2026), COMMITS LOCALES SIN PUSH NI DESPLIEGUE.** DEC-AJ-103, modifica DEC-AJ-85 (3). Ver la sección «P-53 a P-56» |
 
 ## P-01. Buscador técnico para RT_INTERNO
 
@@ -963,6 +967,21 @@ Se ejecutan en el cierre conjunto; **todavía no se ejecutó la regularización 
   - Reutilizar los tipos que ya clasifican el libro: `services/lotes.py`, `CONSUMOS_DEVOLVIBLES`.
   - Probar la equivalencia en JSON y en PostgreSQL.
   - Avisar que cambian los totales históricos del reporte.
+
+## P-53 a P-56. Requerimientos de la reunión del 22/12/2026
+
+**Discovery del 28/12/2026, resuelto por el PO el mismo día; cierre técnico conjunto aprobado el 29/12/2026 (D1 a D5 y C-02); cierre funcional y técnico aprobado el 30/12/2026, con correcciones finales; commits locales `fe06e89` (código) y `be4d58e` (`business/` desde `rt-rma-app` `626a96a`), sin push:** [`reunion-2212-discovery.md`](reunion-2212-discovery.md), secciones «Resolución del PO e implementación» y «Cierre técnico conjunto». P-53, P-54 y P-56 están implementados en local (`feat/pen-reunion-2212`, sin commit); P-55 queda postergado. Se publican junto con P-50 y P-51 en un despliegue conjunto, con nueva línea base, respaldo y ventana: el despliegue de la sección 36 de `DESPLIEGUE_UAT.md` quedó suspendido el 26/12/2026 por actividad operativa, sin cambios en el UAT.
+
+| N.º | REQ | Decisión | Estado |
+|---|---|---|---|
+| P-53 | REQ024, indicador «Es una garantía» (también en el alta de Equipos RT, D3) | DEC-AJ-100 | Implementado en local |
+| P-54 | REQ025, reclasificación a Cliente Externo, con la definición abierta o cerrada mientras no haya comenzado la ejecución (D1); desmarca el indicador (D4) | DEC-AJ-101 | Implementado en local |
+| P-55 | REQ026, firma del comprobante de entrega | DEC-AJ-102 (reservada; ABI-62) | Postergado |
+| P-56 | REQ027, PIN en la impresión de la versión vigente del comprobante de ingreso (D2, D5), con aviso si no se puede recuperar | DEC-AJ-103 (modifica DEC-AJ-85, punto 3) | Implementado en local |
+
+**Pendientes de configuración (registrados el 28/12/2026; C-02 ampliado el 29/12/2026; sin aplicar):**
+- **C-01.** Roles de Técnico y Coordinación RMA para Brenda, desde Configuración, con autorización, en la ventana del despliegue conjunto. Un usuario puede tener varios roles.
+- **C-02.** Check-in OK 180 y NO OK 30 (definido por el PO el 28/12/2026 y ampliado el 29/12/2026): `GARANTIA_CHECKIN_OK_DIAS` = 180 desde Configuración; NO OK ya vale 30. Rige para las Órdenes nuevas y, con la regularización `scripts/regularizar_garantias.py` (vista previa por omisión, idempotente, auditada con ACC-REP-090), para las Órdenes abiertas de Cliente Externo sin garantía otorgada ni ajuste manual. No cambian las garantías entregadas, los ajustes manuales, los vencimientos originales de las Garantías RMA ni los documentos emitidos (DEC-AJ-93, punto 22). **El parámetro y la regularización no se aplicaron en ningún entorno remoto**; se ejecutan con autorización (`DESPLIEGUE_UAT.md`, sección 37). El detalle está en el discovery.
 
 ## Nota técnica: `capacidad` como texto
 

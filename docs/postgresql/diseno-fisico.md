@@ -302,6 +302,19 @@ Con ella quedarán 75 migraciones; las tablas siguen siendo 92.
 
 Con ellas quedarán 78 migraciones y 94 tablas.
 
+**REQ024 y REQ025 (P-53 y P-54, DEC-AJ-100 y DEC-AJ-101): reunión del 22/12/2026.** Autorización de implementación del PO del 28/12/2026; cierre técnico del 29/12/2026 (sin reclasificaciones huérfanas y C-02). Dos migraciones aditivas, **sin aplicar fuera de PostgreSQL local**:
+
+- **`20261228000100_req024_indicador_garantia.sql`:** `rma.orden.es_garantia boolean not null default false`. No completa datos: una Orden de Garantía RMA cuenta como garantía por su origen y el backend lo deriva (`indicador_garantia`). El filtro de reportes aplica `(o.es_garantia or o.origen = 'RMA_GARANTIA_REPARACION')`. Agrega también el evento EV-REP-055 y su equivalencia con ACC-REP-090 (C-02: actualización de los plazos de garantía de una Orden abierta), solo catálogo.
+- **`20261228000200_req025_reclasificacion_orden.sql`:**
+  - **`rma.reclasificacion_orden`:** una fila por Orden (`orden_id` único), inmutable (`impedir_modificacion`). Guarda el origen anterior (solo `RMA_GARANTIA_REPARACION`) y el nuevo (solo `CLIENTE_EXTERNO`), el usuario, el motivo opcional, los trabajos cancelados (JSONB), el indicador (siempre `false`: reclasificar lo desmarca, D4) y la transacción (`xid8`, por omisión `pg_current_xact_id()`). El trigger `reclasificacion_orden_validar` exige que la Orden sea hoy de Garantía RMA y esté abierta. El trigger de restricción diferido `reclasificacion_orden_sin_huerfanas` (`deferrable initially deferred`) comprueba al confirmar la transacción que la Orden quedó como Cliente Externo: una reclasificación sin el cambio de origen revierte la transacción. `rma_backend` solo tiene `select` e `insert`; `anon`, `authenticated` y `service_role` no tienen acceso. Las tres funciones trigger (`reclasificacion_orden_validar`, `reclasificacion_orden_sin_huerfanas` y `orden_origen_validar`) no se ejecutan desde PUBLIC ni desde los roles de la API (cierre del 30/12/2026).
+  - **`orden_garantia_con_origen`** pasa a admitir una Orden de Cliente Externo con Orden de origen (la reclasificada).
+  - **`rma.orden_origen_validar()`** (antes de insertar o de actualizar `origen` u `orden_origen_id`): rechaza un alta de Cliente Externo con Orden de origen, cualquier cambio de `orden_origen_id` y cualquier cambio de origen que no sea de Garantía RMA a Cliente Externo, con la Orden abierta y su fila de reclasificación en la misma transacción.
+  - **Historial:** EV-REP-054 («Reclasificación de la Orden a cliente externo») y su equivalencia con ACC-REP-089.
+- **Escritura del backend:** `storage/postgres/ordenes.py` inserta la reclasificación antes de actualizar la raíz, que sigue siendo la última escritura; sin una reclasificación nueva, el almacenamiento rechaza cualquier cambio de origen antes de llegar a la base.
+- **Pruebas locales:** `tests/postgres/test_reunion_2212_postgres.py` (guardado y relectura del indicador, filtro de reportes, reclasificación en la misma fila, rechazo de los cambios directos, de una reclasificación huérfana y de modificar o borrar la reclasificación, C-02 con la regularización y EV-REP-055, privilegios de las funciones trigger, control de vuelta atrás a `00077-tuz` y reinicio, restauración y limpieza del UAT con una reclasificación), `tests/postgres/test_reunion_2212_equipos_rt_postgres.py` (indicador en el alta de Equipos RT), `supabase/tests/10_esquema.sql` y `test_base_local.py`.
+
+Con ellas quedarán 80 migraciones y 95 tablas.
+
 Las dos se aplicaron en São Paulo el 12/11/2026, con 23 migraciones y 47 tablas ([`ESTADO_PROYECTO.md`](../ESTADO_PROYECTO.md), sección B).
 
 **Datos de referencia (en las migraciones):** iguales en todos los entornos.

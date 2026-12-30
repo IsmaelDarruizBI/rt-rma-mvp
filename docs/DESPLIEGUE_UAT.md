@@ -4179,7 +4179,7 @@ Commit local autorizado por el PO el 17/12/2026 (validaciones finales); rama pub
 - **Revertir solo la vista:** solo si se pide expresamente y con autorización. Se ejecuta el bloque `create or replace view rma.v_orden_saldo` de `20261124000100_ajuste_comercial_reversion.sql`. No toca datos ni permisos y está probado en `tests/postgres/test_p50_precio_pendiente_postgres.py`. La fila de la migración queda en `supabase_migrations.schema_migrations`; el próximo despliegue vuelve a aplicar la definición nueva con `psql` (la migración es idempotente).
 - **Restaurar el respaldo del paso 3:** solo como último recurso y con autorización, porque pierde todo lo operado después. Exige un destino sin las migraciones 74 y 75.
 
-## 36. Cierre conjunto de P-50 y REQ023 (P-51): edición de Órdenes entregadas (integrado en `mvp-v2`, sin desplegar)
+## 36. Cierre conjunto de P-50 y REQ023 (P-51): edición de Órdenes entregadas (integrado en `mvp-v2`, sin desplegar; intento del 26/12 suspendido, 36.7)
 
 Autorización de implementación del PO del 20/12/2026 (REQ023, decisiones 16.1 a 16.15; cierre funcional de P-50); aprobación funcional del PO del 21/12/2026 con controles de cierre, resueltos. Commits en `feat/p50-precio-pendiente`: `57870ba` (código, pruebas y migraciones), `bcea4f1` (`business/` desde `rt-rma-app` `60d3411`), `b14ab14` (documentación) y `0456be1` (P2-47). **Integrado en `mvp-v2` el 24/12/2026 por avance rápido** (PR #13, `3dba549..0456be1`, sin squash ni reescritura), con el CI en verde en el PR y sobre `mvp-v2`. **Sin migración remota ni despliegue:** cada paso remoto necesita su autorización. Decisiones: DEC-AJ-98 y DEC-AJ-99 ([`pendientes-producto.md`](pendientes-producto.md), P-50 y P-51). Se publica junto con la sección 35: la misma rama lleva las dos. Totales después de publicar: 78 migraciones (5 nuevas desde el UAT actual) y 94 tablas.
 
@@ -4340,3 +4340,149 @@ Se usa el día del despliegue, en orden. Cada casilla remite al paso de 36.2 o 3
 | A la contingencia, con o sin datos nuevos | `update-traffic` a `<rev-contingencia>` | El nuevo, sin cambios: el backend informa que la edición no está disponible y «Editar Orden» desaparece; la edición directa responde 409 `EDICION_DESACTIVADA` |
 | A `00077-tuz`, solo con las cuatro consultas de 36.3 en 0 | `update-traffic` a `00077-tuz` | `vercel promote` del despliegue anterior, en el mismo momento: el frontend nuevo deja continuar sin precio y el backend anterior lo rechazaría |
 | Redespliegue después de una contingencia | `update-traffic` a `<rev-nueva>` | El nuevo, sin cambios |
+
+### 36.7 Intento del 25 y 26/12/2026: suspendido sin cambios en el UAT
+
+Autorizado por el PO sobre `mvp-v2` `bde134a`, con la ventana confirmada. Se detuvo en el primer control.
+
+| Paso | Resultado |
+|---|---|
+| Línea base 1 (25/12, 13:21 UTC, solo lectura) | 73 migraciones, 92 tablas, 146 Órdenes; integridad vacía y conciliación sin diferencias; sin conexiones activas. Última escritura: 24/12, 15:24 UTC |
+| Simulacro de las migraciones | Solo las cinco previstas (74 a 78) |
+| Línea base 2 (26/12, 13:05 UTC) | **Actividad operativa:** tres Órdenes reales de Cliente Externo creadas el 26/12 entre las 12:18 y las 13:02 UTC (OR-000166 a OR-000168), con escrituras en la API a las 12:19, 12:41-12:44 y 13:02. Integridad vacía y conciliación sin diferencias |
+| Decisión | Despliegue detenido antes del respaldo previo. Sin migraciones, revisiones, cambios de tráfico ni datos modificados; `00077-tuz` sigue al 100 % |
+
+El PO decidió sumar REQ024 a REQ027 (P-53 a P-56) y hacer un despliegue conjunto ([`reunion-2212-discovery.md`](reunion-2212-discovery.md)). El próximo intento toma una línea base nueva, con dos corridas iguales y sin escrituras en los registros de la API entre ellas, más un respaldo nuevo y una ventana nueva. **No se reutilizan las huellas de este intento.** El procedimiento vigente es el de la sección 37.
+
+## 37. Despliegue conjunto: P-50, DEC-AJ-98, P-51, P2-47, REQ024, REQ025, REQ027 y C-02 (procedimiento definitivo, sin desplegar)
+
+Cierre técnico aprobado por el PO el 29/12/2026 y cierre funcional y técnico el 30/12/2026, con correcciones finales ([`reunion-2212-discovery.md`](reunion-2212-discovery.md), «Cierre técnico conjunto» y «Correcciones finales del cierre»). Reemplaza el plan de la sección 36, que queda como antecedente: el intento del 26/12 se suspendió sin cambios (36.7). **Commits locales (`fe06e89` y `be4d58e`), sin push, integración, migraciones remotas ni despliegue:** cada paso remoto necesita su autorización. Totales después de publicar: **80 migraciones (7 nuevas desde las 73 del UAT) y 95 tablas.**
+
+### 37.1 Compatibilidad
+
+| # | Archivo | Qué hace |
+|---|---|---|
+| 74 y 75 | P-50 (sección 35) | Precio pendiente y autorización automática |
+| 76 a 78 | REQ023 y P2-47 (36.1) | Edición administrativa, corrección de la entrega, trabajos y movimientos por corrección |
+| 79 | `20261228000100_req024_indicador_garantia.sql` | `rma.orden.es_garantia` (falso por omisión, sin completar datos) y el evento EV-REP-055 (ACC-REP-090, C-02) |
+| 80 | `20261228000200_req025_reclasificacion_orden.sql` | Tabla inmutable `rma.reclasificacion_orden`, triggers `orden_origen_validar` y `reclasificacion_orden_sin_huerfanas` (diferido), `orden_garantia_con_origen` relajada, el evento EV-REP-054 (ACC-REP-089) y la ejecución de sus tres funciones trigger revocada a PUBLIC y a los roles de la API |
+
+- Ninguna migración modifica filas existentes, permisos ni parámetros. La tabla nueva queda clasificada como dependiente de las Órdenes en `supabase/tests/10_esquema.sql` (95 entidades) y en `test_base_local.py`. También es operativa en los scripts de reinicio del UAT (`supabase/scripts/reinicio_uat/00`, `01`, `02` y `06`) y en `scripts/inicializacion_uat.py`. Sin eso, el reinicio aborta con «Tablas de rma sin clasificar» y la inicialización, con «no son las revisadas» (lo detectó la suite completa de PostgreSQL el 30/12).
+- **Backend desplegado (`00077-tuz`) sobre el esquema nuevo, sin datos nuevos:** crea, entrega y lee sin fallas (ensayo, 37.5). Las migraciones se pueden aplicar antes del corte.
+- **Backend desplegado con datos nuevos:** no puede leer los valores de P-50 y P-51 (36.1). Las Órdenes marcadas, reclasificadas, con PIN y regularizadas sí las lee, pero toma la Orden de origen de una Orden reclasificada como señal de garantía: una Orden de Recepción nueva saldría con la leyenda de garantía. Por eso **con cualquier reclasificación registrada** la vuelta atrás es la revisión de contingencia, nunca `00077-tuz`.
+- **Interruptores de contingencia** (sin revertir migraciones): `RMA_EDICION_ADMINISTRATIVA`, `RMA_AUTORIZACION_AUTOMATICA` y, nuevo, `RMA_RECLASIFICACION`. Con `false` la reclasificación responde 409 `RECLASIFICACION_DESACTIVADA`, el botón desaparece (`accion_reclasificacion` vacío) y las Órdenes reclasificadas se siguen leyendo.
+- **Sin interruptor, por ser seguros en cualquier revisión nueva:** el indicador «Es una garantía» (informativo) y el PIN en la impresión (no escribe nada). La regularización de C-02 no es una función de la API: es un script con autorización propia (37.4).
+- **Frontend:** «Reclasificar» y el aviso del PIN dependen de lo que informe el backend (`accion_reclasificacion`, `X-Aviso-Pin`). Con un backend anterior no aparecen.
+
+### 37.2 Procedimiento
+
+Igual que 36.2 y 36.6, con estas diferencias:
+
+1. **Publicación, integración y CI**, cada paso con su autorización:
+   - publicar `spec/reunion-2212` (`626a96a`) en `rt-rma-app`;
+   - publicar `feat/pen-reunion-2212` (`fe06e89`, `be4d58e` y el commit de documentación) y abrir el PR hacia `mvp-v2`;
+   - CI completo en verde e integración.
+   - Las imágenes de las etapas 2a y 2b se construyen desde el commit integrado. `business/` sale de `626a96a`; se verifica con `npm run verify:functional-copy:source`.
+2. **Línea base nueva, dentro de la ventana:** dos corridas iguales del preflight de solo lectura (36.2, paso 2), sin escrituras en los registros de la API entre ellas (36.7). No se reutilizan huellas anteriores.
+3. **Respaldo previo y su ensayo** con 73 migraciones.
+4. **Etapa 1, esquema:** `db push --dry-run` lista **solo las siete** (74 a 80) y después se aplican. Verificación:
+   - 80 migraciones y 95 tablas;
+   - huellas de la línea base idénticas;
+   - conciliación sin diferencias;
+   - `override_vigente` en `false`;
+   - los siete controles de vuelta atrás en 0 (`control_vuelta_atras_00077.sql`, 37.3);
+   - `verificar_integridad()` vacío;
+   - `00077-tuz` sigue atendiendo.
+5. **Etapa 2a, revisión de contingencia:** `--no-traffic --tag conjc` con `RMA_EDICION_ADMINISTRATIVA=false`, `RMA_AUTORIZACION_AUTOMATICA=false` y `RMA_RECLASIFICACION=false`; frontend con `--skip-domain`; validación sin escribir y corte coordinado (36.2, paso 5). Anotar `<rev-contingencia>`.
+6. **Etapa 2b, revisión definitiva:** `--no-traffic --tag conj` con los tres interruptores en `true`; validación sin escribir y `update-traffic` (36.2, paso 5.1).
+   - Además de 36.6, se verifica en una Garantía RMA real revisada que «Reclasificar como cliente externo» aparece solo para Recepción, Coordinación RMA y Administración. **No se reclasifica ninguna Orden real.**
+7. **Configuración, solo con autorización y por Administración desde Configuración:**
+   - C-01: roles de Brenda;
+   - C-02: `GARANTIA_CHECKIN_OK_DIAS` = 180. Se anotan los valores anteriores para poder volver atrás.
+8. **Respaldo posterior y su ensayo** con 80 migraciones.
+9. **Regularizaciones:** P-50 (36.4) y C-02 (37.4), cada una con su propia autorización, después del corte y del respaldo.
+
+### 37.3 Contingencia, vuelta atrás y redespliegue
+
+**Estrategia:** la vuelta atrás normal después del corte es la **revisión de contingencia** de la etapa 2a. Es la misma imagen del backend nuevo, con los **tres** interruptores en `false`: `RMA_EDICION_ADMINISTRATIVA`, `RMA_AUTORIZACION_AUTOMATICA` y `RMA_RECLASIFICACION`. Lee y conserva todos los datos nuevos (ensayo, 37.5). Volver a `00077-tuz` es la excepción y exige el control de abajo completo.
+
+| Situación | Backend | Frontend |
+|---|---|---|
+| Falla antes del corte | Sin cambios (`00077-tuz`); las migraciones quedan | Sin cambios |
+| Después del corte, con **cualquiera** de los siete controles distinto de 0 | `update-traffic` a `<rev-contingencia>` (tres interruptores apagados), **nunca** a `00077-tuz` | El nuevo, sin cambios |
+| Después del corte, con **los siete** controles en 0 | Se puede `update-traffic` a `00077-tuz`; la revisión de contingencia sigue siendo válida | `vercel promote` del anterior, en el mismo momento |
+| Apagar solo una función | Revisión nueva con `--no-traffic --tag` y esa variable en `false`, validada y después `update-traffic` | El nuevo |
+| Redespliegue | `update-traffic` a `<rev-nueva>` | El nuevo |
+
+**Control previo a una vuelta atrás a `00077-tuz`** ([`control_vuelta_atras_00077.sql`](../supabase/scripts/validacion_uat/control_vuelta_atras_00077.sql), de solo lectura, probado en `tests/postgres/test_reunion_2212_postgres.py`). Se corre en el momento de mover el tráfico, nunca con un resultado anterior. **Los siete tienen que dar 0.** Que la tabla de reclasificaciones esté vacía no alcanza: siguen valiendo las cuatro verificaciones de 36.3 (P-50, DEC-AJ-98 y REQ023), que el backend anterior tampoco puede leer.
+
+```sql
+select
+  -- 36.3 (P-50, DEC-AJ-98 y REQ023): el backend anterior no las lee.
+  (select count(*) from rma.decision_cliente where origen = 'AUTOMATICA') as autorizaciones_automaticas,
+  (select count(*) from rma.edicion_administrativa) as ediciones_administrativas,
+  (select count(*) from rma.detalle where cancelacion_origen = 'CORRECCION_ADMINISTRATIVA') as detalles_por_correccion,
+  (select count(*) from rma.movimiento_inventario where tipo = 'CONSUMO_POR_CORRECCION') as consumos_por_correccion,
+  -- REQ025: el backend anterior tomaría la Orden de origen como señal de
+  -- garantía (leyenda de garantía en una Orden de Recepción nueva).
+  (select count(*) from rma.reclasificacion_orden) as reclasificaciones,
+  (select count(*) from rma.orden where origen = 'CLIENTE_EXTERNO' and orden_origen_id is not null) as ordenes_reclasificadas,
+  (select count(*) from rma.evento_negocio ev join rma.tipo_evento t on t.id = ev.tipo_evento_id
+    where t.codigo = 'EV-REP-054') as eventos_de_reclasificacion;
+```
+
+- Los tres controles de REQ025 se cruzan entre sí. Los triggers impiden una Orden de Cliente Externo con Orden de origen sin su reclasificación, así que en una base íntegra dan lo mismo. Si alguno da distinto, no se vuelve atrás: se revisa la integridad (`rma.verificar_integridad()`).
+- **No impiden volver:** el indicador «Es una garantía» (`rma.orden.es_garantia`), el PIN en la impresión, el parámetro de C-02 y los plazos regularizados (EV-REP-055). En el ensayo, el backend anterior los leyó sin fallas. El parámetro se puede volver a 90 desde Configuración. Las Órdenes ya regularizadas conservan sus plazos, porque la regularización es auditada y no se revierte.
+- **Las migraciones no se revierten.** Restaurar el respaldo previo solo como último recurso y con autorización, porque pierde todo lo operado después.
+
+### 37.4 Regularización de C-02: plazos de las Órdenes abiertas
+
+Solo con autorización expresa, después del corte, de cambiar el parámetro (37.2, paso 7) y de un respaldo, sin usuarios operando. **No se ejecutó en ninguna base real.**
+
+```bash
+cd app/backend   # con la persistencia del entorno configurada como la de la app
+python -m scripts.regularizar_garantias --usuario <USR-ADMIN>             # vista previa (diagnóstico), solo lectura
+python -m scripts.regularizar_garantias --usuario <USR-ADMIN> --aplicar   # con autorización
+```
+
+- Exige un usuario activo con `CONFIGURACION_ADMINISTRAR` (Administración por omisión).
+- **Vista previa:** los plazos vigentes y cada Orden alcanzada, con los plazos que copió y la garantía actual y la nueva. Solo códigos, nunca datos de clientes.
+- **Alcance:** Órdenes abiertas de Cliente Externo, sin entregar, sin ajuste manual, con garantía por Orden.
+- **No toca:** garantías entregadas, ajustes manuales, Garantías RMA, Equipos RT, Órdenes con garantía por trabajo ni documentos emitidos.
+- **`--aplicar`:** cada Orden en su transacción, recalculada sobre la Orden bloqueada, con ACC-REP-090 en el historial (plazos anteriores y nuevos). Idempotente: repetido, no encuentra nada.
+- **Después:** una Orden cuya Orden de Recepción ya se emitió conserva ese documento con el plazo anterior. Se emite una versión nueva solo si se la quiere entregar al cliente.
+
+### 37.5 Ensayo local conjunto de compatibilidad, contingencia, vuelta atrás y redespliegue (30/12/2026)
+
+- **Entorno:** PostgreSQL 17 local (127.0.0.1), base descartable `rma_ensayo_conjunto`, datos sintéticos. Borrada al terminar. No se tocaron el UAT ni producción.
+- **Código:** cada fase en su propio proceso.
+  - Desplegado: `3dba549`, extraído con `git archive`; igual a `ab14c1d` en `app/` y `supabase/`.
+  - Nuevo: el de `feat/pen-reunion-2212` con los cambios del cierre.
+- **Script:** extiende el de 36.5.1. Está en el scratchpad de la sesión, sin versionar.
+
+| # | Fase | Resultado |
+|---|---|---|
+| 1 | Migraciones 1 a 73 y después 74 a 80 | 80 migraciones; 92 → 95 tablas; integridad vacía |
+| 2 | Código desplegado sin valores nuevos | Crea, entrega y lee sin fallas |
+| 3 | Revisión de contingencia (tres interruptores apagados) | Lee todo; trabajo del Taller PENDIENTE; edición 409 `EDICION_DESACTIVADA`; reclasificación 409 `RECLASIFICACION_DESACTIVADA` sin el botón; el indicador sigue disponible |
+| 4 | Versión nueva | P-50, P-51 y P2-47 como en 36.5.1 (lote 3 → 1 → 2, exceso 409, libro conciliado). Además: alta con el indicador; reclasificación con la definición abierta y con la definición cerrada (el trabajo cobrable de Recepción queda AUTORIZADO y la Orden HABILITADA; stock sin cambios); PIN solo en la impresión (`no-store`; ni en la descarga ni en claro en la base); C-02: parámetro a 180, vista previa de 8 Órdenes abiertas, 8 actualizadas, repetida 0, Orden nueva 180/30. Integridad vacía |
+| 5 | Código desplegado con valores nuevos | **No lee** el listado, el tablero, el inventario ni las Órdenes con `AUTOMATICA` o `CORRECCION_ADMINISTRATIVA` (`ValidationError`, igual que en 36.5). Sí lee, sin fallas, las Órdenes reclasificadas, la marcada, la del PIN y las regularizadas |
+| 6 | Vuelta a la contingencia | Lee todo, también las reclasificadas (origen, Orden de origen, trabajos cancelados e indicador desmarcado) y las regularizadas (180/30). Movimientos de la Orden editada sin cambios, lote en 2, conciliación sin diferencias. Opera: crea, entrega y crea una Garantía RMA, que no se puede reclasificar (409) |
+| 7 | Redespliegue | Lee todo y edita otra vez; reclasifica la Garantía RMA creada durante la contingencia (200); la regularización no encuentra pendientes. Devolución del resto del consumo por corrección (lote 2 → 3) |
+| 8 | Integridad | `verificar_integridad()` vacío en cada fase; ningún conteo bajó; conciliación sin diferencias. Las huellas de las filas con valores nuevos (ediciones, correcciones, autorizaciones automáticas, consumos y devoluciones por corrección, reclasificaciones y sus Órdenes, eventos de C-02) no cambiaron. La única huella distinta en el redespliegue, la del indicador, se debe a una Orden nueva marcada durante la contingencia (`OR-000022`); ninguna fila existente cambió |
+
+Conclusión: la de 36.5, ampliada. La revisión de contingencia con los tres interruptores apagados conserva y lee todos los datos nuevos, y desde la primera reclasificación es el único destino de una vuelta atrás.
+
+### 37.6 Lista de control del despliegue
+
+Es la de 36.6, con estos cambios:
+
+- [ ] `business/` verificado contra el commit autorizado de `rt-rma-app` (DEC-AJ-100, 101 y 103).
+- [ ] Línea base nueva con dos corridas iguales y sin escrituras entre ellas (37.2, paso 2).
+- [ ] `db push --dry-run` lista solo las **siete** migraciones (74 a 80); después, **80 migraciones y 95 tablas** y `rma.reclasificacion_orden` vacía.
+- [ ] Revisión de contingencia con **tres** interruptores en `false` (incluido `RMA_RECLASIFICACION`); revisión definitiva con los tres en `true`.
+- [ ] Verificación sin escribir de «Reclasificar como cliente externo» por rol en una Garantía RMA real revisada; no se reclasifica ninguna Orden real.
+- [ ] Antes de una vuelta atrás a `00077-tuz`: los **siete** controles de 37.3 en 0, corridos en ese momento (las cuatro consultas de 36.3 y las tres de REQ025). Si no, revisión de contingencia.
+- [ ] C-01 y C-02 desde Configuración, con autorización, anotando los valores anteriores.
+- [ ] Respaldo posterior y su ensayo con **80** migraciones.
+- [ ] Regularizaciones de P-50 (36.4) y C-02 (37.4): fuera de esta lista, cada una con su autorización.
