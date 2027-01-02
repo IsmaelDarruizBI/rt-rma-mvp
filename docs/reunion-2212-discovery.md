@@ -137,7 +137,7 @@ Aprobación del PO del 29/12/2026, con las decisiones de la tabla anterior, C-02
   - código crudo en «Datos técnicos»;
   - columna y filtro de origen en el dashboard y su CSV (`api/reportes.py`, `reporting/dashboard.py:630-634`);
   - contador `garantias_rma` en el reporte operativo.
-  
+
   No hay una insignia de origen en el encabezado de la Orden.
 
 ### 2. Funcionalidades reutilizables
@@ -425,7 +425,7 @@ Ninguno nuevo. Edita quien registra la entrega (permiso de entrega) y corrige qu
    - código de la Orden, fecha de ingreso, equipo (marca, modelo, color e IMEI), falla declarada, observaciones;
    - trabajos y repuestos, si ya están definidos;
    - **el PIN, solo si el usuario está autorizado a verlo.**
-   
+
    Sin datos de contacto del cliente ni importes. Se confirma con el PO.
 3. **Identificación:** encabezado y pie «USO INTERNO — CONFIDENCIAL. Contiene el PIN de desbloqueo del equipo. No entregar al cliente. Destruir al entregar el equipo», en todas las hojas.
 4. **Disponible** mientras el equipo está en custodia. Después de la entrega o la devolución el PIN ya no existe y la vista lo informa.
